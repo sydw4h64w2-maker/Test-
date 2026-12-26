@@ -70,7 +70,7 @@ local function fillEggCard(eggId: string)
 	local chip = Theme.Box(Theme.Orange, { Size = UDim2.fromOffset(130, 26), Position = UDim2.fromOffset(108, 46), Parent = eggCard }, 6, 2.5)
 	Theme.Text({ Text = zoneName, Size = UDim2.fromScale(0.9, 0.62), Position = UDim2.fromScale(0.05, 0.14), Outline = 2, Parent = chip })
 	Theme.Text({
-		Text = `🍀 x{Format.Short(Formulas.PetLuck(State.Data.Rebirths))} Glück`, Size = UDim2.fromOffset(192, 28), Position = UDim2.fromOffset(108, 80),
+		Text = `x{Format.Short(Formulas.PetLuck(State.Data.Rebirths))} Glück`, Size = UDim2.fromOffset(192, 28), Position = UDim2.fromOffset(108, 80),
 		TextXAlignment = Enum.TextXAlignment.Left, Parent = eggCard,
 	})
 end
@@ -216,7 +216,7 @@ function Reveal.Start()
 	end
 	local corner = Theme.New("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0.1, 12), Size = UDim2.fromOffset(312, 118), BackgroundTransparency = 1, ZIndex = 3, Parent = cinema })
 	Theme.AutoScale(corner)
-	eggCard = Theme.New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(28, 32, 48), Parent = corner }, { Theme.Corner(6), Theme.Stroke(4) })
+	eggCard = Theme.New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Theme.Dirt, Parent = corner }, { Theme.Corner(6), Theme.Stroke(4) })
 
 	local holder = Theme.New("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.1), Size = UDim2.fromOffset(620, 180), BackgroundTransparency = 1, ZIndex = 6, Parent = gui,

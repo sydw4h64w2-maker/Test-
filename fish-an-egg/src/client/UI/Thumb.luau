@@ -1,13 +1,15 @@
 --!strict
--- 3D-Vorschaubilder für Eier, Pets, Angeln und Gehege (id = Stufe)
+-- 3D-Vorschaubilder für Eier, Pets, Angeln, Gehege (id = Stufe) und Symbole
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Builders = ReplicatedStorage.Shared.Builders
 local Creature = require(Builders.Creature)
 local EggBuilder = require(Builders.EggBuilder)
+local IconShapes = require(Builders.IconShapes)
 local PenBuilder = require(Builders.PenBuilder)
 local PetBuilder = require(Builders.PetBuilder)
 local RodBuilder = require(Builders.RodBuilder)
+local Sculpt = require(Builders.Sculpt)
 
 local Thumb = {}
 
@@ -23,6 +25,16 @@ local function build(kind: string, id: string, silhouette: boolean?): ViewportFr
 	local model: Model
 	if kind == "Egg" then
 		model = EggBuilder.Build(id)
+	elseif kind == "Icon" then
+		local figure = Sculpt.new()
+		IconShapes[id](figure)
+		model = Creature.Assemble("Icon" .. id, figure, function(section)
+			local parts: { BasePart } = {}
+			for _, piece in section.Pieces do
+				table.insert(parts, Creature.Block(piece))
+			end
+			return parts
+		end)
 	elseif kind == "Rod" then
 		model = RodBuilder.Build(id)
 	elseif kind == "Pen" then
@@ -53,10 +65,12 @@ local function build(kind: string, id: string, silhouette: boolean?): ViewportFr
 	local size = high - low
 	local target = (low + high) / 2
 	local distance = math.max(size.Y * 1.12, size.X * 0.98, size.Z * 0.8) / 2 / math.tan(math.rad(FOV / 2)) + size.Z * 0.35
-	if kind == "Pen" then
+	if kind == "Icon" then
+		distance *= 1.24
+	elseif kind == "Pen" then
 		distance = size.X * 1.75
 	end
-	local direction = if kind == "Pen" then Vector3.new(-0.55, 0.62, -1) elseif kind == "Pet" then Vector3.new(-0.62, 0.38, -1) else Vector3.new(-0.3, 0.25, -1)
+	local direction = if kind == "Pen" then Vector3.new(-0.55, 0.62, -1) elseif kind == "Icon" then Vector3.new(-0.42, 0.34, -1) elseif kind == "Pet" then Vector3.new(-0.62, 0.38, -1) else Vector3.new(-0.3, 0.25, -1)
 	camera.CFrame = CFrame.lookAt(target + direction.Unit * distance, target)
 	if kind == "Rod" then
 		-- lange Angeln liegen schräg im Bild, halb von der Seite gesehen

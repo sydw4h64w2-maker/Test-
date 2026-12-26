@@ -911,6 +911,245 @@ return EggBuilder
         </Item>
         <Item class="ModuleScript" referent="10">
           <Properties>
+            <string name="Name">IconShapes</string>
+            <string name="Source"><![CDATA[--!strict
+-- Voxel-Symbole für das UI, gebaut wie die Pets und Eier. Vorderseite zeigt nach -Z.
+local Sculpt = require(script.Parent.Sculpt)
+
+type S = Sculpt.Sculpt
+local rgb, vec = Color3.fromRGB, Vector3.new
+local shade, rot = Sculpt.Shade, Sculpt.Rot
+
+local WOOD, BARK, STRAW = rgb(164, 104, 56), rgb(104, 62, 34), rgb(236, 190, 84)
+local WHITE, RED, GOLD = rgb(255, 250, 238), rgb(228, 64, 54), rgb(255, 200, 52)
+local LEAF, STONE = rgb(98, 190, 62), rgb(150, 156, 170)
+
+local Icons: { [string]: (v: S) -> () } = {}
+
+-- Runde Scheibe aus gestapelten Leisten
+local function disc(v: S, x: number, y: number, z: number, radius: number, depth: number, color: Color3, neon: boolean?)
+	local steps = 7
+	for index = 0, steps - 1 do
+		local h = (index + 0.5) / steps * 2 - 1
+		v:Put(math.sqrt(1 - h * h) * radius * 2, radius * 2 / steps + 0.01, depth, x, y + h * radius, z, color, neon)
+	end
+end
+
+local function bow(v: S, y: number, z: number, color: Color3)
+	for side = -1, 1, 2 do
+		v:Put(1.3, 0.8, 0.6, side * 0.75, y + 0.35, z, color, false, 0, 0, side * 24)
+		v:Put(0.6, 0.36, 0.64, side * 0.8, y + 0.36, z, shade(color, -0.35), false, 0, 0, side * 24)
+	end
+	v:Put(0.6, 0.6, 0.8, 0, y + 0.2, z, shade(color, 0.2))
+end
+
+-- Marktstand mit gestreiftem Dach
+function Icons.Shop(v)
+	v:Put(5, 1.7, 1.8, 0, 0.85, 0, WOOD)
+	for index = -2, 2 do
+		v:Put(0.1, 1.5, 0.1, index, 0.85, -0.91, BARK)
+	end
+	v:Put(5.5, 0.35, 2.3, 0, 1.85, 0, shade(WOOD, 0.25))
+	for side = -1, 1, 2 do
+		v:Put(0.4, 3, 0.4, side * 2.3, 3, 0.5, BARK)
+	end
+	for index = -3, 3 do
+		local color = if index % 2 == 0 then WHITE else RED
+		v:Put(0.86, 0.35, 2.8, index * 0.85, 4.75, -0.2, color, false, 18, 0, 0)
+		v:Put(0.86, 0.75, 0.3, index * 0.85, 4.0, -1.55, shade(color, -0.06))
+	end
+	for index, color in { rgb(70, 160, 240), GOLD, rgb(170, 100, 230) } do -- Ware: kleine Eier
+		v:Put(0.8, 1, 0.8, -2.8 + index * 1.4, 2.5, -0.2, color)
+		v:Put(0.55, 0.3, 0.55, -2.8 + index * 1.4, 3.1, -0.2, shade(color, 0.3))
+	end
+end
+
+-- Zwei Pfeile im Kreis um einen Stern
+function Icons.Rebirth(v)
+	for arrow = 0, 1 do
+		local color = if arrow == 0 then LEAF else rgb(60, 170, 235)
+		for step = 0, 6 do
+			local angle = math.rad(arrow * 180 + 20 + step * 19)
+			v:Box(vec(1, 1, 1.1), CFrame.new(math.cos(angle) * 2.3, 2.8 + math.sin(angle) * 2.3, 0) * CFrame.Angles(0, 0, angle), shade(color, (step % 2) * 0.12))
+		end
+		local angle = math.rad(arrow * 180 + 158)
+		local tip = CFrame.new(math.cos(angle) * 2.3, 2.8 + math.sin(angle) * 2.3, 0) * CFrame.Angles(0, 0, angle)
+		for step = 0, 2 do
+			v:Box(vec(2.3 - step * 0.8, 0.55, 1.15), tip * CFrame.new(0, step * 0.52, 0), shade(color, -0.1))
+		end
+	end
+	for turn = 0, 1 do
+		v:Box(vec(1.5, 1.5, 0.9), CFrame.new(0, 2.8, 0) * rot(0, 0, turn * 45), if turn == 0 then GOLD else shade(GOLD, 0.25))
+	end
+end
+
+-- Aufgeschlagenes Buch mit Pfote
+function Icons.Index(v)
+	for side = -1, 1, 2 do
+		local page = CFrame.new(side * 1.55, 2.4, 0) * rot(0, side * -14, 0)
+		v:Box(vec(3.2, 4.4, 0.4), page * CFrame.new(0, 0, 0.35), rgb(62, 124, 214))
+		v:Box(vec(2.9, 4, 0.5), page, WHITE)
+		v:Box(vec(2.7, 3.8, 0.2), page * CFrame.new(0, 0, -0.25), shade(WHITE, -0.05))
+		if side == 1 then
+			for line = 0, 3 do
+				v:Box(vec(if line == 3 then 1.2 else 2, 0.26, 0.1), page * CFrame.new(if line == 3 then 0.4 else 0, 1.2 - line * 0.75, -0.38), rgb(190, 170, 140))
+			end
+		else
+			local paw = rgb(236, 130, 60)
+			v:Box(vec(1.3, 1, 0.14), page * CFrame.new(0, -0.5, -0.4), paw)
+			for toe = -1, 1 do
+				v:Box(vec(0.5, 0.65, 0.14), page * CFrame.new(toe * 0.68, 0.55 - math.abs(toe) * 0.25, -0.4), paw)
+			end
+		end
+	end
+	v:Put(0.5, 4.5, 0.6, 0, 2.4, 0.3, rgb(44, 92, 170))
+	v:Put(0.5, 1.8, 0.2, 0.9, 0.2, -0.5, RED)
+end
+
+-- Wecker mit Schleife: Geschenke für gespielte Zeit
+function Icons.Rewards(v)
+	disc(v, 0, 2.6, 0, 2.4, 1.3, rgb(240, 146, 44))
+	disc(v, 0, 2.6, -0.3, 1.95, 1.2, WHITE)
+	for tick = 0, 3 do
+		v:Box(vec(0.24, 0.55, 0.12), CFrame.new(0, 2.6, -0.94) * rot(0, 0, tick * 90) * CFrame.new(0, 1.5, 0), BARK)
+	end
+	v:Put(0.32, 1.4, 0.14, 0, 3.2, -1, BARK)
+	v:Put(1.1, 0.32, 0.14, 0.4, 2.6, -1.02, RED)
+	for side = -1, 1, 2 do
+		v:Put(1.2, 0.8, 1, side * 1.6, 4.9, 0, GOLD, false, 0, 0, side * -32)
+		v:Put(0.55, 0.9, 0.7, side * 1.4, 0.3, 0, BARK, false, 0, 0, side * 24)
+	end
+	bow(v, 4.9, -0.2, RED)
+end
+
+-- Geschenk
+function Icons.Daily(v)
+	local box = rgb(150, 92, 226)
+	v:Put(4, 2.9, 3.4, 0, 1.45, 0, box)
+	v:Put(4.5, 0.95, 3.9, 0, 3.3, 0, shade(box, 0.16))
+	v:Put(0.95, 2.95, 3.5, 0, 1.45, 0, GOLD)
+	v:Put(1, 1, 4, 0, 3.32, 0, shade(GOLD, 0.15))
+	v:Put(4.1, 0.6, 3.46, 0, 1.4, 0, GOLD)
+	bow(v, 4.1, 0, GOLD)
+end
+
+-- Nest mit drei Eiern
+function Icons.Eggs(v)
+	for index = 0, 11 do
+		local angle = index / 12 * math.pi * 2
+		v:Box(vec(1.8, 1.1, 0.8), CFrame.new(math.sin(angle) * 2.3, 0.7, math.cos(angle) * 1.7) * CFrame.Angles(0, angle, 0) * rot(0, 0, index % 3 * 9 - 9), shade(STRAW, (index % 3 - 1) * 0.12))
+	end
+	v:Put(4, 0.7, 3, 0, 0.4, 0, shade(STRAW, -0.25))
+	for index, entry in { { -1.3, rgb(255, 176, 120), 0.2 }, { 1.3, rgb(96, 190, 240), 0.2 }, { 0, rgb(150, 220, 90), -0.7 } } :: { { any } } do
+		local x, color, z = entry[1], entry[2], entry[3]
+		for part, size in { { 1.7, 0.5 }, { 2.1, 1.1 }, { 1.75, 0.6 }, { 1.1, 0.4 } } do
+			v:Put(size[1], size[2], size[1], x, ({ 0.95, 1.7, 2.5, 3 })[part] + index % 3 * 0.1, z, shade(color, ({ -0.1, 0, 0.1, 0.25 })[part]))
+		end
+		v:Put(0.45, 0.45, 0.2, x - 0.4, 2, z - 1.02, WHITE)
+		v:Put(0.4, 0.4, 0.2, x + 0.5, 1.5, z - 1.02, WHITE)
+	end
+end
+
+function Icons.Strength(v)
+	v:Put(5, 0.6, 0.6, 0, 2, 0, STONE)
+	for side = -1, 1, 2 do
+		v:Put(0.9, 3.6, 2.8, side * 1.7, 2, 0, RED)
+		v:Put(0.95, 2.8, 3.6, side * 1.7, 2, 0, shade(RED, 0.1))
+		v:Put(0.7, 2.6, 2, side * 2.5, 2, 0, rgb(70, 74, 92))
+		v:Put(0.4, 0.9, 0.9, side * 3, 2, 0, GOLD)
+	end
+end
+
+-- Geldbündel mit Münze
+function Icons.Money(v)
+	local bill = rgb(92, 196, 86)
+	for index = 0, 2 do
+		v:Put(5, 0.75, 2.8, index * 0.15, 0.4 + index * 0.85, 0, shade(bill, index * 0.12))
+		v:Put(1.1, 0.8, 2.86, index * 0.15, 0.4 + index * 0.85, 0, WHITE)
+	end
+	disc(v, 1.5, 1.8, -1.8, 1.4, 0.5, GOLD)
+	disc(v, 1.5, 1.8, -1.95, 1, 0.5, shade(GOLD, -0.18))
+	v:Put(0.36, 1.2, 0.2, 1.5, 1.8, -2.22, shade(GOLD, 0.4))
+end
+
+function Icons.Sell(v)
+	local bag = rgb(196, 138, 78)
+	v:Put(4, 2.6, 3, 0, 1.6, 0, bag)
+	v:Put(3.2, 3.6, 2.4, 0, 1.9, 0, shade(bag, 0.06))
+	v:Put(4.4, 1.5, 3.3, 0, 1.3, 0, shade(bag, -0.05))
+	v:Put(1.9, 0.5, 1.7, 0, 3.9, 0, RED)
+	v:Put(2.6, 0.8, 2.2, 0, 4.5, 0, bag)
+	disc(v, 0, 1.8, -1.55, 1.05, 0.4, GOLD)
+	v:Put(0.34, 1.2, 0.2, 0, 1.8, -1.8, BARK)
+	v:Put(0.8, 0.3, 0.2, 0, 2.1, -1.8, BARK)
+	v:Put(0.8, 0.3, 0.2, 0, 1.5, -1.8, BARK)
+end
+
+-- Kleiner Stall hinter dem Zaun
+function Icons.Gehege(v)
+	v:Put(5.8, 0.6, 4.4, 0, 0.3, 0, LEAF)
+	v:Put(5.8, 0.5, 4.4, 0, -0.2, 0, WOOD)
+	v:Put(3, 2.2, 2.2, 0, 1.7, 0.8, RED)
+	for step = 0, 3 do
+		v:Put(3.8 - step, 0.5, 2.7, 0, 3 + step * 0.45, 0.8, shade(BARK, step * 0.08))
+	end
+	v:Put(1.1, 1.5, 0.2, 0, 1.35, -0.35, WHITE)
+	v:Put(0.8, 1.2, 0.2, 0, 1.25, -0.42, BARK)
+	for index = -2, 2 do
+		if index ~= 0 then
+			v:Put(0.45, 1.5, 0.45, index * 1.25, 1.2, -1.8, WHITE)
+		end
+	end
+	for side = -1, 1, 2 do
+		v:Put(1.9, 0.3, 0.3, side * 1.9, 1.4, -1.8, WHITE)
+	end
+end
+
+function Icons.Store(v)
+	local gem = rgb(70, 200, 245)
+	for step, width in { 3.4, 4.6, 5.2, 4, 2.8, 1.5 } do
+		v:Put(width, 0.72, width * 0.5, 0, 4.5 - step * 0.7, 0, shade(gem, 0.35 - step * 0.09))
+	end
+	v:Put(1.6, 1.4, 0.2, -0.7, 3.1, -1.35, shade(gem, 0.7))
+	v:Put(0.5, 0.5, 0.2, 1.4, 2.5, -1.25, WHITE)
+end
+
+-- Schatztruhe, randvoll mit Gold
+function Icons.Chest(v)
+	v:Put(4.8, 2.2, 3, 0, 1.1, 0, WOOD)
+	v:Put(4.3, 0.7, 2.5, 0, 2.4, 0, GOLD)
+	for index = 0, 6 do
+		v:Put(0.8, 0.5, 0.8, -1.7 + index * 0.57, 2.8 + index % 3 * 0.12, index % 2 * 0.8 - 0.6, shade(GOLD, index % 2 * 0.3), false, 0, index * 30, 12)
+	end
+	for step = 0, 2 do
+		v:Put(4.8, 0.7, 2.6 - step * 0.6, 0, 3.4 + step * 0.55, 1.7 + step * 0.35, shade(WOOD, step * 0.1), false, -25, 0, 0)
+	end
+	for side = -1, 1, 2 do
+		v:Put(0.6, 2.3, 3.1, side * 1.9, 1.1, 0, GOLD)
+	end
+	v:Put(1, 1.1, 0.3, 0, 1.7, -1.55, GOLD)
+	v:Put(0.3, 0.5, 0.2, 0, 1.6, -1.75, BARK)
+end
+
+function Icons.Check(v)
+	v:Put(1, 2.4, 1, 1.2, 1.3, 0, WHITE, false, 0, 0, -45)
+	v:Put(1, 4.6, 1, -0.8, 2.1, 0, WHITE, false, 0, 0, 40)
+end
+
+function Icons.Star(v)
+	for turn = 0, 4 do
+		local frame = CFrame.new(0, 2.6, 0) * rot(0, 0, turn * 72)
+		v:Box(vec(1.7, 1.6, 0.9 + turn * 0.02), frame * CFrame.new(0, 0.8, 0), GOLD)
+		v:Box(vec(0.95, 1, 0.8 + turn * 0.02), frame * CFrame.new(0, 1.9, 0), shade(GOLD, 0.2))
+	end
+end
+
+return Icons
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="11">
+          <Properties>
             <string name="Name">PenBuilder</string>
             <string name="Source"><![CDATA[--!strict
 -- Baut die Gehege: Form aus PenShapes, Masse aus Config/Pen.luau und Config/Map.luau.
@@ -975,7 +1214,7 @@ return PenBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="11">
+        <Item class="ModuleScript" referent="12">
           <Properties>
             <string name="Name">PenShapes</string>
             <string name="Source"><![CDATA[--!strict
@@ -2386,7 +2625,7 @@ return Shapes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="12">
+        <Item class="ModuleScript" referent="13">
           <Properties>
             <string name="Name">PetBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -2445,7 +2684,7 @@ return PetBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="13">
+        <Item class="ModuleScript" referent="14">
           <Properties>
             <string name="Name">PetParts</string>
             <string name="Source"><![CDATA[--!strict
@@ -2773,11 +3012,11 @@ return K
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="14">
+        <Item class="Folder" referent="15">
           <Properties>
             <string name="Name">Pets</string>
           </Properties>
-          <Item class="ModuleScript" referent="15">
+          <Item class="ModuleScript" referent="16">
             <Properties>
               <string name="Name">Candy</string>
               <string name="Source"><![CDATA[--!strict
@@ -3100,7 +3339,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="16">
+          <Item class="ModuleScript" referent="17">
             <Properties>
               <string name="Name">Cosmos</string>
               <string name="Source"><![CDATA[--!strict
@@ -3525,7 +3764,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="17">
+          <Item class="ModuleScript" referent="18">
             <Properties>
               <string name="Name">Crystal</string>
               <string name="Source"><![CDATA[--!strict
@@ -3910,7 +4149,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="18">
+          <Item class="ModuleScript" referent="19">
             <Properties>
               <string name="Name">Desert</string>
               <string name="Source"><![CDATA[--!strict
@@ -4284,7 +4523,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="19">
+          <Item class="ModuleScript" referent="20">
             <Properties>
               <string name="Name">Meadow</string>
               <string name="Source"><![CDATA[--!strict
@@ -4595,7 +4834,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="20">
+          <Item class="ModuleScript" referent="21">
             <Properties>
               <string name="Name">Mushroom</string>
               <string name="Source"><![CDATA[--!strict
@@ -4930,7 +5169,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="21">
+          <Item class="ModuleScript" referent="22">
             <Properties>
               <string name="Name">Reef</string>
               <string name="Source"><![CDATA[--!strict
@@ -5296,7 +5535,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="22">
+          <Item class="ModuleScript" referent="23">
             <Properties>
               <string name="Name">Sakura</string>
               <string name="Source"><![CDATA[--!strict
@@ -5640,7 +5879,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="23">
+          <Item class="ModuleScript" referent="24">
             <Properties>
               <string name="Name">Snow</string>
               <string name="Source"><![CDATA[--!strict
@@ -5969,7 +6208,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="24">
+          <Item class="ModuleScript" referent="25">
             <Properties>
               <string name="Name">Volcano</string>
               <string name="Source"><![CDATA[--!strict
@@ -6357,7 +6596,7 @@ return Pets
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="25">
+        <Item class="ModuleScript" referent="26">
           <Properties>
             <string name="Name">RodBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -6515,7 +6754,7 @@ return RodBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="26">
+        <Item class="ModuleScript" referent="27">
           <Properties>
             <string name="Name">RodShapes</string>
             <string name="Source"><![CDATA[--!strict
@@ -7304,7 +7543,7 @@ return Shapes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="27">
+        <Item class="ModuleScript" referent="28">
           <Properties>
             <string name="Name">Sculpt</string>
             <string name="Source"><![CDATA[--!strict
@@ -7500,7 +7739,7 @@ return Sculpt
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="28">
+      <Item class="ModuleScript" referent="29">
         <Properties>
           <string name="Name">Config</string>
           <string name="Source"><![CDATA[--!strict
@@ -7521,7 +7760,7 @@ return {
 }
 ]]></string>
         </Properties>
-        <Item class="ModuleScript" referent="29">
+        <Item class="ModuleScript" referent="30">
           <Properties>
             <string name="Name">Eggs</string>
             <string name="Source"><![CDATA[--!strict
@@ -7597,7 +7836,7 @@ return Eggs
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="30">
+        <Item class="ModuleScript" referent="31">
           <Properties>
             <string name="Name">Game</string>
             <string name="Source"><![CDATA[--!strict
@@ -7668,7 +7907,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="31">
+        <Item class="ModuleScript" referent="32">
           <Properties>
             <string name="Name">Map</string>
             <string name="Source"><![CDATA[--!strict
@@ -7732,7 +7971,7 @@ return Map
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="32">
+        <Item class="ModuleScript" referent="33">
           <Properties>
             <string name="Name">Movement</string>
             <string name="Source"><![CDATA[--!strict
@@ -7770,7 +8009,7 @@ return { Gaits = Gaits, Pets = Pets }
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="33">
+        <Item class="ModuleScript" referent="34">
           <Properties>
             <string name="Name">Pen</string>
             <string name="Source"><![CDATA[--!strict
@@ -7803,7 +8042,7 @@ return Levels
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="34">
+        <Item class="ModuleScript" referent="35">
           <Properties>
             <string name="Name">Pets</string>
             <string name="Source"><![CDATA[--!strict
@@ -7917,7 +8156,7 @@ return Pets
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="35">
+        <Item class="ModuleScript" referent="36">
           <Properties>
             <string name="Name">Rarities</string>
             <string name="Source"><![CDATA[--!strict
@@ -7945,7 +8184,7 @@ return Rarities
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="36">
+        <Item class="ModuleScript" referent="37">
           <Properties>
             <string name="Name">Rewards</string>
             <string name="Source"><![CDATA[--!strict
@@ -7976,7 +8215,7 @@ return Rewards
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="37">
+        <Item class="ModuleScript" referent="38">
           <Properties>
             <string name="Name">Rods</string>
             <string name="Source"><![CDATA[--!strict
@@ -8018,7 +8257,7 @@ return Rods
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="38">
+        <Item class="ModuleScript" referent="39">
           <Properties>
             <string name="Name">Sounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -8042,7 +8281,7 @@ return Sounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="39">
+        <Item class="ModuleScript" referent="40">
           <Properties>
             <string name="Name">Store</string>
             <string name="Source"><![CDATA[--!strict
@@ -8065,7 +8304,7 @@ return Store
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="40">
+        <Item class="ModuleScript" referent="41">
           <Properties>
             <string name="Name">Zones</string>
             <string name="Source"><![CDATA[--!strict
@@ -8142,7 +8381,7 @@ return Zones
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="41">
+      <Item class="ModuleScript" referent="42">
         <Properties>
           <string name="Name">Format</string>
           <string name="Source"><![CDATA[--!strict
@@ -8209,7 +8448,7 @@ return Format
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="42">
+      <Item class="ModuleScript" referent="43">
         <Properties>
           <string name="Name">Formulas</string>
           <string name="Source"><![CDATA[--!strict
@@ -8398,7 +8637,7 @@ return Formulas
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="43">
+      <Item class="ModuleScript" referent="44">
         <Properties>
           <string name="Name">Net</string>
           <string name="Source"><![CDATA[--!strict
@@ -8456,7 +8695,7 @@ return Net
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="44">
+      <Item class="ModuleScript" referent="45">
         <Properties>
           <string name="Name">PetPath</string>
           <string name="Source"><![CDATA[--!strict
@@ -8805,26 +9044,26 @@ return PetPath
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="45">
+      <Item class="ModuleScript" referent="46">
         <Properties>
           <string name="Name">TextFont</string>
           <string name="Source"><![CDATA[--!strict
 -- Eine Schrift für UI, Schilder und Namen über den Pets
-return Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Heavy)
+return Font.new("rbxasset://fonts/families/FredokaOne.json")
 ]]></string>
         </Properties>
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="46">
+  <Item class="ServerScriptService" referent="47">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="47">
+    <Item class="Folder" referent="48">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="48">
+      <Item class="ModuleScript" referent="49">
         <Properties>
           <string name="Name">Bake</string>
           <string name="Source"><![CDATA[--!strict
@@ -8978,7 +9217,7 @@ return Bake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="49">
+      <Item class="ModuleScript" referent="50">
         <Properties>
           <string name="Name">CharacterService</string>
           <string name="Source"><![CDATA[--!strict
@@ -9084,7 +9323,7 @@ return CharacterService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="50">
+      <Item class="ModuleScript" referent="51">
         <Properties>
           <string name="Name">CreatureBake</string>
           <string name="Source"><![CDATA[--!strict
@@ -9228,7 +9467,7 @@ return CreatureBake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="51">
+      <Item class="ModuleScript" referent="52">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[--!strict
@@ -9561,7 +9800,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="52">
+      <Item class="ModuleScript" referent="53">
         <Properties>
           <string name="Name">EconomyService</string>
           <string name="Source"><![CDATA[--!strict
@@ -9785,7 +10024,7 @@ return EconomyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="53">
+      <Item class="ModuleScript" referent="54">
         <Properties>
           <string name="Name">FishingService</string>
           <string name="Source"><![CDATA[--!strict
@@ -9939,7 +10178,7 @@ return FishingService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="54">
+      <Item class="ModuleScript" referent="55">
         <Properties>
           <string name="Name">Loot</string>
           <string name="Source"><![CDATA[--!strict
@@ -9974,7 +10213,7 @@ return Loot
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="55">
+      <Item class="Script" referent="56">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -10018,7 +10257,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="56">
+      <Item class="ModuleScript" referent="57">
         <Properties>
           <string name="Name">MapBuilder</string>
           <string name="Source"><![CDATA[--!strict
@@ -10610,7 +10849,7 @@ return MapBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="57">
+      <Item class="ModuleScript" referent="58">
         <Properties>
           <string name="Name">PenService</string>
           <string name="Source"><![CDATA[--!strict
@@ -11180,7 +11419,7 @@ return PenService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="58">
+      <Item class="ModuleScript" referent="59">
         <Properties>
           <string name="Name">Remotes</string>
           <string name="Source"><![CDATA[--!strict
@@ -11234,7 +11473,7 @@ return Remotes
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="59">
+      <Item class="ModuleScript" referent="60">
         <Properties>
           <string name="Name">RewardService</string>
           <string name="Source"><![CDATA[--!strict
@@ -11323,7 +11562,7 @@ return RewardService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="60">
+      <Item class="ModuleScript" referent="61">
         <Properties>
           <string name="Name">Scenery</string>
           <string name="Source"><![CDATA[--!strict
@@ -12459,7 +12698,7 @@ return Scenery
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="61">
+      <Item class="ModuleScript" referent="62">
         <Properties>
           <string name="Name">StoreService</string>
           <string name="Source"><![CDATA[--!strict
@@ -12548,26 +12787,26 @@ return StoreService
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="62">
+  <Item class="SoundService" referent="63">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="63">
+  <Item class="StarterPlayer" referent="64">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <float name="CharacterWalkSpeed">26</float>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="64">
+    <Item class="StarterPlayerScripts" referent="65">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="65">
+      <Item class="Folder" referent="66">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="66">
+        <Item class="ModuleScript" referent="67">
           <Properties>
             <string name="Name">Ambience</string>
             <string name="Source"><![CDATA[--!strict
@@ -12646,7 +12885,7 @@ return Ambience
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="67">
+        <Item class="ModuleScript" referent="68">
           <Properties>
             <string name="Name">CastVisuals</string>
             <string name="Source"><![CDATA[--!strict
@@ -12859,7 +13098,7 @@ return CastVisuals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="68">
+        <Item class="ModuleScript" referent="69">
           <Properties>
             <string name="Name">FishingController</string>
             <string name="Source"><![CDATA[--!strict
@@ -13048,7 +13287,7 @@ return FishingController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="69">
+        <Item class="ModuleScript" referent="70">
           <Properties>
             <string name="Name">Hotbar</string>
             <string name="Source"><![CDATA[--!strict
@@ -13160,6 +13399,9 @@ render = function()
 			child:Destroy()
 		end
 	end
+	for index = #stacks + 1, SLOTS do -- leere Fächer
+		Theme.Box(Theme.Bark, { Name = "Empty", Size = UDim2.fromOffset(SIZE, SIZE), BackgroundTransparency = 0.25, LayoutOrder = index, Parent = bar })
+	end
 	for index, stack in stacks do
 		local info = (Config :: any)[stack.Kind .. "s"][stack.Id]
 		local active = selected ~= nil and keyOf(selected) == keyOf(stack)
@@ -13170,8 +13412,8 @@ render = function()
 			end,
 		})
 		slot.Name = "Slot" .. index
-		;(slot:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = if active then Theme.White else Color3.new()
-		Thumb.New(stack.Kind, stack.Id, { Size = UDim2.new(1, -8, 1, -8), Position = UDim2.fromOffset(4, 4), ZIndex = 2, Parent = slot })
+		;(slot:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = if active then Theme.White else Theme.Ink
+		Thumb.New(stack.Kind, stack.Id, { Size = UDim2.new(1, -8, 1, -8), Position = UDim2.fromOffset(4, 1), ZIndex = 2, Parent = slot })
 		Theme.Text({ Text = tostring(index), Size = UDim2.fromOffset(16, 18), Position = UDim2.fromOffset(4, 2), Outline = 2, ZIndex = 5, Parent = slot })
 		if #stack.Uids > 1 then
 			Theme.Text({ Text = "x" .. #stack.Uids, Size = UDim2.fromOffset(34, 20), Position = UDim2.new(1, -36, 1, -22), Outline = 2, ZIndex = 5, Parent = slot })
@@ -13321,11 +13563,13 @@ end
 function Hotbar.Start()
 	local hud = Players.LocalPlayer:WaitForChild("PlayerGui"):WaitForChild("Hud")
 	local holder = Theme.New("Frame", {
-		Name = "Hotbar", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -8),
+		Name = "Hotbar", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -18),
 		Size = UDim2.fromOffset(SLOTS * (SIZE + 6), SIZE), BackgroundTransparency = 1, Parent = hud,
 	})
 	Theme.AutoScale(holder)
-	hint = Theme.Text({ Text = "", Size = UDim2.new(1, 120, 0, 34), Position = UDim2.fromOffset(-60, -104), Visible = false, Outline = 4, Parent = holder })
+	hint = Theme.Text({ Text = "", Size = UDim2.new(1, 120, 0, 34), Position = UDim2.fromOffset(-60, -78), Visible = false, Outline = 4, Parent = holder })
+	local tray = Theme.Box(Theme.Wood, { Size = UDim2.new(1, 14, 1, 20), Position = UDim2.fromOffset(-7, -8), Parent = holder }, 5, 4)
+	Theme.Specks(tray, 12, Theme.Ink, 6)
 	bar = Theme.New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = holder }, {
 		Theme.New("UIListLayout", {
 			FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6),
@@ -13375,7 +13619,7 @@ return Hotbar
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="70">
+        <Item class="LocalScript" referent="71">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -13412,7 +13656,7 @@ Net.Events.Notify.OnClientEvent:Connect(Hud.Toast)
 Net.Events.EggCaught.OnClientEvent:Connect(function(eggId: string)
 	local egg = Config.Eggs[eggId]
 	Sfx.Play("Catch")
-	Hud.Toast(`🥚 {egg.Name} geangelt!`, "Success")
+	Hud.Toast(`{egg.Name} geangelt!`, "Success")
 end)
 
 Net.Events.PetHatched.OnClientEvent:Connect(function(result)
@@ -13425,7 +13669,7 @@ end)
 
 Net.Events.Announce.OnClientEvent:Connect(function(playerName: string, petId: string, chance: number)
 	local pet = Config.Pets[petId]
-	Hud.Toast(`🌟 {playerName}: {pet.Name} ({Config.Rarities[pet.Rarity].Name}, {Format.Odds(chance)})`, "Info")
+	Hud.Toast(`{playerName}: {pet.Name} ({Config.Rarities[pet.Rarity].Name}, {Format.Odds(chance)})`, "Info")
 end)
 
 -- Stände auf der Map öffnen ihr Fenster
@@ -13438,7 +13682,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="71">
+        <Item class="ModuleScript" referent="72">
           <Properties>
             <string name="Name">Sfx</string>
             <string name="Source"><![CDATA[--!strict
@@ -13469,7 +13713,7 @@ return Sfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="72">
+        <Item class="ModuleScript" referent="73">
           <Properties>
             <string name="Name">State</string>
             <string name="Source"><![CDATA[--!strict
@@ -13530,15 +13774,15 @@ return State
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="73">
+        <Item class="Folder" referent="74">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="74">
+          <Item class="ModuleScript" referent="75">
             <Properties>
               <string name="Name">Hud</string>
               <string name="Source"><![CDATA[--!strict
--- Dauerhafte Anzeige: Schnellzugriffe oben, Menü links, Aktionen unten, Geld & Kraft unten links.
+-- Dauerhafte Anzeige: Menü links, Pets und Eier rechts, Aktionen unten, Geld & Kraft unten links.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -13549,6 +13793,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local Sfx = require(script.Parent.Parent.Sfx)
 local State = require(script.Parent.Parent.State)
 local Theme = require(script.Parent.Theme)
+local Thumb = require(script.Parent.Thumb)
 
 local Hud = {}
 
@@ -13565,27 +13810,22 @@ local function addBadge(button: GuiObject, name: string)
 	badges[name] = badge
 end
 
--- Quadratischer Baustein-Knopf mit grossem Icon und Beschriftung an der Unterkante
-local function tile(name: string, icon: string, color: Color3, size: number, onClick: () -> ()): TextButton
-	local button = Theme.Button({ Color = color, Size = UDim2.fromOffset(size, size), OnClick = onClick })
+-- Knopf als Stück Insel: Erdblock mit Graskante, darauf ein 3D-Symbol
+local function tile(name: string, text: string, kind: string, id: string, size: number, order: number, parent: Instance)
+	local button = Theme.Button({
+		Color = Theme.Dirt, Size = UDim2.fromOffset(size, size), LayoutOrder = order, Parent = parent,
+		OnClick = function()
+			openPanel(name)
+		end,
+	})
 	button.Name = name
-	Theme.Studs(button, 3, 3)
-	Theme.Text({ Text = icon, Size = UDim2.fromScale(0.7, 0.62), Position = UDim2.fromScale(0.15, 0.05), Outline = false, ZIndex = 3, Parent = button })
+	Theme.Specks(button, 6, Theme.Ink, 6)
+	Theme.Grass(button, 6, size * 0.2, 0)
+	Thumb.New(kind, id, { Size = UDim2.fromScale(1.16, 1.02), Position = UDim2.fromScale(-0.08, -0.22), ZIndex = 3, Parent = button })
 	local label = button:FindFirstChild("Label") :: TextLabel
-	label.Text = name
-	label.Size = UDim2.fromScale(1.04, 0.29)
-	label.Position = UDim2.fromScale(-0.02, 0.67)
-	addBadge(button, name)
-	return button
-end
-
--- Runder Knopf mit Beschriftung darunter
-local function round(name: string, text: string, icon: string, color: Color3, size: number, parent: Instance, order: number, onClick: () -> ())
-	local holder = Theme.New("Frame", { Size = UDim2.fromOffset(size + 20, size + 28), BackgroundTransparency = 1, LayoutOrder = order, Parent = parent })
-	local button = Theme.Button({ Color = color, Size = UDim2.fromOffset(size, size), Position = UDim2.fromOffset(10, 0), OnClick = onClick, Radius = size / 2, Parent = holder })
-	button.Name = name
-	Theme.Text({ Text = icon, Size = UDim2.fromScale(0.62, 0.62), Position = UDim2.fromScale(0.19, 0.17), Outline = false, ZIndex = 3, Parent = button })
-	Theme.Text({ Text = text, Size = UDim2.new(1, 0, 0, 24), Position = UDim2.new(0, 0, 0, size + 4), Outline = 3, Parent = holder })
+	label.Text = text
+	label.Size = UDim2.fromScale(1.02, 0.27)
+	label.Position = UDim2.fromScale(-0.01, 0.65)
 	addBadge(button, name)
 end
 
@@ -13627,27 +13867,19 @@ function Hud.Call(name: string, ...: any): (boolean, any?)
 	return ok, result
 end
 
--- Zahl ohne Kasten: Icon, grosser farbiger Wert, daneben kleiner Zusatz
+-- Holzschild mit 3D-Symbol, grossem Wert und kleinem Zusatz darunter
 local function statRow(parent: Instance, icon: string, color: Color3, order: number, onPlus: () -> ()): (TextLabel, TextLabel)
-	local row = Theme.New("Frame", { Size = UDim2.fromOffset(430, 44), BackgroundTransparency = 1, LayoutOrder = order, Parent = parent })
-	Theme.Text({ Text = icon, Size = UDim2.fromOffset(44, 40), Position = UDim2.fromOffset(0, 2), Outline = false, Parent = row })
-	Theme.Button({ Text = "+", Color = Theme.Blue, Size = UDim2.fromOffset(28, 28), Position = UDim2.fromOffset(50, 8), OnClick = onPlus, TextInset = 0, Radius = 6, Parent = row })
-	local function text(size: number, tint: Color3, slot: number): TextLabel
+	local row = Theme.Box(Theme.Wood, { Size = UDim2.fromOffset(300, 58), LayoutOrder = order, Parent = parent }, 5, 4)
+	Theme.Specks(row, 7, Theme.Ink, 5)
+	Thumb.New("Icon", icon, { Size = UDim2.fromOffset(70, 70), Position = UDim2.fromOffset(-10, -9), ZIndex = 3, Parent = row })
+	local function text(size: number, tint: Color3, y: number, outline: number): TextLabel
 		return Theme.Text({
-			Size = UDim2.fromOffset(0, size), AutomaticSize = Enum.AutomaticSize.X, TextScaled = false, TextWrapped = false, TextSize = size,
-			TextColor3 = tint, Outline = if size > 25 then 3.5 else 2.5, LayoutOrder = slot, Parent = nil,
+			Text = "", Size = UDim2.new(1, -112, 0, size), Position = UDim2.fromOffset(62, y), TextColor3 = tint, Outline = outline,
+			TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3, Parent = row,
 		})
 	end
-	local line = Theme.New("Frame", { Size = UDim2.new(1, -90, 1, 0), Position = UDim2.fromOffset(90, 0), BackgroundTransparency = 1, Parent = row }, {
-		Theme.New("UIListLayout", {
-			FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 10),
-			VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
-	})
-	local value, sub = text(34, color, 1), text(18, Theme.Yellow, 2)
-	value.Parent = line
-	sub.Parent = line
-	return value, sub
+	Theme.Button({ Text = "+", Color = Theme.Green, Size = UDim2.fromOffset(38, 38), Position = UDim2.new(1, -46, 0, 8), OnClick = onPlus, TextInset = 0, ZIndex = 3, Parent = row })
+	return text(31, color, 2, 3), text(17, Theme.White, 33, 2)
 end
 
 local actionButton: TextButton
@@ -13679,103 +13911,59 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 		})
 	end
 
-	-- oben: Schnellreisen
-	local top = Theme.New("Frame", {
-		Name = "Top", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10),
-		Size = UDim2.fromOffset(420, 42), BackgroundTransparency = 1, Parent = gui,
-	}, { layout(Enum.FillDirection.Horizontal, 12) })
-	Theme.AutoScale(top)
-	for index, info in { { "🏠 Base", Theme.Green, "Base" }, { "🎣 Shop", Theme.Blue, "Shop" }, { "💰 Sell", Theme.Red, "Sell" } } :: { { any } } do
-		Theme.Button({
-			Text = info[1], Color = info[2], Size = UDim2.fromOffset(122, 42), TextInset = 0.2, LayoutOrder = index, Parent = top,
-			OnClick = function()
-				if Hud.Call("Teleport", info[3]) and info[3] ~= "Base" then
-					openPanel(info[3])
-				end
-			end,
-		})
-	end
-
 	-- links: Hauptmenü
 	local left = Theme.New("Frame", {
-		Name = "Menu", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 16, 0.42, 0),
-		Size = UDim2.fromOffset(94, 306), BackgroundTransparency = 1, Parent = gui,
-	}, { layout(Enum.FillDirection.Vertical, 12) })
-	Theme.AutoScale(left)
-	for index, info in { { "Store", "💎", Theme.Purple }, { "Index", "📖", Theme.Blue }, { "Rebirth", "♻️", Theme.Orange } } :: { { any } } do
-		local button = tile(info[1], info[2], info[3], 94, function()
-			openPanel(info[1])
-		end)
-		button.LayoutOrder = index
-		button.Parent = left
-	end
-
-	-- rechts: Eier, Rucksack und Gehege
-	local right = Theme.New("Frame", {
-		Name = "Side", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.48, 0),
-		Size = UDim2.fromOffset(130, 366), BackgroundTransparency = 1, Parent = gui,
+		Name = "Menu", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 18, 0.4, 0),
+		Size = UDim2.fromOffset(80, 456), BackgroundTransparency = 1, Parent = gui,
 	}, { layout(Enum.FillDirection.Vertical, 14) })
-	Theme.AutoScale(right)
-	round("Eier", "Eier", "🥚", Theme.Orange, 84, right, 1, function()
-		openPanel("Eier")
-	end)
-	round("Rucksack", "Rucksack", "🎒", Theme.Teal, 84, right, 2, function()
-		openPanel("Rucksack")
-	end)
-	round("Gehege", "Gehege", "🏡", Theme.Green, 84, right, 3, function()
-		openPanel("Gehege")
-	end)
+	Theme.AutoScale(left)
+	tile("Shop", "Shop", "Icon", "Shop", 80, 1, left)
+	tile("Rebirth", "Rebirth", "Icon", "Rebirth", 80, 2, left)
+	tile("Index", "Index", "Icon", "Index", 80, 3, left)
+	tile("Rewards", "Stunden", "Icon", "Rewards", 80, 4, left)
+	tile("Daily", "Täglich", "Icon", "Daily", 80, 5, left)
 
-	-- oben rechts: Geschenke
-	local gifts = Theme.New("Frame", {
-		Name = "Gifts", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 8),
-		Size = UDim2.fromOffset(170, 84), BackgroundTransparency = 1, Parent = gui,
-	}, { layout(Enum.FillDirection.Horizontal, 2) })
-	Theme.AutoScale(gifts)
-	round("Rewards", "Rewards", "🎁", Theme.Red, 54, gifts, 1, function()
-		openPanel("Rewards")
-	end)
-	round("Daily", "Daily", "📅", Theme.Orange, 54, gifts, 2, function()
-		openPanel("Daily")
-	end)
+	-- rechts: Pets und Eier
+	local right = Theme.New("Frame", {
+		Name = "Side", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -20, 0.42, 0),
+		Size = UDim2.fromOffset(112, 250), BackgroundTransparency = 1, Parent = gui,
+	}, { layout(Enum.FillDirection.Vertical, 26) })
+	Theme.AutoScale(right)
+	tile("Pets", "Pets", "Pet", "Penguin", 112, 1, right)
+	tile("Eier", "Eier", "Icon", "Eggs", 112, 2, right)
 
 	-- unten Mitte: grosser Angel-Knopf mit Ei
 	local action = Theme.New("Frame", {
-		Name = "Action", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -84),
+		Name = "Action", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -104),
 		Size = UDim2.fromOffset(340, 96), BackgroundTransparency = 1, Parent = gui,
 	})
 	Theme.AutoScale(action)
-	actionButton = Theme.Button({ Text = "", Color = Color3.fromRGB(245, 168, 62), Size = UDim2.fromScale(1, 1), OnClick = onAction, Visible = false, Parent = action })
-	Theme.Studs(actionButton, 10, 3)
+	actionButton = Theme.Button({ Text = "", Color = Theme.Orange, Size = UDim2.fromScale(1, 1), OnClick = onAction, Visible = false, Parent = action })
+	Theme.Specks(actionButton, 9, Theme.White, 8)
 	local label = actionButton:FindFirstChild("Label") :: TextLabel
 	label.Size = UDim2.new(1, -112, 0.62, 0)
 	label.Position = UDim2.new(0, 98, 0.12, 0)
 	;(label:FindFirstChildOfClass("UIStroke") :: UIStroke).Thickness = 5
-	-- glattes Ei, das über den Knopf hinausragt
-	Theme.New("Frame", { Size = UDim2.fromOffset(92, 118), Position = UDim2.fromOffset(-14, -26), BackgroundColor3 = Theme.White, Rotation = -10, ZIndex = 5, Parent = actionButton }, {
-		Theme.New("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
-		Theme.Stroke(5),
-		Theme.New("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(255, 196, 150), Color3.fromRGB(242, 132, 84)), Rotation = 90 }),
-		Theme.New("Frame", { Size = UDim2.fromOffset(16, 30), Position = UDim2.fromOffset(20, 20), BackgroundColor3 = Theme.White, BackgroundTransparency = 0.35, Rotation = 24, ZIndex = 6 }, { Theme.Corner(8) }),
-	})
+	-- echtes Ei aus dem Spiel, das über den Knopf hinausragt
+	Thumb.New("Egg", "MeadowEgg", { Size = UDim2.fromOffset(136, 136), Position = UDim2.fromOffset(-30, -38), Rotation = -10, ZIndex = 5, Parent = actionButton })
 
 	-- unten links: Kraft und Geld
 	local stats = Theme.New("Frame", {
-		Name = "Stats", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 16, 1, -18),
-		Size = UDim2.fromOffset(430, 94), BackgroundTransparency = 1, Parent = gui,
+		Name = "Stats", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 18, 1, -14),
+		Size = UDim2.fromOffset(300, 130), BackgroundTransparency = 1, Parent = gui,
 	}, {
-		Theme.New("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }),
+		Theme.New("UIListLayout", { Padding = UDim.new(0, 12), SortOrder = Enum.SortOrder.LayoutOrder }),
 	})
 	Theme.AutoScale(stats)
-	local strength, reach = statRow(stats, "💪", Theme.Orange, 1, function()
+	local strength, reach = statRow(stats, "Strength", Theme.Yellow, 1, function()
 		openPanel("Training")
 	end)
-	local money, income = statRow(stats, "💵", Theme.Money, 2, function()
+	local money, income = statRow(stats, "Money", Theme.Money, 2, function()
 		openPanel("Store")
 	end)
 
 	toasts = Theme.New("Frame", {
-		Name = "Toasts", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 66),
+		Name = "Toasts", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 16),
 		Size = UDim2.fromOffset(480, 300), BackgroundTransparency = 1, Parent = gui,
 	}, {
 		Theme.New("UIListLayout", { Padding = UDim.new(0, 8), HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }),
@@ -13829,11 +14017,11 @@ return Hud
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="75">
+          <Item class="ModuleScript" referent="76">
             <Properties>
               <string name="Name">Panels</string>
               <string name="Source"><![CDATA[--!strict
--- Alle Fenster: Shop, Verkauf, Eier, Rucksack, Training, Gehege, Index, Rebirth, Rewards, Daily, Store.
+-- Alle Fenster: Shop, Verkauf, Eier, Pets, Training, Gehege, Index, Rebirth, Rewards, Daily, Store.
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13848,7 +14036,7 @@ local State = require(script.Parent.Parent.State)
 local Theme = require(script.Parent.Theme)
 local Thumb = require(script.Parent.Thumb)
 
-type PanelInfo = { Title: string, Color: Color3, Keys: { string }, Render: (ScrollingFrame) -> () }
+type PanelInfo = { Title: string, Icon: string, Color: Color3, Keys: { string }, Render: (ScrollingFrame) -> () }
 
 local Panels = {}
 
@@ -13859,6 +14047,7 @@ local window: Frame
 local windowScale: UIScale
 local titleBar: Frame
 local titleLabel: TextLabel
+local titleIcon: ViewportFrame?
 local body: ScrollingFrame
 local current: string? = nil
 local tab: { [string]: string } = {} -- gewählter Reiter je Fenster
@@ -13917,7 +14106,7 @@ local function grid(parent: Instance, order: number, width: number, height: numb
 end
 
 local function note(parent: Instance, order: number, text: string, height: number?)
-	return Theme.Text({ Text = text, Size = UDim2.new(1, -30, 0, height or 26), LayoutOrder = order, TextColor3 = Color3.fromRGB(205, 212, 235), Outline = 1.5, Parent = parent })
+	return Theme.Text({ Text = text, Size = UDim2.new(1, -30, 0, height or 26), LayoutOrder = order, TextColor3 = Theme.Bark, Outline = false, Parent = parent })
 end
 
 local function button(parent: Instance, text: string, color: Color3, size: UDim2, position: UDim2, onClick: () -> ()): TextButton
@@ -13930,10 +14119,22 @@ local function priceButton(parent: Instance, text: string, cost: number, size: U
 	return result
 end
 
+local REWARD_ICONS = { ["💵"] = "Money", ["💸"] = "Money", ["💰"] = "Sell", ["💪"] = "Strength", ["🏋️"] = "Strength", ["👑"] = "Chest" }
+
+-- 3D-Bild einer Belohnung: das echte Ei oder ein Symbol
+local function rewardThumb(reward: any, props: { [string]: any })
+	if reward.Egg then
+		Thumb.New("Egg", reward.Egg, props)
+	else
+		Thumb.New("Icon", REWARD_ICONS[reward.Icon] or "Daily", props)
+	end
+end
+
 -- Karte mit 3D-Vorschau, Name und Seltenheitsfarbe
 local function card(parent: Instance, kind: string, id: string, name: string, rarityId: string, order: number, hidden: boolean?): Frame
 	local rarity = Config.Rarities[rarityId]
 	local frame = Theme.Box(rarity.Color, { LayoutOrder = order, Parent = parent }, 8, 3)
+	Theme.New("Frame", { Size = UDim2.new(1, -12, 0, 92), Position = UDim2.fromOffset(6, 7), BackgroundColor3 = Theme.Panel, BackgroundTransparency = 0.35, Parent = frame })
 	Thumb.New(kind, id, { Size = UDim2.new(1, -8, 0, 98), Position = UDim2.fromOffset(4, 4), Parent = frame }, hidden)
 	Theme.Text({ Text = if hidden then "???" else name, Size = UDim2.new(1, -10, 0, 21), Position = UDim2.fromOffset(5, 100), Outline = 2, Parent = frame })
 	return frame
@@ -14004,7 +14205,7 @@ end
 ----------------------------------------------------------------- Angel-Shop
 
 definitions.Shop = {
-	Title = "🎣 Angel-Shop", Color = Theme.Blue, Keys = { "Rods", "EquippedRod" },
+	Title = "Angel-Shop", Icon = "Shop", Color = Theme.Blue, Keys = { "Rods", "EquippedRod" },
 	Render = function(parent)
 		list(parent, 12)
 		note(parent, 0, "Bessere Angeln vervielfachen jeden Trainingsgewinn.")
@@ -14021,7 +14222,7 @@ definitions.Shop = {
 					Hud.Call("EquipRod", rod.Id)
 				end)
 			elseif index > 1 and not data.Rods[Config.Rods[index - 1].Id] then
-				button(frame, "🔒 " .. Format.Money(rod.Price), Theme.Gray, size, position, function()
+				button(frame, "ab " .. Format.Money(rod.Price), Theme.Gray, size, position, function()
 					Hud.Toast("Kaufe zuerst: " .. Config.Rods[index - 1].Name, "Error")
 				end)
 			else
@@ -14036,7 +14237,7 @@ definitions.Shop = {
 ----------------------------------------------------------------- Training
 
 definitions.Training = {
-	Title = "💪 Angelkraft trainieren", Color = Theme.Orange, Keys = { "TrainLevel", "Strength", "EquippedRod", "Rebirths", "Passes" },
+	Title = "Angelkraft trainieren", Icon = "Strength", Color = Theme.Orange, Keys = { "TrainLevel", "Strength", "EquippedRod", "Rebirths", "Passes" },
 	Render = function(parent)
 		list(parent, 14)
 		local data = State.Data
@@ -14045,7 +14246,7 @@ definitions.Training = {
 		local _, zoneIndex = Formulas.ZoneAt(perfect)
 
 		local top = row(parent, 1, 128, Theme.Orange)
-		Theme.Text({ Text = "💪 " .. Format.Short(data.Strength), Size = UDim2.new(1, -20, 0, 52), Position = UDim2.fromOffset(10, 8), Outline = 3.5, Parent = top })
+		Theme.Text({ Text = Format.Short(data.Strength) .. " Kraft", Size = UDim2.new(1, -20, 0, 52), Position = UDim2.fromOffset(10, 8), Outline = 3.5, Parent = top })
 		local rod = Formulas.Rod(data.EquippedRod)
 		Theme.Text({ Text = `{(rod :: any).Name}: x{Format.Short((rod :: any).Multiplier)}  ·  Gesamt: x{Format.Short(multiplier)}`, Size = UDim2.new(1, -20, 0, 24), Position = UDim2.fromOffset(10, 62), Outline = 2, Parent = top })
 		local nextZone = Config.Zones[zoneIndex + 1]
@@ -14068,7 +14269,7 @@ definitions.Training = {
 					-- Preis der kompletten Stufe zeigen, auch wenn das Geld nicht reicht
 					done, cost, gain = Formulas.TrainBatch(data.TrainLevel, math.huge, if amount == math.huge then 1 else amount, multiplier)
 				end
-				title.Text = `{if amount == math.huge then "Max" else "Training"} x{done}   +{Format.Short(gain)} 💪`
+				title.Text = `{if amount == math.huge then "Max" else "Training"} x{done}   +{Format.Short(gain)} Kraft`
 				Theme.SetText(action, Format.Money(cost))
 				Theme.Paint(action, if affordable then Theme.Green else Theme.Gray)
 			end
@@ -14081,20 +14282,20 @@ definitions.Training = {
 ----------------------------------------------------------------- Gehege
 
 definitions.Gehege = {
-	Title = "🏡 Mein Gehege", Color = Theme.Green, Keys = { "PenLevel", "Pets", "Rebirths", "Passes" },
+	Title = "Mein Gehege", Icon = "Gehege", Color = Theme.Green, Keys = { "PenLevel", "Pets", "Rebirths", "Passes" },
 	Render = function(parent)
 		list(parent, 14)
 		local data = State.Data
 		local level, nextLevel = Config.Pen[data.PenLevel], Config.Pen[data.PenLevel + 1]
 		local top = row(parent, 1, 96, Theme.Green)
-		Theme.Text({ Text = `{level.Icon} {level.Name} (Stufe {data.PenLevel}/{#Config.Pen})  ·  +{Format.Money(State.Income())}/s`, Size = UDim2.new(1, -20, 0, 42), Position = UDim2.fromOffset(10, 10), Outline = 3, Parent = top })
+		Theme.Text({ Text = `{level.Name} (Stufe {data.PenLevel}/{#Config.Pen})  ·  +{Format.Money(State.Income())}/s`, Size = UDim2.new(1, -20, 0, 42), Position = UDim2.fromOffset(10, 10), Outline = 3, Parent = top })
 		Theme.Text({ Text = `Pets im Gehege: {count(data.Pets, "Slot")} / {level.Slots}`, Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, 58), Outline = 2, Parent = top })
 
 		local lines = {
-			{ "📐 Fläche", `{level.Size} x {level.Size}`, nextLevel and `{nextLevel.Size} x {nextLevel.Size}` },
-			{ "🐾 Pet-Plätze", tostring(level.Slots), nextLevel and tostring(nextLevel.Slots) },
-			{ "🥚 Nester", tostring(level.Nests), nextLevel and tostring(nextLevel.Nests) },
-			{ "💸 Einkommen", "x" .. Format.Short(level.Boost), nextLevel and "x" .. Format.Short(nextLevel.Boost) },
+			{ "Fläche", `{level.Size} x {level.Size}`, nextLevel and `{nextLevel.Size} x {nextLevel.Size}` },
+			{ "Pet-Plätze", tostring(level.Slots), nextLevel and tostring(nextLevel.Slots) },
+			{ "Nester", tostring(level.Nests), nextLevel and tostring(nextLevel.Nests) },
+			{ "Einkommen", "x" .. Format.Short(level.Boost), nextLevel and "x" .. Format.Short(nextLevel.Boost) },
 		} :: { { any } }
 		for index, line in lines do
 			local frame = row(parent, index + 1, 48, Theme.Slate)
@@ -14105,9 +14306,9 @@ definitions.Gehege = {
 		local shown = math.min(data.PenLevel + 1, #Config.Pen)
 		local preview = row(parent, 8, 210, Theme.Slate)
 		Thumb.New("Pen", tostring(shown), { Size = UDim2.new(1, -20, 1, -44), Position = UDim2.fromOffset(10, 38), Parent = preview })
-		Theme.Text({ Text = (if nextLevel then "Nächste Stufe: " else "") .. `{Config.Pen[shown].Icon} {Config.Pen[shown].Name}`, Size = UDim2.new(1, -20, 0, 28), Position = UDim2.fromOffset(10, 8), Outline = 2, TextColor3 = Theme.Yellow, Parent = preview })
+		Theme.Text({ Text = (if nextLevel then "Nächste Stufe: " else "") .. Config.Pen[shown].Name, Size = UDim2.new(1, -20, 0, 28), Position = UDim2.fromOffset(10, 8), Outline = 2, TextColor3 = Theme.Yellow, Parent = preview })
 		local actions = Theme.New("Frame", { Size = UDim2.new(1, -16, 0, 60), BackgroundTransparency = 1, LayoutOrder = 9, Parent = parent })
-		button(actions, "⭐ Beste Pets platzieren", Theme.Purple, UDim2.new(0.5, -8, 1, -4), UDim2.new(), function()
+		button(actions, "Best Pets", Theme.Purple, UDim2.new(0.5, -8, 1, -4), UDim2.new(), function()
 			Hud.Call("PlaceBestPets")
 		end)
 		if nextLevel then
@@ -14120,11 +14321,29 @@ definitions.Gehege = {
 	end,
 }
 
------------------------------------------------------------------ Rucksack
+----------------------------------------------------------------- Eier und Pets
+
+-- Reihe breiter Knöpfe oben im Fenster
+local function shortcuts(parent: Instance, order: number, items: { { any } })
+	local line = Theme.New("Frame", { Size = UDim2.new(1, -16, 0, 54), BackgroundTransparency = 1, LayoutOrder = order, Parent = parent })
+	for index, item in items do
+		button(line, item[1], item[2], UDim2.new(1 / #items, -12, 1, -6), UDim2.new((index - 1) / #items, 6, 0, 2), item[3])
+	end
+end
 
 local function renderEggs(parent: ScrollingFrame)
 	local data = State.Data
 	local nests = Config.Pen[data.PenLevel].Nests
+	shortcuts(parent, 1, {
+		{ "Zum Gehege", Theme.Green, function()
+			Panels.Close()
+			Hud.Call("Teleport", "Base")
+		end },
+		{ "Verkaufen", Theme.Red, function()
+			tab.Sell = "Eier"
+			Panels.Open("Sell")
+		end },
+	})
 	note(parent, 2, `Nester belegt: {count(data.Eggs, "Nest")} / {nests}`)
 	local eggs = sortedEggs()
 	if #eggs == 0 then
@@ -14149,7 +14368,7 @@ local function renderEggs(parent: ScrollingFrame)
 			end)
 			local function update()
 				local left = entry.Item.ReadyAt - os.time()
-				Theme.SetText(action, if left > 0 then "⏳ " .. Format.Time(left) else "Schlüpfen!")
+				Theme.SetText(action, if left > 0 then Format.Time(left) else "Schlüpfen!")
 				Theme.Paint(action, if left > 0 then Theme.Gray else Theme.Yellow)
 			end
 			table.insert(live, update)
@@ -14165,6 +14384,20 @@ end
 
 local function renderPets(parent: ScrollingFrame)
 	local data = State.Data
+	shortcuts(parent, 1, {
+		{ "Best Pets", Theme.Purple, function()
+			if Hud.Call("PlaceBestPets") then
+				Hud.Toast("Deine besten Pets sind im Gehege!", "Success")
+			end
+		end },
+		{ "Gehege ausbauen", Theme.Green, function()
+			Panels.Open("Gehege")
+		end },
+		{ "Verkaufen", Theme.Red, function()
+			tab.Sell = "Pets"
+			Panels.Open("Sell")
+		end },
+	})
 	note(parent, 2, `Im Gehege: {count(data.Pets, "Slot")} / {Config.Pen[data.PenLevel].Slots}`)
 	local pets = sortedPets()
 	if #pets == 0 then
@@ -14172,10 +14405,6 @@ local function renderPets(parent: ScrollingFrame)
 		return
 	end
 	note(parent, 3, "Pet auswählen, dann ins Gehege klicken!")
-	local best = Theme.New("Frame", { Size = UDim2.new(1, -16, 0, 50), BackgroundTransparency = 1, LayoutOrder = 4, Parent = parent })
-	button(best, "⭐ Beste Pets platzieren", Theme.Purple, UDim2.new(0.5, 0, 1, -4), UDim2.fromScale(0.25, 0), function()
-		Hud.Call("PlaceBestPets")
-	end)
 	local cards = grid(parent, 5, 138, 196)
 	for index, entry in pets do
 		if index > MAX_CARDS then
@@ -14198,15 +14427,15 @@ local function renderPets(parent: ScrollingFrame)
 end
 
 definitions.Eier = {
-	Title = "🥚 Eier", Color = Theme.Orange, Keys = { "Eggs", "PenLevel" },
+	Title = "Meine Eier", Icon = "Eggs", Color = Theme.Orange, Keys = { "Eggs", "PenLevel" },
 	Render = function(parent)
 		list(parent, 10)
 		renderEggs(parent)
 	end,
 }
 
-definitions.Rucksack = {
-	Title = "🎒 Rucksack", Color = Theme.Teal, Keys = { "Pets", "PenLevel" },
+definitions.Pets = {
+	Title = "Meine Pets", Icon = "Pet", Color = Theme.Teal, Keys = { "Pets", "PenLevel" },
 	Render = function(parent)
 		list(parent, 10)
 		renderPets(parent)
@@ -14215,13 +14444,13 @@ definitions.Rucksack = {
 
 ----------------------------------------------------------------- Verkauf
 
-tab.Sell = "🥚 Eier"
+tab.Sell = "Eier"
 definitions.Sell = {
-	Title = "💰 Verkaufen", Color = Theme.Red, Keys = { "Eggs", "Pets" },
+	Title = "Verkaufen", Icon = "Sell", Color = Theme.Red, Keys = { "Eggs", "Pets" },
 	Render = function(parent)
 		list(parent, 10)
-		tabs(parent, "Sell", 1, { "🥚 Eier", "🐾 Pets" })
-		local kind = if tab.Sell == "🥚 Eier" then "Egg" else "Pet"
+		tabs(parent, "Sell", 1, { "Eier", "Pets" })
+		local kind = if tab.Sell == "Eier" then "Egg" else "Pet"
 		local bulk = Theme.New("Frame", { Size = UDim2.new(1, -16, 0, 46), BackgroundTransparency = 1, LayoutOrder = 2, Parent = parent })
 		local choices: { { string } } = if kind == "Egg"
 			then { { "Alle normalen", "Common" }, { "Wirklich alle", "Secret" } }
@@ -14267,7 +14496,7 @@ definitions.Sell = {
 
 tab.Index = Config.Zones[1].Name
 definitions.Index = {
-	Title = "📖 Pet-Index", Color = Theme.Blue, Keys = { "Index", "Rebirths" },
+	Title = "Pet-Index", Icon = "Index", Color = Theme.Blue, Keys = { "Index", "Rebirths" },
 	Render = function(parent)
 		list(parent, 10)
 		local data = State.Data
@@ -14280,7 +14509,7 @@ definitions.Index = {
 		local selector = grid(parent, 2, 116, 36)
 		for index, zone in Config.Zones do
 			Theme.Button({
-				Text = zone.Icon .. " " .. zone.Name, Color = if tab.Index == zone.Name then Theme.Blue else Theme.Gray, LayoutOrder = index, Parent = selector,
+				Text = zone.Name, Color = if tab.Index == zone.Name then Theme.Blue else Theme.Gray, LayoutOrder = index, Parent = selector,
 				OnClick = function()
 					tab.Index = zone.Name
 					queueRender()
@@ -14308,18 +14537,17 @@ definitions.Index = {
 				local known = data.Index[id] ~= nil
 				local frame = card(cards, "Pet", id, pet.Name, pet.Rarity, pet.Order, not known)
 				Theme.Text({ Text = `{Config.Rarities[pet.Rarity].Name} · {Format.Money(pet.Income)}/s`, Size = UDim2.new(1, -10, 0, 18), Position = UDim2.fromOffset(5, 123), Outline = 1.5, Parent = frame })
-				Theme.Text({ Text = "🥚 " .. odds[id][1], Size = UDim2.new(1, -10, 0, 19), Position = UDim2.fromOffset(5, 143), Outline = 1.5, Parent = frame })
-				Theme.Text({ Text = "✨ " .. odds[id][2], Size = UDim2.new(1, -10, 0, 19), Position = UDim2.fromOffset(5, 164), TextColor3 = Color3.fromRGB(255, 240, 140), Outline = 1.5, Parent = frame })
+				Theme.Text({ Text = "Ei: " .. odds[id][1], Size = UDim2.new(1, -10, 0, 19), Position = UDim2.fromOffset(5, 143), Outline = 1.5, Parent = frame })
+				Theme.Text({ Text = "Gold-Ei: " .. odds[id][2], Size = UDim2.new(1, -10, 0, 19), Position = UDim2.fromOffset(5, 164), TextColor3 = Theme.Yellow, Outline = 1.5, Parent = frame })
 			end
 		end
-		note(parent, 4, "🥚 = normales Ei   ✨ = goldenes Ei")
 	end,
 }
 
 ----------------------------------------------------------------- Rebirth
 
 definitions.Rebirth = {
-	Title = "♻️ Rebirth", Color = Theme.Purple, Keys = { "Rebirths", "Strength" },
+	Title = "Rebirth", Icon = "Rebirth", Color = Theme.Purple, Keys = { "Rebirths", "Strength" },
 	Render = function(parent)
 		list(parent, 14)
 		local data, info = State.Data, Config.Game.Rebirth
@@ -14328,7 +14556,7 @@ definitions.Rebirth = {
 		Theme.Text({ Text = `Rebirths: {data.Rebirths}`, Size = UDim2.new(1, -20, 0, 46), Position = UDim2.fromOffset(10, 8), Outline = 3, Parent = top })
 		Theme.Text({ Text = "Setzt Geld, Kraft und Angeln zurück. Pets, Eier, Gehege und Index bleiben!", Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, 60), Outline = 2, Parent = top })
 		for index, line in {
-			{ "💸 Geld", info.MoneyBonus }, { "💪 Trainingsgewinn", info.StrengthBonus }, { "🍀 Pet-Glück", info.LuckBonus },
+			{ "Geld", info.MoneyBonus }, { "Trainingsgewinn", info.StrengthBonus }, { "Pet-Glück", info.LuckBonus },
 		} :: { { any } } do
 			local frame = row(parent, index + 1, 48, Theme.Slate)
 			local now, after = 1 + line[2] * data.Rebirths, 1 + line[2] * (data.Rebirths + 1)
@@ -14339,9 +14567,9 @@ definitions.Rebirth = {
 			Theme.Text({ Text = `x{Format.Short(now)}  ➜  x{Format.Short(after)}`, Size = UDim2.new(0.45, -20, 0, 28), Position = UDim2.new(0.55, 4, 0, 10), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Theme.Yellow, Parent = frame })
 		end
 		local progress = math.clamp(data.Strength / required, 0, 1)
-		local bar = Theme.New("Frame", { Size = UDim2.new(1, -16, 0, 40), LayoutOrder = 8, BackgroundColor3 = Color3.fromRGB(60, 54, 88), Parent = parent }, { Theme.Corner(8), Theme.Stroke(3) })
+		local bar = Theme.New("Frame", { Size = UDim2.new(1, -16, 0, 40), LayoutOrder = 8, BackgroundColor3 = Theme.Bark, Parent = parent }, { Theme.Corner(8), Theme.Stroke(3) })
 		Theme.New("Frame", { Size = UDim2.fromScale(math.max(progress, 0.04), 1), BackgroundColor3 = Theme.Orange, Parent = bar }, { Theme.Corner(8) })
-		Theme.Text({ Text = `💪 {Format.Short(data.Strength)} / {Format.Short(required)}`, Size = UDim2.fromScale(0.9, 0.7), Position = UDim2.fromScale(0.05, 0.15), ZIndex = 3, Parent = bar })
+		Theme.Text({ Text = `Kraft: {Format.Short(data.Strength)} / {Format.Short(required)}`, Size = UDim2.fromScale(0.9, 0.7), Position = UDim2.fromScale(0.05, 0.15), ZIndex = 3, Parent = bar })
 		local holder = Theme.New("Frame", { Size = UDim2.fromOffset(280, 58), BackgroundTransparency = 1, LayoutOrder = 9, Parent = parent })
 		button(holder, "REBIRTH!", if progress >= 1 then Theme.Purple else Theme.Gray, UDim2.fromScale(1, 1), UDim2.new(), function()
 			if Hud.Call("Rebirth") then
@@ -14355,14 +14583,14 @@ definitions.Rebirth = {
 ----------------------------------------------------------------- Rewards & Daily
 
 definitions.Rewards = {
-	Title = "🎁 Spielzeit-Belohnungen", Color = Theme.Red, Keys = {},
+	Title = "Belohnungen für Spielzeit", Icon = "Rewards", Color = Theme.Red, Keys = {},
 	Render = function(parent)
 		list(parent, 10)
 		note(parent, 1, "Bleib dabei und hol dir jeden Tag alle sechs Geschenke!")
 		local cards = grid(parent, 2, 216, 168)
 		for index, entry in Config.Rewards.Playtime do
 			local frame = Theme.Box(Theme.Slate, { LayoutOrder = index, Parent = cards })
-			Theme.Text({ Text = entry.Reward.Icon, Size = UDim2.new(1, 0, 0, 62), Position = UDim2.fromOffset(0, 8), Outline = false, Parent = frame })
+			rewardThumb(entry.Reward, { Size = UDim2.new(1, 0, 0, 72), Position = UDim2.fromOffset(0, 5), Parent = frame })
 			Theme.Text({ Text = entry.Reward.Label, Size = UDim2.new(1, -12, 0, 26), Position = UDim2.fromOffset(6, 76), Parent = frame })
 			local action = button(frame, "", Theme.Green, UDim2.new(1, -24, 0, 42), UDim2.new(0, 12, 1, -54), function()
 				local ok, label = Hud.Call("ClaimPlaytime", index)
@@ -14375,7 +14603,7 @@ definitions.Rewards = {
 				local playtime = State.Data.Playtime
 				local left = entry.Minutes * 60 - playtime.Seconds
 				local claimed = playtime.Claimed[tostring(index)]
-				Theme.SetText(action, if claimed then "✔ Abgeholt" elseif left > 0 then "⏳ " .. Format.Time(left) else "Abholen!")
+				Theme.SetText(action, if claimed then "Abgeholt" elseif left > 0 then Format.Time(left) else "Abholen!")
 				Theme.Paint(action, if claimed or left > 0 then Theme.Gray else Theme.Green)
 			end
 			table.insert(live, update)
@@ -14385,7 +14613,7 @@ definitions.Rewards = {
 }
 
 definitions.Daily = {
-	Title = "📅 Tägliche Belohnung", Color = Theme.Orange, Keys = { "Daily" },
+	Title = "Tägliche Belohnung", Icon = "Daily", Color = Theme.Orange, Keys = { "Daily" },
 	Render = function(parent)
 		list(parent, 12)
 		local daily = State.Data.Daily
@@ -14402,7 +14630,12 @@ definitions.Daily = {
 			local isNext = available and index == nextIndex
 			local frame = Theme.Box(if isNext then Theme.Yellow elseif done then Theme.Green else Theme.Slate, { LayoutOrder = index, Parent = cards })
 			Theme.Text({ Text = `Tag {index}`, Size = UDim2.new(1, 0, 0, 24), Position = UDim2.fromOffset(0, 8), Parent = frame })
-			Theme.Text({ Text = if done then "✅" else reward.Icon, Size = UDim2.new(1, 0, 0, 52), Position = UDim2.fromOffset(0, 38), Outline = false, Parent = frame })
+			local props = { Size = UDim2.new(1, 0, 0, 68), Position = UDim2.fromOffset(0, 32), Parent = frame }
+			if done then
+				Thumb.New("Icon", "Check", props)
+			else
+				rewardThumb(reward, props)
+			end
 			Theme.Text({ Text = reward.Label, Size = UDim2.new(1, -12, 0, 24), Position = UDim2.fromOffset(6, 104), Outline = 2, Parent = frame })
 		end
 		local holder = Theme.New("Frame", { Size = UDim2.fromOffset(300, 56), BackgroundTransparency = 1, LayoutOrder = 3, Parent = parent })
@@ -14419,18 +14652,18 @@ definitions.Daily = {
 ----------------------------------------------------------------- Robux-Store
 
 definitions.Store = {
-	Title = "💎 Store", Color = Theme.Yellow, Keys = { "Passes" },
+	Title = "Store", Icon = "Store", Color = Theme.Yellow, Keys = { "Passes" },
 	Render = function(parent)
 		list(parent, 12)
 		local cards = grid(parent, 1, 330, 132)
 		local player = Players.LocalPlayer
 		local function item(info: any, order: number, color: Color3, owned: boolean, prompt: () -> ())
 			local frame = Theme.Box(color, { LayoutOrder = order, Parent = cards }, 8)
-			Theme.Text({ Text = info.Icon, Size = UDim2.fromOffset(84, 84), Position = UDim2.fromOffset(12, 24), Outline = false, Parent = frame })
+			rewardThumb(info, { Size = UDim2.fromOffset(96, 96), Position = UDim2.fromOffset(6, 16), Parent = frame })
 			Theme.Text({ Text = info.Name, Size = UDim2.new(1, -116, 0, 32), Position = UDim2.fromOffset(104, 10), Parent = frame })
 			Theme.Text({ Text = info.Text, Size = UDim2.new(1, -116, 0, 32), Position = UDim2.fromOffset(104, 44), Outline = 1.5, Parent = frame })
 			local ready = info.Id ~= 0 and not owned
-			button(frame, if owned then "✔ Gekauft" elseif info.Id == 0 then "Bald verfügbar" else "Kaufen", if ready then Theme.Green else Theme.Gray, UDim2.new(1, -128, 0, 40), UDim2.fromOffset(110, 82), function()
+			button(frame, if owned then "Gekauft" elseif info.Id == 0 then "Bald verfügbar" else "Kaufen", if ready then Theme.Green else Theme.Gray, UDim2.new(1, -128, 0, 40), UDim2.fromOffset(110, 82), function()
 				if ready then
 					prompt()
 				end
@@ -14473,8 +14706,14 @@ function Panels.Open(name: string)
 	current = name
 	local info = definitions[name]
 	titleLabel.Text = info.Title
-	local gradient = titleBar:FindFirstChildOfClass("UIGradient") :: UIGradient
-	gradient.Color = Theme.Fill(info.Color)
+	if titleIcon then
+		titleIcon:Destroy()
+	end
+	local kind, id = "Icon", info.Icon
+	if id == "Pet" then
+		kind, id = "Pet", "Penguin"
+	end
+	titleIcon = Thumb.New(kind, id, { Size = UDim2.fromOffset(112, 112), Position = UDim2.fromOffset(-16, -44), ZIndex = 6, Parent = window })
 	body.CanvasPosition = Vector2.zero
 	window.Visible = true
 	render()
@@ -14493,16 +14732,19 @@ function Panels.Start()
 	Theme.AutoScale(holder)
 	window = Theme.New("Frame", {
 		Name = "Window", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Theme.Panel, Visible = false, Active = true, Parent = holder,
-	}, { Theme.Corner(12), Theme.Stroke(5) })
+		BackgroundColor3 = Theme.Dirt, Visible = false, Active = true, Parent = holder,
+	}, { Theme.Corner(5), Theme.Stroke(5) })
 	windowScale = Theme.New("UIScale", { Parent = window })
-	titleBar = Theme.Box(Theme.Blue, { Size = UDim2.new(1, 0, 0, 62), Parent = window }, 12, 5)
-	Theme.Studs(titleBar, 22, 2)
-	titleLabel = Theme.Text({ Size = UDim2.new(1, -150, 0, 36), Position = UDim2.fromOffset(24, 9), ZIndex = 3, TextXAlignment = Enum.TextXAlignment.Left, Outline = 4, Parent = titleBar })
-	Theme.Button({ Text = "X", Color = Theme.Red, Size = UDim2.fromOffset(46, 46), Position = UDim2.new(1, -56, 0, 6), TextInset = 0.2, OnClick = Panels.Close, Parent = window })
+	-- Titel: Erde mit Graskante wie der Rand der Insel, darunter helles Papier im Holzrahmen
+	titleBar = Theme.New("Frame", { Size = UDim2.new(1, 0, 0, 66), BackgroundTransparency = 1, Parent = window })
+	Theme.Specks(titleBar, 14, Theme.Ink, 9)
+	Theme.Grass(titleBar, 26, 20, 8)
+	Theme.New("Frame", { Position = UDim2.fromOffset(12, 68), Size = UDim2.new(1, -24, 1, -80), BackgroundColor3 = Theme.Panel, Parent = window }, { Theme.Stroke(4) })
+	titleLabel = Theme.Text({ Size = UDim2.new(1, -190, 0, 40), Position = UDim2.fromOffset(100, 18), ZIndex = 3, TextXAlignment = Enum.TextXAlignment.Left, Outline = 4, Parent = titleBar })
+	Theme.Button({ Text = "X", Color = Theme.Red, Size = UDim2.fromOffset(50, 50), Position = UDim2.new(1, -60, 0, 6), TextInset = 0.18, ZIndex = 6, OnClick = Panels.Close, Parent = window })
 	body = Theme.New("ScrollingFrame", {
-		Position = UDim2.fromOffset(14, 76), Size = UDim2.new(1, -28, 1, -90), BackgroundTransparency = 1,
-		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 10, ScrollBarImageColor3 = Theme.Gray,
+		Position = UDim2.fromOffset(16, 72), Size = UDim2.new(1, -32, 1, -88), BackgroundTransparency = 1,
+		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 10, ScrollBarImageColor3 = Theme.Bark,
 		ScrollingDirection = Enum.ScrollingDirection.Y, Parent = window,
 	}, { Theme.New("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 12), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 14) }) })
 
@@ -14536,7 +14778,7 @@ return Panels
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="76">
+          <Item class="ModuleScript" referent="77">
             <Properties>
               <string name="Name">PowerBar</string>
               <string name="Source"><![CDATA[--!strict
@@ -14661,7 +14903,7 @@ return PowerBar
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="77">
+          <Item class="ModuleScript" referent="78">
             <Properties>
               <string name="Name">Reveal</string>
               <string name="Source"><![CDATA[--!strict
@@ -14736,7 +14978,7 @@ local function fillEggCard(eggId: string)
 	local chip = Theme.Box(Theme.Orange, { Size = UDim2.fromOffset(130, 26), Position = UDim2.fromOffset(108, 46), Parent = eggCard }, 6, 2.5)
 	Theme.Text({ Text = zoneName, Size = UDim2.fromScale(0.9, 0.62), Position = UDim2.fromScale(0.05, 0.14), Outline = 2, Parent = chip })
 	Theme.Text({
-		Text = `🍀 x{Format.Short(Formulas.PetLuck(State.Data.Rebirths))} Glück`, Size = UDim2.fromOffset(192, 28), Position = UDim2.fromOffset(108, 80),
+		Text = `x{Format.Short(Formulas.PetLuck(State.Data.Rebirths))} Glück`, Size = UDim2.fromOffset(192, 28), Position = UDim2.fromOffset(108, 80),
 		TextXAlignment = Enum.TextXAlignment.Left, Parent = eggCard,
 	})
 end
@@ -14882,7 +15124,7 @@ function Reveal.Start()
 	end
 	local corner = Theme.New("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0.1, 12), Size = UDim2.fromOffset(312, 118), BackgroundTransparency = 1, ZIndex = 3, Parent = cinema })
 	Theme.AutoScale(corner)
-	eggCard = Theme.New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(28, 32, 48), Parent = corner }, { Theme.Corner(6), Theme.Stroke(4) })
+	eggCard = Theme.New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Theme.Dirt, Parent = corner }, { Theme.Corner(6), Theme.Stroke(4) })
 
 	local holder = Theme.New("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.1), Size = UDim2.fromOffset(620, 180), BackgroundTransparency = 1, ZIndex = 6, Parent = gui,
@@ -14901,11 +15143,11 @@ return Reveal
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="78">
+          <Item class="ModuleScript" referent="79">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--!strict
--- Baukasten für das UI: kantige Flächen, schwarze Umrandung, Noppen und fette weisse Schrift.
+-- Baukasten für das UI: Holz, Gras und Blöcke wie auf der Insel, dazu runde weisse Schrift.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
@@ -14917,19 +15159,24 @@ local Theme = {}
 
 local rgb = Color3.fromRGB
 
-Theme.Ink = rgb(12, 12, 18) -- Umrandungen
+Theme.Ink = rgb(58, 34, 20) -- Umrandungen: dunkle Rinde
 Theme.White = rgb(255, 255, 255)
-Theme.Panel = rgb(34, 37, 54) -- Fensterfläche
-Theme.Slate = rgb(62, 68, 96) -- ruhige Zeilen im Fenster
-Theme.Green = rgb(92, 214, 40)
-Theme.Blue = rgb(38, 132, 240)
-Theme.Red = rgb(238, 48, 56)
-Theme.Yellow = rgb(255, 206, 56)
-Theme.Purple = rgb(150, 82, 235)
-Theme.Orange = rgb(255, 150, 40)
-Theme.Teal = rgb(52, 178, 178)
-Theme.Gray = rgb(112, 118, 142)
-Theme.Money = rgb(74, 232, 58)
+Theme.Panel = rgb(255, 240, 208) -- Fensterfläche: helles Papier
+Theme.Wood = rgb(170, 112, 62)
+Theme.Bark = rgb(112, 68, 38)
+Theme.Dirt = rgb(146, 94, 56)
+Theme.Slate = rgb(196, 138, 82) -- ruhige Zeilen im Fenster: Bretter
+Theme.Green = rgb(104, 196, 52)
+Theme.Blue = rgb(58, 156, 232)
+Theme.Red = rgb(232, 74, 58)
+Theme.Yellow = rgb(255, 206, 64)
+Theme.Purple = rgb(158, 98, 226)
+Theme.Orange = rgb(248, 150, 46)
+Theme.Teal = rgb(52, 178, 168)
+Theme.Gray = rgb(160, 146, 128) -- Stein
+Theme.Money = rgb(140, 240, 90)
+
+local GRASS = { rgb(116, 206, 62), rgb(98, 188, 50), rgb(134, 220, 78) }
 
 function Theme.New(class: string, props: { [string]: any }, children: { any }?): any
 	local instance: any = Instance.new(class :: any)
@@ -14953,7 +15200,7 @@ function Theme.New(class: string, props: { [string]: any }, children: { any }?):
 end
 
 function Theme.Corner(radius: number): any
-	return Theme.New("UICorner", { CornerRadius = UDim.new(0, radius) })
+	return Theme.New("UICorner", { CornerRadius = UDim.new(0, math.min(radius, 5)) })
 end
 
 function Theme.Stroke(thickness: number, color: Color3?): any
@@ -14961,30 +15208,45 @@ function Theme.Stroke(thickness: number, color: Color3?): any
 		Thickness = thickness,
 		Color = color or Theme.Ink,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		LineJoinMode = Enum.LineJoinMode.Round,
+		LineJoinMode = Enum.LineJoinMode.Miter,
 	})
 end
 
--- Verlauf mit heller Oberkante und dunkler Unterlippe: wirkt wie ein Baustein
+-- Harte Stufen statt Verlauf: helle Oberkante, Fläche, dunkle Unterseite wie bei einem Block
 function Theme.Fill(color: Color3): ColorSequence
+	local light, lip = color:Lerp(Theme.White, 0.38), color:Lerp(Theme.Ink, 0.4)
 	return ColorSequence.new({
-		ColorSequenceKeypoint.new(0, color:Lerp(Theme.White, 0.3)),
-		ColorSequenceKeypoint.new(0.5, color),
-		ColorSequenceKeypoint.new(0.88, color:Lerp(Theme.Ink, 0.16)),
-		ColorSequenceKeypoint.new(0.89, color:Lerp(Theme.Ink, 0.42)),
-		ColorSequenceKeypoint.new(1, color:Lerp(Theme.Ink, 0.42)),
+		ColorSequenceKeypoint.new(0, light),
+		ColorSequenceKeypoint.new(0.07, light),
+		ColorSequenceKeypoint.new(0.075, color),
+		ColorSequenceKeypoint.new(0.87, color),
+		ColorSequenceKeypoint.new(0.875, lip),
+		ColorSequenceKeypoint.new(1, lip),
 	})
 end
 
--- dezentes Noppenmuster auf einer Fläche
-function Theme.Studs(parent: GuiObject, columns: number, rows: number)
-	for column = 1, columns do
-		for row = 1, rows do
-			Theme.New("Frame", {
-				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale((column - 0.5) / columns, (row - 0.5) / rows * 0.88),
-				Size = UDim2.fromOffset(13, 13), BackgroundColor3 = Theme.White, BackgroundTransparency = 0.86, Parent = parent,
-			}, { Theme.Corner(4) })
-		end
+-- Pixel-Muster auf einer Fläche, wie die Flecken auf den Blöcken der Insel
+function Theme.Specks(parent: GuiObject, count: number, color: Color3, size: number?)
+	for index = 1, count do
+		local x, y = (index * 0.618 + 0.13) % 1, (index * 0.383 + 0.07) % 1
+		Theme.New("Frame", {
+			Position = UDim2.fromScale(0.03 + x * 0.76, 0.12 + y * 0.66), Size = UDim2.fromOffset((size or 7) * (1 + index % 2), size or 7),
+			BackgroundColor3 = color, BackgroundTransparency = 0.72, Parent = parent,
+		})
+	end
+end
+
+-- Graskante: hängt in Stufen über die Oberkante
+function Theme.Grass(parent: GuiObject, columns: number, height: number, rise: number)
+	for index = 0, columns - 1 do
+		local drop = height * ({ 0.7, 1, 0.55, 0.85, 0.62, 1.1, 0.5 })[index % 7 + 1]
+		Theme.New("Frame", {
+			Position = UDim2.new(index / columns, 0, 0, -rise), Size = UDim2.new(1 / columns, 1, 0, rise + drop),
+			BackgroundColor3 = GRASS[index * 2 % 3 + 1], ZIndex = 2, Parent = parent,
+		}, {
+			Theme.New("Frame", { Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = rgb(176, 240, 112), ZIndex = 2 }),
+			Theme.New("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = rgb(66, 140, 40), ZIndex = 2 }),
+		})
 	end
 end
 
@@ -15110,19 +15372,21 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="79">
+          <Item class="ModuleScript" referent="80">
             <Properties>
               <string name="Name">Thumb</string>
               <string name="Source"><![CDATA[--!strict
--- 3D-Vorschaubilder für Eier, Pets, Angeln und Gehege (id = Stufe)
+-- 3D-Vorschaubilder für Eier, Pets, Angeln, Gehege (id = Stufe) und Symbole
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Builders = ReplicatedStorage.Shared.Builders
 local Creature = require(Builders.Creature)
 local EggBuilder = require(Builders.EggBuilder)
+local IconShapes = require(Builders.IconShapes)
 local PenBuilder = require(Builders.PenBuilder)
 local PetBuilder = require(Builders.PetBuilder)
 local RodBuilder = require(Builders.RodBuilder)
+local Sculpt = require(Builders.Sculpt)
 
 local Thumb = {}
 
@@ -15138,6 +15402,16 @@ local function build(kind: string, id: string, silhouette: boolean?): ViewportFr
 	local model: Model
 	if kind == "Egg" then
 		model = EggBuilder.Build(id)
+	elseif kind == "Icon" then
+		local figure = Sculpt.new()
+		IconShapes[id](figure)
+		model = Creature.Assemble("Icon" .. id, figure, function(section)
+			local parts: { BasePart } = {}
+			for _, piece in section.Pieces do
+				table.insert(parts, Creature.Block(piece))
+			end
+			return parts
+		end)
 	elseif kind == "Rod" then
 		model = RodBuilder.Build(id)
 	elseif kind == "Pen" then
@@ -15168,10 +15442,12 @@ local function build(kind: string, id: string, silhouette: boolean?): ViewportFr
 	local size = high - low
 	local target = (low + high) / 2
 	local distance = math.max(size.Y * 1.12, size.X * 0.98, size.Z * 0.8) / 2 / math.tan(math.rad(FOV / 2)) + size.Z * 0.35
-	if kind == "Pen" then
+	if kind == "Icon" then
+		distance *= 1.24
+	elseif kind == "Pen" then
 		distance = size.X * 1.75
 	end
-	local direction = if kind == "Pen" then Vector3.new(-0.55, 0.62, -1) elseif kind == "Pet" then Vector3.new(-0.62, 0.38, -1) else Vector3.new(-0.3, 0.25, -1)
+	local direction = if kind == "Pen" then Vector3.new(-0.55, 0.62, -1) elseif kind == "Icon" then Vector3.new(-0.42, 0.34, -1) elseif kind == "Pet" then Vector3.new(-0.62, 0.38, -1) else Vector3.new(-0.3, 0.25, -1)
 	camera.CFrame = CFrame.lookAt(target + direction.Unit * distance, target)
 	if kind == "Rod" then
 		-- lange Angeln liegen schräg im Bild, halb von der Seite gesehen
@@ -15205,7 +15481,7 @@ return Thumb
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="80">
+        <Item class="ModuleScript" referent="81">
           <Properties>
             <string name="Name">WorldAnimator</string>
             <string name="Source"><![CDATA[--!strict
@@ -15477,7 +15753,7 @@ return WorldAnimator
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="81">
+  <Item class="Workspace" referent="82">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="FallenPartsDestroyHeight">-45</float>

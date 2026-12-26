@@ -161,7 +161,7 @@ local Panels = h.Require(client.UI.Panels)
 task.wait(0.1)
 h.Require(client.UI.Hud).SetAction("ANGELN!")
 snapshot("Hud")
-for _, name in { "Shop", "Training", "Gehege", "Eier", "Rucksack", "Sell", "Index", "Rebirth", "Rewards", "Daily", "Store" } do
+for _, name in { "Shop", "Training", "Gehege", "Eier", "Pets", "Sell", "Index", "Rebirth", "Rewards", "Daily", "Store" } do
 	test("Fenster " .. name, function()
 		Panels.Open(name)
 		assert(Panels.IsOpen())
@@ -242,6 +242,34 @@ test("Hotbar: auswählen, ins Gehege klicken, fertig", function()
 		end
 	end
 	assert(not Hotbar.IsHolding(), "Ei bleibt in der Hand")
+end)
+test("HUD: oben leer, links das Menü, rechts Pets und Eier", function()
+	local function names(folder)
+		local list = {}
+		for _, item in folder:GetChildren() do
+			if item:IsA("TextButton") then table.insert(list, item.Name) end
+		end
+		return table.concat(list, " ")
+	end
+	equal(names(gui.Hud.Menu), "Shop Rebirth Index Rewards Daily")
+	equal(names(gui.Hud.Side), "Pets Eier")
+	assert(not gui.Hud:FindFirstChild("Top") and not gui.Hud:FindFirstChild("Gifts"), "oben steht noch etwas")
+	for _, name in { "Shop", "Rebirth", "Index", "Rewards", "Daily", "Pets", "Eier" } do
+		Harness.SignalOf(gui.Hud:FindFirstChild(name, true), "Activated"):Fire()
+		assert(Panels.IsOpen(), name .. " öffnet kein Fenster")
+		Panels.Close()
+	end
+	local best
+	serverNet.Functions.PlaceBestPets.OnServerInvoke = function() best = true return true end
+	Panels.Open("Pets")
+	for _, button in gui.Panels:GetDescendants() do
+		if button:IsA("TextButton") and button.Label.Text == "Best Pets" then
+			Harness.SignalOf(button, "Activated"):Fire()
+			break
+		end
+	end
+	assert(best, "Best Pets tut nichts")
+	Panels.Close()
 end)
 test("Power-Bar und Wurf-Anzeige", function()
 	local PowerBar = h.Require(client.UI.PowerBar)

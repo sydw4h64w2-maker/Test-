@@ -1,5 +1,5 @@
 --!strict
--- Dauerhafte Anzeige: Schnellzugriffe oben, Menü links, Aktionen unten, Geld & Kraft unten links.
+-- Dauerhafte Anzeige: Menü links, Pets und Eier rechts, Aktionen unten, Geld & Kraft unten links.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -10,6 +10,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local Sfx = require(script.Parent.Parent.Sfx)
 local State = require(script.Parent.Parent.State)
 local Theme = require(script.Parent.Theme)
+local Thumb = require(script.Parent.Thumb)
 
 local Hud = {}
 
@@ -26,27 +27,22 @@ local function addBadge(button: GuiObject, name: string)
 	badges[name] = badge
 end
 
--- Quadratischer Baustein-Knopf mit grossem Icon und Beschriftung an der Unterkante
-local function tile(name: string, icon: string, color: Color3, size: number, onClick: () -> ()): TextButton
-	local button = Theme.Button({ Color = color, Size = UDim2.fromOffset(size, size), OnClick = onClick })
+-- Knopf als Stück Insel: Erdblock mit Graskante, darauf ein 3D-Symbol
+local function tile(name: string, text: string, kind: string, id: string, size: number, order: number, parent: Instance)
+	local button = Theme.Button({
+		Color = Theme.Dirt, Size = UDim2.fromOffset(size, size), LayoutOrder = order, Parent = parent,
+		OnClick = function()
+			openPanel(name)
+		end,
+	})
 	button.Name = name
-	Theme.Studs(button, 3, 3)
-	Theme.Text({ Text = icon, Size = UDim2.fromScale(0.7, 0.62), Position = UDim2.fromScale(0.15, 0.05), Outline = false, ZIndex = 3, Parent = button })
+	Theme.Specks(button, 6, Theme.Ink, 6)
+	Theme.Grass(button, 6, size * 0.2, 0)
+	Thumb.New(kind, id, { Size = UDim2.fromScale(1.16, 1.02), Position = UDim2.fromScale(-0.08, -0.22), ZIndex = 3, Parent = button })
 	local label = button:FindFirstChild("Label") :: TextLabel
-	label.Text = name
-	label.Size = UDim2.fromScale(1.04, 0.29)
-	label.Position = UDim2.fromScale(-0.02, 0.67)
-	addBadge(button, name)
-	return button
-end
-
--- Runder Knopf mit Beschriftung darunter
-local function round(name: string, text: string, icon: string, color: Color3, size: number, parent: Instance, order: number, onClick: () -> ())
-	local holder = Theme.New("Frame", { Size = UDim2.fromOffset(size + 20, size + 28), BackgroundTransparency = 1, LayoutOrder = order, Parent = parent })
-	local button = Theme.Button({ Color = color, Size = UDim2.fromOffset(size, size), Position = UDim2.fromOffset(10, 0), OnClick = onClick, Radius = size / 2, Parent = holder })
-	button.Name = name
-	Theme.Text({ Text = icon, Size = UDim2.fromScale(0.62, 0.62), Position = UDim2.fromScale(0.19, 0.17), Outline = false, ZIndex = 3, Parent = button })
-	Theme.Text({ Text = text, Size = UDim2.new(1, 0, 0, 24), Position = UDim2.new(0, 0, 0, size + 4), Outline = 3, Parent = holder })
+	label.Text = text
+	label.Size = UDim2.fromScale(1.02, 0.27)
+	label.Position = UDim2.fromScale(-0.01, 0.65)
 	addBadge(button, name)
 end
 
@@ -88,27 +84,19 @@ function Hud.Call(name: string, ...: any): (boolean, any?)
 	return ok, result
 end
 
--- Zahl ohne Kasten: Icon, grosser farbiger Wert, daneben kleiner Zusatz
+-- Holzschild mit 3D-Symbol, grossem Wert und kleinem Zusatz darunter
 local function statRow(parent: Instance, icon: string, color: Color3, order: number, onPlus: () -> ()): (TextLabel, TextLabel)
-	local row = Theme.New("Frame", { Size = UDim2.fromOffset(430, 44), BackgroundTransparency = 1, LayoutOrder = order, Parent = parent })
-	Theme.Text({ Text = icon, Size = UDim2.fromOffset(44, 40), Position = UDim2.fromOffset(0, 2), Outline = false, Parent = row })
-	Theme.Button({ Text = "+", Color = Theme.Blue, Size = UDim2.fromOffset(28, 28), Position = UDim2.fromOffset(50, 8), OnClick = onPlus, TextInset = 0, Radius = 6, Parent = row })
-	local function text(size: number, tint: Color3, slot: number): TextLabel
+	local row = Theme.Box(Theme.Wood, { Size = UDim2.fromOffset(300, 58), LayoutOrder = order, Parent = parent }, 5, 4)
+	Theme.Specks(row, 7, Theme.Ink, 5)
+	Thumb.New("Icon", icon, { Size = UDim2.fromOffset(70, 70), Position = UDim2.fromOffset(-10, -9), ZIndex = 3, Parent = row })
+	local function text(size: number, tint: Color3, y: number, outline: number): TextLabel
 		return Theme.Text({
-			Size = UDim2.fromOffset(0, size), AutomaticSize = Enum.AutomaticSize.X, TextScaled = false, TextWrapped = false, TextSize = size,
-			TextColor3 = tint, Outline = if size > 25 then 3.5 else 2.5, LayoutOrder = slot, Parent = nil,
+			Text = "", Size = UDim2.new(1, -112, 0, size), Position = UDim2.fromOffset(62, y), TextColor3 = tint, Outline = outline,
+			TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3, Parent = row,
 		})
 	end
-	local line = Theme.New("Frame", { Size = UDim2.new(1, -90, 1, 0), Position = UDim2.fromOffset(90, 0), BackgroundTransparency = 1, Parent = row }, {
-		Theme.New("UIListLayout", {
-			FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 10),
-			VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
-	})
-	local value, sub = text(34, color, 1), text(18, Theme.Yellow, 2)
-	value.Parent = line
-	sub.Parent = line
-	return value, sub
+	Theme.Button({ Text = "+", Color = Theme.Green, Size = UDim2.fromOffset(38, 38), Position = UDim2.new(1, -46, 0, 8), OnClick = onPlus, TextInset = 0, ZIndex = 3, Parent = row })
+	return text(31, color, 2, 3), text(17, Theme.White, 33, 2)
 end
 
 local actionButton: TextButton
@@ -140,103 +128,59 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 		})
 	end
 
-	-- oben: Schnellreisen
-	local top = Theme.New("Frame", {
-		Name = "Top", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10),
-		Size = UDim2.fromOffset(420, 42), BackgroundTransparency = 1, Parent = gui,
-	}, { layout(Enum.FillDirection.Horizontal, 12) })
-	Theme.AutoScale(top)
-	for index, info in { { "🏠 Base", Theme.Green, "Base" }, { "🎣 Shop", Theme.Blue, "Shop" }, { "💰 Sell", Theme.Red, "Sell" } } :: { { any } } do
-		Theme.Button({
-			Text = info[1], Color = info[2], Size = UDim2.fromOffset(122, 42), TextInset = 0.2, LayoutOrder = index, Parent = top,
-			OnClick = function()
-				if Hud.Call("Teleport", info[3]) and info[3] ~= "Base" then
-					openPanel(info[3])
-				end
-			end,
-		})
-	end
-
 	-- links: Hauptmenü
 	local left = Theme.New("Frame", {
-		Name = "Menu", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 16, 0.42, 0),
-		Size = UDim2.fromOffset(94, 306), BackgroundTransparency = 1, Parent = gui,
-	}, { layout(Enum.FillDirection.Vertical, 12) })
-	Theme.AutoScale(left)
-	for index, info in { { "Store", "💎", Theme.Purple }, { "Index", "📖", Theme.Blue }, { "Rebirth", "♻️", Theme.Orange } } :: { { any } } do
-		local button = tile(info[1], info[2], info[3], 94, function()
-			openPanel(info[1])
-		end)
-		button.LayoutOrder = index
-		button.Parent = left
-	end
-
-	-- rechts: Eier, Rucksack und Gehege
-	local right = Theme.New("Frame", {
-		Name = "Side", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.48, 0),
-		Size = UDim2.fromOffset(130, 366), BackgroundTransparency = 1, Parent = gui,
+		Name = "Menu", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 18, 0.4, 0),
+		Size = UDim2.fromOffset(80, 456), BackgroundTransparency = 1, Parent = gui,
 	}, { layout(Enum.FillDirection.Vertical, 14) })
-	Theme.AutoScale(right)
-	round("Eier", "Eier", "🥚", Theme.Orange, 84, right, 1, function()
-		openPanel("Eier")
-	end)
-	round("Rucksack", "Rucksack", "🎒", Theme.Teal, 84, right, 2, function()
-		openPanel("Rucksack")
-	end)
-	round("Gehege", "Gehege", "🏡", Theme.Green, 84, right, 3, function()
-		openPanel("Gehege")
-	end)
+	Theme.AutoScale(left)
+	tile("Shop", "Shop", "Icon", "Shop", 80, 1, left)
+	tile("Rebirth", "Rebirth", "Icon", "Rebirth", 80, 2, left)
+	tile("Index", "Index", "Icon", "Index", 80, 3, left)
+	tile("Rewards", "Stunden", "Icon", "Rewards", 80, 4, left)
+	tile("Daily", "Täglich", "Icon", "Daily", 80, 5, left)
 
-	-- oben rechts: Geschenke
-	local gifts = Theme.New("Frame", {
-		Name = "Gifts", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 8),
-		Size = UDim2.fromOffset(170, 84), BackgroundTransparency = 1, Parent = gui,
-	}, { layout(Enum.FillDirection.Horizontal, 2) })
-	Theme.AutoScale(gifts)
-	round("Rewards", "Rewards", "🎁", Theme.Red, 54, gifts, 1, function()
-		openPanel("Rewards")
-	end)
-	round("Daily", "Daily", "📅", Theme.Orange, 54, gifts, 2, function()
-		openPanel("Daily")
-	end)
+	-- rechts: Pets und Eier
+	local right = Theme.New("Frame", {
+		Name = "Side", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -20, 0.42, 0),
+		Size = UDim2.fromOffset(112, 250), BackgroundTransparency = 1, Parent = gui,
+	}, { layout(Enum.FillDirection.Vertical, 26) })
+	Theme.AutoScale(right)
+	tile("Pets", "Pets", "Pet", "Penguin", 112, 1, right)
+	tile("Eier", "Eier", "Icon", "Eggs", 112, 2, right)
 
 	-- unten Mitte: grosser Angel-Knopf mit Ei
 	local action = Theme.New("Frame", {
-		Name = "Action", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -84),
+		Name = "Action", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -104),
 		Size = UDim2.fromOffset(340, 96), BackgroundTransparency = 1, Parent = gui,
 	})
 	Theme.AutoScale(action)
-	actionButton = Theme.Button({ Text = "", Color = Color3.fromRGB(245, 168, 62), Size = UDim2.fromScale(1, 1), OnClick = onAction, Visible = false, Parent = action })
-	Theme.Studs(actionButton, 10, 3)
+	actionButton = Theme.Button({ Text = "", Color = Theme.Orange, Size = UDim2.fromScale(1, 1), OnClick = onAction, Visible = false, Parent = action })
+	Theme.Specks(actionButton, 9, Theme.White, 8)
 	local label = actionButton:FindFirstChild("Label") :: TextLabel
 	label.Size = UDim2.new(1, -112, 0.62, 0)
 	label.Position = UDim2.new(0, 98, 0.12, 0)
 	;(label:FindFirstChildOfClass("UIStroke") :: UIStroke).Thickness = 5
-	-- glattes Ei, das über den Knopf hinausragt
-	Theme.New("Frame", { Size = UDim2.fromOffset(92, 118), Position = UDim2.fromOffset(-14, -26), BackgroundColor3 = Theme.White, Rotation = -10, ZIndex = 5, Parent = actionButton }, {
-		Theme.New("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
-		Theme.Stroke(5),
-		Theme.New("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(255, 196, 150), Color3.fromRGB(242, 132, 84)), Rotation = 90 }),
-		Theme.New("Frame", { Size = UDim2.fromOffset(16, 30), Position = UDim2.fromOffset(20, 20), BackgroundColor3 = Theme.White, BackgroundTransparency = 0.35, Rotation = 24, ZIndex = 6 }, { Theme.Corner(8) }),
-	})
+	-- echtes Ei aus dem Spiel, das über den Knopf hinausragt
+	Thumb.New("Egg", "MeadowEgg", { Size = UDim2.fromOffset(136, 136), Position = UDim2.fromOffset(-30, -38), Rotation = -10, ZIndex = 5, Parent = actionButton })
 
 	-- unten links: Kraft und Geld
 	local stats = Theme.New("Frame", {
-		Name = "Stats", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 16, 1, -18),
-		Size = UDim2.fromOffset(430, 94), BackgroundTransparency = 1, Parent = gui,
+		Name = "Stats", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 18, 1, -14),
+		Size = UDim2.fromOffset(300, 130), BackgroundTransparency = 1, Parent = gui,
 	}, {
-		Theme.New("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }),
+		Theme.New("UIListLayout", { Padding = UDim.new(0, 12), SortOrder = Enum.SortOrder.LayoutOrder }),
 	})
 	Theme.AutoScale(stats)
-	local strength, reach = statRow(stats, "💪", Theme.Orange, 1, function()
+	local strength, reach = statRow(stats, "Strength", Theme.Yellow, 1, function()
 		openPanel("Training")
 	end)
-	local money, income = statRow(stats, "💵", Theme.Money, 2, function()
+	local money, income = statRow(stats, "Money", Theme.Money, 2, function()
 		openPanel("Store")
 	end)
 
 	toasts = Theme.New("Frame", {
-		Name = "Toasts", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 66),
+		Name = "Toasts", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 16),
 		Size = UDim2.fromOffset(480, 300), BackgroundTransparency = 1, Parent = gui,
 	}, {
 		Theme.New("UIListLayout", { Padding = UDim.new(0, 8), HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }),

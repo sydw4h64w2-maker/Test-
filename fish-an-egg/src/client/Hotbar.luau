@@ -107,6 +107,9 @@ render = function()
 			child:Destroy()
 		end
 	end
+	for index = #stacks + 1, SLOTS do -- leere Fächer
+		Theme.Box(Theme.Bark, { Name = "Empty", Size = UDim2.fromOffset(SIZE, SIZE), BackgroundTransparency = 0.25, LayoutOrder = index, Parent = bar })
+	end
 	for index, stack in stacks do
 		local info = (Config :: any)[stack.Kind .. "s"][stack.Id]
 		local active = selected ~= nil and keyOf(selected) == keyOf(stack)
@@ -117,8 +120,8 @@ render = function()
 			end,
 		})
 		slot.Name = "Slot" .. index
-		;(slot:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = if active then Theme.White else Color3.new()
-		Thumb.New(stack.Kind, stack.Id, { Size = UDim2.new(1, -8, 1, -8), Position = UDim2.fromOffset(4, 4), ZIndex = 2, Parent = slot })
+		;(slot:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = if active then Theme.White else Theme.Ink
+		Thumb.New(stack.Kind, stack.Id, { Size = UDim2.new(1, -8, 1, -8), Position = UDim2.fromOffset(4, 1), ZIndex = 2, Parent = slot })
 		Theme.Text({ Text = tostring(index), Size = UDim2.fromOffset(16, 18), Position = UDim2.fromOffset(4, 2), Outline = 2, ZIndex = 5, Parent = slot })
 		if #stack.Uids > 1 then
 			Theme.Text({ Text = "x" .. #stack.Uids, Size = UDim2.fromOffset(34, 20), Position = UDim2.new(1, -36, 1, -22), Outline = 2, ZIndex = 5, Parent = slot })
@@ -268,11 +271,13 @@ end
 function Hotbar.Start()
 	local hud = Players.LocalPlayer:WaitForChild("PlayerGui"):WaitForChild("Hud")
 	local holder = Theme.New("Frame", {
-		Name = "Hotbar", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -8),
+		Name = "Hotbar", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -18),
 		Size = UDim2.fromOffset(SLOTS * (SIZE + 6), SIZE), BackgroundTransparency = 1, Parent = hud,
 	})
 	Theme.AutoScale(holder)
-	hint = Theme.Text({ Text = "", Size = UDim2.new(1, 120, 0, 34), Position = UDim2.fromOffset(-60, -104), Visible = false, Outline = 4, Parent = holder })
+	hint = Theme.Text({ Text = "", Size = UDim2.new(1, 120, 0, 34), Position = UDim2.fromOffset(-60, -78), Visible = false, Outline = 4, Parent = holder })
+	local tray = Theme.Box(Theme.Wood, { Size = UDim2.new(1, 14, 1, 20), Position = UDim2.fromOffset(-7, -8), Parent = holder }, 5, 4)
+	Theme.Specks(tray, 12, Theme.Ink, 6)
 	bar = Theme.New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = holder }, {
 		Theme.New("UIListLayout", {
 			FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6),

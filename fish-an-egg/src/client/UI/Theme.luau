@@ -1,5 +1,5 @@
 --!strict
--- Baukasten für das UI: kantige Flächen, schwarze Umrandung, Noppen und fette weisse Schrift.
+-- Baukasten für das UI: Holz, Gras und Blöcke wie auf der Insel, dazu runde weisse Schrift.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
@@ -11,19 +11,24 @@ local Theme = {}
 
 local rgb = Color3.fromRGB
 
-Theme.Ink = rgb(12, 12, 18) -- Umrandungen
+Theme.Ink = rgb(58, 34, 20) -- Umrandungen: dunkle Rinde
 Theme.White = rgb(255, 255, 255)
-Theme.Panel = rgb(34, 37, 54) -- Fensterfläche
-Theme.Slate = rgb(62, 68, 96) -- ruhige Zeilen im Fenster
-Theme.Green = rgb(92, 214, 40)
-Theme.Blue = rgb(38, 132, 240)
-Theme.Red = rgb(238, 48, 56)
-Theme.Yellow = rgb(255, 206, 56)
-Theme.Purple = rgb(150, 82, 235)
-Theme.Orange = rgb(255, 150, 40)
-Theme.Teal = rgb(52, 178, 178)
-Theme.Gray = rgb(112, 118, 142)
-Theme.Money = rgb(74, 232, 58)
+Theme.Panel = rgb(255, 240, 208) -- Fensterfläche: helles Papier
+Theme.Wood = rgb(170, 112, 62)
+Theme.Bark = rgb(112, 68, 38)
+Theme.Dirt = rgb(146, 94, 56)
+Theme.Slate = rgb(196, 138, 82) -- ruhige Zeilen im Fenster: Bretter
+Theme.Green = rgb(104, 196, 52)
+Theme.Blue = rgb(58, 156, 232)
+Theme.Red = rgb(232, 74, 58)
+Theme.Yellow = rgb(255, 206, 64)
+Theme.Purple = rgb(158, 98, 226)
+Theme.Orange = rgb(248, 150, 46)
+Theme.Teal = rgb(52, 178, 168)
+Theme.Gray = rgb(160, 146, 128) -- Stein
+Theme.Money = rgb(140, 240, 90)
+
+local GRASS = { rgb(116, 206, 62), rgb(98, 188, 50), rgb(134, 220, 78) }
 
 function Theme.New(class: string, props: { [string]: any }, children: { any }?): any
 	local instance: any = Instance.new(class :: any)
@@ -47,7 +52,7 @@ function Theme.New(class: string, props: { [string]: any }, children: { any }?):
 end
 
 function Theme.Corner(radius: number): any
-	return Theme.New("UICorner", { CornerRadius = UDim.new(0, radius) })
+	return Theme.New("UICorner", { CornerRadius = UDim.new(0, math.min(radius, 5)) })
 end
 
 function Theme.Stroke(thickness: number, color: Color3?): any
@@ -55,30 +60,45 @@ function Theme.Stroke(thickness: number, color: Color3?): any
 		Thickness = thickness,
 		Color = color or Theme.Ink,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		LineJoinMode = Enum.LineJoinMode.Round,
+		LineJoinMode = Enum.LineJoinMode.Miter,
 	})
 end
 
--- Verlauf mit heller Oberkante und dunkler Unterlippe: wirkt wie ein Baustein
+-- Harte Stufen statt Verlauf: helle Oberkante, Fläche, dunkle Unterseite wie bei einem Block
 function Theme.Fill(color: Color3): ColorSequence
+	local light, lip = color:Lerp(Theme.White, 0.38), color:Lerp(Theme.Ink, 0.4)
 	return ColorSequence.new({
-		ColorSequenceKeypoint.new(0, color:Lerp(Theme.White, 0.3)),
-		ColorSequenceKeypoint.new(0.5, color),
-		ColorSequenceKeypoint.new(0.88, color:Lerp(Theme.Ink, 0.16)),
-		ColorSequenceKeypoint.new(0.89, color:Lerp(Theme.Ink, 0.42)),
-		ColorSequenceKeypoint.new(1, color:Lerp(Theme.Ink, 0.42)),
+		ColorSequenceKeypoint.new(0, light),
+		ColorSequenceKeypoint.new(0.07, light),
+		ColorSequenceKeypoint.new(0.075, color),
+		ColorSequenceKeypoint.new(0.87, color),
+		ColorSequenceKeypoint.new(0.875, lip),
+		ColorSequenceKeypoint.new(1, lip),
 	})
 end
 
--- dezentes Noppenmuster auf einer Fläche
-function Theme.Studs(parent: GuiObject, columns: number, rows: number)
-	for column = 1, columns do
-		for row = 1, rows do
-			Theme.New("Frame", {
-				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale((column - 0.5) / columns, (row - 0.5) / rows * 0.88),
-				Size = UDim2.fromOffset(13, 13), BackgroundColor3 = Theme.White, BackgroundTransparency = 0.86, Parent = parent,
-			}, { Theme.Corner(4) })
-		end
+-- Pixel-Muster auf einer Fläche, wie die Flecken auf den Blöcken der Insel
+function Theme.Specks(parent: GuiObject, count: number, color: Color3, size: number?)
+	for index = 1, count do
+		local x, y = (index * 0.618 + 0.13) % 1, (index * 0.383 + 0.07) % 1
+		Theme.New("Frame", {
+			Position = UDim2.fromScale(0.03 + x * 0.76, 0.12 + y * 0.66), Size = UDim2.fromOffset((size or 7) * (1 + index % 2), size or 7),
+			BackgroundColor3 = color, BackgroundTransparency = 0.72, Parent = parent,
+		})
+	end
+end
+
+-- Graskante: hängt in Stufen über die Oberkante
+function Theme.Grass(parent: GuiObject, columns: number, height: number, rise: number)
+	for index = 0, columns - 1 do
+		local drop = height * ({ 0.7, 1, 0.55, 0.85, 0.62, 1.1, 0.5 })[index % 7 + 1]
+		Theme.New("Frame", {
+			Position = UDim2.new(index / columns, 0, 0, -rise), Size = UDim2.new(1 / columns, 1, 0, rise + drop),
+			BackgroundColor3 = GRASS[index * 2 % 3 + 1], ZIndex = 2, Parent = parent,
+		}, {
+			Theme.New("Frame", { Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = rgb(176, 240, 112), ZIndex = 2 }),
+			Theme.New("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = rgb(66, 140, 40), ZIndex = 2 }),
+		})
 	end
 end
 
