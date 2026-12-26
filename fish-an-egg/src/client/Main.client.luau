@@ -12,6 +12,7 @@ local Sfx = require(Client.Sfx)
 local Hud = require(Client.UI.Hud)
 local Panels = require(Client.UI.Panels)
 local Reveal = require(Client.UI.Reveal)
+local Hotbar = require(Client.Hotbar)
 local FishingController = require(Client.FishingController)
 local WorldAnimator = require(Client.WorldAnimator)
 local Ambience = require(Client.Ambience)
@@ -20,6 +21,7 @@ State.Start() -- wartet, bis der Server den Spielstand geladen hat
 
 Hud.Start(Panels.Open, FishingController.Action)
 Panels.Start()
+Hotbar.Start()
 Reveal.Start()
 WorldAnimator.Start()
 Ambience.Start()
@@ -35,6 +37,9 @@ end)
 
 Net.Events.PetHatched.OnClientEvent:Connect(function(result)
 	Panels.Close()
+	if not result.Placed then
+		Hotbar.Select("Pet", result.Pet)
+	end
 	Reveal.Play(result)
 end)
 

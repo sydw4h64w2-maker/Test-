@@ -465,7 +465,8 @@ end)
 local eggUid
 test("Ei platzieren, warten, schlüpfen -> Pet verdient Geld", function()
 	eggUid = next(profile.Data.Eggs)
-	assert(game1.Call("PlaceEgg", eggUid))
+	assert(game1.Call("PlaceEgg", eggUid, 2))
+	equal(profile.Data.Eggs[eggUid].Nest, 2, "gewünschtes Nest")
 	equal((game1.Call("HatchEgg", eggUid)), false, "zu früh geschlüpft")
 	clock += 600
 	task.wait(0.35)
@@ -474,6 +475,8 @@ test("Ei platzieren, warten, schlüpfen -> Pet verdient Geld", function()
 	equal(profile.Data.Eggs[eggUid], nil)
 	local _, pet = next(profile.Data.Pets)
 	equal(pet.Id, petId)
+	equal(pet.Slot, nil, "Pet soll in der Hotbar landen")
+	assert(game1.Call("PlacePet", (next(profile.Data.Pets))))
 	equal(pet.Slot, 1)
 	task.wait(0.35)
 	equal((game1.Call("HatchEgg", eggUid)), false, "doppelt geschlüpft")
@@ -488,34 +491,30 @@ test("Platziertes Pet ist unverkäuflich, eingepacktes nicht", function()
 	task.wait(0.1)
 	assert(game1.Call("PlacePet", uid))
 end)
-test("Pet landet vor dem Spieler im Gehege, sonst auf einem freien Platz", function()
+test("Pet steht dort, wo man hinklickt", function()
 	local uid, pet = next(profile.Data.Pets)
 	local PetPath = game1.PetPath
-	local origin, radius = Config.Map.PlotCFrame(1), PetPath.Radius(pet.Id)
-	local function place(at)
-		root.CFrame = at
+	local function place(x, z)
 		task.wait(0.12)
-		if pet.Slot then
-			assert(game1.Call("StorePet", uid))
-			equal(pet.Spot, nil)
-		end
-		assert(game1.Call("PlacePet", uid))
-		equal((game1.Call("PlacePet", uid)), false, "doppelt platziert")
+		assert(game1.Call("StorePet", uid))
+		equal(pet.Spot, nil)
+		assert(game1.Call("PlacePet", uid, x, z))
+		equal((game1.Call("PlacePet", uid, x, z)), false, "doppelt platziert")
 		equal(pet.Slot, 1)
 		return pet.Spot
 	end
-	local before = root.CFrame
-	equal(place(roblox.CFrame.new(0, 3, -5)), nil, "Platz am See gemerkt")
-	-- Blick ins Gehege (+Z), fünf Studs weiter
-	local spot = place(origin * roblox.CFrame.new(3, 3, 13) * roblox.CFrame.Angles(0, math.pi, 0))
-	near(spot[1], 3, 0.02)
-	near(spot[2], 18, 0.02)
-	-- vor Zaun und Eingang rutscht das Pet auf die nächste freie Stelle
-	for _, z in { 0.5, 35 } do
-		local moved = place(origin * roblox.CFrame.new(16, 3, z))
-		assert(PetPath.Free(1, moved[1], moved[2], radius), "Pet steckt fest")
+	local spot = place(5.254, 15)
+	near(spot[1], 5.25, 0.001)
+	equal(spot[2], 15)
+	-- Klick auf Zaun, Eingang oder Gebäude: nächste freie Stelle
+	for _, at in { { 0, 0 }, { 17.5, 15 }, { 0, 34 }, { 900, -900 } } do
+		local moved = place(at[1], at[2])
+		assert(PetPath.Free(1, moved[1], moved[2], PetPath.Radius(pet.Id) - 0.1), "Pet steckt fest")
 	end
-	root.CFrame = before
+	-- unsinnige Werte: normaler Platz
+	for _, bad in { { 0 / 0, 15 }, { 5, math.huge }, { "5", 15 }, { 5 }, { {}, {} } } do
+		equal(place(bad[1], bad[2]), nil)
+	end
 end)
 test("Gehege-Ausbau", function()
 	assert(game1.Call("UpgradePen"))

@@ -10,6 +10,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Net = require(ReplicatedStorage.Shared.Net)
 local CastVisuals = require(script.Parent.CastVisuals)
+local Hotbar = require(script.Parent.Hotbar)
 local Sfx = require(script.Parent.Sfx)
 local UI = script.Parent.UI
 local Hud = require(UI.Hud)
@@ -124,6 +125,8 @@ end
 function FishingController.Action()
 	if phase == "Aiming" then
 		throw()
+	elseif phase == "Idle" and not atShore() and Hotbar.IsHolding() then
+		Hud.Call("Teleport", "Base")
 	elseif phase == "Idle" and not atShore() then
 		Hud.Call("Teleport", "Lake")
 	end
@@ -154,7 +157,15 @@ function FishingController.Start()
 	end)
 
 	RunService.RenderStepped:Connect(function()
-		Hud.SetAction(if phase == "Casting" then nil elseif atShore() then "WERFEN!" else "ANGELN!")
+		if phase == "Casting" then
+			Hud.SetAction(nil)
+		elseif atShore() then
+			Hud.SetAction("WERFEN!")
+		elseif Hotbar.IsHolding() then -- Pet oder Ei in der Hand
+			Hud.SetAction(if Hotbar.NeedsTravel() then "GEHEGE!" else nil)
+		else
+			Hud.SetAction("ANGELN!")
+		end
 		if phase == "Idle" then
 			if os.clock() >= retryAt and not blocked() and atShore() then
 				task.spawn(requestRound)

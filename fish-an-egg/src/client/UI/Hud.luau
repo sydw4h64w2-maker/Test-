@@ -171,16 +171,19 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 		button.Parent = left
 	end
 
-	-- rechts: Pets und Gehege
+	-- rechts: Eier, Rucksack und Gehege
 	local right = Theme.New("Frame", {
-		Name = "Side", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.46, 0),
-		Size = UDim2.fromOffset(130, 250), BackgroundTransparency = 1, Parent = gui,
+		Name = "Side", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.48, 0),
+		Size = UDim2.fromOffset(130, 366), BackgroundTransparency = 1, Parent = gui,
 	}, { layout(Enum.FillDirection.Vertical, 14) })
 	Theme.AutoScale(right)
-	round("Rucksack", "Pets", "🐾", Theme.Teal, 100, right, 1, function()
+	round("Eier", "Eier", "🥚", Theme.Orange, 84, right, 1, function()
+		openPanel("Eier")
+	end)
+	round("Rucksack", "Rucksack", "🎒", Theme.Teal, 84, right, 2, function()
 		openPanel("Rucksack")
 	end)
-	round("Gehege", "Gehege", "🏡", Theme.Green, 76, right, 2, function()
+	round("Gehege", "Gehege", "🏡", Theme.Green, 84, right, 3, function()
 		openPanel("Gehege")
 	end)
 
@@ -277,7 +280,7 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 					loose = true
 				end
 			end
-			Hud.Badge("Rucksack", loose and used < Config.Pen[data.PenLevel].Nests)
+			Hud.Badge("Eier", loose and used < Config.Pen[data.PenLevel].Nests)
 			task.wait(1)
 		end
 	end)

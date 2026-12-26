@@ -60,6 +60,6 @@ return {
 
 	Sell = { EggSeconds = 20, PetSeconds = 60 }, -- Verkaufspreis = Einkommen * Sekunden
 	Offline = { Rate = 0.25, MaxSeconds = 2 * 3600, MinSeconds = 60 },
-	AutoPlacePets = true, -- frisch geschlüpfte Pets direkt ins Gehege setzen, wenn Platz ist
+	AutoPlacePets = false, -- true: frisch geschlüpfte Pets direkt ins Gehege setzen, wenn Platz ist
 	AnnounceFromRarity = "Legendary", -- ab hier Server-weite Chat-/Banner-Meldung
 }

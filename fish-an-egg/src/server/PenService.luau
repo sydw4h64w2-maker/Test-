@@ -375,7 +375,12 @@ local function upgrade(profile: Profile): (boolean, any?)
 	return true, profile.Data.PenLevel
 end
 
-local function placeEgg(profile: Profile, uid: any): (boolean, any?)
+local function finite(value: any): boolean
+	return type(value) == "number" and value == value and math.abs(value) < 1000
+end
+
+-- wish: Nest, das dem Klick am nächsten liegt; ist es belegt, zählt das erste freie
+local function placeEgg(profile: Profile, uid: any, wish: any): (boolean, any?)
 	local egg = type(uid) == "string" and profile.Data.Eggs[uid]
 	if not egg or egg.Nest then
 		return false, "Dieses Ei kann nicht platziert werden"
@@ -383,6 +388,13 @@ local function placeEgg(profile: Profile, uid: any): (boolean, any?)
 	local nest = freeIndex(profile.Data.Eggs, "Nest", Config.Pen[profile.Data.PenLevel].Nests)
 	if not nest then
 		return false, "Alle Nester sind belegt"
+	end
+	if finite(wish) and wish % 1 == 0 and wish >= 1 and wish <= Config.Pen[profile.Data.PenLevel].Nests then
+		local used = false
+		for _, other in profile.Data.Eggs do
+			used = used or other.Nest == wish
+		end
+		nest = if used then nest else wish
 	end
 	egg.Nest = nest
 	egg.ReadyAt = os.time() + Config.Eggs[egg.Id].HatchTime
@@ -438,26 +450,8 @@ function PenService.Hatch(profile: Profile, uid: any): (boolean, any?)
 	return true, petId
 end
 
--- Stelle direkt vor dem Spieler, falls er in seinem eigenen Gehege steht
-local function spotInFront(profile: Profile, petId: string): { number }?
-	local plot = plots[profile]
-	local character = profile.Player.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not plot or not root then
-		return nil
-	end
-	local level = profile.Data.PenLevel
-	local size = Config.Pen[level].Size
-	local here = Config.Map.PlotCFrame(plot.Index):ToObjectSpace(root.CFrame)
-	if math.abs(here.Position.X) > size / 2 or here.Position.Z < 0 or here.Position.Z > size then
-		return nil
-	end
-	local ahead = here * CFrame.new(0, 0, -5)
-	local spot = PetPath.Nearest(level, ahead.Position.X, ahead.Position.Z, PetPath.Radius(petId))
-	return { math.round(spot.X * 100) / 100, math.round(spot.Z * 100) / 100 }
-end
-
-local function placePet(profile: Profile, uid: any): (boolean, any?)
+-- x und z: angeklickte Stelle, vom Eingang aus gemessen. Steht dort etwas im Weg, zählt die nächste freie.
+local function placePet(profile: Profile, uid: any, x: any, z: any): (boolean, any?)
 	local pet = type(uid) == "string" and profile.Data.Pets[uid]
 	if not pet or pet.Slot then
 		return false, "Dieses Pet kann nicht platziert werden"
@@ -466,7 +460,11 @@ local function placePet(profile: Profile, uid: any): (boolean, any?)
 	if not slot then
 		return false, "Gehege voll! Packe zuerst ein Pet ein."
 	end
-	pet.Slot, pet.Spot = slot, spotInFront(profile, pet.Id)
+	pet.Slot = slot
+	if finite(x) and finite(z) then
+		local spot = PetPath.Nearest(profile.Data.PenLevel, x, z, PetPath.Radius(pet.Id))
+		pet.Spot = { math.round(spot.X * 100) / 100, math.round(spot.Z * 100) / 100 }
+	end
 	DataService.Mark(profile, "Pets")
 	render(profile)
 	return true, slot

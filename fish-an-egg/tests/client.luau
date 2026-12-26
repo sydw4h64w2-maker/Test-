@@ -7,7 +7,7 @@ local serde = require("@lune/serde")
 local task = require("@lune/task")
 local Harness = require("./harness")
 local Check = require("./check")
-local test = Check.test
+local test, equal = Check.test, Check.equal
 
 local workspaceFolder = roblox.Instance.new("Workspace")
 local camera = roblox.Instance.new("Camera")
@@ -51,7 +51,7 @@ local h = Harness.new({
 	TweenService = tween,
 	RunService = { RenderStepped = frame, PreSimulation = frame },
 	SoundService = roblox.Instance.new("Folder"),
-	UserInputService = { InputBegan = Harness.signal(), TouchTapInWorld = Harness.signal() },
+	UserInputService = { InputBegan = Harness.signal(), InputChanged = Harness.signal(), TouchTapInWorld = Harness.signal() },
 	ProximityPromptService = { PromptTriggered = Harness.signal() },
 	MarketplaceService = {},
 	CollectionService = {
@@ -161,7 +161,7 @@ local Panels = h.Require(client.UI.Panels)
 task.wait(0.1)
 h.Require(client.UI.Hud).SetAction("ANGELN!")
 snapshot("Hud")
-for _, name in { "Shop", "Training", "Gehege", "Rucksack", "Sell", "Index", "Rebirth", "Rewards", "Daily", "Store" } do
+for _, name in { "Shop", "Training", "Gehege", "Eier", "Rucksack", "Sell", "Index", "Rebirth", "Rewards", "Daily", "Store" } do
 	test("Fenster " .. name, function()
 		Panels.Open(name)
 		assert(Panels.IsOpen())
@@ -170,18 +170,6 @@ for _, name in { "Shop", "Training", "Gehege", "Rucksack", "Sell", "Index", "Reb
 		Panels.Close()
 	end)
 end
-test("Rucksack-Reiter Pets", function()
-	Panels.Open("Rucksack")
-	for _, button in gui:GetDescendants() do
-		if button:IsA("TextButton") and button.Label.Text == "🐾 Pets" then
-			Harness.SignalOf(button, "Activated"):Fire()
-			break
-		end
-	end
-	task.wait(0.05)
-	snapshot("RucksackPets")
-	Panels.Close()
-end)
 test("Pet läuft im Gehege herum", function()
 	local origin = Config.Map.PlotCFrame(3)
 	local far, last = 0, nil
@@ -196,19 +184,64 @@ test("Pet läuft im Gehege herum", function()
 	end
 	assert(far > 5, `Pet bleibt stehen ({far})`)
 end)
-test("Ein Tipp auf Platzieren setzt das Pet sofort", function()
-	local sent
+test("Hotbar: auswählen, ins Gehege klicken, fertig", function()
+	local Hotbar, PetPath = h.Require(client.Hotbar), h.Require(h.Shared.PetPath)
+	local touch = h.Env.game:GetService("UserInputService").TouchTapInWorld
+	local sent, sentEgg
 	serverNet.Functions.PlacePet.OnServerInvoke = function(_, ...) sent = { ... } return true, 1 end
-	Panels.Open("Rucksack")
-	for _, button in gui:GetDescendants() do
-		if button:IsA("TextButton") and button.Label.Text == "Platzieren" then
+	serverNet.Functions.PlaceEgg.OnServerInvoke = function(_, ...) sentEgg = { ... } return true, 1 end
+	local function ray(self, x, y)
+		return { Origin = self.CFrame.Position, Direction = roblox.Vector3.new((x - 640) / 640, -1, (y - 360) / 640) }
+	end
+	roblox.implementMethod("Camera", "ScreenPointToRay", ray)
+	roblox.implementMethod("Camera", "ViewportPointToRay", ray)
+	camera.CFrame = Config.Map.PlotCFrame(3) * roblox.CFrame.new(0, 40, 20)
+	local bar = gui.Hud.Hotbar
+	local slots = 0
+	for _, item in bar:GetDescendants() do slots += if item:IsA("TextButton") then 1 else 0 end
+	equal(slots, 7, "Plätze in der Hotbar")
+
+	touch:Fire(roblox.Vector2.new(640, 360), false)
+	assert(not sent, "ohne Auswahl platziert")
+	Harness.SignalOf(bar:FindFirstChild("Slot1", true), "Activated"):Fire()
+	assert(Hotbar.IsHolding(), "nichts ausgewählt")
+	frame:Fire(1 / 60)
+	snapshot("Hotbar")
+	touch:Fire(roblox.Vector2.new(640, 90000), false)
+	touch:Fire(roblox.Vector2.new(640, 360), true)
+	assert(not sent, "daneben oder auf einen Knopf getippt und trotzdem platziert")
+	touch:Fire(roblox.Vector2.new(640, 360), false)
+	assert(sent and data.Pets[sent[1]] and not data.Pets[sent[1]].Slot, "nicht an den Server geschickt")
+	assert(math.abs(sent[2]) < 0.01 and math.abs(sent[3] - 20) < 0.01, `falsche Stelle {sent[2]}, {sent[3]}`)
+
+	-- Maus: Vorschau an der Stelle, nochmal anklicken legt weg
+	h.Env.game:GetService("UserInputService").InputChanged:Fire({ UserInputType = roblox.Enum.UserInputType.MouseMovement, Position = roblox.Vector3.new(640, 360, 0) })
+	frame:Fire(1 / 60)
+	assert(workspaceFolder:FindFirstChild("HotbarGhost"), "Vorschau fehlt")
+	Harness.SignalOf(bar:FindFirstChild("Slot1", true), "Activated"):Fire()
+	frame:Fire(1 / 60)
+	assert(not Hotbar.IsHolding() and not workspaceFolder:FindFirstChild("HotbarGhost"), "Auswahl bleibt hängen")
+
+	-- Ei aus dem Eier-Fenster
+	Panels.Open("Eier")
+	for _, button in gui.Panels:GetDescendants() do
+		if button:IsA("TextButton") and button.Label.Text == "Auswählen" then
 			Harness.SignalOf(button, "Activated"):Fire()
 			break
 		end
 	end
-	assert(sent and data.Pets[sent[1]] and not data.Pets[sent[1]].Slot, "nicht an den Server geschickt")
-	assert(Panels.IsOpen(), "Rucksack schliesst sich")
-	Panels.Close()
+	assert(not Panels.IsOpen() and Hotbar.IsHolding(), "Ei nicht ausgewählt")
+	for _, egg in data.Eggs do if egg.Nest == 2 then egg.Nest = nil end end
+	touch:Fire(roblox.Vector2.new(640, 360), false)
+	assert(sentEgg and data.Eggs[sentEgg[1]] and sentEgg[2] == 2, "Ei nicht ins freie Nest gelegt")
+	-- gewähltes Ei wieder weglegen
+	for _, item in bar:GetDescendants() do
+		if item:IsA("TextButton") and item.UIStroke.Color == h.Require(client.UI.Theme).White then
+			Harness.SignalOf(item, "Activated"):Fire()
+			break
+		end
+	end
+	assert(not Hotbar.IsHolding(), "Ei bleibt in der Hand")
 end)
 test("Power-Bar und Wurf-Anzeige", function()
 	local PowerBar = h.Require(client.UI.PowerBar)

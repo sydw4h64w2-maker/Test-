@@ -1,5 +1,5 @@
 --!strict
--- Alle Fenster: Shop, Verkauf, Rucksack, Training, Gehege, Index, Rebirth, Rewards, Daily, Store.
+-- Alle Fenster: Shop, Verkauf, Eier, Rucksack, Training, Gehege, Index, Rebirth, Rewards, Daily, Store.
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,6 +8,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Hud = require(script.Parent.Hud)
+local Hotbar = require(script.Parent.Parent.Hotbar)
 local Sfx = require(script.Parent.Parent.Sfx)
 local State = require(script.Parent.Parent.State)
 local Theme = require(script.Parent.Theme)
@@ -320,8 +321,9 @@ local function renderEggs(parent: ScrollingFrame)
 			table.insert(live, update)
 			update()
 		else
-			button(frame, "Ins Nest", Theme.Green, size, position, function()
-				Hud.Call("PlaceEgg", entry.Uid)
+			button(frame, "Auswählen", Theme.Green, size, position, function()
+				Panels.Close()
+				Hotbar.Select("Egg", entry.Item.Id)
 			end)
 		end
 	end
@@ -335,7 +337,7 @@ local function renderPets(parent: ScrollingFrame)
 		note(parent, 3, "Noch keine Pets. Lege ein Ei ins Nest und lass es schlüpfen!", 34)
 		return
 	end
-	note(parent, 3, "Steh in deinem Gehege, dann landet das Pet direkt vor dir.")
+	note(parent, 3, "Pet auswählen, dann ins Gehege klicken!")
 	local best = Theme.New("Frame", { Size = UDim2.new(1, -16, 0, 50), BackgroundTransparency = 1, LayoutOrder = 4, Parent = parent })
 	button(best, "⭐ Beste Pets platzieren", Theme.Purple, UDim2.new(0.5, 0, 1, -4), UDim2.fromScale(0.25, 0), function()
 		Hud.Call("PlaceBestPets")
@@ -350,23 +352,30 @@ local function renderPets(parent: ScrollingFrame)
 		local frame = card(cards, "Pet", entry.Item.Id, pet.Name, pet.Rarity, index)
 		Theme.Text({ Text = Format.Money(pet.Income) .. "/s", Size = UDim2.new(1, -10, 0, 20), Position = UDim2.fromOffset(5, 122), TextColor3 = Theme.Money, Outline = 2, Parent = frame })
 		local placed = entry.Item.Slot ~= nil
-		button(frame, if placed then "Einpacken" else "Platzieren", if placed then Theme.Orange else Theme.Green, UDim2.new(1, -16, 0, 38), UDim2.new(0, 8, 1, -46), function()
-			Hud.Call(if placed then "StorePet" else "PlacePet", entry.Uid)
+		button(frame, if placed then "Einpacken" else "Auswählen", if placed then Theme.Orange else Theme.Green, UDim2.new(1, -16, 0, 38), UDim2.new(0, 8, 1, -46), function()
+			if placed then
+				Hud.Call("StorePet", entry.Uid)
+			else
+				Panels.Close()
+				Hotbar.Select("Pet", entry.Item.Id)
+			end
 		end)
 	end
 end
 
-tab.Rucksack = "🥚 Eier"
-definitions.Rucksack = {
-	Title = "🎒 Rucksack", Color = Theme.Orange, Keys = { "Eggs", "Pets", "PenLevel" },
+definitions.Eier = {
+	Title = "🥚 Eier", Color = Theme.Orange, Keys = { "Eggs", "PenLevel" },
 	Render = function(parent)
 		list(parent, 10)
-		tabs(parent, "Rucksack", 1, { "🥚 Eier", "🐾 Pets" })
-		if tab.Rucksack == "🥚 Eier" then
-			renderEggs(parent)
-		else
-			renderPets(parent)
-		end
+		renderEggs(parent)
+	end,
+}
+
+definitions.Rucksack = {
+	Title = "🎒 Rucksack", Color = Theme.Teal, Keys = { "Pets", "PenLevel" },
+	Render = function(parent)
+		list(parent, 10)
+		renderPets(parent)
 	end,
 }
 

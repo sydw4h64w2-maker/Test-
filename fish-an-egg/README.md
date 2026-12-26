@@ -64,7 +64,8 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
   Vorne bleibt das Gehege stehen, es wächst nach hinten und zur Seite (höchstens 60 Studs, sonst berühren sich Nachbarn).
 - **Laufende Pets:** Gangart je Pet (hüpfen, rennen, fliegen, schweben ...) und Tempo in `Config/Movement.luau`. Die Wege berechnet `PetPath.luau`
   aus der Serverzeit; Hindernisse erkennt es selbst an der Form des Geheges. Neue Pets dort eintragen, sonst laufen sie mit `Walk`.
-- **Pets platzieren:** ein Tipp im Rucksack; `spotInFront` in `PenService.luau` wählt die Stelle vor dem Spieler.
+- **Platzieren:** Hotbar in `client/Hotbar.luau`: Pet oder Ei auswählen, dann ins Gehege klicken; der Server prüft in `PenService.luau`.
+  Sollen geschlüpfte Pets von selbst ins Gehege, `AutoPlacePets` in `Config/Game.luau` auf `true` setzen.
 - **Neue Welt:** Eintrag in `Config/Zones.luau`, `Config/Eggs.luau`, sechs Pets in `Config/Pets.luau` und eine Datei in `Builders/Pets`, Verzierung im
   `EggBuilder` und ein Eintrag in `Scenery.Biomes` samt `Scenery.Landmarks`; `LakeLength` in `Config/Map.luau` anpassen.
 - **Ruckelt es auf dem Handy?** `Detail` in `Config/Map.luau` von `1` auf `0.5` stellen.
