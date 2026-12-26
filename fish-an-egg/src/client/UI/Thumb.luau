@@ -14,6 +14,7 @@ local Sculpt = require(Builders.Sculpt)
 local Thumb = {}
 
 local FOV = 36
+local FRONTAL = { LuckyEggs = true, PirateEgg = true } -- Werbebilder: von vorn und grösser
 local cache: { [string]: ViewportFrame } = {}
 
 local function build(kind: string, id: string, silhouette: boolean?): ViewportFrame
@@ -66,11 +67,11 @@ local function build(kind: string, id: string, silhouette: boolean?): ViewportFr
 	local target = (low + high) / 2
 	local distance = math.max(size.Y * 1.12, size.X * 0.98, size.Z * 0.8) / 2 / math.tan(math.rad(FOV / 2)) + size.Z * 0.35
 	if kind == "Icon" then
-		distance *= 1.32
+		distance *= if FRONTAL[id] then 1.06 else 1.32
 	elseif kind == "Pen" then
 		distance = size.X * 1.75
 	end
-	local direction = if kind == "Pen" then Vector3.new(-0.55, 0.62, -1) elseif kind == "Icon" then Vector3.new(-0.42, 0.34, -1) elseif kind == "Pet" then Vector3.new(-0.62, 0.38, -1) else Vector3.new(-0.3, 0.25, -1)
+	local direction = if kind == "Icon" and FRONTAL[id] then Vector3.new(-0.16, 0.12, -1) elseif kind == "Pen" then Vector3.new(-0.55, 0.62, -1) elseif kind == "Icon" then Vector3.new(-0.42, 0.34, -1) elseif kind == "Pet" then Vector3.new(-0.62, 0.38, -1) else Vector3.new(-0.3, 0.25, -1)
 	camera.CFrame = CFrame.lookAt(target + direction.Unit * distance, target)
 	if kind == "Rod" then
 		-- lange Angeln liegen schräg im Bild, halb von der Seite gesehen

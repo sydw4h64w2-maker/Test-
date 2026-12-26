@@ -68,7 +68,7 @@ function Theme.Fill(color: Color3): ColorSequence
 	local shift = if hue < 0.18 then -0.045 elseif hue < 0.62 then 0.045 else -0.035
 	local deep = Color3.fromHSV((hue + shift) % 1, math.min(saturation * 1.12, 1), value * 0.86)
 	return ColorSequence.new({
-		ColorSequenceKeypoint.new(0, color:Lerp(Theme.White, 0.3)),
+		ColorSequenceKeypoint.new(0, color:Lerp(Theme.White, 0.38)),
 		ColorSequenceKeypoint.new(0.45, color),
 		ColorSequenceKeypoint.new(1, deep),
 	})
@@ -86,6 +86,34 @@ function Theme.Gloss(parent: GuiObject, radius: number, strength: number?)
 		Name = "Gloss", Position = UDim2.fromOffset(4, 3), Size = UDim2.new(1, -8, 0.42, 0),
 		BackgroundColor3 = Theme.White, BackgroundTransparency = 1 - (strength or 0.26), Parent = parent,
 	}, { Theme.Corner(math.max(radius - 3, 3)) })
+end
+
+-- Feiner heller Rand innen, wie bei lackierten Knöpfen
+function Theme.Rim(parent: GuiObject, radius: number)
+	local stroke = Theme.Stroke(2, Theme.White)
+	stroke.Transparency = 0.5
+	Theme.New("Frame", { Name = "Rim", Position = UDim2.fromOffset(3, 3), Size = UDim2.new(1, -6, 1, -6), BackgroundTransparency = 1, Parent = parent }, { Theme.Corner(math.max(radius - 3, 3)), stroke })
+end
+
+-- Lichtstreifen, der alle paar Sekunden über die Fläche zieht
+function Theme.Shine(parent: GuiObject, radius: number)
+	local gradient = Theme.New("UIGradient", {
+		Rotation = 25, Offset = Vector2.new(-1, 0),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.42, 1), NumberSequenceKeypoint.new(0.5, 0.55), NumberSequenceKeypoint.new(0.58, 1), NumberSequenceKeypoint.new(1, 1),
+		}),
+	})
+	Theme.New("Frame", { Name = "Shine", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Theme.White, ZIndex = 5, Parent = parent }, { Theme.Corner(radius), gradient })
+	TweenService:Create(gradient, TweenInfo.new(1.1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, false, 2.6), { Offset = Vector2.new(1, 0) }):Play()
+end
+
+-- Verlegt den Ankerpunkt in die Mitte, ohne das Element zu verschieben: so wächst es beim Skalieren aus der Mitte
+function Theme.Center(target: GuiObject)
+	if target.AnchorPoint == Vector2.zero then
+		local size = target.Size
+		target.AnchorPoint = Vector2.new(0.5, 0.5)
+		target.Position += UDim2.new(size.X.Scale / 2, size.X.Offset / 2, size.Y.Scale / 2, size.Y.Offset / 2)
+	end
 end
 
 -- Feines Muster aus Punkten und Funkelsternen
@@ -134,7 +162,7 @@ end
 function Theme.Title(props: { [string]: any })
 	props.Outline = props.Outline or 4
 	local shadow = table.clone(props)
-	shadow.TextColor3 = Theme.Ink
+	shadow.TextColor3 = props.OutlineColor or Theme.Ink
 	shadow.Position = props.Position + UDim2.fromOffset(0, 4)
 	Theme.Text(shadow)
 	Theme.Text(props)
@@ -148,8 +176,8 @@ function Theme.Gradient(color: Color3, rotation: number?): any
 end
 
 function Theme.Text(props: { [string]: any }): TextLabel
-	local outline = props.Outline
-	props.Outline = nil
+	local outline, outlineColor = props.Outline, props.OutlineColor
+	props.Outline, props.OutlineColor = nil, nil
 	local label: TextLabel = Theme.New("TextLabel", {
 		BackgroundTransparency = 1,
 		FontFace = TextFont,
@@ -163,7 +191,7 @@ function Theme.Text(props: { [string]: any }): TextLabel
 	if outline ~= false then
 		local stroke = Instance.new("UIStroke")
 		stroke.Thickness = outline or 2.5
-		stroke.Color = Theme.Ink
+		stroke.Color = outlineColor or Theme.Ink
 		stroke.LineJoinMode = Enum.LineJoinMode.Round
 		stroke.Parent = label
 	end
@@ -179,6 +207,9 @@ function Theme.Box(color: Color3, props: { [string]: any }, radius: number?, str
 	})
 	for key, value in props do
 		(frame :: any)[key] = value
+	end
+	if (stroke or 3) >= 3 then
+		Theme.Rim(frame, radius or 14)
 	end
 	return frame
 end
@@ -209,7 +240,9 @@ function Theme.Button(props: { [string]: any }): TextButton
 	for key, value in props do
 		(button :: any)[key] = value
 	end
+	Theme.Center(button)
 	Theme.Gloss(button, radius or 14)
+	Theme.Rim(button, radius or 14)
 	local label = Theme.Text({
 		Name = "Label",
 		Size = UDim2.fromScale(0.9, 1 - textSize * 2),

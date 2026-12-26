@@ -217,6 +217,93 @@ function Icons.Chest(v)
 	v:Put(0.3, 0.5, 0.2, 0, 1.6, -1.75, BARK)
 end
 
+-- Ei aus kleinen Würfeln, nur die sichtbare Vorderseite. paint bekommt Winkel (0-1) und Höhe (0-1)
+local function voxelEgg(v: S, at: CFrame, width: number, height: number, cells: number, paint: (number, number) -> Color3)
+	local cell = width / cells
+	local rows = math.floor(height / cell + 0.5)
+	local half = (cells - 1) / 2
+	local function inside(x: number, row: number, z: number): boolean
+		local t = (row + 0.5) / rows
+		local bulge = if t < 0.42 then (0.42 - t) / 0.44 else (t - 0.42) / 0.57
+		return row >= 0 and row < rows and x * x + z * z <= (half + 0.4) ^ 2 * (1 - bulge * bulge)
+	end
+	for row = 0, rows - 1 do
+		for ix = 0, cells - 1 do
+			for iz = 0, cells - 1 do
+				local x, z = ix - half, iz - half
+				if z < 1.5 and inside(x, row, z) and not (inside(x, row, z - 1) and inside(x - 1, row, z) and inside(x + 1, row, z) and inside(x, row + 1, z)) then
+					v:Box(vec(cell, cell, cell) * 1.01, at * CFrame.new(x * cell, (row + 0.5) * cell, z * cell), paint((math.atan2(x, -z) / math.pi + 1) / 2, row / rows))
+				end
+			end
+		end
+	end
+end
+
+-- Regenbogen-Ei mit zwei kleinen Geschwistern und Funkelsternen
+function Icons.LuckyEggs(v)
+	local function rainbow(turn: number, height: number): Color3
+		if (turn - 0.6) ^ 2 * 9 + (height - 0.74) ^ 2 < 0.012 then
+			return WHITE -- Glanzpunkt
+		end
+		local wave = (turn * 1.4 + height * 1.1 + math.sin(height * 6 + turn * 5) * 0.12) % 1
+		return Color3.fromHSV(math.floor(wave * 8) / 8, 0.7, 1)
+	end
+	local function golden(turn: number, height: number): Color3
+		local stripe = math.floor((turn * 5 + height * 3) % 2)
+		return if stripe == 0 then rgb(255, 206, 40) else rgb(255, 158, 24)
+	end
+	voxelEgg(v, CFrame.identity, 5, 6.3, 15, rainbow)
+	voxelEgg(v, CFrame.new(3.5, 0.1, 0.4) * rot(0, 0, -14), 2.9, 3.8, 11, golden)
+	voxelEgg(v, CFrame.new(-3.5, 0.1, 0.4) * rot(0, 0, 14), 2.7, 3.5, 11, function(turn, height)
+		return rainbow(turn + 0.4, 1 - height)
+	end)
+	-- Wasserring um das grosse Ei
+	for step = 0, 21 do
+		local angle = math.rad(200 + step * 6.6)
+		local x, z = math.cos(angle) * 3.3, math.sin(angle) * 3.3
+		v:Put(0.55, 0.22 + math.sin(step / 21 * math.pi) * 0.3, 0.3, x, 2 + x * 0.28, z, if step % 3 == 0 then WHITE else rgb(120, 236, 255), true, 0, 90 - math.deg(angle), 0)
+	end
+	for _, star in { { 3.4, 5, 0.9 }, { -3.2, 4.8, 0.7 }, { -1.2, 6.6, 0.6 }, { 4.8, 2.6, 0.5 }, { 1.6, 0.7, 0.55 } } do
+		for turn = 0, 1 do
+			v:Put(star[3], star[3] * 0.3, 0.2, star[1], star[2], -2.8, rgb(255, 244, 170), true, 0, 0, turn * 90)
+		end
+		v:Put(star[3] * 0.45, star[3] * 0.45, 0.24, star[1], star[2], -2.8, WHITE, true, 0, 0, 45)
+	end
+end
+
+-- Piraten-Ei: Augenklappe, Dreispitz und goldener Gurt
+function Icons.PirateEgg(v)
+	voxelEgg(v, CFrame.identity, 5, 6.2, 13, function(turn, height)
+		if height > 0.16 and height < 0.27 then
+			return rgb(120, 66, 34)
+		elseif height < 0.16 then
+			return if math.floor(turn * 16) % 2 == 0 then RED else WHITE
+		end
+		return if math.floor(turn * 9 + height * 5) % 3 == 0 then rgb(255, 214, 92) else rgb(255, 232, 150)
+	end)
+	v:Put(1.3, 1.1, 0.5, 0, 1.35, -2.4, GOLD) -- Schnalle
+	v:Put(0.6, 0.5, 0.2, 0, 1.35, -2.7, BARK)
+	v:Put(1.35, 1.25, 0.3, 0.95, 3.5, -2.35, rgb(36, 32, 50)) -- Augenklappe
+	v:Put(4.7, 0.3, 0.3, 0, 4.1, -2.1, rgb(36, 32, 50), false, 0, 0, -8)
+	v:Put(0.75, 0.95, 0.3, -0.95, 3.4, -2.42, rgb(36, 32, 50))
+	v:Put(0.3, 0.35, 0.2, -0.8, 3.7, -2.6, WHITE)
+	v:Put(1.1, 0.25, 0.3, 0, 2.6, -2.5, rgb(190, 90, 60))
+	local hat = rgb(48, 40, 74)
+	v:Put(6.6, 0.8, 3.4, 0, 5.1, 0, hat)
+	v:Put(5.4, 1.1, 3, 0, 5.8, 0.1, shade(hat, 0.08))
+	v:Put(3.6, 1.1, 2.6, 0, 6.7, 0.2, hat)
+	for side = -1, 1, 2 do
+		v:Put(1.5, 1.5, 2.4, side * 3.2, 5.6, 0, hat, false, 0, 0, side * 24)
+		v:Put(3.4, 0.3, 0.3, side * 1.6, 5.35, -1.75, GOLD, false, 0, 0, side * 8)
+		v:Put(1.1, 0.28, 0.2, 0, 5.95, -1.75, WHITE, false, 0, 0, side * 40) -- Knochen
+		v:Put(0.24, 0.3, 0.1, side * 0.22, 6.5, -1.78, hat)
+	end
+	v:Put(1.05, 0.85, 0.3, 0, 6.45, -1.6, WHITE) -- Totenkopf
+	v:Put(0.65, 0.35, 0.3, 0, 5.95, -1.6, WHITE)
+	v:Put(0.4, 2, 0.8, 2, 7.2, 0.4, RED, false, 0, 0, -28) -- Feder
+	v:Put(0.4, 1, 0.6, 2.7, 8.2, 0.4, rgb(255, 150, 60), false, 0, 0, -48)
+end
+
 -- Geheimnisvolle Kiste mit Fragezeichen
 function Icons.Mystery(v)
 	local violet = rgb(134, 66, 236)

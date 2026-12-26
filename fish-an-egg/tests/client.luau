@@ -102,7 +102,7 @@ end
 -- UI-Baum als JSON
 local PROPS = {
 	"Size", "Position", "AnchorPoint", "BackgroundColor3", "BackgroundTransparency", "Visible", "ZIndex", "LayoutOrder", "AutomaticSize",
-	"Text", "TextColor3", "TextScaled", "TextSize", "Transparency", "TextXAlignment", "Rotation", "CornerRadius", "Thickness", "Color", "Scale", "Padding", "FillDirection",
+	"Text", "TextColor3", "TextScaled", "TextSize", "Transparency", "TextXAlignment", "Rotation", "CornerRadius", "Thickness", "CanvasPosition", "Color", "Scale", "Padding", "FillDirection",
 	"HorizontalAlignment", "CellSize", "CellPadding", "PaddingTop", "PaddingBottom", "PaddingLeft", "PaddingRight", "Enabled", "DisplayOrder",
 }
 local function plain(value)
@@ -282,13 +282,24 @@ test("Angeln gibt es am Stand, nicht im Shop", function()
 	for _, rod in Config.Rods do
 		assert(not has(rod.Name), rod.Name .. " steht im Shop")
 	end
-	assert(has(Config.Store.ShopRod.Name), "besondere Angel fehlt")
+	for _, name in { "Eier", "Pässe", "Geld" } do
+		for _, item in gui.Panels:GetDescendants() do
+			if item:IsA("TextButton") and item.Label.Text == name then
+				Harness.SignalOf(item, "Activated"):Fire()
+				break
+			end
+		end
+		task.wait()
+		snapshot("Shop" .. name)
+		assert(name ~= "Pässe" or has(Config.Store.ShopRod.Name), "besondere Angel fehlt")
+	end
 	Panels.Close()
 	Panels.Open("Angeln", "Magma")
 	for _, rod in Config.Rods do
 		assert(has(rod.Name), rod.Name .. " fehlt am Stand")
 	end
-	assert(has("x80 Kraft"), "Angel vom Podest nicht markiert")
+	local list = gui.Panels:FindFirstChild("Magma", true).Parent
+	assert(list.CanvasPosition.X > 1000, "scrollt nicht zur Angel am Podest")
 	Panels.Close()
 end)
 test("Power-Bar und Wurf-Anzeige", function()

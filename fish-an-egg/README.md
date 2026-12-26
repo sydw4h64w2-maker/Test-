@@ -15,7 +15,7 @@ Place-Datei neu erzeugen: `rojo build -o FishAnEgg.rbxlx`
 1. *File > Publish to Roblox*, danach *Game Settings > Security > Enable Studio Access to API Services*.
    Ohne diesen Schalter speichert Studio nichts (steht dann auch im Output). Im veröffentlichten Spiel geht es immer.
 2. Maximale Spielerzahl auf **8** stellen, denn es gibt 8 Gehege.
-3. Robux-Artikel: IDs in `src/shared/Config/Store.luau` eintragen. Mit `Id = 0` steht dort „Bald da“.
+3. Robux-Artikel: IDs in `src/shared/Config/Store.luau` eintragen. Mit `Id = 0` steht dort „Bald!“.
 
 ## Aufbau
 
