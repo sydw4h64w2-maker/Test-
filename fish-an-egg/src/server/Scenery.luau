@@ -3,6 +3,7 @@
 -- Alles blickt nach -Z (zur Schlucht hin) und steht auf y = 0 des übergebenen CFrame.
 local CollectionService = game:GetService("CollectionService")
 
+local Bake = require(script.Parent.Bake)
 local Map = require(game:GetService("ReplicatedStorage").Shared.Config).Map
 
 local Scenery = {}
@@ -53,68 +54,113 @@ local GLOWING: Options = { Neon = true, Ghost = true, Shadow = false }
 
 export type Biome = {
 	Cap: { Color3 }, Rock: { Color3 }, Floor: { Color3 }, Water: { Color3 },
-	Bricks: boolean, Door: Color3, Stone: Color3, Vine: Color3?, Blossom: Color3?, Post: Color3?,
+	Bricks: boolean, Door: Color3, Tip: Color3, Stone: Color3, Vine: Color3?, Blossom: Color3?, Post: Color3?,
 	Air: { Colors: { Color3 }, Fall: number }, Trees: { Prop }, Small: { Prop },
 }
 Scenery.Biomes = {} :: { [string]: Biome }
 
 ------------------------------------------------------------------- Pflanzen
 
--- Laubkrone aus dünnen, versetzten Blattlagen: unten dunkel, oben hell
-local function crown(parent: Instance, at: CFrame, size: number, colors: { Color3 }, layers: number, random: Random)
-	local thick = 0.78 * size / layers
-	for index = 1, layers do
-		local t = (index - 0.5) / layers
-		-- breite und schmale Lagen wechseln sich ab, dadurch franst der Umriss aus
-		local width = size * (1.12 - math.abs(t - 0.36) * 1.05) * (if index % 2 == 0 then 0.84 else 1.04)
-		local shade = if t < 0.5 then colors[1]:Lerp(colors[2], t * 2) else colors[2]:Lerp(colors[3], t * 2 - 1)
-		local spot = at * cf(random:NextNumber(-0.07, 0.07) * size, (t - 0.5) * 0.78 * size, random:NextNumber(-0.07, 0.07) * size)
-		box(parent, vec(width, thick * 1.02, width * random:NextNumber(0.56, 0.72)), spot, shade, { Shadow = index % 2 == 1 })
-		box(parent, vec(width * random:NextNumber(0.5, 0.68), thick * 0.9, width), spot * cf(0, thick * 0.25, 0), shade:Lerp(WHITE, 0.1), { Shadow = false })
-		-- abstehendes Blattbüschel
-		if Map.Detail < 0.75 then
-			continue
+local function mix(color: Color3, random: Random, amount: number): Color3
+	return color:Lerp(if random:NextInteger(1, 2) == 1 then WHITE else BLACK, random:NextNumber(0, amount))
+end
+
+-- Laubkuppel: Kern aus gekreuzten Platten, darüber viele kleine, schräg nach unten zeigende Blattstücke
+local function canopy(add: Bake.Add, random: Random, center: CFrame, radius: number, height: number, leaves: { Color3 })
+	local layers = 7
+	local phase = random:NextNumber(0, 6)
+	for layer = 0, layers - 1 do
+		local t = layer / (layers - 1)
+		local r = radius * (if t < 0.25 then 0.8 + t * 0.8 else math.sqrt(math.max(0, 1 - ((t - 0.25) / 0.86) ^ 2)))
+		local y = (t - 0.3) * height
+		local base = if t < 0.5 then leaves[1]:Lerp(leaves[2], t * 2) else leaves[2]:Lerp(leaves[3], t * 1.6 - 0.8)
+		add(vec(r * 1.7, height / layers * 1.25, r * 1.15), center * cf(0, y, 0) * rot(0, layer * 31, 0), base:Lerp(BLACK, 0.12), true)
+		add(vec(r * 1.15, height / layers * 1.15, r * 1.7), center * cf(0, y + 0.05, 0) * rot(0, layer * 31, 0), base:Lerp(BLACK, 0.06), true)
+		local count = math.max(5, math.floor(r * 2.35))
+		for index = 1, count do
+			local angle = (index + layer * 0.5) / count * 360 + random:NextNumber(-7, 7)
+			local lobe = 1 + 0.13 * math.sin(math.rad(angle) * 3 + phase + t * 2)
+			local leaf = base:Lerp(leaves[3], random:NextNumber(0, 0.75)):Lerp(leaves[1], random:NextNumber(0, 0.3))
+			add(
+				vec(random:NextNumber(1.5, 2.9), random:NextNumber(0.42, 0.62), random:NextNumber(1.7, 2.5)),
+				center * cf(0, y + random:NextNumber(-0.22, 0.3), 0) * rot(0, angle, 0) * cf(0, 0, -(r * lobe - 0.75)) * rot(-random:NextNumber(8, 26), random:NextNumber(-14, 14), random:NextNumber(-8, 8)),
+				leaf
+			)
 		end
-		local tuft = spot * rot(0, index * 137, 0) * cf(width * 0.4, thick * 0.35, 0)
-		box(parent, vec(0.26 * size, thick * 0.7, 0.3 * size), tuft, colors[if index % 2 == 0 then 3 else 2], { Shadow = false })
+	end
+	for index = 1, 6 do
+		add(vec(random:NextNumber(1.4, 2.6), 0.5, random:NextNumber(1.2, 2)), center * rot(0, index * 60, 0) * cf(random:NextNumber(0.3, 1.8), height * 0.76 + random:NextNumber(-0.1, 0.3), 0) * rot(0, 0, -10), leaves[3]:Lerp(WHITE, random:NextNumber(0, 0.12)))
 	end
 end
 
+local trees = 0
 local function tree(trunk: Color3, leaves: { Color3 }): Prop
+	trees += 1
+	local key = `Tree{trees}`
+	for variant = 1, 2 do
+		Bake.Define(`{key}-{variant}`, function(add, random)
+			-- kräftiger Stamm, der sich unten zu Wurzeln und oben zu Ästen verbreitert
+			add(vec(2.3, 2, 2.3), cf(0, 0.9, 0) * rot(0, 12, 0), trunk:Lerp(BLACK, 0.18), true)
+			add(vec(1.8, 5.4, 1.8), cf(0, 3.4, 0) * rot(3, 30, 2), trunk, true)
+			add(vec(2.5, 1.5, 2.3), cf(0.1, 5.9, 0) * rot(0, 20, 0), trunk:Lerp(BLACK, 0.1))
+			for index = 1, 7 do
+				local angle = index * 51
+				add(vec(random:NextNumber(0.5, 0.9), random:NextNumber(2, 4.4), 0.4), cf(0, random:NextNumber(2, 4), 0) * rot(0, angle, 0) * cf(0, 0, -1), mix(trunk, random, 0.22))
+			end
+			for index = 1, 5 do
+				local turn = rot(0, index * 72 + random:NextNumber(-12, 12), 0)
+				add(vec(1, 1.3, 1.7), turn * cf(0, 0.6, -1.5) * rot(-24, 0, 0), mix(trunk, random, 0.15))
+				add(vec(0.75, 0.6, 1.6), turn * cf(0, 0.25, -2.7) * rot(-6, 14, 0), trunk:Lerp(BLACK, 0.2))
+			end
+			for index = 1, 4 do
+				local turn = rot(0, index * 90 + variant * 40, 0)
+				add(vec(0.95, 3.6, 0.95), turn * cf(0, 7, -1.7) * rot(-48, 0, 0), mix(trunk, random, 0.12), index < 3)
+			end
+			if variant == 1 then
+				canopy(add, random, cf(0, 9.4, 0), 6.3, 5, leaves)
+			else
+				canopy(add, random, cf(-0.6, 10, 0.3), 4.8, 5.2, leaves)
+				canopy(add, random, cf(3.4, 8.4, -1.4), 3, 3, leaves)
+			end
+		end)
+	end
 	return function(parent, at, s, random)
-		local model = Instance.new("Model")
-		model.Name = "Tree"
-		local turn = at * rot(0, random:NextInteger(0, 7) * 45, 0)
-		local dark = trunk:Lerp(BLACK, 0.25)
-		for index = 0, 2 do
-			box(model, vec(1.1, 0.9, 2.6) * s, turn * rot(0, index * 120 + 20, 0) * cf(0, 0.35 * s, -1.4 * s) * rot(-14, 0, 0), if index == 1 then trunk else dark)
+		Bake.Place(parent, `{key}-{random:NextInteger(1, 2)}`, at * rot(0, random:NextInteger(0, 11) * 30, 0), s, true)
+		if at.Position.Y < 1 then
+			box(parent, vec(2.2, 8, 2.2) * s, at * cf(0, 4 * s, 0), trunk, { Transparency = 1, Shadow = false })
 		end
-		box(model, vec(2.1, 2.4, 2.1) * s, turn * cf(0, 1.2 * s, 0), dark)
-		box(model, vec(1.5, 5, 1.5) * s, turn * cf(0.1 * s, 4 * s, 0) * rot(0, 20, 4), trunk)
-		box(model, vec(0.9, 3.6, 0.9) * s, turn * cf(1.4 * s, 5.4 * s, 0) * rot(0, 0, -48), trunk)
-		crown(model, turn * cf(0, 9 * s, 0), 9 * s, leaves, 6, random)
-		crown(model, turn * cf(3.7 * s, 7.4 * s, 0.8 * s), 5 * s, leaves, 3, random)
-		model.Parent = parent
 	end
 end
 
+-- Tanne aus Reihen kleiner Schindeln
+local pines = 0
 local function pine(color: Color3, snow: boolean): Prop
-	return function(parent, at, s, random)
-		local model = Instance.new("Model")
-		model.Name = "Pine"
-		box(model, vec(1.4, 2.6, 1.4) * s, at * cf(0, 1.3 * s, 0), WOOD_DARK)
-		for index = 0, 7 do
-			local width = (7.6 - index * 0.92) * s
-			local shade = color:Lerp(if index % 2 == 0 then BLACK else WHITE, if index % 2 == 0 then 0.16 else 0.08)
-			local layer = at * cf(0, (2.6 + index * 1.35) * s, 0) * rot(0, random:NextNumber(-8, 8), 0)
-			local wide = index % 2 == 0
-			box(model, vec(if wide then width else width * 0.8, 1.4 * s, if wide then width * 0.8 else width), layer, shade, { Shadow = wide })
-			if snow then
-				box(model, vec(width * 0.82, 0.45 * s, width * 0.82), layer * cf(0, 0.72 * s, 0), WHITE, { Shadow = false })
+	pines += 1
+	local key = `Pine{pines}`
+	Bake.Define(key, function(add, random)
+		add(vec(1.7, 3.4, 1.7), cf(0, 1.5, 0), WOOD_DARK, true)
+		for index = 1, 4 do
+			add(vec(0.8, 0.8, 2), rot(0, index * 90 + 20, 0) * cf(0, 0.35, -1.2) * rot(-16, 0, 0), WOOD_DARK:Lerp(WOOD, 0.4))
+		end
+		local rows = 10
+		for row = 0, rows - 1 do
+			local r = 4.5 * (1 - row / (rows + 0.6))
+			local y = 3 + row * 1.25
+			local tone = color:Lerp(if row % 2 == 0 then BLACK else WHITE, if row % 2 == 0 then 0.14 else 0.05)
+			add(vec(r * 1.6, 1.3, r * 1.6), cf(0, y + 0.2, 0) * rot(0, row % 2 * 45, 0), tone:Lerp(BLACK, 0.15), row % 2 == 0 or row == rows - 1)
+			local count = math.max(5, math.floor(r * 2.8))
+			for index = 1, count do
+				local turn = rot(0, (index + row % 2 * 0.5) / count * 360, 0)
+				add(vec(2 * math.pi * r / count * 0.94, random:NextNumber(1.15, 1.6), 0.6), cf(0, y, 0) * turn * cf(0, 0, -r) * rot(24, 0, 0), mix(tone, random, 0.12))
+				if snow and random:NextNumber() < 0.75 then
+					add(vec(2 * math.pi * r / count * 0.9, 0.4, 0.95), cf(0, y + 0.72, 0) * turn * cf(0, 0, -(r - 0.4)) * rot(16, 0, 0), WHITE)
+				end
 			end
 		end
-		box(model, vec(0.7, 1.4, 0.7) * s, at * cf(0, 13.2 * s, 0), if snow then WHITE else color:Lerp(WHITE, 0.2))
-		model.Parent = parent
+		add(vec(0.6, 1.8, 0.6), cf(0, 15.6, 0), if snow then WHITE else color:Lerp(WHITE, 0.15), true)
+	end)
+	return function(parent, at, s, random)
+		Bake.Place(parent, key, at * rot(0, random:NextInteger(0, 11) * 30, 0), s * 0.92, true)
 	end
 end
 
@@ -133,25 +179,46 @@ local function crystals(colors: { Color3 }, count: number): Prop
 	end
 end
 
-local function mushroom(cap: Color3, dot: Color3, glow: boolean): Prop
-	return function(parent, at, s)
-		box(parent, vec(0.9, 2, 0.9) * s, at * cf(0, s, 0), rgb(245, 232, 214))
-		box(parent, vec(3.2, 0.8, 2.4) * s, at * cf(0, 2.1 * s, 0), cap, { Neon = glow })
-		box(parent, vec(2.4, 0.8, 3.2) * s, at * cf(0, 2.1 * s, 0), cap, { Neon = glow })
-		box(parent, vec(2, 0.7, 2) * s, at * cf(0, 2.75 * s, 0), cap)
-		for _, spot in { vec(0.6, 3.1, 0.3), vec(-0.5, 3.1, -0.4), vec(1.1, 2.4, -1) } do
-			box(parent, vec(0.5, 0.2, 0.5) * s, at * cf(spot * s), dot, GHOST)
+local caps = 0
+local function mushroom(cap: Color3, dot: Color3, _glow: boolean): Prop
+	caps += 1
+	local key = `Mushroom{caps}`
+	Bake.Define(key, function(add)
+		local stem = rgb(244, 234, 222)
+		add(vec(1, 2, 1), cf(0, 1, 0), stem, true)
+		add(vec(1.5, 0.5, 1.5), cf(0, 0.25, 0) * rot(0, 45, 0), stem:Lerp(BLACK, 0.1))
+		for index = 0, 3 do
+			local turn = rot(0, index * 45, 0)
+			add(vec(3.7, 0.55, 1.55), cf(0, 2.15, 0) * turn, cap:Lerp(BLACK, 0.12), index % 2 == 0)
+			add(vec(3.2, 0.6, 1.35), cf(0, 2.6, 0) * turn, cap, index % 2 == 0)
+			add(vec(2.1, 0.5, 0.9), cf(0, 3, 0) * turn, cap:Lerp(WHITE, 0.08))
 		end
+		for index = 0, 7 do
+			local turn = rot(0, index * 45, 0)
+			add(vec(0.55, 0.3, 0.2), cf(0, 2.18, 0) * turn * cf(0, 0, -1.86), dot)
+			if index % 2 == 0 then
+				add(vec(0.6, 0.2, 0.5), cf(0, 2.92, 0) * turn * cf(0, 0, -1.25), dot)
+			end
+		end
+		add(vec(0.8, 0.2, 0.7), cf(0, 3.27, 0), dot, true)
+	end)
+	return function(parent, at, s, random)
+		Bake.Place(parent, key, at * rot(0, random:NextInteger(0, 7) * 45, 0), s, true)
 	end
 end
 
+local bushes = 0
 local function bush(colors: { Color3 }, blossom: Color3): Prop
-	return function(parent, at, s)
-		box(parent, vec(3.4, 1.8, 2.6) * s, at * cf(0, 0.9 * s, 0), colors[1], GHOST)
-		box(parent, vec(2.4, 2.6, 3) * s, at * cf(0.2 * s, 1.2 * s, 0), colors[2], GHOST)
-		for index = 0, 2 do
-			box(parent, vec(0.6, 0.6, 0.6) * s, at * cf((index - 1) * 1.1 * s, (1.6 + index % 2 * 0.8) * s, -1.5 * s), blossom, GHOST)
+	bushes += 1
+	local key = `Bush{bushes}`
+	Bake.Define(key, function(add, random)
+		canopy(add, random, cf(0, 0.9, 0), 2.7, 2.6, colors)
+		for index = 1, 9 do
+			add(vec(0.55, 0.55, 0.55), rot(0, index * 40, 0) * cf(0, random:NextNumber(0.6, 2.2), -random:NextNumber(1.8, 2.4)), blossom)
 		end
+	end)
+	return function(parent, at, s, random)
+		Bake.Place(parent, key, at * rot(0, random:NextInteger(0, 7) * 45, 0), s, true)
 	end
 end
 
@@ -165,10 +232,35 @@ local function flowers(colors: { Color3 }): Prop
 	end
 end
 
-local function log(parent: Instance, at: CFrame, s: number)
-	box(parent, vec(5, 1.5, 1.5) * s, at * cf(0, 0.75 * s, 0) * rot(0, 24, 0), WOOD)
-	box(parent, vec(0.2, 1.1, 1.1) * s, at * rot(0, 24, 0) * cf(2.55 * s, 0.75 * s, 0), rgb(226, 178, 118))
-	box(parent, vec(2, 0.4, 1.6) * s, at * rot(0, 24, 0) * cf(-0.8 * s, 1.6 * s, 0), rgb(92, 200, 60))
+Bake.Define("Log", function(add, random)
+	for index = 0, 3 do
+		add(vec(5.4, 0.75, 1.75), cf(0, 0.95, 0) * rot(index * 45, 0, 0), mix(WOOD_DARK, random, 0.12), index % 2 == 0)
+	end
+	for index = 1, 9 do
+		add(vec(random:NextNumber(1, 2.4), 0.2, 0.4), cf(random:NextNumber(-1.6, 1.6), 0.95, 0) * rot(index * 40, 0, 0) * cf(0, 0.9, 0), WOOD:Lerp(BLACK, random:NextNumber(0, 0.4)))
+	end
+	for _, x in { -2.72, 2.72 } do
+		for index = 0, 1 do
+			add(vec(0.12, 1.25, 1.25), cf(x, 0.95, 0) * rot(index * 45, 0, 0), rgb(232, 178, 110))
+			add(vec(0.2, 0.6, 0.6), cf(x, 0.95, 0) * rot(index * 45, 0, 0), rgb(186, 122, 66))
+		end
+	end
+	add(vec(0.6, 1.2, 0.6), cf(0.8, 2, 0.2) * rot(0, 0, -24), WOOD_DARK)
+end)
+Bake.Define("Stump", function(add, random)
+	for index = 0, 3 do
+		add(vec(2.6, 1.7, 1.1), cf(0, 0.85, 0) * rot(0, index * 45, 0), mix(WOOD_DARK, random, 0.12), index % 2 == 0)
+		add(vec(2.2, 0.2, 0.9), cf(0, 1.75, 0) * rot(0, index * 45, 0), rgb(236, 184, 116), index % 2 == 0)
+		add(vec(1.1, 0.24, 0.45), cf(0, 1.76, 0) * rot(0, index * 45, 0), rgb(196, 132, 72))
+	end
+	for index = 1, 5 do
+		add(vec(0.8, 0.7, 1.4), rot(0, index * 72, 0) * cf(0, 0.3, -1.6) * rot(-16, 0, 0), WOOD_DARK)
+	end
+end)
+local function log(parent: Instance, at: CFrame, s: number, random: Random)
+	box(parent, vec(3.4, 0.1, 2.4) * s, at * cf(-1.4 * s, 0.06, 0.8 * s), rgb(178, 92, 44), GHOST)
+	box(parent, vec(1.6, 0.1, 1.6) * s, at * cf(-3 * s, 0.07, -0.4 * s), rgb(196, 108, 52), GHOST)
+	Bake.Place(parent, if random:NextNumber() < 0.6 then "Log" else "Stump", at * rot(0, random:NextNumber(0, 180), 0), s, true)
 end
 
 local function rocks(color: Color3): Prop
@@ -213,30 +305,103 @@ function Scenery.Lantern(parent: Instance, at: CFrame, lit: boolean, wood: Color
 	end
 end
 
--- Torbogen aus versetzten Steinblöcken mit dunklem Gang
-function Scenery.Door(parent: Instance, at: CFrame, color: Color3)
-	box(parent, vec(4.6, 7, 0.5), at * cf(0, 3.5, -0.15), BLACK, GHOST)
-	for _, side in { -1, 1 } do
-		for index = 0, 3 do
-			local wide = if (index + side) % 2 == 0 then 1.9 else 1.45
-			local shade = color:Lerp(if index % 2 == 0 then WHITE else BLACK, if index % 2 == 0 then 0.22 else 0.1)
-			box(parent, vec(wide, 1.55, 1.7), at * cf(side * (2 + wide / 2), 0.78 + index * 1.56, -0.4), shade, { Shadow = index == 3 })
-		end
-		box(parent, vec(1.7, 1.5, 1.6), at * cf(side * 2, 6.9, -0.4) * rot(0, 0, side * -34), color:Lerp(WHITE, 0.1), GHOST)
-	end
-	box(parent, vec(2.6, 1.4, 1.7), at * cf(0, 7.6, -0.4), color:Lerp(WHITE, 0.25))
-	box(parent, vec(0.9, 0.9, 0.3), at * cf(0, 7.6, -1.3) * rot(0, 0, 45), GOLD, GHOST)
+-- Torrahmen aus versetzten Steinblöcken mit dunklem Gang
+function Scenery.Door(parent: Instance, at: CFrame, id: string)
+	Bake.Place(parent, `Door{id}`, at, 1, false)
 end
 
--- hängendes Laub neben den Toren
-function Scenery.Foliage(parent: Instance, at: CFrame, color: Color3, blossom: Color3?, random: Random)
-	for index = 0, 5 do
-		local width = 3.4 - index * 0.45
-		box(parent, vec(width, 1.1, 1.3 - index * 0.12), at * cf(random:NextNumber(-0.4, 0.4), -index * 1, -0.5), color:Lerp(if index % 2 == 0 then BLACK else WHITE, 0.1), GHOST)
-		if blossom and index > 0 then
-			box(parent, vec(0.7, 0.7, 0.4), at * cf(random:NextNumber(-1, 1) * width * 0.4, -index * 1, -1.2), blossom, GHOST)
+function Scenery.Ivy(parent: Instance, at: CFrame, id: string, scale: number)
+	Bake.Place(parent, `Ivy{id}`, at, scale, false)
+end
+
+-- Verkleidung eines Wandstücks: Fels und Grasfransen. variant 1-2, upper: höhere Stufe mit längeren Fransen
+function Scenery.Wall(parent: Instance, at: CFrame, id: string, variant: number, upper: boolean)
+	Bake.Place(parent, `Wall{id}{if upper then "U" else "L"}{variant}`, at, 1, false)
+end
+
+local function defineWalls(id: string, biome: Biome)
+	local height = Map.TerraceHeight
+	for _, upper in { true, false } do
+		for variant = 1, 2 do
+			Bake.Define(`Wall{id}{if upper then "U" else "L"}{variant}`, function(add, random)
+				local rock = biome.Rock[1]
+				if biome.Bricks then
+					for row = 0, 4 do
+						local x = -5 - random:NextNumber(0, 2)
+						while x < 5 do
+							local wide = random:NextNumber(2.4, 4.4)
+							local left, right = math.max(x, -5), math.min(x + wide, 5)
+							if right - left > 0.5 then
+								local deep = random:NextNumber(0.2, 0.75)
+								add(vec(right - left - 0.08, height / 5 - 0.08, deep), cf((left + right) / 2, height * (row + 0.5) / 5, -deep / 2), mix(biome.Rock[random:NextInteger(1, 2)], random, 0.09))
+							end
+							x += wide
+						end
+					end
+				else
+					-- grosse, unregelmässige Erdschollen
+					local x = -5
+					while x < 4.8 do
+						local wide = math.min(random:NextNumber(1.6, 3.2), 5 - x)
+						local split = height * random:NextNumber(0.3, 0.6)
+						for part = 0, 1 do
+							local deep = random:NextNumber(0.15, 0.9)
+							local low, high = if part == 0 then 0 else split, if part == 0 then split else height - 1
+							add(vec(wide, high - low, deep), cf(x + wide / 2, (low + high) / 2, -deep / 2), mix(if part == 0 then rock else biome.Rock[2], random, 0.1))
+						end
+						x += wide
+					end
+				end
+				-- Fransen: hinten lang und dunkel, vorn kürzer und heller, in Büscheln
+				local cap = biome.Cap[1]
+				local phase = random:NextNumber(0, 6)
+				local reach = height * (if upper then 0.62 else 0.42)
+				local columns = 13
+				for column = 0, columns - 1 do
+					local x = -5 + 10 * (column + 0.5) / columns
+					local clump = 0.5 + 0.5 * math.sin(column * 0.95 + phase)
+					local long = reach * (0.35 + 0.65 * clump) * random:NextNumber(0.7, 1.1) + 0.8
+					add(vec(10 / columns + 0.1, long, 0.7), cf(x, height - 0.6 - long / 2, -0.75 - random:NextNumber(0, 0.4)) * rot(random:NextNumber(-3, 3), 0, 0), cap:Lerp(BLACK, random:NextNumber(0.06, 0.22)), column % 2 == 0)
+					local short = long * random:NextNumber(0.35, 0.72)
+					add(vec(random:NextNumber(0.6, 1.1), short, 0.6), cf(x + random:NextNumber(-0.3, 0.3), height - 0.4 - short / 2, -1.35 - random:NextNumber(0, 0.35)) * rot(random:NextNumber(-7, 2), 0, random:NextNumber(-4, 4)), cap:Lerp(biome.Tip, random:NextNumber(0, 0.3)))
+					if column % 2 == variant % 2 then
+						add(vec(random:NextNumber(0.9, 1.7), random:NextNumber(0.5, 0.8), random:NextNumber(1, 1.8)), cf(x, height - 0.1, -0.9) * rot(-random:NextNumber(4, 20), random:NextNumber(-20, 20), 0), cap:Lerp(biome.Tip, random:NextNumber(0.3, 0.9)))
+					end
+				end
+				add(vec(10.02, 0.9, 1.5), cf(0, height - 0.42, -0.7), cap, true)
+			end)
 		end
 	end
+
+	Bake.Define(`Door{id}`, function(add, random)
+		local color = biome.Door
+		add(vec(4.4, 7.4, 0.5), cf(0, 3.7, -0.75), rgb(18, 22, 46), true)
+		for _, side in { -1, 1 } do
+			for index = 0, 6 do
+				local wide = if (index + side) % 2 == 0 then 1.45 else 1.1
+				add(vec(wide, 1.08, 1.5 + random:NextNumber(0, 0.25)), cf(side * (1.75 + wide / 2), 0.54 + index * 1.1, -0.9), mix(color, random, 0.16), index % 2 == 0)
+			end
+		end
+		add(vec(1.4, 1.1, 1.7), cf(-1.3, 7.75, -0.9), mix(color, random, 0.12), true)
+		add(vec(1.4, 1.1, 1.7), cf(1.3, 7.75, -0.9), mix(color, random, 0.12), true)
+		add(vec(1.5, 1.4, 1.9), cf(0, 7.9, -0.9), color:Lerp(WHITE, 0.3), true)
+		add(vec(4.6, 0.6, 1.5), cf(0, 8.6, -0.85), color:Lerp(BLACK, 0.08))
+		add(vec(0.6, 0.6, 0.3), cf(0, 7.9, -1.9) * rot(0, 0, 45), biome.Vine or GOLD)
+		add(vec(4.8, 0.35, 2.4), cf(0, 0.17, -1.2), color:Lerp(BLACK, 0.12))
+	end)
+
+	Bake.Define(`Ivy{id}`, function(add, random)
+		local color = biome.Vine or biome.Cap[1]
+		for row = 0, 8 do
+			local wide = 1.9 * math.sin(math.pi * (0.3 + row / 13)) * (1 - row * 0.05)
+			for index = 0, 3 do
+				local x = (index - 1.5) / 1.5 * wide + random:NextNumber(-0.25, 0.25)
+				local size = random:NextNumber(0.75, 1.15)
+				local leaf = if biome.Blossom and random:NextNumber() < 0.3 then biome.Blossom else mix(color, random, 0.25)
+				add(vec(size, size * 0.8, 0.5), cf(x, -row * 0.72 + random:NextNumber(-0.2, 0.2), -1.2 - random:NextNumber(0, 0.7)) * rot(-28, random:NextNumber(-25, 25), 45), leaf, row % 2 == 0 and index % 2 == 0)
+			end
+		end
+	end)
 end
 
 -- leuchtender Fall über eine Terrassenkante (Wasser oder Lava)
@@ -570,33 +735,36 @@ end
 
 ------------------------------------------------------------------- Welten
 
-local green = { rgb(34, 140, 40), rgb(62, 186, 44), rgb(126, 230, 70) }
-local lime = { rgb(84, 168, 34), rgb(134, 212, 46), rgb(192, 242, 84) }
+local green = { rgb(34, 128, 36), rgb(74, 182, 42), rgb(170, 232, 66) }
+local lime = { rgb(66, 146, 32), rgb(128, 196, 46), rgb(212, 238, 92) }
 local pinkLeaves = { rgb(236, 100, 176), rgb(252, 142, 204), rgb(255, 190, 226) }
 local lilac = { rgb(214, 160, 220), rgb(244, 200, 238), rgb(255, 232, 250) }
 local violetLeaves = { rgb(112, 52, 214), rgb(146, 80, 240), rgb(188, 128, 255) }
 local goldLeaves = { rgb(206, 150, 40), rgb(234, 184, 64), rgb(255, 222, 120) }
 local fireLeaves = { rgb(206, 52, 18), rgb(240, 90, 24), rgb(255, 150, 44) }
-local oak, birch = rgb(112, 70, 42), rgb(228, 230, 238)
+local oak, birch = rgb(104, 58, 38), rgb(178, 194, 232)
 
 Scenery.Biomes = {
 	Meadow = {
+		Tip = rgb(170, 226, 60),
 		Stone = rgb(176, 186, 214), Air = { Colors = { rgb(255, 250, 170), rgb(190, 255, 130) }, Fall = 0.1 },
-		Cap = { rgb(64, 186, 36), rgb(80, 206, 44) }, Rock = { rgb(142, 82, 46), rgb(116, 66, 40) },
-		Floor = { rgb(70, 194, 40), rgb(88, 214, 50) }, Water = { rgb(40, 168, 246), rgb(66, 190, 255) },
-		Bricks = false, Door = rgb(176, 180, 190), Vine = rgb(40, 150, 40),
+		Cap = { rgb(60, 164, 24), rgb(68, 174, 28) }, Rock = { rgb(168, 78, 44), rgb(136, 62, 40) },
+		Floor = { rgb(94, 190, 24), rgb(110, 206, 34) }, Water = { rgb(40, 168, 246), rgb(66, 190, 255) },
+		Bricks = false, Door = rgb(190, 204, 236), Vine = rgb(30, 126, 52),
 		Trees = { tree(oak, green), tree(birch, lime), pine(rgb(34, 110, 170), false), pine(rgb(30, 130, 84), false), tree(oak, green) },
 		Small = { mushroom(rgb(226, 42, 42), WHITE, false), log :: any, bush(green, rgb(255, 90, 110)), flowers({ WHITE, rgb(255, 220, 80), rgb(120, 150, 255) }), rocks(rgb(140, 146, 160)) },
 	},
 	Sakura = {
+		Tip = rgb(160, 222, 70),
 		Stone = rgb(255, 226, 238), Blossom = rgb(255, 224, 242), Air = { Colors = { rgb(255, 180, 220), rgb(255, 224, 240) }, Fall = -0.3 },
-		Cap = { rgb(70, 186, 48), rgb(86, 204, 58) }, Rock = { rgb(146, 72, 44), rgb(118, 58, 40) },
+		Cap = { rgb(66, 166, 34), rgb(74, 176, 38) }, Rock = { rgb(168, 78, 44), rgb(136, 62, 40) },
 		Floor = { rgb(244, 130, 186), rgb(255, 168, 210) }, Water = { rgb(250, 128, 190), rgb(255, 160, 210) },
 		Bricks = false, Door = rgb(190, 192, 204), Vine = rgb(240, 130, 210),
 		Trees = { tree(oak, pinkLeaves), tree(oak, lilac), tree(oak, pinkLeaves), bamboo :: any, skyLantern :: any },
 		Small = { bamboo :: any, bush(pinkLeaves, WHITE), flowers({ rgb(255, 120, 190), WHITE }), tree(oak, lilac) },
 	},
 	Snow = {
+		Tip = rgb(255, 255, 255),
 		Stone = rgb(170, 188, 226), Vine = rgb(206, 230, 255), Air = { Colors = { WHITE, rgb(200, 230, 255) }, Fall = -0.4 },
 		Cap = { rgb(212, 226, 250), rgb(192, 212, 244) }, Rock = { rgb(58, 82, 150), rgb(44, 64, 126) },
 		Floor = { rgb(170, 200, 242), rgb(198, 218, 250) }, Water = { rgb(110, 214, 255), rgb(150, 230, 255) },
@@ -605,6 +773,7 @@ Scenery.Biomes = {
 		Small = { rocks(rgb(205, 225, 245)), crystals({ rgb(90, 200, 255), rgb(150, 230, 255) }, 3), pine(rgb(40, 122, 112), true) },
 	},
 	Volcano = {
+		Tip = rgb(196, 60, 36),
 		Stone = rgb(52, 26, 34), Vine = rgb(150, 40, 26), Blossom = rgb(255, 150, 40), Post = rgb(44, 26, 40), Air = { Colors = { rgb(255, 190, 60), rgb(255, 80, 20) }, Fall = 0.5 },
 		Cap = { rgb(120, 34, 28), rgb(98, 28, 28) }, Rock = { rgb(76, 28, 30), rgb(56, 22, 28) },
 		Floor = { rgb(74, 26, 26), rgb(96, 34, 30) }, Water = { rgb(70, 18, 18), rgb(92, 26, 20) },
@@ -613,6 +782,7 @@ Scenery.Biomes = {
 		Small = { crystals({ rgb(255, 96, 24), rgb(255, 150, 40) }, 3), rocks(rgb(60, 34, 40)), crystals({ rgb(110, 40, 60), rgb(255, 80, 30) }, 3) },
 	},
 	Crystal = {
+		Tip = rgb(120, 190, 255),
 		Stone = rgb(214, 200, 255), Blossom = rgb(214, 255, 255), Post = rgb(58, 40, 110), Air = { Colors = { rgb(140, 240, 255), rgb(255, 150, 245) }, Fall = 0.15 },
 		Cap = { rgb(62, 120, 246), rgb(88, 90, 240) }, Rock = { rgb(64, 48, 156), rgb(50, 38, 126) },
 		Floor = { rgb(150, 104, 236), rgb(178, 134, 250) }, Water = { rgb(128, 92, 255), rgb(156, 122, 255) },
@@ -621,6 +791,7 @@ Scenery.Biomes = {
 		Small = { crystals({ rgb(80, 215, 255), rgb(255, 130, 235) }, 4), mushroom(rgb(170, 90, 255), rgb(130, 250, 255), true), bush(violetLeaves, rgb(255, 190, 90)) },
 	},
 	Cosmos = {
+		Tip = rgb(200, 90, 255),
 		Stone = rgb(120, 100, 230), Blossom = rgb(255, 190, 245), Post = rgb(40, 24, 84), Air = { Colors = { WHITE, rgb(190, 120, 255) }, Fall = 0.1 },
 		Cap = { rgb(98, 36, 214), rgb(122, 48, 236) }, Rock = { rgb(38, 22, 84), rgb(28, 16, 66) },
 		Floor = { rgb(44, 26, 150), rgb(58, 36, 184) }, Water = { rgb(40, 20, 160), rgb(56, 32, 200) },
@@ -629,5 +800,10 @@ Scenery.Biomes = {
 		Small = { crystals({ rgb(255, 90, 220), rgb(80, 220, 255) }, 4), mushroom(rgb(80, 230, 255), WHITE, true), crystals({ rgb(190, 70, 255) }, 3) },
 	},
 }
+
+for id, biome in Scenery.Biomes do
+	defineWalls(id, biome)
+end
+Scenery.Prepare = Bake.Prepare
 
 return Scenery

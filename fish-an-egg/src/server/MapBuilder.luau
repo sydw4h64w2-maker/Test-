@@ -49,7 +49,7 @@ end
 
 -- origin: Fusslinie der Wand; +X läuft an der Wand entlang, +Z zeigt von der Schlucht weg
 local function terraces(ground: Instance, decor: Instance, origin: CFrame, length: number, random: Random, plain: boolean)
-	local count = math.floor(length / 10 + 0.5)
+	local count = math.ceil(length / 10)
 	local width = length / count
 	local depth, height = Map.TerraceDepth, Map.TerraceHeight
 	for segment = 0, count - 1 do
@@ -66,41 +66,24 @@ local function terraces(ground: Instance, decor: Instance, origin: CFrame, lengt
 			local low = if tier == 0 then BOTTOM else top - height - 2
 			box(ground, vec(width, top - 1.6 - low, depth), front * cf(0, (top - 1.6 + low) / 2, depth / 2), rock)
 			studs(box(ground, vec(width, 1.6, depth + 0.5), front * cf(0, top - 0.8, depth / 2 - 0.25), cap))
-			box(ground, vec(width, 0.35, 1.1), front * cf(0, top + 0.1, -0.1), cap:Lerp(WHITE, 0.22), { Ghost = true, Shadow = false })
-			-- Relief: senkrechte Erdplatten oder waagrechte Steinlagen
-			for _ = 1, 2 do
-				local tint = rock:Lerp(if random:NextInteger(1, 2) == 1 then WHITE else DARK, 0.13)
-				if biome.Bricks then
-					box(ground, vec(random:NextNumber(4, width), 1.5, 0.5), front * cf(0, top - height + 1 + random:NextInteger(0, 4) * 1.9, -0.2), tint, { Ghost = true, Shadow = false })
-				else
-					local tall = random:NextNumber(3, 8)
-					box(ground, vec(random:NextNumber(1.4, 3), tall, 0.5), front * cf(random:NextNumber(-3.4, 3.4), top - height + tall / 2, -0.2), tint, { Ghost = true, Shadow = false })
-				end
-			end
-			-- Kante tropft in Stufen über die Wand
-			local fringe = if plain or Map.Detail < 0.75 then 4 else 6
-			for column = 0, fringe - 1 do
-				local drop = (random:NextInteger(1, 4) + column % 2) * 0.85
-				local shade = biome.Cap[column % 2 + 1]:Lerp(DARK, column % 2 * 0.14)
-				box(ground, vec(width / fringe, drop, 0.8 + column % 2 * 0.3), front * cf((column + 0.5 - fringe / 2) * width / fringe, top - 1.6 - drop / 2, -0.3), shade, { Ghost = true, Shadow = false })
-			end
-			-- Ranken und Blütentrauben
-			if biome.Vine and tier > 0 and not plain and random:NextNumber() < 0.35 then
-				Scenery.Foliage(decor, front * cf(random:NextNumber(-3, 3), top - 2, -0.6), biome.Vine :: Color3, if id == "Meadow" then nil else WHITE, random)
+			Scenery.Wall(ground, front * cf(0, top - height, 0), id, (segment + tier) % 2 + 1, tier > 0)
+			if tier > 0 and not plain and random:NextNumber() < 0.4 * Map.Detail then
+				Scenery.Ivy(decor, front * cf(random:NextNumber(-3, 3), top - 1, -0.5), id, random:NextNumber(0.9, 1.3))
 			end
 			if tier == 0 and not plain then
 				if segment % 2 == 1 then
-					Scenery.Door(decor, front, biome.Door)
-					Scenery.Lantern(decor, front * cf(width / 2 + 0.5, 0, -1.6), segment % 4 == 1, biome.Post)
+					Scenery.Door(decor, front * cf(0, 0, -1.1), id)
+					Scenery.Ivy(decor, front * cf(-4.4, height - 0.8, -0.9), id, 1)
+					Scenery.Lantern(decor, front * cf(width / 2 + 0.5, 0, -2.4), segment % 4 == 1, biome.Post)
 				elseif id == "Volcano" and segment % 4 == 0 then
-					Scenery.Fall(decor, front, top, { rgb(255, 96, 16), rgb(255, 176, 40), rgb(255, 128, 24) })
+					Scenery.Fall(decor, front * cf(0, 0, -1.5), top, { rgb(255, 96, 16), rgb(255, 176, 40), rgb(255, 128, 24) })
 				elseif id == "Meadow" and segment == 2 then
-					Scenery.Fall(decor, front, top, { rgb(120, 214, 255), rgb(214, 246, 255), rgb(84, 190, 255) })
+					Scenery.Fall(decor, front * cf(0, 0, -1.5), top, { rgb(120, 214, 255), rgb(214, 246, 255), rgb(84, 190, 255) })
 				else
 					if id == "Sakura" then
 						Scenery.Banner(decor, front)
 					end
-					Scenery.Foliage(decor, front * cf(if id == "Sakura" then 3.6 else random:NextNumber(-2, 2), top - 2.4, -0.7), biome.Vine or biome.Cap[1], biome.Blossom, random)
+					Scenery.Ivy(decor, front * cf(if id == "Sakura" then 3.6 else random:NextNumber(-2, 2), top - 0.8, -0.4), id, 1.15)
 				end
 			end
 			-- Bewuchs
@@ -128,11 +111,12 @@ local function canyon(ground: Instance, decor: Instance, random: Random)
 			local rock = Scenery.Biomes.Meadow.Rock[index % 2 + 1]
 			box(ground, vec(8.4, top - BOTTOM, 6), vec(x, (top + BOTTOM) / 2, 3), rock)
 			box(ground, vec(8.4, 1.8, 7), vec(x, top + 0.9, 2.7), Scenery.Biomes.Meadow.Cap[index % 2 + 1])
-			for column = 0, 3 do
-				local drop = random:NextInteger(1, 4) * 1.1
-				box(ground, vec(2.1, drop, 0.7), vec(x + (column - 1.5) * 2.1, top - drop / 2, -0.4), Scenery.Biomes.Meadow.Cap[column % 2 + 1], { Ghost = true, Shadow = false })
-				local tall = random:NextNumber(5, 14)
-				box(ground, vec(1.9, tall, 0.5), vec(x + (column - 1.5) * 2.1, random:NextNumber(4, 12) + tall / 2 - 4, -0.2), rock:Lerp(DARK, random:NextNumber(0.05, 0.2)), { Ghost = true, Shadow = false })
+			Scenery.Wall(ground, cf(x, top - Map.TerraceHeight + 1.6, 0), "Meadow", index % 2 + 1, true)
+			for tier = 0, 1 do
+				for column = 0, 2 do
+					local tall = random:NextNumber(5, 11)
+					box(ground, vec(random:NextNumber(1.6, 2.9), tall, 0.5), vec(x + (column - 1) * 2.8, tall / 2 + tier * 5, -0.15), rock:Lerp(DARK, random:NextNumber(0.02, 0.16)), { Ghost = true, Shadow = false })
+				end
 			end
 			if index % 2 == 1 then
 				Scenery.Biomes.Meadow.Trees[index % 4 + 1](decor, cf(x, top + 1.8, 4), 1, random)
@@ -302,7 +286,7 @@ local function stream(parent: Instance, center: number, from: number, to: number
 	local index = 0
 	for z = from + step / 2, to - step / 2, step do
 		index += 1
-		local x = center + math.floor(math.sin(z / 9 + phase) * 7 + 0.5) * 0.9
+		local x = center + math.floor(math.sin(z / 9 + phase) * 7 + 0.5) * 0.6
 		box(parent, vec(width, 0.3, step + 0.1), vec(x, Map.WaterY + 0.12, z), colors[index % #colors + 1], { Neon = true, Ghost = true, Shadow = false })
 	end
 end
@@ -317,39 +301,38 @@ local function lake(ground: Instance, decor: Instance, random: Random)
 		-- Schachbrett am Grund schimmert durchs Wasser
 		local rows = math.floor(length / 11 + 0.5)
 		for row = 0, rows - 1 do
-			for column = 0, 5 do
-				local spot = vec(-half + half / 3 * (column + 0.5), Map.LakeBedY - 4, zone.From + length / rows * (row + 0.5))
-				box(ground, vec(half / 3, 8, length / rows), spot, biome.Water[(row + column) % 2 + 1])
+			for column = 0, 3 do
+				local spot = vec(-half + half / 2 * (column + 0.5), Map.LakeBedY - 4, zone.From + length / rows * (row + 0.5))
+				box(ground, vec(half / 2, 8, length / rows), spot, biome.Water[(row + column) % 2 + 1])
 			end
 			-- begehbare Ufer
 			for _, side in { -1, 1 } do
-				for column = 0, 1 do
-					local width = (wall - half) / 2
+				for column = 0, 2 do
+					local width = (wall - half) / 3
 					local spot = vec(side * (half + width * (column + 0.5)), (BOTTOM + 0.05) / 2, zone.From + length / rows * (row + 0.5))
 					studs(box(ground, vec(width, 0.05 - BOTTOM, length / rows), spot, biome.Floor[(row + column) % 2 + 1]))
 				end
 				-- Bodenpixel und Trittsteine
-				for _ = 1, 4 do
-					local size = random:NextInteger(1, 3) * 0.6
+				for _ = 1, 9 do
+					local size = random:NextInteger(1, 4) * 0.5
 					local spot = vec(side * random:NextNumber(half + 1, wall - 1), 0.07, zone.From + length / rows * (row + random:NextNumber()))
 					box(ground, vec(size, 0.1, size), spot, biome.Floor[1]:Lerp(if random:NextInteger(1, 2) == 1 then WHITE else DARK, 0.2), { Ghost = true, Shadow = false })
 				end
+				local function spotAt(x: number, along: number): CFrame
+					return cf(side * (half + x), 0, zone.From + length / rows * (row + along)) * CFrame.Angles(0, side * math.pi / 2, 0)
+				end
 				if row % 2 == 0 then
-					for step = 0, 2 do
-						local size = random:NextNumber(1.4, 2.4)
-						local spot = cf(side * (half + 8 + step % 2 * 2), 0.1, zone.From + length / rows * (row + 0.2 + step * 0.25)) * CFrame.Angles(0, 0, math.pi / 2)
-						box(ground, vec(0.2, size, size), spot, biome.Stone, { Ghost = true, Shadow = false, Shape = Enum.PartType.Cylinder })
-					end
-					-- junge Bäume direkt am Ufer
-					if row > 0 and row < rows - 1 and zone.Id ~= "Sakura" then
-						local spot = cf(side * (half + 3.4), 0, zone.From + length / rows * (row + 0.7)) * CFrame.Angles(0, side * math.pi / 2, 0)
-						biome.Trees[random:NextInteger(1, 3)](decor, spot, random:NextNumber(0.42, 0.55), random)
+					for _ = 1, 3 do
+						local size = random:NextNumber(1.3, 2.2)
+						box(ground, vec(0.2, size, size), spotAt(13 + random:NextNumber(-2, 2), random:NextNumber()) * cf(0, 0.1, 0) * CFrame.Angles(0, 0, math.pi / 2), biome.Stone, { Ghost = true, Shadow = false, Shape = Enum.PartType.Cylinder })
 					end
 				end
-				if row % 2 == 1 then
-					local spot = cf(side * (half + 3 + random:NextNumber(0, 7)), 0, zone.From + length / rows * (row + 0.5)) * CFrame.Angles(0, side * math.pi / 2, 0)
-					biome.Small[random:NextInteger(1, #biome.Small)](decor, spot, random:NextNumber(0.55, 0.85), random)
+				-- nahe am Wasser ein junger Baum, davor und dahinter Kleines
+				if row > 0 and row < rows - 1 and zone.Id ~= "Sakura" or zone.Id == "Sakura" and row == 2 then
+					biome.Trees[random:NextInteger(1, 3)](decor, spotAt(random:NextNumber(3, 6), random:NextNumber(0.3, 0.7)), random:NextNumber(0.4, 0.6), random)
 				end
+				biome.Small[random:NextInteger(1, #biome.Small)](decor, spotAt(random:NextNumber(3, 9), 0.05), random:NextNumber(0.6, 0.9), random)
+				biome.Small[random:NextInteger(1, #biome.Small)](decor, spotAt(random:NextNumber(17, 22), random:NextNumber(0.2, 0.8)), random:NextNumber(0.6, 0.95), random)
 			end
 		end
 		local depth = Map.WaterY - Map.LakeBedY
@@ -379,8 +362,8 @@ local function lake(ground: Instance, decor: Instance, random: Random)
 			end
 		elseif zone.Id == "Volcano" then
 			local lava = { rgb(255, 92, 16), rgb(255, 150, 30), rgb(255, 196, 60), rgb(255, 120, 20) }
-			stream(decor, -13, zone.From, zone.To, 5, lava, 0)
-			stream(decor, 13, zone.From, zone.To, 5, lava, 2)
+			stream(decor, -9, zone.From, zone.To, 5, lava, 0)
+			stream(decor, 9, zone.From, zone.To, 5, lava, 2)
 		elseif zone.Id == "Crystal" then
 			-- Lichtsäulen
 			for beam = 0, 5 do
@@ -524,6 +507,7 @@ function MapBuilder.Build(): Folder
 	decor.Name = "Decor"
 	decor.Parent = map
 
+	Scenery.Prepare()
 	lawn(ground)
 	plaza(ground, decor)
 	canyon(ground, decor, random)

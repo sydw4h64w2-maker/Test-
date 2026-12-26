@@ -3,15 +3,15 @@
 local Map = {
 	WaterY = -0.8,
 	LakeBedY = -4,
-	LakeHalfWidth = 28, -- Wasser; daneben liegen begehbare Ufer bis zur Wand
+	LakeHalfWidth = 18, -- Wasser; daneben liegen begehbare Ufer bis zur Wand
 	WallHalfWidth = 46, -- hier beginnen die Terrassen der Schlucht
 	LakeLength = 340,
 	HubHalfWidth = 66, -- Platz und Gehege
 	HubDepth = 234,
 	SeaY = -5, -- Meer rund um die Insel
 	Detail = 1, -- Deko-Dichte von 0 bis 1; 0.5 spart Bauteile, falls es auf Handys ruckelt
-	TerraceHeight = 12,
-	TerraceDepth = 13,
+	TerraceHeight = 10,
+	TerraceDepth = 14,
 	-- Z-Position des Wahrzeichens jeder Welt (Windmühle, Teehaus, Eisburg, Vulkan, Kristallhain, Sternwarte)
 	Landmarks = { Meadow = 30, Sakura = 80, Snow = 132, Volcano = 188, Crystal = 242, Cosmos = 300 } :: { [string]: number },
 	Spawn = Vector3.new(0, 0.3, -23),

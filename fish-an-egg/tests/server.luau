@@ -102,6 +102,42 @@ game1.Added:Fire(player)
 task.wait(0.1)
 local profile = game1.Data.Get(player)
 
+-- Baut die Map mit nachgestelltem GeometryService und zählt die Bauteile
+local function buildMap(union)
+	local folder = roblox.Instance.new("Folder")
+	local h = Harness.new({
+		Workspace = folder, RunService = {}, CollectionService = { AddTag = function() end },
+		GeometryService = { UnionAsync = union },
+	})
+	h.Env.warn = function() end
+	h.Require(h.Tree("src/server", "Server").MapBuilder).Build()
+	local count, unions = 0, 0
+	for _, part in folder:GetDescendants() do
+		if part:IsA("BasePart") then
+			count += 1
+			unions += if part:IsA("UnionOperation") then 1 else 0
+		end
+	end
+	return count, unions
+end
+
+test("Map: Vorlagen werden zu einzelnen Teilen verschmolzen", function()
+	local count, unions = buildMap(function()
+		local union = roblox.Instance.new("UnionOperation")
+		union.Size = roblox.Vector3.new(4, 8, 4)
+		return { union }
+	end)
+	print("    Bauteile:", count, "davon verschmolzen:", unions)
+	assert(unions > 500, "zu wenige Vorlagen")
+	assert(count < 9000, "zu viele Bauteile")
+end)
+
+test("Map: ohne Verschmelzen entsteht die grobe Fassung", function()
+	local count, unions = buildMap(function() error("nicht verfügbar") end)
+	print("    Bauteile:", count)
+	assert(unions == 0 and count > 5000 and count < 20000)
+end)
+
 test("Neuer Spieler startet mit Standardwerten", function()
 	assert(profile, "kein Spielstand")
 	equal(profile.Data.Money, Config.Game.Start.Money)
