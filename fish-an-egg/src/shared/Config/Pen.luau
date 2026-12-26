@@ -5,8 +5,8 @@ export type Level = { Price: number, Slots: number, Nests: number, Boost: number
 local rgb = Color3.fromRGB
 
 local Levels: { Level } = {
-	{ Price = 0, Slots = 4, Nests = 2, Boost = 1, Floor = rgb(150, 214, 62), Fence = rgb(150, 100, 60) },
-	{ Price = 1_000, Slots = 6, Nests = 3, Boost = 1.15, Floor = rgb(120, 205, 80), Fence = rgb(185, 125, 70) },
+	{ Price = 0, Slots = 4, Nests = 2, Boost = 1, Floor = rgb(84, 214, 44), Fence = rgb(198, 134, 58) },
+	{ Price = 1_000, Slots = 6, Nests = 3, Boost = 1.15, Floor = rgb(60, 196, 70), Fence = rgb(226, 160, 70) },
 	{ Price = 15_000, Slots = 8, Nests = 3, Boost = 1.35, Floor = rgb(255, 190, 215), Fence = rgb(235, 90, 145) },
 	{ Price = 250_000, Slots = 10, Nests = 4, Boost = 1.6, Floor = rgb(215, 235, 250), Fence = rgb(90, 180, 240) },
 	{ Price = 5_000_000, Slots = 12, Nests = 5, Boost = 2, Floor = rgb(110, 85, 90), Fence = rgb(255, 110, 40) },

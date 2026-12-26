@@ -33,7 +33,7 @@ local function build(kind: string, id: string, silhouette: boolean?): ViewportFr
 		model = RodBuilder.Build(id)
 		model:PivotTo(CFrame.Angles(0, 0.7, math.rad(-32)))
 	else
-		model = PetBuilder.Build(id)
+		model = PetBuilder.Build(id, 0.87)
 	end
 	for _, part in model:GetDescendants() do
 		-- Partikel und Licht wirken in ViewportFrames nicht

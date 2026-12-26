@@ -7,11 +7,14 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
+local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local EggBuilder = require(ReplicatedStorage.Shared.Builders.EggBuilder)
 local PetBuilder = require(ReplicatedStorage.Shared.Builders.PetBuilder)
 local Hud = require(script.Parent.Hud)
 local Sfx = require(script.Parent.Parent.Sfx)
+local State = require(script.Parent.Parent.State)
 local Theme = require(script.Parent.Theme)
+local Thumb = require(script.Parent.Thumb)
 
 local Reveal = { Active = false }
 
@@ -27,6 +30,8 @@ local oddsLabel: TextLabel
 local incomeLabel: TextLabel
 local newLabel: TextLabel
 local infoScale: UIScale
+local cinema: Frame
+local eggCard: Frame
 local queue: { any } = {}
 
 local function confetti(parent: Instance, origin: CFrame, colors: { Color3 }, amount: number)
@@ -45,6 +50,31 @@ local function confetti(parent: Instance, origin: CFrame, colors: { Color3 }, am
 	end
 end
 
+-- Karte oben rechts: aus welchem Ei das Pet stammt und mit welchem Glück
+local function fillEggCard(eggId: string)
+	for _, child in eggCard:GetChildren() do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+	local egg = Config.Eggs[eggId]
+	local zoneName = ""
+	for _, zone in Config.Zones do
+		if zone.Id == egg.Zone then
+			zoneName = zone.Name
+		end
+	end
+	local picture = Theme.Box(Theme.Yellow, { Size = UDim2.fromOffset(84, 84), Position = UDim2.fromOffset(12, 12), Parent = eggCard })
+	Thumb.New("Egg", eggId, { Size = UDim2.fromScale(1, 1), ZIndex = 2, Parent = picture })
+	Theme.Text({ Text = egg.Name, Size = UDim2.fromOffset(192, 30), Position = UDim2.fromOffset(108, 12), TextXAlignment = Enum.TextXAlignment.Left, Parent = eggCard })
+	local chip = Theme.Box(Theme.Orange, { Size = UDim2.fromOffset(130, 26), Position = UDim2.fromOffset(108, 46), Parent = eggCard }, 6, 2.5)
+	Theme.Text({ Text = zoneName, Size = UDim2.fromScale(0.9, 0.62), Position = UDim2.fromScale(0.05, 0.14), Outline = 2, Parent = chip })
+	Theme.Text({
+		Text = `🍀 x{Format.Short(Formulas.PetLuck(State.Data.Rebirths))} Glück`, Size = UDim2.fromOffset(192, 28), Position = UDim2.fromOffset(108, 80),
+		TextXAlignment = Enum.TextXAlignment.Left, Parent = eggCard,
+	})
+end
+
 local function play(result: any)
 	local camera = Workspace.CurrentCamera :: Camera
 	local character = Players.LocalPlayer.Character
@@ -54,6 +84,8 @@ local function play(result: any)
 		or (if character then character:GetPivot() * CFrame.new(0, -3, -8) * CFrame.Angles(0, math.pi, 0) else CFrame.new(0, 5, 0))
 
 	Hud.SetVisible(false)
+	fillEggCard(result.Egg)
+	cinema.Visible = true
 	local stage = Instance.new("Folder")
 	stage.Name = "RevealStage"
 	stage.Parent = Workspace
@@ -98,7 +130,7 @@ local function play(result: any)
 	flash.BackgroundTransparency = 0
 	Sfx.Play("Flash")
 	egg:Destroy()
-	local model = PetBuilder.Build(result.Pet, 0.85)
+	local model = PetBuilder.Build(result.Pet, 0.74)
 	model:PivotTo(origin)
 	model.Parent = stage
 	confetti(stage, origin, { rarity.Color, pet.Primary, pet.Accent, Theme.White }, 14 + rarity.Order * 8)
@@ -128,6 +160,7 @@ local function play(result: any)
 	end
 
 	info.Visible = false
+	cinema.Visible = false
 	stage:Destroy()
 	camera.CameraType = if oldType == Enum.CameraType.Scriptable then Enum.CameraType.Custom else oldType
 	camera.FieldOfView = oldFov
@@ -151,6 +184,7 @@ function Reveal.Play(result: any)
 			-- Kamera und HUD dürfen niemals hängen bleiben
 			warn("[Reveal]", err)
 			info.Visible = false
+			cinema.Visible = false
 			flash.BackgroundTransparency = 1
 			local stage = Workspace:FindFirstChild("RevealStage")
 			if stage then
@@ -169,19 +203,32 @@ function Reveal.Start()
 		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
 	})
 	flash = Theme.New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 5, Parent = gui })
+	-- Kinobalken und abgedunkelte Ränder
+	cinema = Theme.New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, Parent = gui })
+	for _, side in { 0, 1 } do
+		Theme.New("Frame", { AnchorPoint = Vector2.new(0, side), Position = UDim2.fromScale(0, side), Size = UDim2.fromScale(1, 0.1), BackgroundColor3 = Color3.new(), ZIndex = 2, Parent = cinema })
+		Theme.New("Frame", { AnchorPoint = Vector2.new(0, side), Position = UDim2.fromScale(0, 0.1 + side * 0.8), Size = UDim2.fromScale(1, 0.24), BackgroundColor3 = Color3.new(), Parent = cinema }, {
+			Theme.New("UIGradient", { Rotation = if side == 0 then 90 else -90, Transparency = NumberSequence.new(0.35, 1) }),
+		})
+		Theme.New("Frame", { AnchorPoint = Vector2.new(side, 0), Position = UDim2.fromScale(side, 0.1), Size = UDim2.fromScale(0.2, 0.8), BackgroundColor3 = Color3.new(), Parent = cinema }, {
+			Theme.New("UIGradient", { Rotation = side * 180, Transparency = NumberSequence.new(0.35, 1) }),
+		})
+	end
+	local corner = Theme.New("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0.1, 12), Size = UDim2.fromOffset(312, 118), BackgroundTransparency = 1, ZIndex = 3, Parent = cinema })
+	Theme.AutoScale(corner)
+	eggCard = Theme.New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(28, 32, 48), Parent = corner }, { Theme.Corner(6), Theme.Stroke(4) })
+
 	local holder = Theme.New("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(900, 640), BackgroundTransparency = 1, Parent = gui,
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.1), Size = UDim2.fromOffset(620, 180), BackgroundTransparency = 1, ZIndex = 6, Parent = gui,
 	})
 	Theme.AutoScale(holder)
-	info = Theme.New("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, Parent = holder,
-	})
+	info = Theme.New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, Parent = holder })
 	infoScale = Theme.New("UIScale", { Parent = info })
-	rarityLabel = Theme.Text({ Size = UDim2.new(1, 0, 0, 52), Position = UDim2.fromOffset(0, 12), Outline = 5, Parent = info })
-	nameLabel = Theme.Text({ Size = UDim2.new(1, 0, 0, 78), Position = UDim2.fromOffset(0, 62), Outline = 6, Parent = info })
-	oddsLabel = Theme.Text({ Size = UDim2.new(1, 0, 0, 66), Position = UDim2.fromOffset(0, 500), TextColor3 = Theme.Yellow, Outline = 5, Parent = info })
-	incomeLabel = Theme.Text({ Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, 572), TextColor3 = Color3.fromRGB(140, 255, 130), Outline = 4, Parent = info })
-	newLabel = Theme.Text({ Text = "NEU!", Size = UDim2.fromOffset(150, 60), Position = UDim2.fromOffset(700, 150), Rotation = 14, TextColor3 = Theme.Green, Outline = 5, Parent = info })
+	nameLabel = Theme.Text({ Size = UDim2.new(1, 0, 0, 58), Position = UDim2.fromOffset(0, 10), Outline = 6, Parent = info })
+	rarityLabel = Theme.Text({ Size = UDim2.new(1, 0, 0, 32), Position = UDim2.fromOffset(0, 72), Outline = 4, Parent = info })
+	oddsLabel = Theme.Text({ Size = UDim2.new(1, 0, 0, 38), Position = UDim2.fromOffset(0, 106), TextColor3 = Theme.Yellow, Outline = 5, Parent = info })
+	incomeLabel = Theme.Text({ Size = UDim2.new(1, 0, 0, 25), Position = UDim2.fromOffset(0, 150), TextColor3 = Theme.Money, Outline = 3.5, Parent = info })
+	newLabel = Theme.Text({ Text = "NEU!", Size = UDim2.fromOffset(100, 38), Position = UDim2.fromOffset(18, 70), Rotation = -14, TextColor3 = Theme.Red, Outline = 5, Parent = info })
 end
 
 return Reveal

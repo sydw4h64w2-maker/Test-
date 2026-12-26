@@ -98,11 +98,22 @@ local function quad(v: V, pet: Pet, neon: boolean)
 	end
 	v:Group()
 
-	-- Mähne
+	-- Mähne: drei Lagen Fellzacken rund um den Hals, dazu ein Brustlatz
 	if f.Mane then
-		v:Box(vec(2.35, 2.0, 0.7), vec(0, bodyY + 0.42, -1.1), shade(p, -0.25))
-		v:Box(vec(1.7, 0.6, 0.9), vec(0, bodyY + 1.35, -0.75), shade(p, -0.25))
-		v:Pair(vec(0.35, 0.8, 0.4), vec(1.2, bodyY - 0.2, -1.2), shade(p, -0.35), { Rotation = rot(0, 0, 20) })
+		local center = vec(0, bodyY + 0.62, -1.0)
+		for layer = 0, 2 do
+			local count, radius = 12 - layer * 2, 1.34 - layer * 0.2
+			local color = if layer == 0 then shade(p, -0.28) elseif layer == 1 then shade(p, 0.12) else shade(s, 0.1)
+			for index = 0, count - 1 do
+				local turn = rot(0, 0, (index + layer % 2 * 0.5) * 360 / count)
+				local spot = CFrame.new(center + vec(0, 0, 0.55 - layer * 0.5)) * turn * CFrame.new(0, radius, 0) * rot(42 - layer * 6, 0, 0)
+				v:Box(vec(0.62, 1.25 - layer * 0.18, 0.4), spot.Position, color, { Rotation = spot.Rotation })
+			end
+		end
+		for index = 0, 2 do
+			local size = 1.0 - index * 0.24
+			v:Box(vec(size, size, 0.3), vec(0, bodyY - 0.05 - index * 0.38, -1.62 + index * 0.08), shade(s, 0.35 - index * 0.12), { Rotation = rot(0, 0, 45) })
+		end
 	end
 
 	-- Kopf
@@ -124,6 +135,10 @@ local function quad(v: V, pet: Pet, neon: boolean)
 	v:Pair(vec(0.36, 0.2, 0.08), vec(0.76, headY - 0.2, headZ - 0.86), Color3.fromRGB(255, 150, 160):Lerp(p, 0.35))
 	v:Pair(vec(0.42, 0.5, 0.16), vec(0.8, headY - 0.38, headZ - 0.76), s)
 	eyes(v, 0.56, headY + 0.24, headZ - 0.87, 0.36, a, neon)
+	if f.Mane then
+		v:Pair(vec(0.72, 0.24, 0.16), vec(0.56, headY + 0.56, headZ - 0.94), shade(p, -0.45), { Rotation = rot(0, 0, 20) })
+		v:Pair(vec(0.14, 0.26, 0.12), vec(0.3, headY - 0.74, headZ - 1.2), WHITE)
+	end
 
 	if f.Ears == "Long" then
 		v:Pair(vec(0.44, 1.7, 0.34), vec(0.45, headY + 1.55, headZ + 0.1), p, { Rotation = rot(8, 0, -7) })
@@ -425,10 +440,12 @@ local PLANS: { [string]: (V, Pet, boolean) -> () } = {
 -- Körperpläne unterscheiden sich stark in der Größe; das hier gleicht sie an.
 local PLAN_SCALE = { Quad = 1, Dragon = 0.72, Bird = 0.74, Owl = 0.9, Fish = 0.95, Golem = 0.78 }
 
+local BASE_SCALE = 1.15
+
 function PetBuilder.Build(petId: string, scale: number?): Model
 	local pet = Config.Pets[petId]
 	local rarity = Config.Rarities[pet.Rarity]
-	local v = Voxel.new(petId, (scale or 1) * rarity.Scale * PLAN_SCALE[pet.Plan])
+	local v = Voxel.new(petId, (scale or 1) * BASE_SCALE * rarity.Scale * PLAN_SCALE[pet.Plan])
 	PLANS[pet.Plan](v, pet, rarity.Neon)
 	local neonColor = pet.Accent
 	if rarity.Order >= 5 then

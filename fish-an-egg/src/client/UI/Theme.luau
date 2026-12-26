@@ -1,27 +1,29 @@
 --!strict
--- Baukasten für das Cartoon-UI: dicke Umrandungen, runde Ecken, kräftige Verläufe.
+-- Baukasten für das UI: kantige Flächen, schwarze Umrandung, Noppen und fette weisse Schrift.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Sfx = require(script.Parent.Parent.Sfx)
+local TextFont = require(ReplicatedStorage.Shared.TextFont)
 
 local Theme = {}
 
 local rgb = Color3.fromRGB
 
-Theme.Font = Enum.Font.FredokaOne
-Theme.Ink = rgb(28, 24, 48) -- Umrandungen
+Theme.Ink = rgb(12, 12, 18) -- Umrandungen
 Theme.White = rgb(255, 255, 255)
-Theme.Panel = rgb(236, 244, 255)
-Theme.Card = rgb(255, 255, 255)
-Theme.Green = rgb(88, 214, 76)
-Theme.Blue = rgb(58, 160, 255)
-Theme.Red = rgb(255, 84, 92)
-Theme.Yellow = rgb(255, 200, 48)
-Theme.Purple = rgb(168, 98, 255)
-Theme.Orange = rgb(255, 146, 44)
-Theme.Pink = rgb(255, 110, 180)
-Theme.Gray = rgb(160, 168, 186)
+Theme.Panel = rgb(34, 37, 54) -- Fensterfläche
+Theme.Slate = rgb(62, 68, 96) -- ruhige Zeilen im Fenster
+Theme.Green = rgb(92, 214, 40)
+Theme.Blue = rgb(38, 132, 240)
+Theme.Red = rgb(238, 48, 56)
+Theme.Yellow = rgb(255, 206, 56)
+Theme.Purple = rgb(150, 82, 235)
+Theme.Orange = rgb(255, 150, 40)
+Theme.Teal = rgb(52, 178, 178)
+Theme.Gray = rgb(112, 118, 142)
+Theme.Money = rgb(74, 232, 58)
 
 function Theme.New(class: string, props: { [string]: any }, children: { any }?): any
 	local instance: any = Instance.new(class :: any)
@@ -57,9 +59,32 @@ function Theme.Stroke(thickness: number, color: Color3?): any
 	})
 end
 
+-- Verlauf mit heller Oberkante und dunkler Unterlippe: wirkt wie ein Baustein
+function Theme.Fill(color: Color3): ColorSequence
+	return ColorSequence.new({
+		ColorSequenceKeypoint.new(0, color:Lerp(Theme.White, 0.3)),
+		ColorSequenceKeypoint.new(0.5, color),
+		ColorSequenceKeypoint.new(0.88, color:Lerp(Theme.Ink, 0.16)),
+		ColorSequenceKeypoint.new(0.89, color:Lerp(Theme.Ink, 0.42)),
+		ColorSequenceKeypoint.new(1, color:Lerp(Theme.Ink, 0.42)),
+	})
+end
+
+-- dezentes Noppenmuster auf einer Fläche
+function Theme.Studs(parent: GuiObject, columns: number, rows: number)
+	for column = 1, columns do
+		for row = 1, rows do
+			Theme.New("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale((column - 0.5) / columns, (row - 0.5) / rows * 0.88),
+				Size = UDim2.fromOffset(13, 13), BackgroundColor3 = Theme.White, BackgroundTransparency = 0.86, Parent = parent,
+			}, { Theme.Corner(4) })
+		end
+	end
+end
+
 function Theme.Gradient(color: Color3, rotation: number?): any
 	return Theme.New("UIGradient", {
-		Color = ColorSequence.new(color:Lerp(Theme.White, 0.28), color:Lerp(Theme.Ink, 0.1)),
+		Color = Theme.Fill(color),
 		Rotation = rotation or 90,
 	})
 end
@@ -69,8 +94,8 @@ function Theme.Text(props: { [string]: any }): TextLabel
 	props.Outline = nil
 	local label: TextLabel = Theme.New("TextLabel", {
 		BackgroundTransparency = 1,
-		Font = Theme.Font,
-		TextColor3 = if outline == false then Theme.Ink else Theme.White,
+		FontFace = TextFont,
+		TextColor3 = Theme.White,
 		TextScaled = true,
 		TextWrapped = true,
 	})
@@ -90,7 +115,7 @@ end
 -- Fläche mit Verlauf, Umrandung und runden Ecken
 function Theme.Box(color: Color3, props: { [string]: any }, radius: number?, stroke: number?): Frame
 	local frame = Theme.New("Frame", { BackgroundColor3 = Theme.White }, {
-		Theme.Corner(radius or 14),
+		Theme.Corner(radius or 8),
 		Theme.Stroke(stroke or 3),
 		Theme.Gradient(color),
 	})
@@ -118,7 +143,7 @@ function Theme.Button(props: { [string]: any }): TextButton
 		AutoButtonColor = false,
 		Text = "",
 	}, {
-		Theme.Corner(radius or 12),
+		Theme.Corner(radius or 8),
 		Theme.Stroke(3),
 		Theme.New("UIGradient", { Name = "Fill", Rotation = 90 }),
 		scale,
@@ -132,6 +157,7 @@ function Theme.Button(props: { [string]: any }): TextButton
 		Position = UDim2.fromScale(0.05, textSize),
 		Text = text or "",
 	})
+	label.ZIndex = 4
 	label.Parent = button
 	Theme.Paint(button, color)
 	button.MouseEnter:Connect(function()
@@ -153,7 +179,7 @@ end
 
 function Theme.Paint(button: GuiButton, color: Color3)
 	local fill = button:FindFirstChild("Fill") :: UIGradient
-	fill.Color = ColorSequence.new(color:Lerp(Theme.White, 0.28), color:Lerp(Theme.Ink, 0.1))
+	fill.Color = Theme.Fill(color)
 end
 
 function Theme.SetText(button: GuiButton, text: string)

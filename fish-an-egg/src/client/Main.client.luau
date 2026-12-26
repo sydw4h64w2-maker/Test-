@@ -17,7 +17,7 @@ local WorldAnimator = require(Client.WorldAnimator)
 
 State.Start() -- wartet, bis der Server den Spielstand geladen hat
 
-Hud.Start(Panels.Open)
+Hud.Start(Panels.Open, FishingController.Action)
 Panels.Start()
 Reveal.Start()
 WorldAnimator.Start()

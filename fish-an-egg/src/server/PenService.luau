@@ -11,6 +11,7 @@ local Format = require(Shared.Format)
 local Formulas = require(Shared.Formulas)
 local Net = require(Shared.Net)
 local EggBuilder = require(Shared.Builders.EggBuilder)
+local TextFont = require(Shared.TextFont)
 local PetBuilder = require(Shared.Builders.PetBuilder)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
@@ -58,27 +59,79 @@ end
 
 ------------------------------------------------------------------- Bauen
 
-local function buildSign(parent: Instance, cframe: CFrame, title: string, color: Color3)
-	part(parent, Vector3.new(0.8, 9, 0.8), cframe * CFrame.new(-6, 4.5, 0), color)
-	part(parent, Vector3.new(0.8, 9, 0.8), cframe * CFrame.new(6, 4.5, 0), color)
-	local board = part(parent, Vector3.new(14, 3.4, 0.8), cframe * CFrame.new(0, 9.4, 0), color:Lerp(Color3.new(0, 0, 0), 0.25))
-	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
-		local gui = Instance.new("SurfaceGui")
-		gui.Face = face
-		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-		gui.PixelsPerStud = 40
-		gui.Parent = board
-		local label = Instance.new("TextLabel")
-		label.Size = UDim2.fromScale(0.94, 0.8)
-		label.Position = UDim2.fromScale(0.03, 0.1)
-		label.BackgroundTransparency = 1
-		label.Font = Enum.Font.FredokaOne
-		label.TextScaled = true
-		label.TextColor3 = Color3.new(1, 1, 1)
-		label.TextStrokeTransparency = 0
-		label.Text = title
-		label.Parent = gui
+local WOOD, WOOD_DARK, PARCHMENT = Color3.fromRGB(176, 112, 52), Color3.fromRGB(134, 82, 40), Color3.fromRGB(248, 226, 176)
+
+local function text(parent: Instance, name: string, content: string, color: Color3, size: UDim2, position: UDim2)
+	local label = Instance.new("TextLabel")
+	label.Name = name
+	label.Size = size
+	label.Position = position
+	label.BackgroundTransparency = 1
+	label.FontFace = TextFont
+	label.TextScaled = true
+	label.TextColor3 = color
+	label.Text = content
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = if parent:IsA("BillboardGui") then 2 else 5
+	stroke.Color = Color3.fromRGB(12, 12, 18)
+	stroke.Parent = label
+	label.Parent = parent
+end
+
+local function surface(board: BasePart, face: Enum.NormalId): SurfaceGui
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "Sign"
+	gui.Face = face
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 40
+	gui.Parent = board
+	return gui
+end
+
+-- Holztor mit Pergament-Schild: Name und Einkommen
+local function buildGate(parent: Instance, cframe: CFrame, title: string, accent: Color3)
+	for _, x in { -7, 7 } do
+		part(parent, Vector3.new(1.8, 13.4, 1.8), cframe * CFrame.new(x, 6.7, 0), WOOD)
+		-- Kerben und Kappe
+		for index = 0, 3 do
+			part(parent, Vector3.new(2.1, 0.7, 2.1), cframe * CFrame.new(x, 2 + index * 3, 0), WOOD_DARK)
+		end
+		part(parent, Vector3.new(2.4, 0.8, 2.4), cframe * CFrame.new(x, 13.6, 0), accent)
 	end
+	part(parent, Vector3.new(15.4, 1.1, 1.3), cframe * CFrame.new(0, 12.4, 0), WOOD)
+	part(parent, Vector3.new(15.4, 0.8, 1.1), cframe * CFrame.new(0, 7.6, 0), WOOD_DARK)
+	local board = part(parent, Vector3.new(12, 4.1, 0.7), cframe * CFrame.new(0, 9.9, 0), PARCHMENT)
+	board.Name = "Board"
+	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+		local gui = surface(board, face)
+		text(gui, "Title", title, Color3.new(1, 1, 1), UDim2.fromScale(0.92, 0.42), UDim2.fromScale(0.04, 0.08))
+		text(gui, "Income", "$0/s", Color3.fromRGB(74, 232, 58), UDim2.fromScale(0.8, 0.38), UDim2.fromScale(0.1, 0.52))
+	end
+end
+
+-- Tafel neben dem Tor: nächste Ausbaustufe
+local function buildUpgradeBoard(parent: Instance, cframe: CFrame, levelIndex: number)
+	local level, nextLevel = Config.Pen[levelIndex], Config.Pen[levelIndex + 1]
+	for _, x in { -2.8, 2.8 } do
+		part(parent, Vector3.new(0.8, 5.6, 0.8), cframe * CFrame.new(x, 2.8, 0.3), WOOD_DARK)
+	end
+	local board = part(parent, Vector3.new(7.4, 4, 0.7), cframe * CFrame.new(0, 4.2, 0), WOOD)
+	local gui = surface(board, Enum.NormalId.Front)
+	text(gui, "Slots", if nextLevel then `🐾 {level.Slots} > {nextLevel.Slots}` else `🐾 {level.Slots}`, Color3.new(1, 1, 1), UDim2.fromScale(0.9, 0.42), UDim2.fromScale(0.05, 0.07))
+	local price = Instance.new("Frame")
+	price.Size = UDim2.fromScale(0.8, 0.38)
+	price.Position = UDim2.fromScale(0.1, 0.54)
+	price.BackgroundColor3 = if nextLevel then Color3.fromRGB(92, 214, 40) else Color3.fromRGB(112, 118, 142)
+	price.BorderSizePixel = 0
+	price.Parent = gui
+	text(price, "Price", if nextLevel then Format.Money(nextLevel.Price) else "MAX", Color3.new(1, 1, 1), UDim2.fromScale(0.9, 0.8), UDim2.fromScale(0.05, 0.1))
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Ausbauen"
+	prompt.ObjectText = "Gehege"
+	prompt.MaxActivationDistance = 9
+	prompt.RequiresLineOfSight = false
+	prompt:SetAttribute("Panel", "Gehege")
+	prompt.Parent = board
 end
 
 -- Baut Boden, Zaun, Nester und Plätze einer Ausbaustufe
@@ -102,6 +155,11 @@ local function buildStructure(plot: Plot, title: string, levelIndex: number)
 			local color = if (x + z) % 2 == 0 then level.Floor else level.Floor:Lerp(Color3.new(1, 1, 1), 0.16)
 			local offset = CFrame.new(-half + tile * (x + 0.5), 0.2, -half + tile * (z + 0.5))
 			part(structure, Vector3.new(tile, 0.8, tile), origin * offset, color)
+			for index = 0, 3 do
+				local stud = part(structure, Vector3.new(tile * 0.27, 0.14, tile * 0.27), origin * offset * CFrame.new((index % 2 - 0.5) * tile / 2, 0.44, (index // 2 - 0.5) * tile / 2), color:Lerp(Color3.new(1, 1, 1), 0.07))
+				stud.CanCollide = false
+				stud.CastShadow = false
+			end
 		end
 	end
 	-- Zaun mit Eingang vorn
@@ -109,13 +167,13 @@ local function buildStructure(plot: Plot, title: string, levelIndex: number)
 		local length = (to - from).Magnitude
 		local center = (from + to) / 2
 		local along = origin * CFrame.lookAt(center, to)
-		part(structure, Vector3.new(0.5, 0.6, length), along * CFrame.new(0, 2.6, 0), level.Fence)
-		part(structure, Vector3.new(0.5, 0.6, length), along * CFrame.new(0, 1.5, 0), level.Fence)
+		part(structure, Vector3.new(0.6, 0.9, length), along * CFrame.new(0, 3.2, 0), level.Fence)
+		part(structure, Vector3.new(0.6, 0.9, length), along * CFrame.new(0, 1.7, 0), level.Fence)
 		local posts = math.max(1, math.floor(length / 5.5 + 0.5))
 		for index = 0, posts do
-			local spot = along * CFrame.new(0, 1.9, -length / 2 + length * index / posts)
-			part(structure, Vector3.new(1, 3, 1), spot, level.Fence:Lerp(Color3.new(0, 0, 0), 0.2))
-			part(structure, Vector3.new(0.7, 0.4, 0.7), spot * CFrame.new(0, 1.7, 0), level.Fence:Lerp(Color3.new(1, 1, 1), 0.4), levelIndex >= 5)
+			local spot = along * CFrame.new(0, 2.3, -length / 2 + length * index / posts)
+			part(structure, Vector3.new(1.3, 4, 1.3), spot, level.Fence:Lerp(Color3.new(0, 0, 0), 0.2))
+			part(structure, Vector3.new(0.9, 0.4, 0.9), spot * CFrame.new(0, 2.2, 0), level.Fence:Lerp(Color3.new(1, 1, 1), 0.4), levelIndex >= 5)
 		end
 	end
 	local edge = half - 0.6
@@ -124,7 +182,8 @@ local function buildStructure(plot: Plot, title: string, levelIndex: number)
 	fence(Vector3.new(edge, 0, -edge), Vector3.new(edge, 0, edge))
 	fence(Vector3.new(-edge, 0, -edge), Vector3.new(-6.5, 0, -edge))
 	fence(Vector3.new(6.5, 0, -edge), Vector3.new(edge, 0, -edge))
-	buildSign(structure, origin * CFrame.new(0, 0, -edge), title, level.Fence)
+	buildGate(structure, origin * CFrame.new(0, 0, -edge), title, level.Fence)
+	buildUpgradeBoard(structure, origin * CFrame.new(13.5, 0, -edge - 1.6), levelIndex)
 
 	for nest = 1, level.Nests do
 		local spot = origin * Config.Map.NestOffset(nest)
@@ -144,21 +203,12 @@ local function petBillboard(petId: string, income: number): BillboardGui
 	local rarity = Config.Rarities[pet.Rarity]
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "Info"
-	gui.Size = UDim2.fromScale(7, 2.6)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, 6.2, 0)
+	gui.Size = UDim2.fromScale(7.5, 2.7)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 7.4 * rarity.Scale, 0)
 	gui.MaxDistance = 70
 	gui.LightInfluence = 0
 	for index, row in { { rarity.Name, rarity.Color }, { pet.Name, Color3.new(1, 1, 1) }, { Format.Money(income) .. "/s", Color3.fromRGB(110, 255, 120) } } :: { { any } } do
-		local label = Instance.new("TextLabel")
-		label.Size = UDim2.fromScale(1, 0.33)
-		label.Position = UDim2.fromScale(0, (index - 1) * 0.33)
-		label.BackgroundTransparency = 1
-		label.Font = Enum.Font.FredokaOne
-		label.TextScaled = true
-		label.Text = row[1]
-		label.TextColor3 = row[2]
-		label.TextStrokeTransparency = 0
-		label.Parent = gui
+		text(gui, "Row" .. index, row[1], row[2], UDim2.fromScale(1, 0.31), UDim2.fromScale(0, (index - 1) * 0.33))
 	end
 	return gui
 end
@@ -173,6 +223,14 @@ local function render(profile: Profile)
 	local origin = Config.Map.PlotCFrame(plot.Index)
 	if plot.Level ~= data.PenLevel then
 		buildStructure(plot, profile.Player.DisplayName .. "s Gehege", data.PenLevel)
+	end
+
+	-- Einkommen auf dem Tor-Schild
+	local income = Format.Money(EconomyService.Income(profile)) .. "/s"
+	for _, item in plot.Folder:GetDescendants() do
+		if item.Name == "Income" and item:IsA("TextLabel") then
+			item.Text = income
+		end
 	end
 
 	local wanted: { [string]: string } = {}

@@ -20,7 +20,7 @@ local Zones: { Zone } = {
 	{
 		Id = "Meadow", Name = "Wiese", Icon = "🌼", From = 0, To = 55, IncomeBase = 1,
 		Eggs = { { Id = "MeadowEgg", Weight = 1 }, { Id = "MeadowRareEgg", OneIn = 12 }, { Id = "SakuraEgg", OneIn = 40 } },
-		Ground = rgb(104, 200, 74), GroundAlt = rgb(92, 186, 66), Water = rgb(64, 180, 255),
+		Ground = rgb(92, 222, 48), GroundAlt = rgb(74, 202, 40), Water = rgb(64, 180, 255),
 	},
 	{
 		Id = "Sakura", Name = "Kirschblüten", Icon = "🌸", From = 55, To = 105, IncomeBase = 10,

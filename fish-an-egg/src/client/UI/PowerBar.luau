@@ -8,17 +8,19 @@ local Theme = require(script.Parent.Theme)
 
 local PowerBar = {}
 
-local HEIGHT = 380
+local HEIGHT = 300
 local Bar = Config.Game.Bar
 
 local gui: ScreenGui
-local holder: Frame
 local track: Frame
+local fill: UIGradient
 local pointer: Frame
+local perfect: Frame
 local result: TextLabel
 local resultScale: UIScale
-local zones: { Frame } = {}
-local onPress: () -> ()
+
+local RED, ORANGE = Color3.fromRGB(235, 45, 40), Color3.fromRGB(255, 140, 30)
+local YELLOW, GREEN = Color3.fromRGB(255, 225, 50), Color3.fromRGB(70, 225, 70)
 
 local RATINGS = {
 	Perfect = { Text = "PERFEKT!", Color = Color3.fromRGB(255, 214, 50) },
@@ -27,70 +29,71 @@ local RATINGS = {
 	Weak = { Text = "Schwach ...", Color = Color3.fromRGB(255, 95, 95) },
 }
 
-function PowerBar.Start(press: () -> ())
-	onPress = press
+function PowerBar.Start()
 	gui = Theme.New("ScreenGui", {
 		Name = "PowerBar", ResetOnSpawn = false, DisplayOrder = 2, Enabled = false,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
 	})
-	holder = Theme.New("Frame", {
-		AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -70, 0.47, 0),
-		Size = UDim2.fromOffset(150, HEIGHT + 120), BackgroundTransparency = 1, Parent = gui,
+	-- schmale Leiste direkt neben der Figur
+	local holder = Theme.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.64, 0.45),
+		Size = UDim2.fromOffset(140, HEIGHT + 60), BackgroundTransparency = 1, Parent = gui,
 	})
 	Theme.AutoScale(holder)
-	Theme.Text({ Text = "🎣 Wurfkraft", Size = UDim2.fromOffset(170, 30), Position = UDim2.fromOffset(-10, 0), Parent = holder })
-
 	track = Theme.New("Frame", {
-		Position = UDim2.fromOffset(45, 40), Size = UDim2.fromOffset(60, HEIGHT),
-		BackgroundColor3 = Color3.fromRGB(255, 84, 92), ClipsDescendants = false, Parent = holder,
-	}, { Theme.Corner(14), Theme.Stroke(5) })
-	-- von aussen nach innen: Gut, Super, Perfekt
-	for index, info in {
-		{ Bar.GoodHalfWidth, Color3.fromRGB(255, 176, 50) },
-		{ Bar.GreatHalfWidth, Color3.fromRGB(94, 222, 80) },
-		{ Bar.PerfectHalfWidth, Color3.fromRGB(255, 226, 70) },
-	} :: { { any } } do
-		local zone = Theme.New("Frame", {
-			AnchorPoint = Vector2.new(0, 0.5), BackgroundColor3 = info[2], ZIndex = index + 1, Parent = track,
-		})
-		zone.Size = UDim2.fromScale(1, info[1] * 2)
-		zones[index] = zone
-	end
-	Theme.New("UIStroke", { Thickness = 3, Color = Theme.White, Parent = zones[3] })
-	Theme.Text({ Text = "⭐", Size = UDim2.fromScale(1, 1), ZIndex = 5, Outline = false, Parent = zones[3] })
-
+		Position = UDim2.fromOffset(45, 0), Size = UDim2.fromOffset(50, HEIGHT), BackgroundColor3 = Theme.White, Parent = holder,
+	}, { Theme.Corner(8), Theme.Stroke(5) })
+	fill = Theme.New("UIGradient", { Rotation = 90, Parent = track })
+	-- perfekter Bereich: Regenbogen mit weissem Rand
+	perfect = Theme.New("Frame", { AnchorPoint = Vector2.new(0, 0.5), BackgroundColor3 = Theme.White, ZIndex = 4, Parent = track }, {
+		Theme.Stroke(3, Theme.White),
+		Theme.New("UIGradient", { Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 80, 200)),
+			ColorSequenceKeypoint.new(0.35, Color3.fromRGB(150, 90, 255)),
+			ColorSequenceKeypoint.new(0.7, Color3.fromRGB(60, 200, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(80, 255, 150)),
+		}) }),
+	})
 	pointer = Theme.New("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(92, 14), BackgroundColor3 = Theme.White, ZIndex = 8, Parent = track,
-	}, { Theme.Corner(7), Theme.Stroke(4) })
+		AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(70, 13), BackgroundColor3 = Theme.White, ZIndex = 8, Parent = track,
+	}, { Theme.Corner(4), Theme.Stroke(4) })
+	Theme.Text({ Text = "KLICK!", Size = UDim2.fromOffset(140, 32), Position = UDim2.fromOffset(0, HEIGHT + 20), Outline = 4, Parent = holder })
 
 	result = Theme.Text({
-		Text = "", Size = UDim2.fromOffset(420, 80), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.3), Outline = 5, Visible = false,
+		Text = "", Size = UDim2.fromOffset(420, 80), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.42, 0.24), Outline = 6, Visible = false,
 	})
 	resultScale = Theme.New("UIScale", { Parent = result })
 	local resultGui = Theme.New("ScreenGui", {
 		Name = "ThrowResult", ResetOnSpawn = false, DisplayOrder = 3, Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
 	})
 	result.Parent = resultGui
-
-	Theme.Button({
-		Text = "WERFEN!", Color = Theme.Green, Size = UDim2.fromOffset(150, 56), Position = UDim2.fromOffset(0, HEIGHT + 58), Parent = holder,
-		OnClick = function()
-			onPress()
-		end,
-	})
 end
 
 function PowerBar.Show(center: number)
-	gui.Enabled = true
-	local widths = { Bar.GoodHalfWidth, Bar.GreatHalfWidth, Bar.PerfectHalfWidth }
-	for index, zone in zones do
-		-- am Rand der Skala abschneiden
-		local low = math.max(center - widths[index], 0)
-		local high = math.min(center + widths[index], 1)
-		zone.Size = UDim2.fromScale(1, high - low)
-		zone.Position = UDim2.fromScale(0, 1 - (low + high) / 2)
+	-- Farbverlauf rot -> gelb -> grün um die Trefferzone (0 = oben, 1 = unten)
+	local middle = 1 - center
+	local points = {}
+	local function color(at: number): Color3
+		local distance = math.abs(at - middle)
+		if distance <= Bar.PerfectHalfWidth then
+			return GREEN
+		elseif distance <= Bar.GreatHalfWidth then
+			return GREEN:Lerp(YELLOW, 0.35)
+		elseif distance <= Bar.GoodHalfWidth then
+			return YELLOW:Lerp(ORANGE, (distance - Bar.GreatHalfWidth) / (Bar.GoodHalfWidth - Bar.GreatHalfWidth))
+		end
+		return ORANGE:Lerp(RED, math.min((distance - Bar.GoodHalfWidth) / 0.2 + 0.35, 1))
 	end
+	for index = 0, 18 do
+		table.insert(points, ColorSequenceKeypoint.new(index / 18, color(index / 18)))
+	end
+	fill.Color = ColorSequence.new(points)
+	-- am Rand der Skala abschneiden
+	local low, high = math.max(middle - Bar.PerfectHalfWidth, 0), math.min(middle + Bar.PerfectHalfWidth, 1)
+	perfect.Size = UDim2.fromScale(1, high - low)
+	perfect.Position = UDim2.fromScale(0, (low + high) / 2)
+	gui.Enabled = true
 end
 
 function PowerBar.Hide()

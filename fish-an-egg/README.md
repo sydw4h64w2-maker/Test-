@@ -45,6 +45,8 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
 - **Map von Hand bearbeiten:** in Studio in der Command Bar
   `require(game.ServerScriptService.Server.MapBuilder).Build()` ausführen, ändern, speichern.
   Gibt es `workspace.Map`, wird sie nicht mehr neu erzeugt.
+- **Echter Noppen-Look:** `docs/noppen.png` als Decal zu Roblox hochladen und die Bild-ID bei `StudTexture` in
+  `Config/Map.luau` eintragen (`rbxassetid://…`). Ohne Textur liegen einfache Noppen-Parts auf der Wiese.
 - **Eigene Sounds:** `Config/Sounds.luau`, z. B. `rbxassetid://123`.
 - **Spielstände zurücksetzen:** `StoreName` in `Config/Game.luau` ändern.
 

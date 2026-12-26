@@ -120,8 +120,17 @@ local function throw()
 	phase = "Idle"
 end
 
+-- Der grosse Knopf unten: am Ufer werfen, sonst zum See reisen
+function FishingController.Action()
+	if phase == "Aiming" then
+		throw()
+	elseif phase == "Idle" and not atShore() then
+		Hud.Call("Teleport", "Lake")
+	end
+end
+
 function FishingController.Start()
-	PowerBar.Start(throw)
+	PowerBar.Start()
 
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed then
@@ -145,6 +154,7 @@ function FishingController.Start()
 	end)
 
 	RunService.RenderStepped:Connect(function()
+		Hud.SetAction(if phase == "Casting" then nil elseif atShore() then "WERFEN!" else "ANGELN!")
 		if phase == "Idle" then
 			if os.clock() >= retryAt and not blocked() and atShore() then
 				task.spawn(requestRound)

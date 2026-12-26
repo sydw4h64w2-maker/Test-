@@ -79,7 +79,7 @@ end
 -- UI-Baum als JSON
 local PROPS = {
 	"Size", "Position", "AnchorPoint", "BackgroundColor3", "BackgroundTransparency", "Visible", "ZIndex", "LayoutOrder", "AutomaticSize",
-	"Text", "TextColor3", "TextScaled", "TextXAlignment", "Rotation", "CornerRadius", "Thickness", "Color", "Scale", "Padding", "FillDirection",
+	"Text", "TextColor3", "TextScaled", "TextSize", "Transparency", "TextXAlignment", "Rotation", "CornerRadius", "Thickness", "Color", "Scale", "Padding", "FillDirection",
 	"HorizontalAlignment", "CellSize", "CellPadding", "PaddingTop", "PaddingBottom", "PaddingLeft", "PaddingRight", "Enabled", "DisplayOrder",
 }
 local function plain(value)
@@ -91,8 +91,9 @@ local function plain(value)
 	elseif kind == "EnumItem" then return value.Name
 	elseif kind == "ColorSequence" then
 		local list = {}
-		for _, point in value.Keypoints do table.insert(list, { point.Value.R, point.Value.G, point.Value.B }) end
+		for _, point in value.Keypoints do table.insert(list, { point.Value.R, point.Value.G, point.Value.B, point.Time }) end
 		return list
+	elseif kind == "NumberSequence" then return { value.Keypoints[1].Value, value.Keypoints[#value.Keypoints].Value }
 	elseif kind == "userdata" or kind == "table" then return nil end
 	return value
 end
@@ -135,6 +136,7 @@ test("Client startet", function()
 end)
 local Panels = h.Require(client.UI.Panels)
 task.wait(0.1)
+h.Require(client.UI.Hud).SetAction("ANGELN!")
 snapshot("Hud")
 for _, name in { "Shop", "Training", "Gehege", "Rucksack", "Sell", "Index", "Rebirth", "Rewards", "Daily", "Store" } do
 	test("Fenster " .. name, function()
@@ -162,6 +164,7 @@ test("Power-Bar und Wurf-Anzeige", function()
 	PowerBar.Show(0.7)
 	PowerBar.SetPointer(0.62)
 	PowerBar.ShowResult("Great", 74)
+	h.Require(client.UI.Hud).SetAction("WERFEN!")
 	h.Require(client.UI.Hud).Toast("🥚 Frost-Ei geangelt!", "Success")
 	task.wait(0.05)
 	snapshot("PowerBar")

@@ -82,7 +82,7 @@ local function grid(parent: Instance, order: number, width: number, height: numb
 end
 
 local function note(parent: Instance, order: number, text: string, height: number?)
-	return Theme.Text({ Text = text, Size = UDim2.new(1, -30, 0, height or 26), LayoutOrder = order, Outline = false, Parent = parent })
+	return Theme.Text({ Text = text, Size = UDim2.new(1, -30, 0, height or 26), LayoutOrder = order, TextColor3 = Color3.fromRGB(205, 212, 235), Outline = 1.5, Parent = parent })
 end
 
 local function button(parent: Instance, text: string, color: Color3, size: UDim2, position: UDim2, onClick: () -> ()): TextButton
@@ -98,7 +98,7 @@ end
 -- Karte mit 3D-Vorschau, Name und Seltenheitsfarbe
 local function card(parent: Instance, kind: string, id: string, name: string, rarityId: string, order: number, hidden: boolean?): Frame
 	local rarity = Config.Rarities[rarityId]
-	local frame = Theme.Box(rarity.Color, { LayoutOrder = order, Parent = parent }, 14, 3)
+	local frame = Theme.Box(rarity.Color, { LayoutOrder = order, Parent = parent }, 8, 3)
 	Thumb.New(kind, id, { Size = UDim2.new(1, -8, 0, 98), Position = UDim2.fromOffset(4, 4), Parent = frame }, hidden)
 	Theme.Text({ Text = if hidden then "???" else name, Size = UDim2.new(1, -10, 0, 21), Position = UDim2.fromOffset(5, 100), Outline = 2, Parent = frame })
 	return frame
@@ -121,7 +121,7 @@ local function tabs(parent: Instance, panel: string, order: number, names: { str
 end
 
 local function row(parent: Instance, order: number, height: number, color: Color3): Frame
-	return Theme.Box(color, { Size = UDim2.new(1, -16, 0, height), LayoutOrder = order, Parent = parent }, 16, 3)
+	return Theme.Box(color, { Size = UDim2.new(1, -16, 0, height), LayoutOrder = order, Parent = parent }, 8, 3)
 end
 
 local function sorted(items: any, compare: (any, any) -> boolean): { any }
@@ -220,7 +220,7 @@ definitions.Training = {
 		})
 
 		for index, amount in { 1, 10, math.huge } do
-			local line = row(parent, index + 1, 72, Theme.Blue)
+			local line = row(parent, index + 1, 72, Theme.Slate)
 			local title = Theme.Text({ Size = UDim2.new(1, -240, 0, 40), Position = UDim2.fromOffset(18, 16), TextXAlignment = Enum.TextXAlignment.Left, Parent = line })
 			local action = button(line, "", Theme.Green, UDim2.fromOffset(190, 50), UDim2.new(1, -204, 0, 11), function()
 				buy("Train", if amount == math.huge then Config.Game.Training.MaxPerRequest else amount)
@@ -261,7 +261,7 @@ definitions.Gehege = {
 			{ "💸 Einkommen", "x" .. Format.Short(level.Boost), nextLevel and "x" .. Format.Short(nextLevel.Boost) },
 		} :: { { any } }
 		for index, line in lines do
-			local frame = row(parent, index + 1, 48, Theme.Blue)
+			local frame = row(parent, index + 1, 48, Theme.Slate)
 			Theme.Text({ Text = line[1], Size = UDim2.new(0.5, -20, 0, 28), Position = UDim2.fromOffset(16, 10), TextXAlignment = Enum.TextXAlignment.Left, Parent = frame })
 			Theme.Text({ Text = if line[3] then `{line[2]}  ➜  {line[3]}` else line[2], Size = UDim2.new(0.5, -20, 0, 28), Position = UDim2.new(0.5, 4, 0, 10), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Theme.Yellow, Parent = frame })
 		end
@@ -337,7 +337,7 @@ local function renderPets(parent: ScrollingFrame)
 		end
 		local pet = Config.Pets[entry.Item.Id]
 		local frame = card(cards, "Pet", entry.Item.Id, pet.Name, pet.Rarity, index)
-		Theme.Text({ Text = Format.Money(pet.Income) .. "/s", Size = UDim2.new(1, -10, 0, 20), Position = UDim2.fromOffset(5, 122), TextColor3 = Color3.fromRGB(150, 255, 140), Outline = 2, Parent = frame })
+		Theme.Text({ Text = Format.Money(pet.Income) .. "/s", Size = UDim2.new(1, -10, 0, 20), Position = UDim2.fromOffset(5, 122), TextColor3 = Theme.Money, Outline = 2, Parent = frame })
 		local placed = entry.Item.Slot ~= nil
 		button(frame, if placed then "Einpacken" else "Platzieren", if placed then Theme.Orange else Theme.Green, UDim2.new(1, -16, 0, 38), UDim2.new(0, 8, 1, -46), function()
 			Hud.Call(if placed then "StorePet" else "PlacePet", entry.Uid)
@@ -476,7 +476,7 @@ definitions.Rebirth = {
 		for index, line in {
 			{ "💸 Geld", info.MoneyBonus }, { "💪 Trainingsgewinn", info.StrengthBonus }, { "🍀 Pet-Glück", info.LuckBonus },
 		} :: { { any } } do
-			local frame = row(parent, index + 1, 48, Theme.Blue)
+			local frame = row(parent, index + 1, 48, Theme.Slate)
 			local now, after = 1 + line[2] * data.Rebirths, 1 + line[2] * (data.Rebirths + 1)
 			if index == 3 then
 				now, after = Formulas.PetLuck(data.Rebirths), Formulas.PetLuck(data.Rebirths + 1)
@@ -485,8 +485,8 @@ definitions.Rebirth = {
 			Theme.Text({ Text = `x{Format.Short(now)}  ➜  x{Format.Short(after)}`, Size = UDim2.new(0.45, -20, 0, 28), Position = UDim2.new(0.55, 4, 0, 10), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Theme.Yellow, Parent = frame })
 		end
 		local progress = math.clamp(data.Strength / required, 0, 1)
-		local bar = Theme.New("Frame", { Size = UDim2.new(1, -16, 0, 40), LayoutOrder = 8, BackgroundColor3 = Color3.fromRGB(60, 54, 88), Parent = parent }, { Theme.Corner(14), Theme.Stroke(3) })
-		Theme.New("Frame", { Size = UDim2.fromScale(math.max(progress, 0.04), 1), BackgroundColor3 = Theme.Orange, Parent = bar }, { Theme.Corner(14) })
+		local bar = Theme.New("Frame", { Size = UDim2.new(1, -16, 0, 40), LayoutOrder = 8, BackgroundColor3 = Color3.fromRGB(60, 54, 88), Parent = parent }, { Theme.Corner(8), Theme.Stroke(3) })
+		Theme.New("Frame", { Size = UDim2.fromScale(math.max(progress, 0.04), 1), BackgroundColor3 = Theme.Orange, Parent = bar }, { Theme.Corner(8) })
 		Theme.Text({ Text = `💪 {Format.Short(data.Strength)} / {Format.Short(required)}`, Size = UDim2.fromScale(0.9, 0.7), Position = UDim2.fromScale(0.05, 0.15), ZIndex = 3, Parent = bar })
 		local holder = Theme.New("Frame", { Size = UDim2.fromOffset(280, 58), BackgroundTransparency = 1, LayoutOrder = 9, Parent = parent })
 		button(holder, "REBIRTH!", if progress >= 1 then Theme.Purple else Theme.Gray, UDim2.fromScale(1, 1), UDim2.new(), function()
@@ -507,7 +507,7 @@ definitions.Rewards = {
 		note(parent, 1, "Bleib dabei und hol dir jeden Tag alle sechs Geschenke!")
 		local cards = grid(parent, 2, 216, 168)
 		for index, entry in Config.Rewards.Playtime do
-			local frame = Theme.Box(if index % 3 == 0 then Theme.Purple elseif index % 3 == 1 then Theme.Blue else Theme.Orange, { LayoutOrder = index, Parent = cards })
+			local frame = Theme.Box(Theme.Slate, { LayoutOrder = index, Parent = cards })
 			Theme.Text({ Text = entry.Reward.Icon, Size = UDim2.new(1, 0, 0, 62), Position = UDim2.fromOffset(0, 8), Outline = false, Parent = frame })
 			Theme.Text({ Text = entry.Reward.Label, Size = UDim2.new(1, -12, 0, 26), Position = UDim2.fromOffset(6, 76), Parent = frame })
 			local action = button(frame, "", Theme.Green, UDim2.new(1, -24, 0, 42), UDim2.new(0, 12, 1, -54), function()
@@ -546,7 +546,7 @@ definitions.Daily = {
 		for index, reward in rewards do
 			local done = if available then index < nextIndex else index <= (streak - 1) % #rewards + 1
 			local isNext = available and index == nextIndex
-			local frame = Theme.Box(if isNext then Theme.Yellow elseif done then Theme.Green else Theme.Blue, { LayoutOrder = index, Parent = cards })
+			local frame = Theme.Box(if isNext then Theme.Yellow elseif done then Theme.Green else Theme.Slate, { LayoutOrder = index, Parent = cards })
 			Theme.Text({ Text = `Tag {index}`, Size = UDim2.new(1, 0, 0, 24), Position = UDim2.fromOffset(0, 8), Parent = frame })
 			Theme.Text({ Text = if done then "✅" else reward.Icon, Size = UDim2.new(1, 0, 0, 52), Position = UDim2.fromOffset(0, 38), Outline = false, Parent = frame })
 			Theme.Text({ Text = reward.Label, Size = UDim2.new(1, -12, 0, 24), Position = UDim2.fromOffset(6, 104), Outline = 2, Parent = frame })
@@ -571,7 +571,7 @@ definitions.Store = {
 		local cards = grid(parent, 1, 330, 132)
 		local player = Players.LocalPlayer
 		local function item(info: any, order: number, color: Color3, owned: boolean, prompt: () -> ())
-			local frame = Theme.Box(color, { LayoutOrder = order, Parent = cards }, 16)
+			local frame = Theme.Box(color, { LayoutOrder = order, Parent = cards }, 8)
 			Theme.Text({ Text = info.Icon, Size = UDim2.fromOffset(84, 84), Position = UDim2.fromOffset(12, 24), Outline = false, Parent = frame })
 			Theme.Text({ Text = info.Name, Size = UDim2.new(1, -116, 0, 32), Position = UDim2.fromOffset(104, 10), Parent = frame })
 			Theme.Text({ Text = info.Text, Size = UDim2.new(1, -116, 0, 32), Position = UDim2.fromOffset(104, 44), Outline = 1.5, Parent = frame })
@@ -620,7 +620,7 @@ function Panels.Open(name: string)
 	local info = definitions[name]
 	titleLabel.Text = info.Title
 	local gradient = titleBar:FindFirstChildOfClass("UIGradient") :: UIGradient
-	gradient.Color = ColorSequence.new(info.Color:Lerp(Theme.White, 0.28), info.Color:Lerp(Theme.Ink, 0.1))
+	gradient.Color = Theme.Fill(info.Color)
 	body.CanvasPosition = Vector2.zero
 	window.Visible = true
 	render()
@@ -640,14 +640,15 @@ function Panels.Start()
 	window = Theme.New("Frame", {
 		Name = "Window", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = Theme.Panel, Visible = false, Active = true, Parent = holder,
-	}, { Theme.Corner(22), Theme.Stroke(5) })
+	}, { Theme.Corner(12), Theme.Stroke(5) })
 	windowScale = Theme.New("UIScale", { Parent = window })
-	titleBar = Theme.Box(Theme.Blue, { Size = UDim2.new(1, 0, 0, 62), Parent = window }, 22, 5)
-	titleLabel = Theme.Text({ Size = UDim2.new(1, -150, 0, 42), Position = UDim2.fromOffset(24, 10), TextXAlignment = Enum.TextXAlignment.Left, Outline = 3.5, Parent = titleBar })
-	Theme.Button({ Text = "X", Color = Theme.Red, Size = UDim2.fromOffset(52, 52), Position = UDim2.new(1, -40, 0, -14), OnClick = Panels.Close, Parent = window })
+	titleBar = Theme.Box(Theme.Blue, { Size = UDim2.new(1, 0, 0, 62), Parent = window }, 12, 5)
+	Theme.Studs(titleBar, 22, 2)
+	titleLabel = Theme.Text({ Size = UDim2.new(1, -150, 0, 36), Position = UDim2.fromOffset(24, 9), ZIndex = 3, TextXAlignment = Enum.TextXAlignment.Left, Outline = 4, Parent = titleBar })
+	Theme.Button({ Text = "X", Color = Theme.Red, Size = UDim2.fromOffset(46, 46), Position = UDim2.new(1, -56, 0, 6), TextInset = 0.2, OnClick = Panels.Close, Parent = window })
 	body = Theme.New("ScrollingFrame", {
 		Position = UDim2.fromOffset(14, 76), Size = UDim2.new(1, -28, 1, -90), BackgroundTransparency = 1,
-		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 10, ScrollBarImageColor3 = Theme.Ink,
+		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 10, ScrollBarImageColor3 = Theme.Gray,
 		ScrollingDirection = Enum.ScrollingDirection.Y, Parent = window,
 	}, { Theme.New("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 12), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 14) }) })
 

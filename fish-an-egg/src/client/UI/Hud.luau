@@ -18,20 +18,36 @@ local toasts: Frame
 local badges: { [string]: Frame } = {}
 local openPanel: (string) -> ()
 
-local function iconButton(name: string, icon: string, color: Color3, size: number, onClick: () -> ()): TextButton
-	local button = Theme.Button({ Color = color, Size = UDim2.fromOffset(size, size), OnClick = onClick, Radius = 18 })
+local function addBadge(button: GuiObject, name: string)
+	local badge = Theme.Box(Theme.Red, {
+		Size = UDim2.fromOffset(28, 28), Position = UDim2.new(1, -18, 0, -10), Visible = false, ZIndex = 6, Parent = button,
+	}, 5, 3)
+	Theme.Text({ Text = "!", Size = UDim2.fromScale(1, 0.8), Position = UDim2.fromScale(0, 0.06), Outline = false, ZIndex = 7, Parent = badge })
+	badges[name] = badge
+end
+
+-- Quadratischer Baustein-Knopf mit grossem Icon und Beschriftung an der Unterkante
+local function tile(name: string, icon: string, color: Color3, size: number, onClick: () -> ()): TextButton
+	local button = Theme.Button({ Color = color, Size = UDim2.fromOffset(size, size), OnClick = onClick })
 	button.Name = name
-	Theme.Text({ Text = icon, Size = UDim2.fromScale(0.62, 0.62), Position = UDim2.fromScale(0.19, 0.06), Outline = false, Parent = button })
+	Theme.Studs(button, 3, 3)
+	Theme.Text({ Text = icon, Size = UDim2.fromScale(0.7, 0.62), Position = UDim2.fromScale(0.15, 0.05), Outline = false, ZIndex = 3, Parent = button })
 	local label = button:FindFirstChild("Label") :: TextLabel
 	label.Text = name
-	label.Size = UDim2.fromScale(1.1, 0.34)
-	label.Position = UDim2.fromScale(-0.05, 0.68)
-	local badge = Theme.Box(Theme.Red, {
-		Size = UDim2.fromOffset(24, 24), Position = UDim2.new(1, -14, 0, -8), Visible = false, Parent = button,
-	}, 12, 2.5)
-	Theme.Text({ Text = "!", Size = UDim2.fromScale(1, 0.9), Position = UDim2.fromScale(0, 0.05), Outline = 1.5, Parent = badge })
-	badges[name] = badge
+	label.Size = UDim2.fromScale(1.04, 0.29)
+	label.Position = UDim2.fromScale(-0.02, 0.67)
+	addBadge(button, name)
 	return button
+end
+
+-- Runder Knopf mit Beschriftung darunter
+local function round(name: string, text: string, icon: string, color: Color3, size: number, parent: Instance, order: number, onClick: () -> ())
+	local holder = Theme.New("Frame", { Size = UDim2.fromOffset(size + 20, size + 28), BackgroundTransparency = 1, LayoutOrder = order, Parent = parent })
+	local button = Theme.Button({ Color = color, Size = UDim2.fromOffset(size, size), Position = UDim2.fromOffset(10, 0), OnClick = onClick, Radius = size / 2, Parent = holder })
+	button.Name = name
+	Theme.Text({ Text = icon, Size = UDim2.fromScale(0.62, 0.62), Position = UDim2.fromScale(0.19, 0.17), Outline = false, ZIndex = 3, Parent = button })
+	Theme.Text({ Text = text, Size = UDim2.new(1, 0, 0, 24), Position = UDim2.new(0, 0, 0, size + 4), Outline = 3, Parent = holder })
+	addBadge(button, name)
 end
 
 function Hud.Badge(name: string, visible: boolean)
@@ -48,8 +64,8 @@ local TOAST_COLORS = { Info = Theme.Blue, Success = Theme.Green, Error = Theme.R
 
 function Hud.Toast(text: string, kind: string?)
 	local color = (TOAST_COLORS :: any)[kind or "Info"] or Theme.Blue
-	local toast = Theme.Box(color, { Size = UDim2.fromOffset(460, 44), LayoutOrder = -math.floor(os.clock() * 10) % 1000000 }, 14, 3)
-	Theme.Text({ Text = text, Size = UDim2.new(1, -24, 0.68, 0), Position = UDim2.new(0, 12, 0.16, 0), Parent = toast })
+	local toast = Theme.Box(color, { Size = UDim2.fromOffset(400, 40), LayoutOrder = -math.floor(os.clock() * 10) % 1000000 }, 6, 3)
+	Theme.Text({ Text = text, Size = UDim2.new(1, -24, 0.56, 0), Position = UDim2.new(0, 12, 0.16, 0), Parent = toast })
 	local pop = Theme.New("UIScale", { Scale = 0.4, Parent = toast })
 	toast.Parent = toasts
 	Theme.Tween(pop, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
@@ -72,17 +88,44 @@ function Hud.Call(name: string, ...: any): (boolean, any?)
 	return ok, result
 end
 
-local function statBar(parent: Instance, icon: string, color: Color3, order: number, onPlus: () -> ()): (TextLabel, TextLabel)
-	local bar = Theme.Box(color, { Size = UDim2.fromOffset(268, 54), LayoutOrder = order, Parent = parent }, 18)
-	local bubble = Theme.Box(Theme.White, { Size = UDim2.fromOffset(64, 64), Position = UDim2.fromOffset(-8, -5), ZIndex = 2, Parent = bar }, 32)
-	Theme.Text({ Text = icon, Size = UDim2.fromScale(0.7, 0.7), Position = UDim2.fromScale(0.15, 0.15), Outline = false, ZIndex = 3, Parent = bubble })
-	local value = Theme.Text({ Text = "0", Size = UDim2.new(1, -118, 0, 32), Position = UDim2.fromOffset(64, 3), TextXAlignment = Enum.TextXAlignment.Left, Parent = bar })
-	local sub = Theme.Text({ Text = "", Size = UDim2.new(1, -118, 0, 17), Position = UDim2.fromOffset(64, 34), TextXAlignment = Enum.TextXAlignment.Left, Outline = 1.5, Parent = bar })
-	Theme.Button({ Text = "+", Color = Theme.Green, Size = UDim2.fromOffset(38, 38), Position = UDim2.new(1, -46, 0, 8), OnClick = onPlus, TextInset = 0, Parent = bar })
+-- Zahl ohne Kasten: Icon, grosser farbiger Wert, daneben kleiner Zusatz
+local function statRow(parent: Instance, icon: string, color: Color3, order: number, onPlus: () -> ()): (TextLabel, TextLabel)
+	local row = Theme.New("Frame", { Size = UDim2.fromOffset(430, 44), BackgroundTransparency = 1, LayoutOrder = order, Parent = parent })
+	Theme.Text({ Text = icon, Size = UDim2.fromOffset(44, 40), Position = UDim2.fromOffset(0, 2), Outline = false, Parent = row })
+	Theme.Button({ Text = "+", Color = Theme.Blue, Size = UDim2.fromOffset(28, 28), Position = UDim2.fromOffset(50, 8), OnClick = onPlus, TextInset = 0, Radius = 6, Parent = row })
+	local function text(size: number, tint: Color3, slot: number): TextLabel
+		return Theme.Text({
+			Size = UDim2.fromOffset(0, size), AutomaticSize = Enum.AutomaticSize.X, TextScaled = false, TextWrapped = false, TextSize = size,
+			TextColor3 = tint, Outline = if size > 25 then 3.5 else 2.5, LayoutOrder = slot, Parent = nil,
+		})
+	end
+	local line = Theme.New("Frame", { Size = UDim2.new(1, -90, 1, 0), Position = UDim2.fromOffset(90, 0), BackgroundTransparency = 1, Parent = row }, {
+		Theme.New("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 10),
+			VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	local value, sub = text(34, color, 1), text(18, Theme.Yellow, 2)
+	value.Parent = line
+	sub.Parent = line
 	return value, sub
 end
 
-function Hud.Start(open: (string) -> ())
+local actionButton: TextButton
+local actionText = ""
+
+-- Grosser Knopf unten: "ANGELN!" abseits des Ufers, "WERFEN!" an der Power-Bar, nil = ausgeblendet
+function Hud.SetAction(text: string?)
+	if (text or "") ~= actionText then
+		actionText = text or ""
+		actionButton.Visible = text ~= nil
+		if text then
+			Theme.SetText(actionButton, text)
+		end
+	end
+end
+
+function Hud.Start(open: (string) -> (), onAction: () -> ())
 	openPanel = open
 	gui = Theme.New("ScreenGui", {
 		Name = "Hud", ResetOnSpawn = false, DisplayOrder = 1,
@@ -90,90 +133,107 @@ function Hud.Start(open: (string) -> ())
 		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
 	})
 
+	local function layout(direction: Enum.FillDirection, gap: number): any
+		return Theme.New("UIListLayout", {
+			FillDirection = direction, Padding = UDim.new(0, gap),
+			HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder,
+		})
+	end
+
 	-- oben: Schnellreisen
 	local top = Theme.New("Frame", {
 		Name = "Top", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10),
-		Size = UDim2.fromOffset(560, 48), BackgroundTransparency = 1, Parent = gui,
-	}, {
-		Theme.New("UIListLayout", {
-			FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 12),
-			HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
-	})
+		Size = UDim2.fromOffset(420, 42), BackgroundTransparency = 1, Parent = gui,
+	}, { layout(Enum.FillDirection.Horizontal, 12) })
 	Theme.AutoScale(top)
-	for index, info in {
-		{ "🏠 Base", Theme.Green, "Base" }, { "🎣 See", Theme.Blue, "Lake" },
-		{ "🛒 Shop", Theme.Purple, "Shop" }, { "💰 Sell", Theme.Red, "Sell" },
-	} :: { { any } } do
+	for index, info in { { "🏠 Base", Theme.Green, "Base" }, { "🎣 Shop", Theme.Blue, "Shop" }, { "💰 Sell", Theme.Red, "Sell" } } :: { { any } } do
 		Theme.Button({
-			Text = info[1], Color = info[2], Size = UDim2.fromOffset(128, 46), LayoutOrder = index, Parent = top,
+			Text = info[1], Color = info[2], Size = UDim2.fromOffset(122, 42), TextInset = 0.2, LayoutOrder = index, Parent = top,
 			OnClick = function()
-				if Hud.Call("Teleport", info[3]) and (info[3] == "Shop" or info[3] == "Sell") then
+				if Hud.Call("Teleport", info[3]) and info[3] ~= "Base" then
 					openPanel(info[3])
 				end
 			end,
 		})
 	end
 
-	-- links: Menü
+	-- links: Hauptmenü
 	local left = Theme.New("Frame", {
 		Name = "Menu", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 16, 0.42, 0),
-		Size = UDim2.fromOffset(172, 270), BackgroundTransparency = 1, Parent = gui,
-	}, {
-		Theme.New("UIGridLayout", {
-			CellSize = UDim2.fromOffset(76, 76), CellPadding = UDim2.fromOffset(14, 16), SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
-	})
+		Size = UDim2.fromOffset(94, 306), BackgroundTransparency = 1, Parent = gui,
+	}, { layout(Enum.FillDirection.Vertical, 12) })
 	Theme.AutoScale(left)
-	for index, info in {
-		{ "Index", "📖", Theme.Blue }, { "Rebirth", "♻️", Theme.Purple }, { "Rewards", "🎁", Theme.Red },
-		{ "Daily", "📅", Theme.Orange }, { "Store", "💎", Theme.Yellow },
-	} :: { { any } } do
-		local button = iconButton(info[1], info[2], info[3], 76, function()
+	for index, info in { { "Store", "💎", Theme.Purple }, { "Index", "📖", Theme.Blue }, { "Rebirth", "♻️", Theme.Orange } } :: { { any } } do
+		local button = tile(info[1], info[2], info[3], 94, function()
 			openPanel(info[1])
 		end)
 		button.LayoutOrder = index
 		button.Parent = left
 	end
 
-	-- unten Mitte: häufige Aktionen
-	local bottom = Theme.New("Frame", {
-		Name = "Actions", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16),
-		Size = UDim2.fromOffset(330, 88), BackgroundTransparency = 1, Parent = gui,
-	}, {
-		Theme.New("UIListLayout", {
-			FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 18),
-			HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
-	})
-	Theme.AutoScale(bottom)
-	for index, info in {
-		{ "Rucksack", "🎒", Theme.Orange }, { "Training", "💪", Theme.Red }, { "Gehege", "🏡", Theme.Green },
-	} :: { { any } } do
-		local button = iconButton(info[1], info[2], info[3], 84, function()
-			openPanel(info[1])
-		end)
-		button.LayoutOrder = index
-		button.Parent = bottom
-	end
+	-- rechts: Pets und Gehege
+	local right = Theme.New("Frame", {
+		Name = "Side", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.46, 0),
+		Size = UDim2.fromOffset(130, 250), BackgroundTransparency = 1, Parent = gui,
+	}, { layout(Enum.FillDirection.Vertical, 14) })
+	Theme.AutoScale(right)
+	round("Rucksack", "Pets", "🐾", Theme.Teal, 100, right, 1, function()
+		openPanel("Rucksack")
+	end)
+	round("Gehege", "Gehege", "🏡", Theme.Green, 76, right, 2, function()
+		openPanel("Gehege")
+	end)
 
-	-- unten links: Geld und Kraft
+	-- oben rechts: Geschenke
+	local gifts = Theme.New("Frame", {
+		Name = "Gifts", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 8),
+		Size = UDim2.fromOffset(170, 84), BackgroundTransparency = 1, Parent = gui,
+	}, { layout(Enum.FillDirection.Horizontal, 2) })
+	Theme.AutoScale(gifts)
+	round("Rewards", "Rewards", "🎁", Theme.Red, 54, gifts, 1, function()
+		openPanel("Rewards")
+	end)
+	round("Daily", "Daily", "📅", Theme.Orange, 54, gifts, 2, function()
+		openPanel("Daily")
+	end)
+
+	-- unten Mitte: grosser Angel-Knopf mit Ei
+	local action = Theme.New("Frame", {
+		Name = "Action", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -84),
+		Size = UDim2.fromOffset(340, 96), BackgroundTransparency = 1, Parent = gui,
+	})
+	Theme.AutoScale(action)
+	actionButton = Theme.Button({ Text = "", Color = Color3.fromRGB(245, 168, 62), Size = UDim2.fromScale(1, 1), OnClick = onAction, Visible = false, Parent = action })
+	Theme.Studs(actionButton, 10, 3)
+	local label = actionButton:FindFirstChild("Label") :: TextLabel
+	label.Size = UDim2.new(1, -112, 0.62, 0)
+	label.Position = UDim2.new(0, 98, 0.12, 0)
+	;(label:FindFirstChildOfClass("UIStroke") :: UIStroke).Thickness = 5
+	-- glattes Ei, das über den Knopf hinausragt
+	Theme.New("Frame", { Size = UDim2.fromOffset(92, 118), Position = UDim2.fromOffset(-14, -26), BackgroundColor3 = Theme.White, Rotation = -10, ZIndex = 5, Parent = actionButton }, {
+		Theme.New("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+		Theme.Stroke(5),
+		Theme.New("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(255, 196, 150), Color3.fromRGB(242, 132, 84)), Rotation = 90 }),
+		Theme.New("Frame", { Size = UDim2.fromOffset(16, 30), Position = UDim2.fromOffset(20, 20), BackgroundColor3 = Theme.White, BackgroundTransparency = 0.35, Rotation = 24, ZIndex = 6 }, { Theme.Corner(8) }),
+	})
+
+	-- unten links: Kraft und Geld
 	local stats = Theme.New("Frame", {
-		Name = "Stats", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 24, 1, -20),
-		Size = UDim2.fromOffset(270, 128), BackgroundTransparency = 1, Parent = gui,
+		Name = "Stats", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 16, 1, -18),
+		Size = UDim2.fromOffset(430, 94), BackgroundTransparency = 1, Parent = gui,
 	}, {
-		Theme.New("UIListLayout", { Padding = UDim.new(0, 18), SortOrder = Enum.SortOrder.LayoutOrder }),
+		Theme.New("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }),
 	})
 	Theme.AutoScale(stats)
-	local money, income = statBar(stats, "💵", Theme.Green, 1, function()
-		openPanel("Store")
-	end)
-	local strength, reach = statBar(stats, "💪", Theme.Orange, 2, function()
+	local strength, reach = statRow(stats, "💪", Theme.Orange, 1, function()
 		openPanel("Training")
+	end)
+	local money, income = statRow(stats, "💵", Theme.Money, 2, function()
+		openPanel("Store")
 	end)
 
 	toasts = Theme.New("Frame", {
-		Name = "Toasts", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 78),
+		Name = "Toasts", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 66),
 		Size = UDim2.fromOffset(480, 300), BackgroundTransparency = 1, Parent = gui,
 	}, {
 		Theme.New("UIListLayout", { Padding = UDim.new(0, 8), HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }),

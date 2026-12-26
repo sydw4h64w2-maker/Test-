@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local TextFont = require(ReplicatedStorage.Shared.TextFont)
 local RodBuilder = require(ReplicatedStorage.Shared.Builders.RodBuilder)
 
 local Map = Config.Map
@@ -155,13 +156,23 @@ local DECOR: { [string]: { Decor } } = {
 
 -- Schachbrett-Boden im flachen Innenbereich
 local function lawn(parent: Instance)
-	local a, b = rgb(150, 214, 62), rgb(172, 230, 84)
+	local a, b = rgb(66, 200, 36), rgb(88, 224, 48)
 	local columns, rows = 12, 20
 	local width, depth = Map.HubHalfWidth * 2 / columns, Map.HubDepth / rows
 	for column = 0, columns - 1 do
 		for row = 0, rows - 1 do
 			local spot = vec(-Map.HubHalfWidth + width * (column + 0.5), -6, -depth * (row + 0.5))
-			studs(box(parent, vec(width, 12, depth), spot, if (column + row) % 2 == 0 then a else b))
+			local color = if (column + row) % 2 == 0 then a else b
+			studs(box(parent, vec(width, 12, depth), spot, color))
+			-- erhabene Noppen wie auf einer Bauplatte
+			-- (nicht unter Weg und Gehegen, dort wären sie unsichtbar)
+			local covered = spot.Z < -30 and (math.abs(spot.X) < 11 or (math.abs(spot.X) > 20 and math.abs(spot.X) < 64))
+			if Map.StudTexture == "" and not covered then
+				for index = 0, 3 do
+					local offset = vec((index % 2 - 0.5) * width / 2, 6.05, (index // 2 - 0.5) * depth / 2)
+					box(parent, vec(width * 0.27, 0.14, depth * 0.27), spot + offset, color:Lerp(WHITE, 0.07), { Ghost = true, Shadow = false })
+				end
+			end
 		end
 	end
 end
@@ -207,7 +218,7 @@ local function cliffCell(x: number, z: number, random: Random): Cell?
 end
 
 local ROCK: { [string]: { Color3 } } = {
-	Meadow = { rgb(134, 98, 66), rgb(112, 80, 56) },
+	Meadow = { rgb(150, 98, 60), rgb(124, 80, 52) },
 	Sakura = { rgb(122, 92, 92), rgb(100, 74, 78) },
 	Snow = { rgb(112, 88, 84), rgb(92, 72, 72) },
 	Volcano = { rgb(58, 48, 54), rgb(44, 36, 42) },
@@ -219,6 +230,7 @@ local function cliffs(parent: Instance, decor: Instance, random: Random)
 	local size = Map.Cell
 	local limit = 26 -- Zellen links/rechts der Mitte
 	local bottom = Map.SeaY - 7
+	local drips = Random.new(11)
 	for column = -limit, limit - 1 do
 		local x = (column + 0.5) * size
 		local z = -Map.HubDepth - 108
@@ -237,6 +249,17 @@ local function cliffs(parent: Instance, decor: Instance, random: Random)
 					box(parent, vec(size, run.Top - 1.4 - split, length), vec(x, (run.Top - 1.4 + split) / 2, middle), rock[1])
 				end
 				box(parent, vec(size, split - bottom, length), vec(x, (split + bottom) / 2, middle), rock[2])
+				-- Graskante tropft in Stufen über die Wand (nur auf der Innenseite sichtbar)
+				if run.Level >= 1 and run.Level <= 3 and middle > -Map.HubDepth then
+					local face = x - math.sign(x) * (size / 2 + 0.12)
+					local steps = math.floor(length / 3 + 0.5)
+					for index = 0, steps - 1 do
+						local drop = drips:NextInteger(0, 3) * 0.75
+						if drop > 0 then
+							box(parent, vec(0.5, drop, length / steps), vec(face, run.Top - 1.4 - drop / 2, runStart + length * (index + 0.5) / steps), run.Color, { Ghost = true, Shadow = false })
+						end
+					end
+				end
 				run = nil
 			end
 		end
@@ -309,8 +332,9 @@ local function zoneSign(parent: Instance, zone: any, z: number)
 	for _, side in { -1, 1 } do
 		local at = vec(side * (Map.LakeHalfWidth + 5), 0, z)
 		box(parent, vec(1, 9, 1), at + vec(0, 4.5, 0), rgb(120, 80, 50))
-		local board = box(parent, vec(13, 4.5, 0.8), at + vec(0, 9.5, 0), rgb(250, 245, 235))
-		box(parent, vec(14, 5.5, 0.6), at + vec(0, 9.5, 0.2), zone.Water)
+		local board = box(parent, vec(13, 4.5, 0.8), at + vec(0, 9.5, 0), rgb(248, 226, 176))
+		box(parent, vec(14.4, 5.8, 0.6), at + vec(0, 9.5, 0.2), rgb(150, 98, 52))
+		box(parent, vec(14.4, 0.7, 1), at + vec(0, 12.3, 0), zone.Water)
 		local gui = Instance.new("SurfaceGui")
 		gui.Face = Enum.NormalId.Front
 		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
@@ -320,9 +344,10 @@ local function zoneSign(parent: Instance, zone: any, z: number)
 		label.Size = UDim2.fromScale(0.94, 0.9)
 		label.Position = UDim2.fromScale(0.03, 0.05)
 		label.BackgroundTransparency = 1
-		label.Font = Enum.Font.FredokaOne
+		label.FontFace = TextFont
 		label.TextScaled = true
-		label.TextColor3 = rgb(45, 40, 60)
+		label.TextColor3 = WHITE
+		label.TextStrokeTransparency = 0
 		label.Text = `{zone.Icon} {zone.Name}\nab {zone.From} m`
 		label.Parent = gui
 	end
@@ -418,7 +443,7 @@ local function stand(parent: Instance, name: string, at: Vector3, color: Color3,
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.FredokaOne
+	label.FontFace = TextFont
 	label.TextScaled = true
 	label.TextColor3 = WHITE
 	label.TextStrokeColor3 = color:Lerp(DARK, 0.6)
@@ -440,7 +465,7 @@ local function dock(parent: Instance)
 	end
 	-- Uferlinie als Hinweis, wo die Power-Bar startet
 	for _, side in { -1, 1 } do
-		box(parent, vec(50, 0.12, 1), vec(side * 32, 0.06, -14), rgb(255, 235, 120), { Neon = true, Ghost = true, Shadow = false })
+		box(parent, vec(50, 0.12, 1), vec(side * 32, 0.12, -14), rgb(255, 235, 120), { Neon = true, Ghost = true, Shadow = false })
 		box(parent, vec(54, 0.7, 1.6), vec(side * 33, 0.35, -0.6), rgb(235, 220, 170), { Ghost = true })
 	end
 end
