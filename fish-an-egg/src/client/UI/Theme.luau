@@ -68,7 +68,8 @@ function Theme.Fill(color: Color3): ColorSequence
 	local shift = if hue < 0.18 then -0.045 elseif hue < 0.62 then 0.045 else -0.035
 	local deep = Color3.fromHSV((hue + shift) % 1, math.min(saturation * 1.12, 1), value * 0.86)
 	return ColorSequence.new({
-		ColorSequenceKeypoint.new(0, color:Lerp(Theme.White, 0.38)),
+		-- dunkle Flächen bleiben satt, Weiss würde sie grau machen
+		ColorSequenceKeypoint.new(0, if value < 0.5 then Color3.fromHSV(hue, saturation, value * 1.2) else color:Lerp(Theme.White, 0.2)),
 		ColorSequenceKeypoint.new(0.45, color),
 		ColorSequenceKeypoint.new(1, deep),
 	})
@@ -77,7 +78,12 @@ end
 -- Dunkle Innenfläche passend zur Rahmenfarbe eines Fensters
 function Theme.Dark(color: Color3): Color3
 	local hue, saturation = color:ToHSV()
-	return Color3.fromHSV(if hue < 0.18 then hue * 0.6 else hue, math.clamp(saturation, 0.55, 0.85), 0.34)
+	return Color3.fromHSV(if hue < 0.18 then hue * 0.6 else hue, math.clamp(saturation * 1.1, 0.6, 0.92), 0.36)
+end
+
+-- Umrandung einer Fläche: dunkel, mit einem Hauch der eigenen Farbe
+function Theme.Edge(color: Color3): Color3
+	return Theme.Ink:Lerp(Theme.Dark(color), 0.5)
 end
 
 -- Heller Innenrand und Glanz auf der oberen Hälfte
@@ -91,7 +97,7 @@ end
 -- Feiner heller Rand innen, wie bei lackierten Knöpfen
 function Theme.Rim(parent: GuiObject, radius: number)
 	local stroke = Theme.Stroke(2, Theme.White)
-	stroke.Transparency = 0.5
+	stroke.Transparency = 0.72
 	Theme.New("Frame", { Name = "Rim", Position = UDim2.fromOffset(3, 3), Size = UDim2.new(1, -6, 1, -6), BackgroundTransparency = 1, Parent = parent }, { Theme.Corner(math.max(radius - 3, 3)), stroke })
 end
 
@@ -125,6 +131,18 @@ function Theme.Dots(parent: GuiObject, count: number, color: Color3?, transparen
 			Position = UDim2.fromScale(0.02 + x * 0.94, 0.05 + y * 0.86), Size = UDim2.fromOffset(size, size), Rotation = 45,
 			BackgroundColor3 = color or Theme.White, BackgroundTransparency = transparency or 0.8, Parent = parent,
 		}, { Theme.Corner(if index % 3 == 0 then 1 else 6) })
+	end
+end
+
+-- Gleichmässige Reihen heller Punkte, die nach unten verblassen (Kopfzeile der Fenster)
+function Theme.Polka(parent: GuiObject, width: number)
+	for line = 0, 2 do
+		for index = 0, width // 38 - 1 do
+			Theme.New("Frame", {
+				Position = UDim2.fromOffset(14 + index * 38 + line % 2 * 19, 4 + line * 20), Size = UDim2.fromOffset(12, 12), Rotation = 45,
+				BackgroundColor3 = Theme.White, BackgroundTransparency = 0.62 + line * 0.12, Parent = parent,
+			}, { Theme.Corner(5) })
+		end
 	end
 end
 
@@ -202,7 +220,7 @@ end
 function Theme.Box(color: Color3, props: { [string]: any }, radius: number?, stroke: number?): Frame
 	local frame = Theme.New("Frame", { BackgroundColor3 = Theme.White }, {
 		Theme.Corner(radius or 14),
-		Theme.Stroke(stroke or 3),
+		Theme.Stroke(stroke or 3, Theme.Edge(color)),
 		Theme.Gradient(color),
 	})
 	for key, value in props do
