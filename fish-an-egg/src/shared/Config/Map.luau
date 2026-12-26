@@ -3,12 +3,13 @@
 local Map = {
 	WaterY = -0.8,
 	LakeBedY = -4,
-	LakeHalfWidth = 34, -- Wasser; daneben liegen begehbare Ufer bis zur Wand
+	LakeHalfWidth = 28, -- Wasser; daneben liegen begehbare Ufer bis zur Wand
 	WallHalfWidth = 46, -- hier beginnen die Terrassen der Schlucht
 	LakeLength = 340,
 	HubHalfWidth = 66, -- Platz und Gehege
 	HubDepth = 234,
 	SeaY = -5, -- Meer rund um die Insel
+	Detail = 1, -- Deko-Dichte von 0 bis 1; 0.5 spart Bauteile, falls es auf Handys ruckelt
 	TerraceHeight = 12,
 	TerraceDepth = 13,
 	-- Z-Position des Wahrzeichens jeder Welt (Windmühle, Teehaus, Eisburg, Vulkan, Kristallhain, Sternwarte)

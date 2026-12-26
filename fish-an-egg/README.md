@@ -42,6 +42,7 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
 - **Neues Pet:** Zeile in `Config/Pets.luau`, dann in einem Ei in `Config/Eggs.luau` eintragen.
 - **Chancen:** `OneIn = 5000` heisst „1 zu 5.000“; `Weight`-Einträge teilen sich den Rest.
 - **Neue Angel:** Eintrag in `Config/Rods.luau`; eigene Formen stehen in `Builders/RodBuilder.luau` unter `THEMES`.
+- **Ruckelt es auf dem Handy?** `Detail` in `Config/Map.luau` von `1` auf `0.5` stellen.
 - **Aussehen der Welten:** Farben, Bäume und Wahrzeichen in `src/server/Scenery.luau` (`Scenery.Biomes`),
   Masse und Positionen in `Config/Map.luau`. Zuckerstangen, Schneemänner und Girlanden stehen in `plaza()` im `MapBuilder`.
 - **Map von Hand bearbeiten:** in Studio in der Command Bar

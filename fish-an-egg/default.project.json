@@ -12,14 +12,16 @@
     "SoundService": { "$properties": { "RespectFilteringEnabled": true } },
     "Lighting": {
       "$properties": {
-        "Ambient": [0.47, 0.47, 0.55],
-        "OutdoorAmbient": [0.55, 0.56, 0.65],
-        "Brightness": 2.5,
+        "Technology": "ShadowMap",
+        "GeographicLatitude": 28,
+        "Ambient": [0.34, 0.36, 0.5],
+        "OutdoorAmbient": [0.42, 0.46, 0.62],
+        "Brightness": 2.4,
         "ClockTime": 14,
         "GlobalShadows": true
       },
-      "Bloom": { "$className": "BloomEffect", "$properties": { "Intensity": 0.9, "Size": 30, "Threshold": 1.3 } },
-      "Color": { "$className": "ColorCorrectionEffect", "$properties": { "Saturation": 0.3, "Contrast": 0.14 } },
+      "Bloom": { "$className": "BloomEffect", "$properties": { "Intensity": 0.7, "Size": 28, "Threshold": 1.8 } },
+      "Color": { "$className": "ColorCorrectionEffect", "$properties": { "Saturation": 0.3, "Contrast": 0.18 } },
       "SunRays": { "$className": "SunRaysEffect", "$properties": { "Intensity": 0.06, "Spread": 0.7 } },
       "Atmosphere": { "$className": "Atmosphere", "$properties": { "Density": 0.22, "Haze": 0.8, "Color": [0.78, 0.88, 1.0] } }
     }

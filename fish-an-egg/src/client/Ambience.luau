@@ -10,7 +10,7 @@ local Ambience = {}
 local RANGE = 330 -- weiter weg wird nichts bewegt
 local NIGHT_FROM, NIGHT_TO = 185, 260 -- Z-Bereich, in dem es dunkel wird
 local DAY_CLOCK, NIGHT_CLOCK = 14, 23.5
-local DAY_AMBIENT, NIGHT_AMBIENT = Color3.fromRGB(140, 143, 166), Color3.fromRGB(128, 96, 190)
+local DAY_AMBIENT, NIGHT_AMBIENT = Color3.fromRGB(107, 117, 158), Color3.fromRGB(128, 96, 190)
 
 type Spinner = { Model: Model, Home: CFrame, Axis: string, Speed: number, Bob: number, Phase: number }
 local spinners: { [Instance]: Spinner } = {}

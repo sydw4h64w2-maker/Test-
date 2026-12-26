@@ -3,6 +3,8 @@
 -- Alles blickt nach -Z (zur Schlucht hin) und steht auf y = 0 des übergebenen CFrame.
 local CollectionService = game:GetService("CollectionService")
 
+local Map = require(game:GetService("ReplicatedStorage").Shared.Config).Map
+
 local Scenery = {}
 
 local rgb = Color3.fromRGB
@@ -51,21 +53,31 @@ local GLOWING: Options = { Neon = true, Ghost = true, Shadow = false }
 
 export type Biome = {
 	Cap: { Color3 }, Rock: { Color3 }, Floor: { Color3 }, Water: { Color3 },
-	Bricks: boolean, Door: Color3, Vine: Color3?, Trees: { Prop }, Small: { Prop },
+	Bricks: boolean, Door: Color3, Stone: Color3, Vine: Color3?, Blossom: Color3?, Post: Color3?,
+	Air: { Colors: { Color3 }, Fall: number }, Trees: { Prop }, Small: { Prop },
 }
 Scenery.Biomes = {} :: { [string]: Biome }
 
 ------------------------------------------------------------------- Pflanzen
 
--- Voxel-Laubkugel aus überkreuzten Platten
-local function crown(parent: Instance, at: CFrame, size: number, colors: { Color3 })
-	box(parent, vec(0.72, 0.2, 0.72) * size, at * cf(0, -0.36 * size, 0), colors[1])
-	box(parent, vec(1.04, 0.3, 0.74) * size, at * cf(0, -0.16 * size, 0), colors[1])
-	box(parent, vec(0.74, 0.34, 1.04) * size, at * cf(0, -0.1 * size, 0), colors[1])
-	box(parent, vec(0.94, 0.36, 0.94) * size, at * cf(0, 0.08 * size, 0), colors[2])
-	box(parent, vec(0.8, 0.3, 0.56) * size, at * cf(0.05 * size, 0.36 * size, 0), colors[2])
-	box(parent, vec(0.56, 0.34, 0.8) * size, at * cf(-0.03 * size, 0.34 * size, 0.02 * size), colors[3])
-	box(parent, vec(0.44, 0.24, 0.44) * size, at * cf(0.02 * size, 0.58 * size, 0), colors[3])
+-- Laubkrone aus dünnen, versetzten Blattlagen: unten dunkel, oben hell
+local function crown(parent: Instance, at: CFrame, size: number, colors: { Color3 }, layers: number, random: Random)
+	local thick = 0.78 * size / layers
+	for index = 1, layers do
+		local t = (index - 0.5) / layers
+		-- breite und schmale Lagen wechseln sich ab, dadurch franst der Umriss aus
+		local width = size * (1.12 - math.abs(t - 0.36) * 1.05) * (if index % 2 == 0 then 0.84 else 1.04)
+		local shade = if t < 0.5 then colors[1]:Lerp(colors[2], t * 2) else colors[2]:Lerp(colors[3], t * 2 - 1)
+		local spot = at * cf(random:NextNumber(-0.07, 0.07) * size, (t - 0.5) * 0.78 * size, random:NextNumber(-0.07, 0.07) * size)
+		box(parent, vec(width, thick * 1.02, width * random:NextNumber(0.56, 0.72)), spot, shade, { Shadow = index % 2 == 1 })
+		box(parent, vec(width * random:NextNumber(0.5, 0.68), thick * 0.9, width), spot * cf(0, thick * 0.25, 0), shade:Lerp(WHITE, 0.1), { Shadow = false })
+		-- abstehendes Blattbüschel
+		if Map.Detail < 0.75 then
+			continue
+		end
+		local tuft = spot * rot(0, index * 137, 0) * cf(width * 0.4, thick * 0.35, 0)
+		box(parent, vec(0.26 * size, thick * 0.7, 0.3 * size), tuft, colors[if index % 2 == 0 then 3 else 2], { Shadow = false })
+	end
 end
 
 local function tree(trunk: Color3, leaves: { Color3 }): Prop
@@ -73,28 +85,35 @@ local function tree(trunk: Color3, leaves: { Color3 }): Prop
 		local model = Instance.new("Model")
 		model.Name = "Tree"
 		local turn = at * rot(0, random:NextInteger(0, 7) * 45, 0)
-		box(model, vec(2.6, 1, 2.6) * s, turn * cf(0, 0.5 * s, 0), trunk)
-		box(model, vec(1.6, 6, 1.6) * s, turn * cf(0, 3 * s, 0), trunk)
-		box(model, vec(3.4, 1, 1) * s, turn * cf(1.6 * s, 5 * s, 0) * rot(0, 0, 28), trunk)
-		crown(model, turn * cf(0, 8 * s, 0), 8 * s, leaves)
-		crown(model, turn * cf(3.6 * s, 6.6 * s, 0.6 * s), 4.4 * s, leaves)
+		local dark = trunk:Lerp(BLACK, 0.25)
+		for index = 0, 2 do
+			box(model, vec(1.1, 0.9, 2.6) * s, turn * rot(0, index * 120 + 20, 0) * cf(0, 0.35 * s, -1.4 * s) * rot(-14, 0, 0), if index == 1 then trunk else dark)
+		end
+		box(model, vec(2.1, 2.4, 2.1) * s, turn * cf(0, 1.2 * s, 0), dark)
+		box(model, vec(1.5, 5, 1.5) * s, turn * cf(0.1 * s, 4 * s, 0) * rot(0, 20, 4), trunk)
+		box(model, vec(0.9, 3.6, 0.9) * s, turn * cf(1.4 * s, 5.4 * s, 0) * rot(0, 0, -48), trunk)
+		crown(model, turn * cf(0, 9 * s, 0), 9 * s, leaves, 6, random)
+		crown(model, turn * cf(3.7 * s, 7.4 * s, 0.8 * s), 5 * s, leaves, 3, random)
 		model.Parent = parent
 	end
 end
 
 local function pine(color: Color3, snow: boolean): Prop
-	return function(parent, at, s)
+	return function(parent, at, s, random)
 		local model = Instance.new("Model")
 		model.Name = "Pine"
-		box(model, vec(1.4, 2.4, 1.4) * s, at * cf(0, 1.2 * s, 0), WOOD_DARK)
-		for index = 0, 4 do
-			local width = (7.4 - index * 1.45) * s
-			local layer = at * cf(0, (3 + index * 1.9) * s, 0) * rot(0, index % 2 * 45, 0)
-			box(model, vec(width, 1.5 * s, width), layer, color:Lerp(WHITE, index * 0.04))
+		box(model, vec(1.4, 2.6, 1.4) * s, at * cf(0, 1.3 * s, 0), WOOD_DARK)
+		for index = 0, 7 do
+			local width = (7.6 - index * 0.92) * s
+			local shade = color:Lerp(if index % 2 == 0 then BLACK else WHITE, if index % 2 == 0 then 0.16 else 0.08)
+			local layer = at * cf(0, (2.6 + index * 1.35) * s, 0) * rot(0, random:NextNumber(-8, 8), 0)
+			local wide = index % 2 == 0
+			box(model, vec(if wide then width else width * 0.8, 1.4 * s, if wide then width * 0.8 else width), layer, shade, { Shadow = wide })
 			if snow then
-				box(model, vec(width * 0.86, 0.5 * s, width * 0.86), layer * cf(0, 0.95 * s, 0), WHITE)
+				box(model, vec(width * 0.82, 0.45 * s, width * 0.82), layer * cf(0, 0.72 * s, 0), WHITE, { Shadow = false })
 			end
 		end
+		box(model, vec(0.7, 1.4, 0.7) * s, at * cf(0, 13.2 * s, 0), if snow then WHITE else color:Lerp(WHITE, 0.2))
 		model.Parent = parent
 	end
 end
@@ -171,31 +190,80 @@ end
 
 ------------------------------------------------------------------- Laternen, Türen, Tore
 
-function Scenery.Lantern(parent: Instance, at: CFrame, lit: boolean)
-	box(parent, vec(1.2, 0.6, 1.2), at * cf(0, 0.3, 0), BLACK)
-	box(parent, vec(0.7, 6.4, 0.7), at * cf(0, 3.4, 0), WOOD)
-	box(parent, vec(0.6, 0.6, 3), at * cf(0, 6.3, -1), WOOD)
-	local lamp = box(parent, vec(1.1, 1.5, 1.1), at * cf(0, 4.9, -2.1), GLOW, GLOWING)
-	box(parent, vec(1.5, 0.35, 1.5), at * cf(0, 5.8, -2.1), BLACK, GHOST)
-	box(parent, vec(1.4, 0.3, 1.4), at * cf(0, 4.05, -2.1), BLACK, GHOST)
+function Scenery.Lantern(parent: Instance, at: CFrame, lit: boolean, wood: Color3?)
+	local post = wood or WOOD
+	box(parent, vec(1.9, 0.8, 1.9), at * cf(0, 0.4, 0), BLACK)
+	box(parent, vec(2.1, 0.25, 2.1), at * cf(0, 0.85, 0), GOLD, GHOST)
+	box(parent, vec(1, 7.4, 1), at * cf(0, 4.2, 0), post)
+	box(parent, vec(0.9, 0.9, 4), at * cf(0, 7.2, -1.2), post:Lerp(WHITE, 0.08))
+	box(parent, vec(0.6, 0.6, 2.2), at * cf(0, 6, -0.9) * rot(42, 0, 0), post, GHOST)
+	box(parent, vec(1.2, 0.5, 1.2), at * cf(0, 8, 0), GOLD, GHOST)
+	local lamp = box(parent, vec(1.3, 1.6, 1.3), at * cf(0, 5.3, -2.7), GLOW, GLOWING)
+	box(parent, vec(1.9, 0.45, 1.9), at * cf(0, 6.3, -2.7), BLACK, GHOST)
+	box(parent, vec(1.8, 0.35, 1.8), at * cf(0, 4.35, -2.7), BLACK, GHOST)
+	for _, x in { -0.72, 0.72 } do
+		box(parent, vec(0.22, 1.7, 1.6), at * cf(x, 5.3, -2.7), BLACK, GHOST)
+	end
 	if lit then
 		local light = Instance.new("PointLight")
 		light.Color = GLOW
-		light.Range = 15
-		light.Brightness = 1.1
+		light.Range = 18
+		light.Brightness = 1.6
 		light.Parent = lamp
 	end
 end
 
+-- Torbogen aus versetzten Steinblöcken mit dunklem Gang
 function Scenery.Door(parent: Instance, at: CFrame, color: Color3)
-	box(parent, vec(4.2, 6.6, 0.5), at * cf(0, 3.3, -0.1), BLACK, GHOST)
-	for _, x in { -2.7, 2.7 } do
-		box(parent, vec(1.5, 3.2, 1.3), at * cf(x, 1.6, -0.3), color)
-		box(parent, vec(1.2, 3, 1.1), at * cf(x, 4.6, -0.3), color:Lerp(WHITE, 0.2))
+	box(parent, vec(4.6, 7, 0.5), at * cf(0, 3.5, -0.15), BLACK, GHOST)
+	for _, side in { -1, 1 } do
+		for index = 0, 3 do
+			local wide = if (index + side) % 2 == 0 then 1.9 else 1.45
+			local shade = color:Lerp(if index % 2 == 0 then WHITE else BLACK, if index % 2 == 0 then 0.22 else 0.1)
+			box(parent, vec(wide, 1.55, 1.7), at * cf(side * (2 + wide / 2), 0.78 + index * 1.56, -0.4), shade, { Shadow = index == 3 })
+		end
+		box(parent, vec(1.7, 1.5, 1.6), at * cf(side * 2, 6.9, -0.4) * rot(0, 0, side * -34), color:Lerp(WHITE, 0.1), GHOST)
 	end
-	box(parent, vec(2.2, 1.4, 1.2), at * cf(-1.6, 6.9, -0.3) * rot(0, 0, 24), color:Lerp(WHITE, 0.1))
-	box(parent, vec(2.2, 1.4, 1.2), at * cf(1.6, 6.9, -0.3) * rot(0, 0, -24), color:Lerp(WHITE, 0.1))
-	box(parent, vec(1.6, 1.7, 1.5), at * cf(0, 7.5, -0.3), color:Lerp(WHITE, 0.35))
+	box(parent, vec(2.6, 1.4, 1.7), at * cf(0, 7.6, -0.4), color:Lerp(WHITE, 0.25))
+	box(parent, vec(0.9, 0.9, 0.3), at * cf(0, 7.6, -1.3) * rot(0, 0, 45), GOLD, GHOST)
+end
+
+-- hängendes Laub neben den Toren
+function Scenery.Foliage(parent: Instance, at: CFrame, color: Color3, blossom: Color3?, random: Random)
+	for index = 0, 5 do
+		local width = 3.4 - index * 0.45
+		box(parent, vec(width, 1.1, 1.3 - index * 0.12), at * cf(random:NextNumber(-0.4, 0.4), -index * 1, -0.5), color:Lerp(if index % 2 == 0 then BLACK else WHITE, 0.1), GHOST)
+		if blossom and index > 0 then
+			box(parent, vec(0.7, 0.7, 0.4), at * cf(random:NextNumber(-1, 1) * width * 0.4, -index * 1, -1.2), blossom, GHOST)
+		end
+	end
+end
+
+-- leuchtender Fall über eine Terrassenkante (Wasser oder Lava)
+function Scenery.Fall(parent: Instance, at: CFrame, height: number, colors: { Color3 })
+	for index = 0, 3 do
+		for row = 0, 2 do
+			box(parent, vec(1.25, height / 3, 0.5), at * cf((index - 1.5) * 1.25, height * (row + 0.5) / 3, -0.7 - (index + row) % 2 * 0.2), colors[(index + row) % #colors + 1], GLOWING)
+		end
+	end
+	box(parent, vec(5.4, 0.5, 4), at * cf(0, height + 0.1, 1), colors[1], GLOWING)
+	box(parent, vec(6.4, 0.3, 3), at * cf(0, 0.2, -1.6), colors[#colors]:Lerp(WHITE, 0.3), GLOWING)
+end
+
+-- schwebende Funken, Blüten oder Flocken über einer Fläche
+function Scenery.Air(parent: Instance, center: Vector3, size: Vector3, colors: { Color3 }, rate: number, fall: number)
+	local area = box(parent, size, center, WHITE, { Transparency = 1, Ghost = true, Shadow = false })
+	area.Name = "Air"
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, colors[1]), ColorSequenceKeypoint.new(1, colors[#colors]) })
+	emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.2, 0.7), NumberSequenceKeypoint.new(1, 0) })
+	emitter.LightEmission = 0.7
+	emitter.Lifetime = NumberRange.new(5, 9)
+	emitter.Rate = rate
+	emitter.Speed = NumberRange.new(0.5, 2)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Acceleration = vec(0, fall, 0)
+	emitter.Parent = area
 end
 
 -- goldener Pfeiler an der Grenze zweier Welten
@@ -405,26 +473,29 @@ local function iceCastle(parent: Instance, at: CFrame)
 end
 
 local function volcano(parent: Instance, at: CFrame)
-	for index = 0, 5 do
-		local width = 12 - index * 1.7
-		box(parent, vec(width, 2.2, width * 0.92), at * cf(0, 1.1 + index * 2.2, 0), if index % 2 == 0 then rgb(74, 30, 34) else rgb(92, 38, 38))
+	for index = 0, 8 do
+		local width = 13 - index * 1.15
+		box(parent, vec(width, 1.6, width * 0.94), at * cf(0, 0.8 + index * 1.6, 0), if index % 2 == 0 then rgb(58, 26, 36) else rgb(84, 38, 46))
 	end
-	box(parent, vec(3.2, 0.8, 3.2), at * cf(0, 13.4, 0), rgb(255, 190, 50), { Neon = true })
-	-- Lavabahnen stufenweise nach unten
-	for _, turn in { -24, 24, 160 } do
-		for index = 0, 5 do
-			local width = 12 - index * 1.7
-			box(parent, vec(1.5, 2.3, 0.5), at * rot(0, turn, 0) * cf(index % 2 * 0.7, 1.1 + index * 2.2, -width / 2 - 0.1), rgb(255, 96 + index * 14, 24), GLOWING)
+	box(parent, vec(3.8, 0.8, 3.6), at * cf(0, 14.6, 0), rgb(255, 200, 60), { Neon = true })
+	for _, spot in { vec(1.7, 15.2, 0), vec(-1.7, 15.2, 0.6), vec(0.2, 15.2, -1.7) } do
+		box(parent, vec(1.2, 1.4, 1.2), at * cf(spot), rgb(70, 32, 40))
+	end
+	for turn = 0, 2 do
+		for index = 0, 8 do
+			local width = 13 - index * 1.15
+			local x = math.sin(index * 1.1 + turn * 2) * 0.7 + (turn - 1) * width * 0.27
+			box(parent, vec(1.3, 1.65, 0.4), at * cf(x, 0.8 + index * 1.6, -width * 0.47 - 0.1), rgb(255, 84 + index * 14, 20), GLOWING)
 		end
 	end
 	for index = 0, 3 do
-		box(parent, vec(3, 2.4, 3) * (0.7 + index * 0.2), at * cf(index * 0.8, 16 + index * 2.6, index % 2) * rot(0, index * 30, 0), rgb(90, 74, 84), { Ghost = true, Shadow = false, Transparency = 0.25 + index * 0.12 })
+		box(parent, vec(3, 2.2, 3) * (0.7 + index * 0.25), at * cf(index * 0.8, 17 + index * 2.6, index % 2) * rot(0, index * 30, 0), rgb(120, 96, 110), { Ghost = true, Shadow = false, Transparency = 0.3 + index * 0.12 })
 	end
 end
 
 local function crystalGrove(parent: Instance, at: CFrame, random: Random)
 	crystals({ rgb(80, 215, 255), rgb(120, 235, 255), rgb(70, 160, 255) }, 6)(parent, at, 1.7, random)
-	mushroom(rgb(190, 90, 255), rgb(120, 250, 255), true)(parent, at * cf(-6, 0, -2), 2.4, random)
+	mushroom(rgb(176, 84, 250), WHITE, false)(parent, at * cf(-7.5, 0, 0), 3.6, random)
 	jellyfish(parent, at * cf(4, 0, 0), 1.2, random)
 end
 
@@ -439,6 +510,36 @@ local function observatory(parent: Instance, at: CFrame)
 	end
 	voxelBall(parent, home, 2.4, rgb(150, 80, 255))
 end
+
+-- leuchtender Koi, der über dem Kirschblüten-See seine Kreise zieht
+function Scenery.SkyKoi(parent: Instance, center: CFrame, radius: number)
+	local model = spinner(parent, "SkyKoi", center, "Y", 0.03, 2)
+	local orange, light = rgb(255, 104, 24), rgb(255, 206, 80)
+	for index = 0, 17 do
+		local size = if index == 0 then 3 else 3.4 * (1 - index / 20)
+		local spot = center * rot(0, -index * 6.4, 0) * cf(0, math.sin(index * 0.55) * 1.8, -radius)
+		box(model, vec(2.3, size, size * 0.9), spot, if index % 5 == 2 then rgb(255, 226, 190) else orange, GLOWING)
+		box(model, vec(1.4, 0.8, 0.5), spot * cf(0, size / 2 + 0.3, 0), light, GLOWING)
+		if index == 3 or index == 9 then
+			for _, side in { -1, 1 } do
+				box(model, vec(2.2, 0.3, 3), spot * cf(-0.4, -0.6, side * 2.6) * rot(side * 24, side * 20, 0), light, GLOWING)
+			end
+		end
+	end
+	for _, side in { -1, 1 } do
+		box(model, vec(0.7, 0.8, 0.3), center * cf(0.6, 0.5, -radius + side * 1.4), BLACK, GHOST)
+		box(model, vec(4.4, 0.4, 2), center * rot(0, -18 * 6.4, 0) * cf(-1.4, side * 1.4, -radius) * rot(0, 0, side * 32), light, GLOWING)
+	end
+end
+
+function Scenery.Comet(parent: Instance, at: CFrame, color: Color3)
+	for index = 0, 7 do
+		local size = 2.4 - index * 0.27
+		box(parent, vec(size, size, size * 1.6), at * cf(0, 0, index * 2.6) * rot(0, 0, index * 20), color:Lerp(WHITE, 0.7 - index * 0.09), { Neon = true, Ghost = true, Shadow = false, Transparency = index * 0.09 })
+	end
+end
+
+Scenery.Crystals = crystals
 
 Scenery.Landmarks = {
 	Meadow = windmill, Sakura = teaHouse, Snow = iceCastle, Volcano = volcano, Crystal = crystalGrove, Cosmos = observatory,
@@ -469,10 +570,10 @@ end
 
 ------------------------------------------------------------------- Welten
 
-local green = { rgb(48, 168, 40), rgb(76, 200, 52), rgb(120, 226, 74) }
-local lime = { rgb(110, 190, 40), rgb(146, 218, 58), rgb(186, 238, 90) }
+local green = { rgb(34, 140, 40), rgb(62, 186, 44), rgb(126, 230, 70) }
+local lime = { rgb(84, 168, 34), rgb(134, 212, 46), rgb(192, 242, 84) }
 local pinkLeaves = { rgb(236, 100, 176), rgb(252, 142, 204), rgb(255, 190, 226) }
-local lilac = { rgb(206, 170, 226), rgb(228, 200, 240), rgb(250, 232, 255) }
+local lilac = { rgb(214, 160, 220), rgb(244, 200, 238), rgb(255, 232, 250) }
 local violetLeaves = { rgb(112, 52, 214), rgb(146, 80, 240), rgb(188, 128, 255) }
 local goldLeaves = { rgb(206, 150, 40), rgb(234, 184, 64), rgb(255, 222, 120) }
 local fireLeaves = { rgb(206, 52, 18), rgb(240, 90, 24), rgb(255, 150, 44) }
@@ -480,13 +581,15 @@ local oak, birch = rgb(112, 70, 42), rgb(228, 230, 238)
 
 Scenery.Biomes = {
 	Meadow = {
-		Cap = { rgb(78, 206, 44), rgb(94, 222, 54) }, Rock = { rgb(142, 82, 46), rgb(116, 66, 40) },
+		Stone = rgb(176, 186, 214), Air = { Colors = { rgb(255, 250, 170), rgb(190, 255, 130) }, Fall = 0.1 },
+		Cap = { rgb(64, 186, 36), rgb(80, 206, 44) }, Rock = { rgb(142, 82, 46), rgb(116, 66, 40) },
 		Floor = { rgb(70, 194, 40), rgb(88, 214, 50) }, Water = { rgb(40, 168, 246), rgb(66, 190, 255) },
 		Bricks = false, Door = rgb(176, 180, 190), Vine = rgb(40, 150, 40),
 		Trees = { tree(oak, green), tree(birch, lime), pine(rgb(34, 110, 170), false), pine(rgb(30, 130, 84), false), tree(oak, green) },
 		Small = { mushroom(rgb(226, 42, 42), WHITE, false), log :: any, bush(green, rgb(255, 90, 110)), flowers({ WHITE, rgb(255, 220, 80), rgb(120, 150, 255) }), rocks(rgb(140, 146, 160)) },
 	},
 	Sakura = {
+		Stone = rgb(255, 226, 238), Blossom = rgb(255, 224, 242), Air = { Colors = { rgb(255, 180, 220), rgb(255, 224, 240) }, Fall = -0.3 },
 		Cap = { rgb(70, 186, 48), rgb(86, 204, 58) }, Rock = { rgb(146, 72, 44), rgb(118, 58, 40) },
 		Floor = { rgb(244, 130, 186), rgb(255, 168, 210) }, Water = { rgb(250, 128, 190), rgb(255, 160, 210) },
 		Bricks = false, Door = rgb(190, 192, 204), Vine = rgb(240, 130, 210),
@@ -494,13 +597,15 @@ Scenery.Biomes = {
 		Small = { bamboo :: any, bush(pinkLeaves, WHITE), flowers({ rgb(255, 120, 190), WHITE }), tree(oak, lilac) },
 	},
 	Snow = {
-		Cap = { rgb(236, 246, 255), rgb(214, 232, 252) }, Rock = { rgb(58, 82, 150), rgb(44, 64, 126) },
-		Floor = { rgb(196, 222, 250), rgb(224, 240, 255) }, Water = { rgb(110, 214, 255), rgb(150, 230, 255) },
+		Stone = rgb(170, 188, 226), Vine = rgb(206, 230, 255), Air = { Colors = { WHITE, rgb(200, 230, 255) }, Fall = -0.4 },
+		Cap = { rgb(212, 226, 250), rgb(192, 212, 244) }, Rock = { rgb(58, 82, 150), rgb(44, 64, 126) },
+		Floor = { rgb(170, 200, 242), rgb(198, 218, 250) }, Water = { rgb(110, 214, 255), rgb(150, 230, 255) },
 		Bricks = true, Door = rgb(110, 214, 255),
 		Trees = { pine(rgb(40, 122, 112), true), pine(rgb(44, 104, 178), false), pine(rgb(40, 122, 112), true), crystals({ rgb(90, 200, 255), rgb(150, 230, 255) }, 4) },
 		Small = { rocks(rgb(205, 225, 245)), crystals({ rgb(90, 200, 255), rgb(150, 230, 255) }, 3), pine(rgb(40, 122, 112), true) },
 	},
 	Volcano = {
+		Stone = rgb(52, 26, 34), Vine = rgb(150, 40, 26), Blossom = rgb(255, 150, 40), Post = rgb(44, 26, 40), Air = { Colors = { rgb(255, 190, 60), rgb(255, 80, 20) }, Fall = 0.5 },
 		Cap = { rgb(120, 34, 28), rgb(98, 28, 28) }, Rock = { rgb(76, 28, 30), rgb(56, 22, 28) },
 		Floor = { rgb(74, 26, 26), rgb(96, 34, 30) }, Water = { rgb(70, 18, 18), rgb(92, 26, 20) },
 		Bricks = true, Door = rgb(232, 112, 44),
@@ -508,6 +613,7 @@ Scenery.Biomes = {
 		Small = { crystals({ rgb(255, 96, 24), rgb(255, 150, 40) }, 3), rocks(rgb(60, 34, 40)), crystals({ rgb(110, 40, 60), rgb(255, 80, 30) }, 3) },
 	},
 	Crystal = {
+		Stone = rgb(214, 200, 255), Blossom = rgb(214, 255, 255), Post = rgb(58, 40, 110), Air = { Colors = { rgb(140, 240, 255), rgb(255, 150, 245) }, Fall = 0.15 },
 		Cap = { rgb(62, 120, 246), rgb(88, 90, 240) }, Rock = { rgb(64, 48, 156), rgb(50, 38, 126) },
 		Floor = { rgb(150, 104, 236), rgb(178, 134, 250) }, Water = { rgb(128, 92, 255), rgb(156, 122, 255) },
 		Bricks = true, Door = rgb(120, 200, 255), Vine = rgb(90, 220, 255),
@@ -515,6 +621,7 @@ Scenery.Biomes = {
 		Small = { crystals({ rgb(80, 215, 255), rgb(255, 130, 235) }, 4), mushroom(rgb(170, 90, 255), rgb(130, 250, 255), true), bush(violetLeaves, rgb(255, 190, 90)) },
 	},
 	Cosmos = {
+		Stone = rgb(120, 100, 230), Blossom = rgb(255, 190, 245), Post = rgb(40, 24, 84), Air = { Colors = { WHITE, rgb(190, 120, 255) }, Fall = 0.1 },
 		Cap = { rgb(98, 36, 214), rgb(122, 48, 236) }, Rock = { rgb(38, 22, 84), rgb(28, 16, 66) },
 		Floor = { rgb(44, 26, 150), rgb(58, 36, 184) }, Water = { rgb(40, 20, 160), rgb(56, 32, 200) },
 		Bricks = true, Door = GOLD, Vine = rgb(255, 80, 210),
