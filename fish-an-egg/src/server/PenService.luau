@@ -204,7 +204,7 @@ local function petBillboard(petId: string, income: number): BillboardGui
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "Info"
 	gui.Size = UDim2.fromScale(7.5, 2.7)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, 7.4 * rarity.Scale, 0)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 4.9 * rarity.Scale + 1.6, 0)
 	gui.MaxDistance = 70
 	gui.LightInfluence = 0
 	for index, row in { { rarity.Name, rarity.Color }, { pet.Name, Color3.new(1, 1, 1) }, { Format.Money(income) .. "/s", Color3.fromRGB(110, 255, 120) } } :: { { any } } do
@@ -291,6 +291,23 @@ local function render(profile: Profile)
 		model.Parent = plot.Folder
 		plot.Models[uid] = model
 		plot.Keys[uid] = key
+	end
+end
+
+-- Tauscht die grobe Fassung gegen die feine, sobald deren Vorlage fertig ist
+function PenService.Refresh(id: string)
+	for profile, plot in plots do
+		local changed = false
+		for uid, model in plot.Models do
+			if model.Name == id then
+				model:Destroy()
+				plot.Models[uid] = nil
+				changed = true
+			end
+		end
+		if changed then
+			render(profile)
+		end
 	end
 end
 

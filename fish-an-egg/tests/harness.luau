@@ -220,7 +220,11 @@ function Harness.new(services: { [string]: any }, globals: { [string]: any }?)
 		env[name] = value
 	end
 	services.ReplicatedStorage = services.ReplicatedStorage
-		or { Shared = shared, WaitForChild = function(_, name) return if name == "Shared" then shared else nil end }
+		or {
+			Shared = shared,
+			WaitForChild = function(_, name) return if name == "Shared" then shared else nil end,
+			FindFirstChild = function() return nil end,
+		}
 	return {
 		Shared = shared,
 		Tree = function(path, name)

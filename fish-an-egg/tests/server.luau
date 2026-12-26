@@ -159,6 +159,104 @@ test("Map: Modelle aus Blender ersetzen die Vorlagen", function()
 	assert(found == 2, "eine Pyramide je Seite erwartet")
 end)
 
+test("Figuren: je Gelenk ein festes Bauteil, Leuchtfarben getrennt, alle Teile hängen am Modell", function()
+	local h = Harness.new({})
+	local builders = h.Shared.Builders
+	local Creature, PetBuilder, EggBuilder = h.Require(builders.Creature), h.Require(builders.PetBuilder), h.Require(builders.EggBuilder)
+	local most = 0
+	local function check(id, figure, limit)
+		local names, sections = {}, Creature.Sections(figure)
+		for _, section in sections do
+			assert(not names[section.Name], id .. ": doppelter Abschnitt " .. section.Name)
+			names[section.Name] = true
+			for _, piece in section.Pieces do
+				assert(piece.At.Position == piece.At.Position and piece.Size == piece.Size and math.min(piece.Size.X, piece.Size.Y, piece.Size.Z) > 0, id .. ": ungültiges Teil in " .. section.Name)
+			end
+		end
+		most = math.max(most, #sections)
+		local all = {}
+		for _, group in figure.Groups do
+			table.move(group.Pieces, 1, #group.Pieces, #all + 1, all)
+		end
+		local low, high = Creature.Bounds(all)
+		assert(low.Y > -1.2 and high.Y < limit and high.X - low.X < limit * 1.5, `{id}: Grösse {high - low}, unten {low.Y}`)
+	end
+	for id, pet in Config.Pets do
+		check(id, PetBuilder.Sculpt(id), 4.7 * Config.Rarities[pet.Rarity].Scale + 1.5)
+	end
+	for id in Config.Eggs do
+		check(id, EggBuilder.Sculpt(id), 8)
+	end
+	print("    höchstens Bauteile je Figur:", most)
+	assert(most < 60)
+end)
+
+test("Figuren: grobe Fassung bleibt klein und skaliert mit", function()
+	local h = Harness.new({})
+	local builders = h.Shared.Builders
+	local Creature, PetBuilder = h.Require(builders.Creature), h.Require(builders.PetBuilder)
+	for id in Config.Pets do
+		local model = PetBuilder.Build(id)
+		local count = 0
+		for _, part in model:GetDescendants() do
+			count += if part:IsA("BasePart") then 1 else 0
+		end
+		assert(count < 260, `{id}: {count} Teile`)
+	end
+	local lowA, highA = Creature.Extents(PetBuilder.Build("Fox"))
+	local lowB, highB = Creature.Extents(PetBuilder.Build("Fox", 2))
+	near((highB - lowB).Y, (highA - lowA).Y * 2, 0.01)
+end)
+
+test("Figuren: Server verschmilzt alle Eier und Pets, Blender-Teile haben Vorrang", function()
+	local store = roblox.Instance.new("Folder")
+	local shared = { }
+	local h = Harness.new({
+		ReplicatedStorage = nil,
+		GeometryService = { UnionAsync = function(_, main)
+			local union = roblox.Instance.new("UnionOperation")
+			union.Size = main.Size
+			union.CFrame = main.CFrame
+			return { union }
+		end },
+		ServerStorage = store,
+	})
+	local pack, mesh = roblox.Instance.new("Folder"), roblox.Instance.new("MeshPart")
+	pack.Name, mesh.Name = "PetModels1", "Fox_Head-solid"
+	mesh.Parent = pack
+	pack.Parent = store
+	local models = {}
+	h.Env.Instance = setmetatable({ new = function(class)
+		local item = roblox.Instance.new(class)
+		if class == "Folder" then
+			shared.folder = item
+			return setmetatable({}, { __newindex = function() end, __index = item })
+		end
+		return item
+	end }, { __index = roblox.Instance })
+	local Creature = h.Require(h.Shared.Builders.Creature)
+	local assemble = Creature.Assemble
+	Creature.Assemble = function(id, ...)
+		local model = assemble(id, ...)
+		models[id] = model
+		-- der Ordner ist nur nachgebaut, deshalb hier abfangen
+		return setmetatable({}, { __newindex = function() end, __index = function(_, key)
+			return if key == "SetAttribute" or key == "GetDescendants" then function(_, ...) return (model :: any)[key](model, ...) end else nil
+		end })
+	end
+	local ready = 0
+	h.Require(h.Tree("src/server", "Server").CreatureBake).Start(function() ready += 1 end)
+	local start = os.clock()
+	while ready < 80 and os.clock() - start < 40 do
+		task.wait()
+	end
+	equal(ready, 80)
+	local head = models.Fox:FindFirstChild("Head-solid")
+	assert(head:IsA("MeshPart") and head.Size.Y > 1, "Blender-Kopf fehlt")
+	assert(models.Fox:FindFirstChild("Body-solid"):IsA("UnionOperation"))
+	assert(models.Fox:GetAttribute("Items") == #models.Fox:GetDescendants())
+end)
+
 test("Neuer Spieler startet mit Standardwerten", function()
 	assert(profile, "kein Spielstand")
 	equal(profile.Data.Money, Config.Game.Start.Money)

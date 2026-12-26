@@ -10,6 +10,7 @@ local PenService = require(script.Parent.PenService)
 local FishingService = require(script.Parent.FishingService)
 local RewardService = require(script.Parent.RewardService)
 local StoreService = require(script.Parent.StoreService)
+local CreatureBake = require(script.Parent.CreatureBake)
 local CharacterService = require(script.Parent.CharacterService)
 
 if not Workspace:FindFirstChild("Map") then
@@ -29,3 +30,4 @@ RewardService.Start()
 StoreService.Start()
 CharacterService.Start()
 DataService.Start() -- zuletzt: ab hier werden Spieler geladen
+CreatureBake.Start(PenService.Refresh)

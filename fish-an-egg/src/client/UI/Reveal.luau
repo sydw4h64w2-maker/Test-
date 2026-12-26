@@ -96,10 +96,10 @@ local function play(result: any)
 	local oldType, oldFov = camera.CameraType, camera.FieldOfView
 	camera.CameraType = Enum.CameraType.Scriptable
 	local startFrame = camera.CFrame
-	local focus = origin.Position + Vector3.new(0, 1.9, 0)
+	local focus = origin.Position + Vector3.new(0, 2.3, 0)
 	-- Eier und Pets blicken nach -Z, also filmt die Kamera von dort
-	local far = CFrame.lookAt((origin * CFrame.new(1.2, 3.2, -8)).Position, focus)
-	local near = CFrame.lookAt((origin * CFrame.new(0, 2.3, -4.6)).Position, focus)
+	local far = CFrame.lookAt((origin * CFrame.new(1.4, 3.6, -10.5)).Position, focus)
+	local near = CFrame.lookAt((origin * CFrame.new(0, 2.8, -6.6)).Position, focus)
 
 	-- 1. Zoom + immer heftigeres Wackeln
 	local started = os.clock()
@@ -130,7 +130,7 @@ local function play(result: any)
 	flash.BackgroundTransparency = 0
 	Sfx.Play("Flash")
 	egg:Destroy()
-	local model = PetBuilder.Build(result.Pet, 0.74)
+	local model = PetBuilder.Build(result.Pet, 0.9 / rarity.Scale)
 	model:PivotTo(origin)
 	model.Parent = stage
 	confetti(stage, origin, { rarity.Color, pet.Primary, pet.Accent, Theme.White }, 14 + rarity.Order * 8)

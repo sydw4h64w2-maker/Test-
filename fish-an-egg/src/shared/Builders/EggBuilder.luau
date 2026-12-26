@@ -1,258 +1,618 @@
 --!strict
--- Eier: abgerundete Voxel-Silhouette mit eigener Verzierung je Zone.
--- Goldene Eier tragen zusätzlich einen kreisenden Ring, Krone und Aura.
+-- Eier aus vielen kleinen Würfeln: gesprenkelte Schale, grosser Aufsatz je Welt, schwebende Ringe.
+-- Goldene Eier bekommen zusätzlich Krone, zweiten Ring und einen grösseren Aufsatz.
 local Config = require(script.Parent.Parent.Config)
-local Voxel = require(script.Parent.Voxel)
+local Creature = require(script.Parent.Creature)
+local Sculpt = require(script.Parent.Sculpt)
 
-type V = Voxel.Voxel
+type S = Sculpt.Sculpt
 type Egg = typeof(Config.Eggs.MeadowEgg)
+type Skin = (angle: number, height: number, layer: number, dice: number) -> (Color3?, boolean?)
 
 local EggBuilder = {}
 
-local vec = Vector3.new
-local WHITE = Color3.new(1, 1, 1)
-local DARK = Color3.fromRGB(25, 20, 35)
+local vec, rgb = Vector3.new, Color3.fromRGB
+local shade, rot, noise = Sculpt.Shade, Sculpt.Rot, Sculpt.Noise
 
--- Breite jeder Schicht von unten nach oben = Ei-Silhouette
-local LAYERS = { 1.25, 1.8, 2.15, 2.35, 2.45, 2.42, 2.3, 2.1, 1.82, 1.45, 0.95 }
-local LAYER_HEIGHT = 0.32
+local G = 0.16 -- Kantenlänge eines Würfels
+local LAYERS = 22
+local GOLD, PALE, DEEP_GOLD = rgb(255, 196, 40), rgb(255, 240, 150), rgb(205, 125, 20)
 
-local function rot(x: number, y: number, z: number): CFrame
-	return CFrame.Angles(math.rad(x), math.rad(y), math.rad(z))
+-- Radius der Schale in Würfeln auf Höhe 0-1
+local function radius(height: number): number
+	local offset = (height - 0.42) / (if height < 0.42 then 0.43 else 0.6)
+	return 7.9 * math.sqrt(math.max(0, 1 - offset * offset))
 end
 
-local function put(v: V, frame: CFrame, size: Vector3, color: Color3, neon: boolean?, transparency: number?)
-	return v:Box(size, frame.Position, color, { Rotation = frame.Rotation, Neon = neon, Transparency = transparency })
+-- Ein Würfel im Raster; w = Kantenlänge in Würfeln
+local function cube(v: S, x: number, y: number, z: number, color: Color3, neon: boolean?, w: number?)
+	v:Box(Vector3.one * G * (w or 1), CFrame.new(math.round(x) * G, math.round(y) * G, math.round(z) * G), color, neon)
 end
 
--- Punkt auf der Eierschale: Winkel in Grad, Höhe als Schicht (auch Zwischenwerte), Abstand nach aussen
-local function surface(angle: number, layer: number, out: number): CFrame
-	local low = math.clamp(math.floor(layer), 1, #LAYERS)
-	local high = math.min(low + 1, #LAYERS)
-	local width = LAYERS[low] + (LAYERS[high] - LAYERS[low]) * (layer - low)
-	-- Die Schale besteht aus drei Quadern; Radius = äusserster Quader in dieser Richtung
-	local sin, cos = math.abs(math.sin(math.rad(angle))) + 1e-6, math.abs(math.cos(math.rad(angle))) + 1e-6
-	local radius = math.max(
-		math.min(width / 2 / sin, width / 4 / cos),
-		math.min(width / 4 / sin, width / 2 / cos),
-		math.min(width * 0.41 / sin, width * 0.41 / cos)
-	)
-	return CFrame.Angles(0, math.rad(angle), 0) * CFrame.new(0, (layer - 0.5) * LAYER_HEIGHT, -radius - 0.03 - out)
-end
-
-local DECOR: { [string]: (V, Egg, boolean) -> () } = {}
-
-function DECOR.Meadow(v, egg)
-	-- Rankenband mit Blüten, Blätterkrone oben
-	for index = 0, 11 do
-		put(v, surface(index * 30, 5.5 + math.sin(index * math.pi / 2) * 0.9, 0.03) * rot(0, 0, 20), vec(0.62, 0.24, 0.14), Color3.fromRGB(48, 132, 48))
+-- Getreppter Ast, Horn oder Tentakel entlang einer Kurve (Angaben in Würfeln), wird zur Spitze dünner
+local function limb(v: S, points: { Vector3 }, thick: number, thin: number, color: (t: number) -> (Color3, boolean?))
+	local length = 0
+	for index = 2, #points do
+		length += (points[index] - points[index - 1]).Magnitude
 	end
-	for index = 0, 3 do
-		local center = surface(index * 90 + 20, 6 + index % 2 * 1.6, 0.08)
-		local petal = if index % 2 == 0 then WHITE else Color3.fromRGB(255, 120, 150)
-		for turn = 0, 3 do
-			put(v, center * rot(0, 0, turn * 90) * CFrame.new(0, 0.27, 0), vec(0.32, 0.32, 0.14), petal)
-		end
-		put(v, center, vec(0.26, 0.26, 0.26), egg.Accent, true)
-	end
-	for index = 0, 3 do
-		put(v, CFrame.new(0, 3.5, 0) * rot(0, index * 90 + 45, 0) * CFrame.new(0, 0.05, -0.32) * rot(-28, 0, 0), vec(0.36, 0.1, 0.75), Color3.fromRGB(80, 190, 70))
-	end
-	put(v, CFrame.new(0.05, 3.75, 0) * rot(0, 0, -12), vec(0.14, 0.55, 0.14), Color3.fromRGB(95, 150, 60))
-end
-
-function DECOR.Sakura(v, egg)
-	-- Kirschzweig windet sich um das Ei, Blüten sitzen daran
-	for index = 0, 15 do
-		put(v, surface(index * 26, 2.4 + index * 0.42, 0.02) * rot(0, 0, 24), vec(0.6, 0.16, 0.14), Color3.fromRGB(110, 70, 62))
-	end
-	for index = 0, 6 do
-		local center = surface(index * 60 + 12, 2.7 + index * 0.95, 0.1)
-		for petal = 0, 4 do
-			put(v, center * rot(0, 0, petal * 72) * CFrame.new(0, 0.26, 0), vec(0.27, 0.32, 0.12), if petal % 2 == 0 then egg.Accent:Lerp(WHITE, 0.45) else WHITE)
-		end
-		put(v, center * CFrame.new(0, 0, -0.06), vec(0.2, 0.2, 0.14), Color3.fromRGB(255, 220, 90), true)
-	end
-end
-
-function DECOR.Desert(v, egg)
-	-- Zickzackband wie auf alten Tonkrügen, Sonnenscheibe und Skarabäus-Steine
-	for index = 0, 15 do
-		put(v, surface(index * 22.5, 4.4, 0.03) * rot(0, 0, if index % 2 == 0 then 40 else -40), vec(0.62, 0.17, 0.12), egg.Pattern)
-		put(v, surface(index * 22.5, 7, 0.03) * rot(0, 0, if index % 2 == 0 then -40 else 40), vec(0.54, 0.15, 0.12), egg.Accent, true)
-	end
-	for side = 0, 1 do
-		local center = surface(side * 180, 5.7, 0.1)
-		for turn = 0, 3 do
-			put(v, center * rot(0, 0, turn * 45), vec(0.24, 1.1, 0.1), egg.Accent, true)
-		end
-		put(v, center * rot(0, 0, 45), vec(0.55, 0.55, 0.22), Color3.fromRGB(255, 225, 110))
-	end
-	for index = 0, 7 do
-		put(v, surface(index * 45 + 12, 2.2, 0.03) * rot(0, 0, 45), vec(0.3, 0.3, 0.14), if index % 2 == 0 then egg.Pattern else Color3.fromRGB(230, 90, 60))
-	end
-end
-
-function DECOR.Candy(v, egg)
-	-- Zuckerguss läuft von oben herunter, bunte Streusel, Kirsche
-	for index = 0, 11 do
-		local length = 0.4 + index * 5 % 4 * 0.24
-		put(v, surface(index * 30, 8.6, 0.05) * CFrame.new(0, -length / 2 + 0.25, 0), vec(0.5, length + 0.5, 0.22), egg.Pattern)
-	end
-	put(v, CFrame.new(0, 3.42, 0), vec(1.35, 0.28, 1.35), egg.Pattern)
-	put(v, CFrame.new(0, 3.42, 0) * rot(0, 45, 0), vec(1.35, 0.26, 1.35), egg.Pattern)
-	local sprinkles = { Color3.fromRGB(255, 90, 110), Color3.fromRGB(255, 215, 80), Color3.fromRGB(90, 190, 255), egg.Accent }
-	for index = 0, 21 do
-		put(v, surface(index * 67, 1.8 + index * 0.27, 0.04) * rot(0, 0, index * 50), vec(0.34, 0.13, 0.1), sprinkles[index % 4 + 1])
-	end
-	put(v, CFrame.new(0, 3.8, 0), vec(0.55, 0.5, 0.55), Color3.fromRGB(230, 40, 60))
-	put(v, CFrame.new(0.1, 4.2, 0) * rot(0, 0, -20), vec(0.1, 0.5, 0.1), Color3.fromRGB(80, 160, 60))
-end
-
-function DECOR.Reef(v, egg)
-	-- Wellenband, Korallenäste und Seesterne
-	for index = 0, 17 do
-		put(v, surface(index * 20, 5.2 + math.sin(index * 1.05) * 0.7, 0.03), vec(0.46, 0.24, 0.12), Color3.fromRGB(150, 235, 245), true)
-	end
-	for index = 0, 6 do
-		local base = surface(index * 51 + 10, 1.8 + index % 2 * 0.5, 0.05)
-		local color = if index % 2 == 0 then egg.Pattern else Color3.fromRGB(255, 150, 210)
-		put(v, base * CFrame.new(0, 0.3, 0), vec(0.2, 1, 0.2), color)
-		put(v, base * CFrame.new(0.22, 0.45, 0) * rot(0, 0, -40), vec(0.16, 0.55, 0.16), color)
-		put(v, base * CFrame.new(-0.2, 0.25, 0) * rot(0, 0, 40), vec(0.16, 0.5, 0.16), color)
-	end
-	for index = 0, 2 do
-		local center = surface(index * 120 + 30, 7.6, 0.08)
-		for arm = 0, 4 do
-			put(v, center * rot(0, 0, arm * 72) * CFrame.new(0, 0.24, 0), vec(0.2, 0.46, 0.14), egg.Accent)
+	local last = Vector3.one * 999
+	local count = math.ceil(length * 1.5)
+	for index = 0, count do
+		local t = index / count
+		local point = Sculpt.Bezier(points, t)
+		local width = math.max(1, math.round(thick + (thin - thick) * t))
+		local spot = vec(math.round(point.X), math.round(point.Y), math.round(point.Z))
+		if (spot - last).Magnitude >= math.max(1, width * 0.45) then
+			last = spot
+			local tone, neon = color(t)
+			cube(v, spot.X, spot.Y, spot.Z, tone, neon, width - index % 3 * 0.05)
 		end
 	end
 end
 
-function DECOR.Mushroom(v, egg)
-	-- Pilzhut als Haube, kleine Leuchtpilze an der Schale
-	for layer = 0, 3 do
-		local width = 3 - layer * 0.62
-		local color = Color3.fromRGB(215, 50, 110):Lerp(WHITE, layer * 0.06)
-		for turn = 0, 1 do
-			put(v, CFrame.new(0, 2.95 + layer * 0.3, 0) * rot(0, turn * 45, 0), vec(width, 0.32, width * 0.72), color)
-			put(v, CFrame.new(0, 2.95 + layer * 0.3, 0) * rot(0, turn * 45 + 90, 0), vec(width, 0.32, width * 0.72), color)
-		end
-	end
-	for index = 0, 7 do
-		put(v, CFrame.new(0, 3.15 + index % 2 * 0.4, 0) * rot(0, index * 45, 0) * CFrame.new(0, 0, -1.35 + index % 2 * 0.36), vec(0.36, 0.3, 0.3), egg.Pattern)
-	end
-	for index = 0, 8 do
-		local center = surface(index * 40, 2 + index % 3 * 1.5, 0.12)
-		put(v, center * CFrame.new(0, -0.14, 0), vec(0.14, 0.3, 0.14), egg.Pattern)
-		put(v, center * CFrame.new(0, 0.08, 0), vec(0.46, 0.18, 0.4), egg.Accent, true)
-	end
-end
-
-function DECOR.Snow(v, egg, golden)
-	-- Schneehaube mit Eiszapfen, Schneeflocken auf der Schale
-	if not golden then
-		for layer = 9, 11 do
-			local width = LAYERS[layer] + 0.16
-			local y = (layer - 0.5) * LAYER_HEIGHT + 0.08
-			put(v, CFrame.new(0, y, 0), vec(width, LAYER_HEIGHT, width * 0.55), WHITE)
-			put(v, CFrame.new(0, y, 0), vec(width * 0.55, LAYER_HEIGHT, width), WHITE)
-			put(v, CFrame.new(0, y, 0), vec(width * 0.84, LAYER_HEIGHT, width * 0.84), WHITE)
-		end
-	end
-	for index = 0, 9 do
-		local length = 0.35 + index * 7 % 4 * 0.17
-		put(v, surface(index * 36, 9, 0.03) * CFrame.new(0, -length / 2 + 0.1, 0), vec(0.32, length, 0.2), WHITE)
-		put(v, surface(index * 36, 9, 0.05) * CFrame.new(0, -length, 0), vec(0.15, 0.24, 0.13), egg.Accent, true)
-	end
-	for index = 0, 3 do
-		local center = surface(index * 90 + 45, 4.3 + index % 2 * 0.7, 0.05)
-		for turn = 0, 2 do
-			put(v, center * rot(0, 0, turn * 60), vec(0.13, 0.95, 0.1), if golden then WHITE else egg.Accent, true)
+-- Schale: je Schicht wenige grosse Quader, darauf einzelne Würfel in anderen Farben
+local function shell(v: S, base: Color3, skin: Skin)
+	for layer = 0, LAYERS - 1 do
+		local height = (layer + 0.5) / LAYERS
+		local r = radius(height)
+		local n = math.floor(r)
+		local color = base:Lerp(rgb(16, 12, 26), math.max(0, 0.32 - height) * 0.8)
+		local seen = -1
+		for row = n, 0, -1 do
+			local half = math.round(math.sqrt(math.max(0, r * r - row * row)))
+			if half > seen then
+				seen = half
+				v:Box(vec((half * 2 + 1) * G, G + row * 0.002, (row * 2 + 1) * G), CFrame.new(0, (layer + 0.5) * G, 0), color)
+			end
+			local rows: { number } = if row == 0 then { 0 } else { row, -row }
+			for _, z in rows do
+				-- Randwürfel dieser Reihe
+				local inner = math.round(math.sqrt(math.max(0, r * r - (row + 1) * (row + 1))))
+				local first = if row == n then 0 else math.min(half, inner + 1)
+				for x = first, half do
+					local columns: { number } = if x == 0 then { 0 } else { x, -x }
+					for _, sx in columns do
+						local angle = math.deg(math.atan2(sx, -z))
+						local tone, neon = skin(angle, height, layer, noise(sx, layer, z))
+						if tone then
+							local out = Vector3.new(sx, 0, z).Unit * (0.035 + 0.05 * noise(z, sx, layer))
+							v:Box(Vector3.one * G * 0.98, CFrame.new(sx * G + out.X, (layer + 0.5) * G, z * G + out.Z), tone, neon)
+						end
+					end
+				end
+			end
 		end
 	end
 end
 
-function DECOR.Volcano(v, egg)
-	-- glühende Risse zwischen Gesteinsplatten, Krater mit Flamme
-	for index = 0, 8 do
-		local angle = index * 40
-		put(v, surface(angle, 3.4, 0.01) * rot(0, 0, 26), vec(0.2, 0.95, 0.12), egg.Pattern, true)
-		put(v, surface(angle + 7, 5.6, 0.01) * rot(0, 0, -32), vec(0.18, 0.95, 0.12), egg.Accent, true)
-		put(v, surface(angle, 7.7, 0.01) * rot(0, 0, 20), vec(0.16, 0.8, 0.12), egg.Pattern, true)
-		put(v, surface(angle + 26, 4.4 + index % 2 * 2, 0.05) * rot(0, 0, index * 25), vec(0.5, 0.42, 0.18), Color3.fromRGB(48, 36, 42))
-	end
-	for index = 0, 4 do
-		local height = 0.4 + index % 3 * 0.22
-		put(v, CFrame.new(0, 3.5, 0) * rot(0, index * 72, 0) * CFrame.new(0, height / 2, -0.22) * rot(-12, 0, 0), vec(0.22, height, 0.2), if index % 2 == 0 then egg.Accent else egg.Pattern, true)
-	end
+-- Spiegelbildlicher Aufsatz links und rechts
+local function sides(v: S, build: () -> ())
+	v:Mirror(build)
 end
 
-function DECOR.Crystal(v, egg)
-	-- Kristalle brechen durch die Schale
-	for index = 0, 10 do
-		local size = 0.7 + index * 5 % 4 * 0.2
-		local frame = surface(index * 71, 2.4 + index * 0.66, 0) * rot(-52 + index % 3 * 14, 0, 45)
-		local color = if index % 3 == 0 then egg.Accent elseif index % 3 == 1 then egg.Pattern else egg.Pattern:Lerp(egg.Accent, 0.5)
-		put(v, frame, vec(0.24, size, 0.24), color, true, 0.08)
-		put(v, frame * CFrame.new(0, size * 0.6, 0), vec(0.14, size * 0.35, 0.14), WHITE, true)
-	end
-	for _, tilt in { rot(0, 0, 0), rot(0, 0, 24), rot(20, 0, -20) } do
-		put(v, CFrame.new(0, 3.4, 0) * tilt * CFrame.new(0, 0.4, 0), vec(0.26, 0.9, 0.26), egg.Pattern, true, 0.05)
-	end
+local function ring(v: S, name: string, y: number, size: number, tilt: CFrame, color: Color3, big: Color3, spin: number)
+	local at = CFrame.new(0, y * G, 0) * tilt
+	v:Group(name, at, spin)
+	v:Dots(at, size * G, math.floor(size * 5), G * 0.72, color, true, math.floor(size * 5 / 4), big)
+	v:Group()
 end
 
-function DECOR.Cosmos(v, egg)
-	-- Galaxiespirale, Sterne und ein Planetenring
-	for index = 0, 19 do
-		local color = egg.Pattern:Lerp(egg.Accent, index / 19)
-		put(v, surface(index * 29, 2 + index * 0.4, 0.02) * rot(0, 0, 18), vec(0.55, 0.15 + index % 3 * 0.05, 0.08), color, true)
-	end
-	for index = 0, 9 do
-		put(v, surface(index * 83 + 15, 2.4 + index * 0.75, 0.04) * rot(0, 0, 45), vec(0.17, 0.17, 0.1), if index % 2 == 0 then WHITE else Color3.fromRGB(255, 225, 120), true)
-	end
-	v:Group("OrbitPlanet", vec(0, 1.8, 0))
-	v._joint:SetAttribute("Spin", 0.15)
-	for index = 0, 21 do
-		put(v, CFrame.new(0, 1.8, 0) * rot(14, 0, -16) * rot(0, index * 16.36, 0) * CFrame.new(0, 0, -1.85), vec(0.5, 0.06, 0.26), if index % 2 == 0 then egg.Pattern else egg.Accent, true, 0.1)
+-- Kleine Brocken, die um das Ei kreisen
+local function floaters(v: S, count: number, distance: number, colors: { Color3 }, neon: boolean?)
+	local at = CFrame.new(0, 11 * G, 0)
+	v:Group("Floaters", at, 0.06)
+	for index = 1, count do
+		local angle = index / count * math.pi * 2 + noise(index, 1)
+		local r = distance * (0.92 + noise(index, 2) * 0.25)
+		local x, y, z = math.sin(angle) * r, (noise(index, 3) - 0.45) * 13, math.cos(angle) * r
+		local color = colors[index % #colors + 1]
+		v:Box(Vector3.one * G * (1.2 + noise(index, 4) * 1.1), at * CFrame.new(x * G, y * G, z * G) * rot(index * 40, index * 65, 0), color, neon)
+		v:Box(Vector3.one * G * 0.6, at * CFrame.new((x + 1.7) * G, (y + 1.2) * G, z * G), color, neon)
 	end
 	v:Group()
 end
 
--- Unterkante des Eis liegt auf y = 0
-function EggBuilder.Build(eggId: string, scale: number?): Model
-	local egg = Config.Eggs[eggId]
-	local golden = egg.Neon
-	local v = Voxel.new(eggId, scale)
-
-	for index, width in LAYERS do
-		local y = (index - 0.5) * LAYER_HEIGHT
-		-- Verlauf von dunkel (unten) nach hell (oben)
-		local color = egg.Base:Lerp(if index < 5 then DARK else WHITE, math.abs(index - 5) * 0.035)
-		v:Box(vec(width, LAYER_HEIGHT, width * 0.5), vec(0, y, 0), color)
-		v:Box(vec(width * 0.5, LAYER_HEIGHT, width), vec(0, y, 0), color)
-		v:Box(vec(width * 0.82, LAYER_HEIGHT, width * 0.82), vec(0, y, 0), color)
+local function crown(v: S, y: number, size: number, band: Color3, prong: Color3)
+	local at = CFrame.new(0, y * G, 0)
+	v:Group("Crown", at, 0.08)
+	v:Dots(at, size * G, math.floor(size * 6), G, band, true)
+	for index = 0, 6 do
+		local spot = at * rot(0, index / 7 * 360, 0) * CFrame.new(0, 0, -size * G)
+		local tall = if index % 2 == 0 then 4 else 3
+		v:Box(vec(G * 1.3, G * tall, G * 1.3), spot * CFrame.new(0, tall / 2 * G, 0), prong, true)
+		v:Box(Vector3.one * G * 0.8, spot * CFrame.new(0, (tall + 0.9) * G, 0), PALE, true)
 	end
-	DECOR[egg.Zone](v, egg, golden)
+	v:Group()
+end
 
-	if golden then
-		-- Zierband, Krone, kreisender Funkenring und Aura
-		for index = 0, 7 do
-			put(v, surface(index * 45, 1.9, 0.02) * rot(0, 0, 45), vec(0.26, 0.26, 0.12), Color3.fromRGB(255, 245, 190), true)
-			local height = if index % 2 == 0 then 0.5 else 0.3
-			put(v, CFrame.new(0, 3.42, 0) * rot(0, index * 45, 0) * CFrame.new(0, height / 2, -0.52), vec(0.24, height, 0.12), Color3.fromRGB(255, 235, 130), true)
+-- Flügel aus senkrechten Säulen, die nach aussen länger werden
+local function wing(v: S, y: number, color: Color3, dark: Color3, tip: Color3)
+	sides(v, function()
+		for column = 0, 9 do
+			local top = y + column * 0.95 + (if column > 7 then -1 else 0)
+			local long = 3 + math.min(column, 7) * 0.95
+			local x, z = 7.2 + column, 0.5 + column * 0.25
+			v:Box(vec(G, long * G, G), CFrame.new(x * G, (top - long / 2) * G, z * G), if column % 2 == 0 then color else dark)
+			cube(v, x, top, z, shade(color, 0.4))
+			cube(v, x, top - long, z, tip, true)
 		end
-		v:Group("OrbitRing", vec(0, 1.7, 0))
-		v._joint:SetAttribute("Spin", -0.3)
-		for index = 0, 7 do
-			put(v, CFrame.new(0, 1.7, 0) * rot(0, index * 45, 0) * CFrame.new(0, math.sin(index * 1.57) * 0.3, -1.95) * rot(45, 0, 45), vec(0.2, 0.2, 0.2), if index % 2 == 0 then egg.Accent else Color3.fromRGB(255, 240, 160), true)
+	end)
+end
+
+type Theme = { Skin: (Egg) -> Skin, Top: (S, Egg, boolean) -> () }
+local THEMES: { [string]: Theme } = {}
+
+-- Wiese: Rankenmuster, eingerollte Triebe, zwei grosse Blattohren, Gänseblümchen
+THEMES.Meadow = {
+	Skin = function(egg)
+		return function(angle, height, _, dice)
+			local vine = math.sin(math.rad(angle * 3) + height * 11)
+			if vine > 0.82 then
+				return rgb(60, 130, 45)
+			elseif dice > 0.93 then
+				return rgb(255, 250, 235), true
+			elseif dice > 0.8 then
+				return rgb(255, 205, 70)
+			elseif dice < 0.24 then
+				return shade(egg.Base, if dice < 0.12 then -0.22 else 0.28)
+			end
+			return nil
+		end
+	end,
+	Top = function(v, _, rich)
+		local stem, leaf = rgb(70, 150, 50), rgb(125, 225, 70)
+		sides(v, function()
+			limb(v, { vec(3, 18, 0), vec(7, 25, 1), vec(12, 24, 0), vec(11, 18, 0), vec(8, 20, 0) }, 2, 1, function(t)
+				return if t > 0.9 then rgb(255, 245, 160) else stem:Lerp(leaf, t), t > 0.9
+			end)
+			-- Blatt, stufig aus Reihen
+			for row = 0, 8 do
+				local half = math.round(3.1 * math.sin(math.min(1, (row + 1) / 9.5) * math.pi))
+				v:Box(vec((half * 2 + 1) * G, G, G), CFrame.new((8.2 + row * 0.55) * G, (9 + row) * G, -1.6 * G), if row % 3 == 1 then shade(leaf, -0.18) else leaf)
+				cube(v, 8.2 + row * 0.55, 9 + row, -2.4, stem)
+			end
+		end)
+		for index = 0, 4 do
+			local x, z = math.sin(index * 1.257) * 3.4, math.cos(index * 1.257) * 3.4
+			limb(v, { vec(x * 0.6, 20, z * 0.6), vec(x, 24, z), vec(x * 1.4, 25 + index % 2 * 2, z * 1.4) }, 1, 1, function()
+				return stem
+			end)
+			local top = 26 + index % 2 * 2
+			for _, offset in { vec(1, 0, 0), vec(-1, 0, 0), vec(0, 0, 1), vec(0, 0, -1) } do
+				cube(v, x * 1.4 + offset.X, top, z * 1.4 + offset.Z, rgb(255, 250, 240))
+			end
+			cube(v, x * 1.4, top + 0.4, z * 1.4, GOLD, true, 1.2)
+		end
+		floaters(v, if rich then 9 else 6, 12.5, { rgb(150, 235, 90), rgb(255, 230, 110) }, true)
+	end,
+}
+
+-- Kirschblüten: geschwungene Äste mit Blütenwolken, Blütenblätter im Kreis
+THEMES.Sakura = {
+	Skin = function(egg)
+		return function(angle, height, _, dice)
+			if math.abs(math.sin(math.rad(angle * 2.5)) * 0.09 + 0.55 - height) < 0.028 then
+				return egg.Accent, true
+			elseif height > 0.72 and dice > 0.35 then
+				return if dice > 0.7 then egg.Accent:Lerp(egg.Base, 0.4) else rgb(255, 235, 244)
+			elseif dice > 0.88 then
+				return rgb(255, 250, 252)
+			elseif dice < 0.22 then
+				return shade(egg.Base, if dice < 0.12 then -0.16 else 0.35)
+			end
+			return nil
+		end
+	end,
+	Top = function(v, egg, rich)
+		local bark = rgb(95, 55, 60)
+		local pinks = { rgb(255, 150, 195), rgb(255, 205, 225), egg.Accent }
+		local function cloud(x: number, y: number, z: number, size: number)
+			for index = 1, 12 do
+				local a, b = noise(index, x) * math.pi * 2, noise(index, y) * 2 - 1
+				local r = size * math.sqrt(1 - b * b)
+				cube(v, x + math.sin(a) * r, y + b * size * 0.7, z + math.cos(a) * r, pinks[index % 3 + 1], index % 6 == 0, 2)
+			end
+		end
+		sides(v, function()
+			limb(v, { vec(4, 17, 0), vec(11, 19, 0), vec(8, 27, 1), vec(13, 30, 1) }, 3, 1, function(t)
+				return shade(bark, t * 0.15)
+			end)
+			limb(v, { vec(8, 22, 0), vec(12, 22, -3), vec(14, 24, -3) }, 2, 1, function()
+				return bark
+			end)
+			cloud(12, 30, 1, 2.6)
+			cloud(14, 24, -3, 2)
+			cloud(8, 26, 1, 1.7)
+		end)
+		for petal = 0, 4 do -- Blüte auf der Vorderseite
+			local a = petal * 1.257
+			cube(v, math.sin(a) * 2, 9 + math.cos(a) * 2, -8.4, rgb(255, 245, 250), false, 1.9)
+		end
+		cube(v, 0, 9, -8.9, GOLD, true, 1.7)
+		floaters(v, if rich then 12 else 8, 13, pinks, true)
+	end,
+}
+
+-- Wüste: gestreiftes Pharaonentuch, Sonnenscheibe, Türkisbänder
+THEMES.Desert = {
+	Skin = function(egg)
+		return function(angle, height, layer, dice)
+			if layer == 6 or layer == 9 then
+				return if math.floor(angle / 15) % 2 == 0 then rgb(35, 165, 185) else GOLD, false
+			elseif layer == 7 or layer == 8 then
+				return if math.floor((angle + layer * 8) / 16) % 3 == 0 then rgb(255, 120, 40) else rgb(30, 70, 150)
+			elseif dice > 0.9 then
+				return egg.Accent, true
+			elseif dice < 0.3 then
+				return shade(egg.Base, if dice < 0.16 then -0.22 else 0.3)
+			end
+			return if height > 0.86 then GOLD else nil
+		end
+	end,
+	Top = function(v, _, rich)
+		local blue, gold = rgb(35, 85, 175), rgb(250, 185, 50)
+		sides(v, function()
+			for row = 0, 13 do -- Tuch fällt seitlich nach unten
+				local out = 5.5 + math.sin(math.min(1, row / 9) * 1.57) * 4.3
+				local color = if row % 2 == 0 then blue else gold
+				v:Box(vec((3 + row * 0.18) * G, G, 4 * G), CFrame.new(out * G, (20 - row) * G, 1 * G), color)
+			end
+			cube(v, 10, 6, 1, rgb(60, 235, 235), true, 2)
+			limb(v, { vec(3, 21, -2), vec(9, 25, -2), vec(5, 31, -2) }, 2, 1, function(t)
+				return if t > 0.85 then rgb(80, 240, 240) else gold, t > 0.85
+			end)
+		end)
+		limb(v, { vec(0, 20, -5), vec(0, 23, -8), vec(0, 25, -5), vec(0, 27, -8) }, 2, 2, function(t)
+			return if t > 0.92 then rgb(255, 90, 50) else gold, t > 0.92
+		end)
+		v:Group("Sun", CFrame.new(0, 31 * G, 0) * rot(90, 0, 0), 0.06)
+		local at = CFrame.new(0, 31 * G, 0) * rot(90, 0, 0)
+		for index = 0, 3 do
+			v:Box(vec(5.4 * G, G, 5.4 * G), at * rot(0, index * 22.5, 0), rgb(255, 150, 40), true)
+		end
+		for index = 0, 11 do
+			v:Box(vec(G, G, (if index % 2 == 0 then 3 else 1.6) * G), at * rot(0, index * 30, 0) * CFrame.new(0, 0, -5.4 * G), rgb(255, 220, 90), true)
 		end
 		v:Group()
-		local aura = v:Box(vec(2.6, 3.2, 2.6), vec(0, 1.8, 0), egg.Base, { Transparency = 1, Name = "AuraPart" })
-		v:Sparkle(aura, egg.Base, 14)
-		v:Glow(aura, egg.Base, 11, 1.6)
+		if rich then
+			ring(v, "RingB", 9, 13, rot(18, 0, -14), rgb(60, 235, 235), GOLD, -0.05)
+		end
+	end,
+}
+
+-- Süssigkeiten: tropfender Guss, Zuckerstangen-Hörner, Kirsche, Streusel
+THEMES.Candy = {
+	Skin = function(egg)
+		local sprinkles = { rgb(255, 90, 130), rgb(90, 220, 255), rgb(255, 225, 80), rgb(130, 240, 130) }
+		return function(angle, height, layer, dice)
+			local drip = 0.52 + 0.13 * math.sin(math.rad(angle * 5)) + 0.07 * math.sin(math.rad(angle * 9 + 40))
+			if height > drip then
+				return if dice > 0.86 then sprinkles[layer % 4 + 1] else shade(rgb(255, 248, 240), -0.1 * dice), dice > 0.93
+			elseif (math.floor(angle / 20) + math.floor(layer / 3)) % 2 == 0 then
+				return shade(egg.Base, 0.35)
+			end
+			return if dice < 0.2 then shade(egg.Base, -0.14) else nil
+		end
+	end,
+	Top = function(v, _, rich)
+		sides(v, function()
+			limb(v, { vec(4, 17, 1), vec(11, 20, 1), vec(9, 31, 1), vec(17, 30, 1), vec(15, 23, 1) }, 3, 2, function(t)
+				return if math.floor(t * 14) % 2 == 0 then rgb(235, 45, 80) else rgb(255, 250, 250)
+			end)
+		end)
+		for index = 0, 7 do
+			local a = index / 8 * math.pi * 2
+			cube(v, math.sin(a) * 3.4, 21, math.cos(a) * 3.4, rgb(255, 250, 245), false, 3)
+			cube(v, math.sin(a + 0.4) * 1.8, 23, math.cos(a + 0.4) * 1.8, rgb(255, 215, 232), false, 2.4)
+		end
+		cube(v, 0, 25, 0, rgb(225, 25, 60), false, 3.4)
+		cube(v, -1, 26, -1, rgb(255, 190, 200), true, 1)
+		limb(v, { vec(0, 26, 0), vec(1, 30, 0), vec(4, 31, 0) }, 1, 1, function()
+			return rgb(70, 170, 60)
+		end)
+		floaters(v, if rich then 12 else 8, 13, { rgb(90, 220, 255), rgb(255, 225, 80), rgb(255, 110, 160), rgb(130, 240, 130) }, true)
+	end,
+}
+
+-- Schnee: gestaffelte Eiszacken wie ein Kragen, schwebende Schneeflocke
+THEMES.Snow = {
+	Skin = function(egg)
+		return function(angle, height, _, dice)
+			local frost = 0.6 + 0.12 * math.sin(math.rad(angle * 4)) + 0.05 * math.sin(math.rad(angle * 11))
+			if height > frost then
+				return shade(rgb(235, 246, 255), -0.12 * dice)
+			elseif math.abs(math.sin(math.rad(angle * 3) - height * 9)) < 0.07 then
+				return rgb(90, 225, 255), true
+			elseif dice < 0.3 then
+				return egg.Base:Lerp(egg.Accent, 0.2 + dice * 1.6)
+			end
+			return nil
+		end
+	end,
+	Top = function(v, _, rich)
+		local ice = { rgb(120, 205, 255), rgb(185, 235, 255), rgb(70, 150, 240) }
+		for index = 0, 9 do
+			local a = index / 10 * math.pi * 2
+			local tall = if index % 2 == 0 then (if rich then 13 else 11) else 7
+			local x, z = math.sin(a), math.cos(a)
+			limb(v, { vec(x * 5, 16, z * 5), vec(x * 8.5, 18, z * 8.5), vec(x * 9, 16 + tall, z * 9) }, 3, 1, function(t)
+				return if t > 0.85 then rgb(200, 250, 255) else ice[index % 3 + 1]:Lerp(ice[2], t), t > 0.85
+			end)
+		end
+		local at = CFrame.new(0, 30 * G, 0) * rot(90, 0, 0)
+		v:Group("Flake", at, 0.08)
+		for index = 0, 5 do
+			local arm = at * rot(0, index * 60, 0)
+			v:Box(vec(G, G, 6 * G), arm * CFrame.new(0, 0, -3.5 * G), rgb(150, 235, 255), true)
+			for _, side in { -1, 1 } do
+				v:Box(vec(G * 0.8, G * 0.8, 2.4 * G), arm * CFrame.new(side * G, 0, -5 * G) * rot(0, side * -45, 0), rgb(235, 252, 255), true)
+			end
+		end
+		v:Group()
+		floaters(v, if rich then 10 else 7, 13, { rgb(210, 245, 255), rgb(90, 200, 255) }, true)
+	end,
+}
+
+-- Riff: Korallengeweih, Flossenfächer, Luftblasen
+THEMES.Reef = {
+	Skin = function(egg)
+		return function(angle, height, layer, dice)
+			local wave = math.sin(math.rad(angle * 4)) * 0.045
+			local band = (height + wave) * 7
+			if band % 1 < 0.2 then
+				return rgb(110, 245, 235), layer % 2 == 0
+			elseif math.floor(band) % 2 == 0 then
+				return if dice > 0.3 then rgb(20, 90, 185) else nil
+			elseif dice > 0.9 then
+				return egg.Accent, true
+			end
+			return if dice < 0.25 then shade(egg.Base, 0.25) else nil
+		end
+	end,
+	Top = function(v, _, rich)
+		local coral, tip = rgb(255, 95, 105), rgb(255, 205, 150)
+		local function paint(t: number): (Color3, boolean?)
+			return if t > 0.88 then tip else coral:Lerp(rgb(255, 150, 90), t), t > 0.88
+		end
+		sides(v, function()
+			limb(v, { vec(3, 18, 0), vec(9, 22, 0), vec(8, 32, 0) }, 3, 1, paint)
+			limb(v, { vec(7, 23, 0), vec(13, 24, 0), vec(14, 30, 0) }, 2, 1, paint)
+			limb(v, { vec(8, 27, 0), vec(5, 29, 0), vec(4, 33, 0) }, 1, 1, paint)
+			limb(v, { vec(12, 25, 0), vec(15, 24, -2), vec(17, 27, -2) }, 1, 1, paint)
+			for index = 0, 6 do -- Flosse
+				local long = 7 - math.abs(index - 3) * 0.7
+				limb(v, { vec(7.4, 7 + index, 0), vec(8 + long, 4 + index * 2.1, 2) }, 1, 1, function(t)
+					return if t > 0.85 then rgb(255, 225, 120) elseif index % 2 == 0 then rgb(30, 190, 210) else rgb(20, 120, 200), t > 0.85
+				end)
+			end
+		end)
+		limb(v, { vec(0, 20, 1), vec(1, 26, 2), vec(-1, 29, 1) }, 2, 1, paint)
+		for arm = 0, 4 do -- Seestern
+			local a = arm * 1.257
+			limb(v, { vec(0, 9, -8.4), vec(math.sin(a) * 3.4, 9 + math.cos(a) * 3.4, -8.4) }, 2, 1, function()
+				return rgb(255, 205, 80)
+			end)
+		end
+		floaters(v, if rich then 12 else 8, 13, { rgb(190, 250, 255), rgb(100, 220, 255) }, true)
+	end,
+}
+
+-- Vulkan: verkrustete Platten, Lavarisse, schwere Hörner, Flamme im Krater
+THEMES.Volcano = {
+	Skin = function(egg)
+		return function(angle, height, layer, dice)
+			local crack = math.sin(math.rad(angle * 3) + math.sin(height * 14) * 1.3) * math.sin(height * 13 + math.rad(angle * 2))
+			if math.abs(crack) < 0.09 then
+				return if dice > 0.5 then rgb(255, 95, 20) else rgb(255, 165, 35), true
+			elseif height < 0.14 then
+				return rgb(255, 80, 20), dice > 0.6
+			elseif dice < 0.5 then
+				return shade(egg.Base, if (layer + math.floor(dice * 10)) % 2 == 0 then -0.35 else 0.14)
+			end
+			return nil
+		end
+	end,
+	Top = function(v, _, rich)
+		local rock = rgb(62, 46, 52)
+		sides(v, function()
+			limb(v, { vec(5, 15, 0), vec(17, 14, 0), vec(17, 25, -1), vec(10, if rich then 34 else 31, -3) }, 5, 1, function(t)
+				return if t > 0.8 then rgb(255, 170, 40) elseif math.floor(t * 16) % 4 == 3 then rgb(255, 90, 20) else shade(rock, 0.12 * (math.floor(t * 16) % 2)), t > 0.8 or math.floor(t * 16) % 4 == 3
+			end)
+			limb(v, { vec(6, 9, -2), vec(12, 8, -4), vec(13, 13, -5) }, 3, 1, function(t)
+				return if t > 0.75 then rgb(255, 140, 30) else rock, t > 0.75
+			end)
+		end)
+		for index = 0, 9 do
+			local a = index / 10 * math.pi * 2
+			cube(v, math.sin(a) * 4, 20 + index % 2, math.cos(a) * 4, shade(rock, -0.2 * (index % 2)), false, 3)
+		end
+		for index = 0, 12 do
+			local t = index / 12
+			cube(v, (noise(index, 7) - 0.5) * 5 * (1 - t), 21 + t * 8, (noise(index, 8) - 0.5) * 5 * (1 - t), rgb(255, 80, 15):Lerp(rgb(255, 225, 90), t), true, 3 - t * 2)
+		end
+		floaters(v, if rich then 10 else 6, 14, { rock, rgb(255, 120, 30) }, nil)
+		if rich then
+			ring(v, "RingB", 10, 14, rot(16, 0, 12), rgb(255, 80, 20), rgb(255, 190, 50), -0.06)
+		end
+	end,
+}
+
+-- Pilzwald: breiter Hut mit leuchtenden Lamellen, kleine Pilze, Sporen
+THEMES.Mushroom = {
+	Skin = function(egg)
+		return function(angle, height, _, dice)
+			if height < 0.24 + 0.09 * math.sin(math.rad(angle * 5)) then
+				return if dice > 0.5 then rgb(60, 120, 80) else rgb(40, 85, 70)
+			elseif dice > 0.9 then
+				return egg.Accent, true
+			elseif dice < 0.35 then
+				return shade(egg.Base, if dice < 0.17 then -0.3 else 0.25)
+			end
+			return nil
+		end
+	end,
+	Top = function(v, egg, rich)
+		local red, glow = rgb(215, 40, 90), egg.Accent
+		local function cap(x: number, y: number, z: number, size: number, color: Color3)
+			for layer = 0, math.ceil(size * 0.75) do
+				local r = size * math.sqrt(1 - (layer / (size * 0.85)) ^ 2 * 0.9)
+				if r ~= r or r < 0.6 then
+					break
+				end
+				local tone = shade(color, layer * 0.035 - 0.08)
+				for _, factor in { 0.4, 0.72, 0.93 } do
+					v:Box(vec(r * 2 * factor * G, G + factor * 0.01, r * 2 * math.sqrt(1 - factor * factor * 0.86) * G), CFrame.new(x * G, (y + layer) * G, z * G), tone)
+				end
+			end
+		end
+		cap(0, 17, 0, if rich then 13 else 11.5, red)
+		for index = 0, 23 do -- Lamellen
+			local at = CFrame.new(0, 16.3 * G, 0) * rot(0, index * 15, 0)
+			v:Box(vec(0.6 * G, 0.6 * G, 4 * G), at * CFrame.new(0, 0, -8.2 * G), if index % 2 == 0 then glow else shade(red, 0.6), index % 2 == 0)
+		end
+		for index = 0, 13 do -- Tupfen auf dem Hut
+			local a = index * 2.4
+			local r = 3 + index % 4 * 2.3
+			local y = 17 + math.sqrt(math.max(0, 1 - (r / 11.5) ^ 2)) * 9.2
+			cube(v, math.sin(a) * r, y, math.cos(a) * r, rgb(255, 240, 235), index % 5 == 0, 2.2)
+		end
+		for index = 0, 3 do -- kleine Pilze am Rand
+			local a = 0.5 + index * 1.7
+			local x, z = math.sin(a) * 8.5, -math.cos(a) * 8.5
+			v:Box(vec(1.4 * G, 4 * G, 1.4 * G), CFrame.new(x * G, 5 * G, z * G), rgb(240, 225, 215))
+			cap(x, 7 + index % 2, z, 2.8, if index % 2 == 0 then rgb(40, 200, 180) else rgb(170, 80, 230))
+		end
+		floaters(v, if rich then 12 else 8, 14, { glow, rgb(200, 130, 255) }, true)
+	end,
+}
+
+-- Kristall: ein Strauss grosser Prismen, helle Adern, schwebende Splitter
+THEMES.Crystal = {
+	Skin = function(egg)
+		return function(angle, height, layer, dice)
+			local facet = math.floor((angle + layer * 7) / 24) + math.floor(layer / 4)
+			if math.abs(math.sin(math.rad(angle * 2.5) + height * 8)) < 0.05 then
+				return egg.Pattern, true
+			elseif facet % 3 == 0 then
+				return shade(egg.Base, -0.3)
+			elseif facet % 3 == 1 and dice > 0.35 then
+				return shade(egg.Base, 0.28)
+			end
+			if dice > 0.93 then
+				return rgb(255, 235, 255), true
+			end
+			return nil
+		end
+	end,
+	Top = function(v, egg, rich)
+		local tones = { egg.Base, egg.Pattern, egg.Accent, shade(egg.Base, -0.25) }
+		for index = 0, 10 do
+			local a = index * 2.4
+			local lean = if index == 0 then 0 else 18 + index * 5
+			local tall = (if index == 0 then 15 else 14 - index * 0.75) * (if rich then 1.15 else 1)
+			local at = CFrame.new(0, 14 * G, 0) * CFrame.Angles(0, a, 0) * rot(-lean, 0, 0)
+			local color = tones[index % 4 + 1]
+			for _, turn in { 0, 45 } do
+				v:Box(vec(2.6 * G, tall * G, 2.6 * G), at * CFrame.new(0, tall / 2 * G, 0) * rot(0, turn, 0), if turn == 0 then color else shade(color, 0.18))
+				v:Box(vec(1.7 * G, 2 * G, 1.7 * G), at * CFrame.new(0, (tall + 0.7) * G, 0) * rot(0, turn, 0), shade(color, 0.45))
+			end
+			v:Box(vec(0.9 * G, 1.8 * G, 0.9 * G), at * CFrame.new(0, (tall + 2.3) * G, 0), shade(color, 0.7), true)
+		end
+		wing(v, 13, egg.Pattern, shade(egg.Pattern, -0.25), egg.Accent)
+		floaters(v, if rich then 10 else 7, 13, { egg.Pattern, egg.Accent }, true)
+	end,
+}
+
+-- Kosmos: Sternenhimmel, leuchtendes Auge, Planetenringe, Strahlenhörner
+THEMES.Cosmos = {
+	Skin = function(egg)
+		return function(angle, height, _, dice)
+			local swirl = math.sin(math.rad(angle * 2) + height * 10)
+			local front = math.sqrt((angle / 34) ^ 2 + ((height - 0.45) / 0.17) ^ 2)
+			if front < 0.42 then
+				return rgb(255, 255, 255), true
+			elseif front < 0.85 then
+				return egg.Accent, true
+			elseif front < 1.15 then
+				return rgb(10, 6, 24)
+			elseif dice > 0.94 then
+				return rgb(255, 245, 200), true
+			elseif swirl > 0.72 then
+				return if dice > 0.5 then rgb(200, 70, 220) else rgb(125, 60, 230)
+			elseif dice < 0.3 then
+				return rgb(24, 14, 62)
+			end
+			return nil
+		end
+	end,
+	Top = function(v, egg, rich)
+		local purple = rgb(110, 60, 230)
+		sides(v, function()
+			limb(v, { vec(4, 18, 1), vec(12, 20, 1), vec(9, 29, 1), vec(14, if rich then 36 else 33, 1) }, 4, 1, function(t)
+				return if t > 0.7 then egg.Accent else rgb(45, 28, 105):Lerp(purple, t * 1.3), t > 0.7
+			end)
+			limb(v, { vec(3, 20, 3), vec(6, 25, 5), vec(4, 30, 6) }, 2, 1, function(t)
+				return if t > 0.7 then rgb(255, 130, 240) else purple, t > 0.7
+			end)
+			limb(v, { vec(7, 10, 0), vec(13, 11, 1), vec(15, 17, 1) }, 3, 1, function(t)
+				return if t > 0.75 then egg.Accent else rgb(60, 35, 140), t > 0.75
+			end)
+		end)
+		ring(v, "RingB", 11, 13, rot(20, 0, -18), egg.Accent, rgb(255, 130, 240), -0.05)
+		v:Group("Planet", CFrame.new(0, 11 * G, 0) * rot(0, 0, 14), 0.1)
+		local at = CFrame.new(0, 11 * G, 0) * rot(0, 0, 14) * CFrame.new(0, 0, -16 * G)
+		for _, turn in { 0, 45 } do
+			v:Box(vec(3 * G, 3 * G, 3 * G), at * rot(0, turn, 0), rgb(255, 160, 80))
+		end
+		v:Dots(at * rot(25, 0, 20), 3.4 * G, 16, 0.6 * G, rgb(255, 235, 170), true)
+		v:Group()
+		floaters(v, if rich then 12 else 8, 14, { rgb(255, 245, 200), egg.Accent }, true)
+	end,
+}
+
+-- Höhe der schwebenden Krone, knapp über dem Aufsatz (in Würfeln)
+local CROWN: { [string]: number } = { Meadow = 31, Sakura = 32, Desert = 39, Candy = 34, Reef = 36, Mushroom = 31, Volcano = 34 }
+
+-- Fertige Figur bei Massstab 1; Unterkante des Eis liegt auf y = 0
+function EggBuilder.Sculpt(eggId: string): S
+	local egg = Config.Eggs[eggId] :: Egg
+	local theme = THEMES[egg.Zone]
+	local v = Sculpt.new()
+	local skin = theme.Skin(egg)
+	if egg.Neon then
+		-- Gold ersetzt die Grundfarbe, die Verzierung der Welt bleibt zu etwa einem Drittel erhalten
+		shell(v, GOLD, function(angle, height, layer, dice)
+			local color, neon = skin(angle, height, layer, dice)
+			if color and (neon or noise(layer, angle, 3) > 0.66) then
+				return color, neon
+			elseif dice > 0.9 then
+				return PALE, true
+			elseif dice < 0.34 then
+				return if dice < 0.17 then DEEP_GOLD else rgb(255, 222, 95)
+			end
+			return nil
+		end)
+	else
+		shell(v, egg.Base, skin)
 	end
-	return v.Model
+	theme.Top(v, egg, egg.Neon)
+	if egg.Neon then
+		crown(v, CROWN[egg.Zone] or 38, 5, GOLD, if egg.Zone == "Desert" then rgb(60, 235, 235) else egg.Accent)
+		ring(v, "RingA", 8, 12, rot(-14, 0, 9), PALE, egg.Accent, 0.07)
+	end
+	return v
+end
+
+function EggBuilder.Build(eggId: string, scale: number?): Model
+	local egg = Config.Eggs[eggId]
+	local size = scale or 1
+	local model = Creature.Build(eggId, function()
+		return EggBuilder.Sculpt(eggId)
+	end, size, 230)
+	if egg.Neon then
+		Creature.Aura(model, Vector3.new(0, 1.8, 0) * size, 3 * size, egg.Accent, 14, 11, 1.6)
+	end
+	return model
 end
 
 return EggBuilder

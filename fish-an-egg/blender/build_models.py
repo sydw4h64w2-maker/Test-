@@ -1,14 +1,16 @@
-"""Baut aus kits.json die Map-Modelle in Blender: gebrochene Kanten, weiche Schatten in den Ecken
-(als Eckfarben), verdeckte Flächen entfernt. Ergebnis: MapModels.fbx (für Roblox) und MapModels.blend.
+"""Baut aus kits.json (Map) oder eggs.json/pets.json (Figuren) die Map-Modelle in Blender: gebrochene Kanten, weiche Schatten in den Ecken
+(als Eckfarben), verdeckte Flächen entfernt. Ergebnis: <Name>.fbx (für Roblox) und <Name>.blend.
 
-  lune run tests/export blender && python blender/build_models.py blender/kits.json blender
+  lune run tests/export blender && python blender/build_models.py blender/kits.json blender/MapModels
 """
 import json, math, sys
 import bpy, numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-SRC, OUT = sys.argv[-2], sys.argv[-1]
+SRC, OUT = sys.argv[1], sys.argv[2]
+SLICE = [int(x) for x in sys.argv[3].split("/")] if len(sys.argv) > 3 else [1, 1]   # z. B. 2/3 = zweites Drittel
+FIGURES = not SRC.endswith("kits.json")
 MAX_TRIS = 9000          # Roblox erlaubt 20.000 je Modell
 AXES = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)  # Roblox (Y oben) -> Blender (Z oben)
 
@@ -105,7 +107,7 @@ def build(key, pieces, bevel):
             local, shape_kinds = local * size, [0] * len(shape_faces)
             halves.append(size * 0)      # runde Teile verdecken nichts
         else:
-            width = min(.09, size.min() * .3) if bevel else 0
+            width = min(.09, size.min() * .3) if bevel and (not FIGURES or size.min() > .13) else 0
             signs, inset, shape_faces, shape_kinds = block(width)
             local = signs * size - signs * inset * width
             halves.append(size)
@@ -176,6 +178,9 @@ shader = nodes.nodes["Principled BSDF"]; shader.inputs["Roughness"].default_valu
 nodes.links.new(attribute.outputs["Color"], shader.inputs["Base Color"])
 
 kits = json.load(open(SRC))
+owners = sorted({k.split("_")[0] for k in kits})
+owners = set(owners[len(owners) * (SLICE[0] - 1) // SLICE[1]:len(owners) * SLICE[0] // SLICE[1]])
+kits = {k: v for k, v in kits.items() if k.split("_")[0] in owners}
 total, most = 0, ("", 0)
 for key in sorted(kits):
     pieces = kits[key]
@@ -184,6 +189,6 @@ for key in sorted(kits):
     total += tris; most = max(most, (key, tris), key=lambda x: x[1])
     assert tris < 20000, key
 print(len(kits), "Modelle,", total, "Dreiecke, grösstes:", most)
-bpy.ops.wm.save_as_mainfile(filepath=OUT + "/MapModels.blend", compress=True)
-bpy.ops.export_scene.fbx(filepath=OUT + "/MapModels.fbx", object_types={"MESH"}, axis_up="Y", axis_forward="-Z",
+bpy.ops.wm.save_as_mainfile(filepath=OUT + ".blend", compress=True)
+bpy.ops.export_scene.fbx(filepath=OUT + ".fbx", object_types={"MESH"}, axis_up="Y", axis_forward="-Z",
                          bake_space_transform=True, colors_type="SRGB", mesh_smooth_type="FACE", add_leaf_bones=False, bake_anim=False)

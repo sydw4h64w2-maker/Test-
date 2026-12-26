@@ -39,4 +39,26 @@ end
 local target = process.args[1] or "."
 fs.writeFile(target .. "/kits.json", serde.encode("json", kits))
 fs.writeFile(target .. "/scene.json", serde.encode("json", { parts = parts, placed = placed }))
+-- Eier und Pets: ein Modell je Gelenk
+local builders = h.Shared.Builders
+local Config, Creature = h.Require(h.Shared.Config), h.Require(builders.Creature)
+local PetBuilder, EggBuilder = h.Require(builders.PetBuilder), h.Require(builders.EggBuilder)
+local function creatures(file, list, sculpt)
+	local result = {}
+	for id in list do
+		for _, section in Creature.Sections(sculpt(id)) do
+			if section.Neon then
+				continue -- Leuchtteile verschmilzt das Spiel selbst
+			end
+			local pieces = {}
+			for _, piece in section.Pieces do
+				table.insert(pieces, describe(piece.Size, piece.At, piece.Color))
+			end
+			result[`{id}_{section.Name}`] = pieces
+		end
+	end
+	fs.writeFile(`{target}/{file}.json`, serde.encode("json", result))
+end
+creatures("eggs", Config.Eggs, EggBuilder.Sculpt)
+creatures("pets", Config.Pets, PetBuilder.Sculpt)
 print(#parts, "Teile,", #placed, "Vorlagen gesetzt")

@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Theme = require(script.Parent.UI.Theme)
 
@@ -61,7 +62,7 @@ end
 
 local function setupEgg(entry: Entry)
 	local gui = Theme.New("BillboardGui", {
-		Name = "Timer", Size = UDim2.fromScale(5, 1.5), StudsOffsetWorldSpace = Vector3.new(0, 5, 0), MaxDistance = 60, LightInfluence = 0, Parent = entry.Root,
+		Name = "Timer", Size = UDim2.fromScale(5, 1.5), StudsOffsetWorldSpace = Vector3.new(0, if Config.Eggs[entry.Model:GetAttribute("EggId") :: string].Neon then 8.2 else 6.6, 0), MaxDistance = 60, LightInfluence = 0, Parent = entry.Root,
 	})
 	entry.Label = Theme.Text({ Size = UDim2.fromScale(1, 1), Text = "", Parent = gui })
 	entry.Prompt = entry.Root:FindFirstChild("HatchPrompt") :: ProximityPrompt?
@@ -93,8 +94,8 @@ local function animatePet(entry: Entry, time: number)
 			offset = CFrame.Angles(0, 0, side * (math.sin(t * 5) * 0.35 + 0.1))
 		elseif name == "Tail" then
 			offset = CFrame.Angles(math.sin(t * 2.1) * 0.1, math.sin(t * 4) * 0.3, 0)
-		elseif name == "Head" then
-			offset = CFrame.Angles(math.sin(t * 1.7) * 0.09, math.sin(t * 0.8) * 0.25, 0)
+		elseif name:sub(1, 4) == "Head" then -- mehrköpfige Drachen: Head2, Head3
+			offset = CFrame.Angles(math.sin(t * 1.7) * 0.09, math.sin(t * 0.8 + #name) * 0.25, 0)
 		elseif name == "ArmL" or name == "ArmR" then
 			offset = CFrame.Angles(math.sin(t * 2 + (if name == "ArmL" then 0 else math.pi)) * 0.25, 0, 0)
 		elseif name == "LegFL" or name == "LegBR" then

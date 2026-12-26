@@ -67,793 +67,2013 @@
         </Properties>
         <Item class="ModuleScript" referent="8">
           <Properties>
+            <string name="Name">Creature</string>
+            <string name="Source"><![CDATA[--!strict
+-- Macht aus einer Sculpt-Figur ein bewegliches Modell. Drei Quellen, die beste gewinnt:
+--   1. Blender-Modelle (ServerStorage.EggModels/PetModels) } fertige Vorlagen legt der Server
+--   2. auf dem Server verschmolzene Teile                  } in ReplicatedStorage.Creatures ab
+--   3. grobe Fassung aus den grössten Teilen, bis die Vorlage da ist
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Sculpt = require(script.Parent.Sculpt)
+
+export type Section = { Name: string, Group: Sculpt.Group, Pieces: { Sculpt.Piece }, Neon: Color3? }
+
+local Creature = {}
+
+local COARSE_PIECES = 130 -- so viele Teile hat die grobe Fassung ungefähr
+local coarse: { [string]: Model } = {}
+
+local function prepare(part: BasePart)
+	part.Anchored = false
+	part.CanCollide = false
+	part.CanTouch = false
+	part.CanQuery = false
+	part.Massless = true
+end
+
+function Creature.Block(piece: Sculpt.Piece): Part
+	local part = Instance.new("Part")
+	prepare(part)
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part.Material = if piece.Neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	part.Color = piece.Color
+	part.Size = piece.Size
+	part.CFrame = piece.At
+	return part
+end
+
+function Creature.Bounds(pieces: { Sculpt.Piece }): (Vector3, Vector3)
+	local low, high = Vector3.one * math.huge, Vector3.one * -math.huge
+	for _, piece in pieces do
+		local half = piece.Size / 2
+		local right, up, look = piece.At.RightVector, piece.At.UpVector, piece.At.LookVector
+		local reach = Vector3.new(
+			math.abs(right.X) * half.X + math.abs(up.X) * half.Y + math.abs(look.X) * half.Z,
+			math.abs(right.Y) * half.X + math.abs(up.Y) * half.Y + math.abs(look.Y) * half.Z,
+			math.abs(right.Z) * half.X + math.abs(up.Z) * half.Y + math.abs(look.Z) * half.Z
+		)
+		low, high = low:Min(piece.At.Position - reach), high:Max(piece.At.Position + reach)
+	end
+	return low, high
+end
+
+-- Teilt jede Gruppe in einen festen Abschnitt und je einen pro Leuchtfarbe; daraus wird je ein Bauteil
+function Creature.Sections(figure: Sculpt.Sculpt): { Section }
+	local sections: { Section } = {}
+	for _, group in figure.Groups do
+		local byKey: { [string]: Section } = {}
+		for _, piece in group.Pieces do
+			local key = if piece.Neon then piece.Color:ToHex() else "solid"
+			if not byKey[key] then
+				local section: Section = { Name = `{group.Name}-{key}`, Group = group, Pieces = {}, Neon = if piece.Neon then piece.Color else nil }
+				byKey[key] = section
+				table.insert(sections, section)
+			end
+			table.insert(byKey[key].Pieces, piece)
+		end
+	end
+	return sections
+end
+
+local function weld(base: BasePart, part: BasePart, offset: CFrame, name: string)
+	local joint = Instance.new("Weld")
+	joint.Name = name
+	joint.Part0 = base
+	joint.Part1 = part
+	joint.C0 = offset
+	joint.Parent = part
+end
+
+-- Baut das Modell zusammen; `parts` liefert zu jedem Abschnitt die sichtbaren Bauteile (in Modell-Koordinaten)
+function Creature.Assemble(id: string, figure: Sculpt.Sculpt, parts: (Section) -> { BasePart }): Model
+	local model = Instance.new("Model")
+	model.Name = id
+	local function anchor(name: string, at: CFrame): Part
+		local part = Instance.new("Part")
+		prepare(part)
+		part.Name = name
+		part.Size = Vector3.new(0.2, 0.2, 0.2)
+		part.Transparency = 1
+		part.CFrame = at
+		part.Parent = model
+		return part
+	end
+	local root = anchor("Root", CFrame.identity)
+	root.Anchored = true
+	model.PrimaryPart = root
+	local joints: { [any]: BasePart } = { [figure.Groups[1]] = root }
+	for _, section in Creature.Sections(figure) do
+		local group = section.Group
+		local joint: BasePart = joints[group] or anchor(group.Name, group.Pivot)
+		if not joints[group] then
+			weld(root, joint, group.Pivot, "Joint")
+			if group.Spin ~= 0 then
+				joint:SetAttribute("Spin", group.Spin)
+			end
+			joints[group] = joint
+		end
+		for _, part in parts(section) do
+			part.Name = section.Name
+			weld(joint, part, group.Pivot:Inverse() * part.CFrame, "Weld")
+			part.Parent = model
+		end
+	end
+	return model
+end
+
+local function buildCoarse(id: string, figure: Sculpt.Sculpt, pieces: number): Model
+	local volumes = {}
+	for _, group in figure.Groups do
+		for _, piece in group.Pieces do
+			table.insert(volumes, if piece.Keep then math.huge else piece.Size.X * piece.Size.Y * piece.Size.Z)
+		end
+	end
+	table.sort(volumes, function(a, b)
+		return a > b
+	end)
+	local limit = volumes[math.min(pieces, #volumes)]
+	return Creature.Assemble(id, figure, function(section)
+		local parts: { BasePart } = {}
+		for index, piece in section.Pieces do
+			local volume = piece.Size.X * piece.Size.Y * piece.Size.Z
+			-- sind viele Teile gleich klein (Sprenkel auf Eiern), kommt nur etwa jedes dritte dazu
+			if piece.Keep or volume > limit * 1.01 or (volume > limit * 0.99 and Sculpt.Noise(index, 5) < 0.35) then
+				table.insert(parts, Creature.Block(piece))
+			end
+		end
+		return parts
+	end)
+end
+
+-- Feine Vorlage vom Server, sobald sie vollständig angekommen ist
+local function fineTemplate(id: string): Model?
+	local folder = ReplicatedStorage:FindFirstChild("Creatures")
+	local model = folder and folder:FindFirstChild(id) :: Model?
+	if model and model.PrimaryPart and #model:GetDescendants() >= (model:GetAttribute("Items") :: number? or math.huge) then
+		return model
+	end
+	return nil
+end
+
+function Creature.IsFine(id: string): boolean
+	return fineTemplate(id) ~= nil
+end
+
+function Creature.Build(id: string, sculpt: () -> Sculpt.Sculpt, scale: number, coarsePieces: number?): Model
+	local template = fineTemplate(id)
+	if not template then
+		if not coarse[id] then
+			coarse[id] = buildCoarse(id, sculpt(), coarsePieces or COARSE_PIECES)
+		end
+		template = coarse[id]
+	end
+	local model = (template :: Model):Clone()
+	for _, item in model:GetDescendants() do
+		if item:IsA("BasePart") then
+			item.Size *= scale
+			item.CFrame = CFrame.new(item.CFrame.Position * scale) * item.CFrame.Rotation
+		elseif item:IsA("Weld") then
+			item.C0 = CFrame.new(item.C0.Position * scale) * item.C0.Rotation
+		end
+	end
+	return model
+end
+
+-- Sichtbarer Umfang ohne kreisende Teile, relativ zum Ursprung des Modells
+function Creature.Extents(model: Model): (Vector3, Vector3)
+	local pieces: { Sculpt.Piece } = {}
+	local origin = (model.PrimaryPart :: BasePart).CFrame:Inverse()
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and part.Transparency < 1 and not part.Name:match("^Orbit") and not part.Name:match("^Floaters") then
+			table.insert(pieces, { Size = part.Size, At = origin * part.CFrame, Color = part.Color, Neon = false, Keep = false })
+		end
+	end
+	return Creature.Bounds(pieces)
+end
+
+-- Funken und Licht rund um die Figur
+function Creature.Aura(model: Model, center: Vector3, size: number, color: Color3, rate: number, range: number, brightness: number)
+	local root = model.PrimaryPart :: BasePart
+	local part = Instance.new("Part")
+	prepare(part)
+	part.Name = "AuraPart"
+	part.Transparency = 1
+	part.Size = Vector3.one * size
+	part.CFrame = root.CFrame * CFrame.new(center)
+	weld(root, part, CFrame.new(center), "Weld")
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Color = ColorSequence.new(color)
+	emitter.LightEmission = 1
+	emitter.Rate = rate
+	emitter.Lifetime = NumberRange.new(0.8, 1.6)
+	emitter.Speed = NumberRange.new(0.5, 1.5)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 0) })
+	emitter.Parent = part
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Range = range
+	light.Brightness = brightness
+	light.Shadows = false
+	light.Parent = part
+	part.Parent = model
+end
+
+return Creature
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="9">
+          <Properties>
             <string name="Name">EggBuilder</string>
             <string name="Source"><![CDATA[--!strict
--- Eier: abgerundete Voxel-Silhouette mit eigener Verzierung je Zone.
--- Goldene Eier tragen zusätzlich einen kreisenden Ring, Krone und Aura.
+-- Eier aus vielen kleinen Würfeln: gesprenkelte Schale, grosser Aufsatz je Welt, schwebende Ringe.
+-- Goldene Eier bekommen zusätzlich Krone, zweiten Ring und einen grösseren Aufsatz.
 local Config = require(script.Parent.Parent.Config)
-local Voxel = require(script.Parent.Voxel)
+local Creature = require(script.Parent.Creature)
+local Sculpt = require(script.Parent.Sculpt)
 
-type V = Voxel.Voxel
+type S = Sculpt.Sculpt
 type Egg = typeof(Config.Eggs.MeadowEgg)
+type Skin = (angle: number, height: number, layer: number, dice: number) -> (Color3?, boolean?)
 
 local EggBuilder = {}
 
-local vec = Vector3.new
-local WHITE = Color3.new(1, 1, 1)
-local DARK = Color3.fromRGB(25, 20, 35)
+local vec, rgb = Vector3.new, Color3.fromRGB
+local shade, rot, noise = Sculpt.Shade, Sculpt.Rot, Sculpt.Noise
 
--- Breite jeder Schicht von unten nach oben = Ei-Silhouette
-local LAYERS = { 1.25, 1.8, 2.15, 2.35, 2.45, 2.42, 2.3, 2.1, 1.82, 1.45, 0.95 }
-local LAYER_HEIGHT = 0.32
+local G = 0.16 -- Kantenlänge eines Würfels
+local LAYERS = 22
+local GOLD, PALE, DEEP_GOLD = rgb(255, 196, 40), rgb(255, 240, 150), rgb(205, 125, 20)
 
-local function rot(x: number, y: number, z: number): CFrame
-	return CFrame.Angles(math.rad(x), math.rad(y), math.rad(z))
+-- Radius der Schale in Würfeln auf Höhe 0-1
+local function radius(height: number): number
+	local offset = (height - 0.42) / (if height < 0.42 then 0.43 else 0.6)
+	return 7.9 * math.sqrt(math.max(0, 1 - offset * offset))
 end
 
-local function put(v: V, frame: CFrame, size: Vector3, color: Color3, neon: boolean?, transparency: number?)
-	return v:Box(size, frame.Position, color, { Rotation = frame.Rotation, Neon = neon, Transparency = transparency })
+-- Ein Würfel im Raster; w = Kantenlänge in Würfeln
+local function cube(v: S, x: number, y: number, z: number, color: Color3, neon: boolean?, w: number?)
+	v:Box(Vector3.one * G * (w or 1), CFrame.new(math.round(x) * G, math.round(y) * G, math.round(z) * G), color, neon)
 end
 
--- Punkt auf der Eierschale: Winkel in Grad, Höhe als Schicht (auch Zwischenwerte), Abstand nach aussen
-local function surface(angle: number, layer: number, out: number): CFrame
-	local low = math.clamp(math.floor(layer), 1, #LAYERS)
-	local high = math.min(low + 1, #LAYERS)
-	local width = LAYERS[low] + (LAYERS[high] - LAYERS[low]) * (layer - low)
-	-- Die Schale besteht aus drei Quadern; Radius = äusserster Quader in dieser Richtung
-	local sin, cos = math.abs(math.sin(math.rad(angle))) + 1e-6, math.abs(math.cos(math.rad(angle))) + 1e-6
-	local radius = math.max(
-		math.min(width / 2 / sin, width / 4 / cos),
-		math.min(width / 4 / sin, width / 2 / cos),
-		math.min(width * 0.41 / sin, width * 0.41 / cos)
-	)
-	return CFrame.Angles(0, math.rad(angle), 0) * CFrame.new(0, (layer - 0.5) * LAYER_HEIGHT, -radius - 0.03 - out)
-end
-
-local DECOR: { [string]: (V, Egg, boolean) -> () } = {}
-
-function DECOR.Meadow(v, egg)
-	-- Rankenband mit Blüten, Blätterkrone oben
-	for index = 0, 11 do
-		put(v, surface(index * 30, 5.5 + math.sin(index * math.pi / 2) * 0.9, 0.03) * rot(0, 0, 20), vec(0.62, 0.24, 0.14), Color3.fromRGB(48, 132, 48))
+-- Getreppter Ast, Horn oder Tentakel entlang einer Kurve (Angaben in Würfeln), wird zur Spitze dünner
+local function limb(v: S, points: { Vector3 }, thick: number, thin: number, color: (t: number) -> (Color3, boolean?))
+	local length = 0
+	for index = 2, #points do
+		length += (points[index] - points[index - 1]).Magnitude
 	end
-	for index = 0, 3 do
-		local center = surface(index * 90 + 20, 6 + index % 2 * 1.6, 0.08)
-		local petal = if index % 2 == 0 then WHITE else Color3.fromRGB(255, 120, 150)
-		for turn = 0, 3 do
-			put(v, center * rot(0, 0, turn * 90) * CFrame.new(0, 0.27, 0), vec(0.32, 0.32, 0.14), petal)
-		end
-		put(v, center, vec(0.26, 0.26, 0.26), egg.Accent, true)
-	end
-	for index = 0, 3 do
-		put(v, CFrame.new(0, 3.5, 0) * rot(0, index * 90 + 45, 0) * CFrame.new(0, 0.05, -0.32) * rot(-28, 0, 0), vec(0.36, 0.1, 0.75), Color3.fromRGB(80, 190, 70))
-	end
-	put(v, CFrame.new(0.05, 3.75, 0) * rot(0, 0, -12), vec(0.14, 0.55, 0.14), Color3.fromRGB(95, 150, 60))
-end
-
-function DECOR.Sakura(v, egg)
-	-- Kirschzweig windet sich um das Ei, Blüten sitzen daran
-	for index = 0, 15 do
-		put(v, surface(index * 26, 2.4 + index * 0.42, 0.02) * rot(0, 0, 24), vec(0.6, 0.16, 0.14), Color3.fromRGB(110, 70, 62))
-	end
-	for index = 0, 6 do
-		local center = surface(index * 60 + 12, 2.7 + index * 0.95, 0.1)
-		for petal = 0, 4 do
-			put(v, center * rot(0, 0, petal * 72) * CFrame.new(0, 0.26, 0), vec(0.27, 0.32, 0.12), if petal % 2 == 0 then egg.Accent:Lerp(WHITE, 0.45) else WHITE)
-		end
-		put(v, center * CFrame.new(0, 0, -0.06), vec(0.2, 0.2, 0.14), Color3.fromRGB(255, 220, 90), true)
-	end
-end
-
-function DECOR.Desert(v, egg)
-	-- Zickzackband wie auf alten Tonkrügen, Sonnenscheibe und Skarabäus-Steine
-	for index = 0, 15 do
-		put(v, surface(index * 22.5, 4.4, 0.03) * rot(0, 0, if index % 2 == 0 then 40 else -40), vec(0.62, 0.17, 0.12), egg.Pattern)
-		put(v, surface(index * 22.5, 7, 0.03) * rot(0, 0, if index % 2 == 0 then -40 else 40), vec(0.54, 0.15, 0.12), egg.Accent, true)
-	end
-	for side = 0, 1 do
-		local center = surface(side * 180, 5.7, 0.1)
-		for turn = 0, 3 do
-			put(v, center * rot(0, 0, turn * 45), vec(0.24, 1.1, 0.1), egg.Accent, true)
-		end
-		put(v, center * rot(0, 0, 45), vec(0.55, 0.55, 0.22), Color3.fromRGB(255, 225, 110))
-	end
-	for index = 0, 7 do
-		put(v, surface(index * 45 + 12, 2.2, 0.03) * rot(0, 0, 45), vec(0.3, 0.3, 0.14), if index % 2 == 0 then egg.Pattern else Color3.fromRGB(230, 90, 60))
-	end
-end
-
-function DECOR.Candy(v, egg)
-	-- Zuckerguss läuft von oben herunter, bunte Streusel, Kirsche
-	for index = 0, 11 do
-		local length = 0.4 + index * 5 % 4 * 0.24
-		put(v, surface(index * 30, 8.6, 0.05) * CFrame.new(0, -length / 2 + 0.25, 0), vec(0.5, length + 0.5, 0.22), egg.Pattern)
-	end
-	put(v, CFrame.new(0, 3.42, 0), vec(1.35, 0.28, 1.35), egg.Pattern)
-	put(v, CFrame.new(0, 3.42, 0) * rot(0, 45, 0), vec(1.35, 0.26, 1.35), egg.Pattern)
-	local sprinkles = { Color3.fromRGB(255, 90, 110), Color3.fromRGB(255, 215, 80), Color3.fromRGB(90, 190, 255), egg.Accent }
-	for index = 0, 21 do
-		put(v, surface(index * 67, 1.8 + index * 0.27, 0.04) * rot(0, 0, index * 50), vec(0.34, 0.13, 0.1), sprinkles[index % 4 + 1])
-	end
-	put(v, CFrame.new(0, 3.8, 0), vec(0.55, 0.5, 0.55), Color3.fromRGB(230, 40, 60))
-	put(v, CFrame.new(0.1, 4.2, 0) * rot(0, 0, -20), vec(0.1, 0.5, 0.1), Color3.fromRGB(80, 160, 60))
-end
-
-function DECOR.Reef(v, egg)
-	-- Wellenband, Korallenäste und Seesterne
-	for index = 0, 17 do
-		put(v, surface(index * 20, 5.2 + math.sin(index * 1.05) * 0.7, 0.03), vec(0.46, 0.24, 0.12), Color3.fromRGB(150, 235, 245), true)
-	end
-	for index = 0, 6 do
-		local base = surface(index * 51 + 10, 1.8 + index % 2 * 0.5, 0.05)
-		local color = if index % 2 == 0 then egg.Pattern else Color3.fromRGB(255, 150, 210)
-		put(v, base * CFrame.new(0, 0.3, 0), vec(0.2, 1, 0.2), color)
-		put(v, base * CFrame.new(0.22, 0.45, 0) * rot(0, 0, -40), vec(0.16, 0.55, 0.16), color)
-		put(v, base * CFrame.new(-0.2, 0.25, 0) * rot(0, 0, 40), vec(0.16, 0.5, 0.16), color)
-	end
-	for index = 0, 2 do
-		local center = surface(index * 120 + 30, 7.6, 0.08)
-		for arm = 0, 4 do
-			put(v, center * rot(0, 0, arm * 72) * CFrame.new(0, 0.24, 0), vec(0.2, 0.46, 0.14), egg.Accent)
+	local last = Vector3.one * 999
+	local count = math.ceil(length * 1.5)
+	for index = 0, count do
+		local t = index / count
+		local point = Sculpt.Bezier(points, t)
+		local width = math.max(1, math.round(thick + (thin - thick) * t))
+		local spot = vec(math.round(point.X), math.round(point.Y), math.round(point.Z))
+		if (spot - last).Magnitude >= math.max(1, width * 0.45) then
+			last = spot
+			local tone, neon = color(t)
+			cube(v, spot.X, spot.Y, spot.Z, tone, neon, width - index % 3 * 0.05)
 		end
 	end
 end
 
-function DECOR.Mushroom(v, egg)
-	-- Pilzhut als Haube, kleine Leuchtpilze an der Schale
-	for layer = 0, 3 do
-		local width = 3 - layer * 0.62
-		local color = Color3.fromRGB(215, 50, 110):Lerp(WHITE, layer * 0.06)
-		for turn = 0, 1 do
-			put(v, CFrame.new(0, 2.95 + layer * 0.3, 0) * rot(0, turn * 45, 0), vec(width, 0.32, width * 0.72), color)
-			put(v, CFrame.new(0, 2.95 + layer * 0.3, 0) * rot(0, turn * 45 + 90, 0), vec(width, 0.32, width * 0.72), color)
-		end
-	end
-	for index = 0, 7 do
-		put(v, CFrame.new(0, 3.15 + index % 2 * 0.4, 0) * rot(0, index * 45, 0) * CFrame.new(0, 0, -1.35 + index % 2 * 0.36), vec(0.36, 0.3, 0.3), egg.Pattern)
-	end
-	for index = 0, 8 do
-		local center = surface(index * 40, 2 + index % 3 * 1.5, 0.12)
-		put(v, center * CFrame.new(0, -0.14, 0), vec(0.14, 0.3, 0.14), egg.Pattern)
-		put(v, center * CFrame.new(0, 0.08, 0), vec(0.46, 0.18, 0.4), egg.Accent, true)
-	end
-end
-
-function DECOR.Snow(v, egg, golden)
-	-- Schneehaube mit Eiszapfen, Schneeflocken auf der Schale
-	if not golden then
-		for layer = 9, 11 do
-			local width = LAYERS[layer] + 0.16
-			local y = (layer - 0.5) * LAYER_HEIGHT + 0.08
-			put(v, CFrame.new(0, y, 0), vec(width, LAYER_HEIGHT, width * 0.55), WHITE)
-			put(v, CFrame.new(0, y, 0), vec(width * 0.55, LAYER_HEIGHT, width), WHITE)
-			put(v, CFrame.new(0, y, 0), vec(width * 0.84, LAYER_HEIGHT, width * 0.84), WHITE)
-		end
-	end
-	for index = 0, 9 do
-		local length = 0.35 + index * 7 % 4 * 0.17
-		put(v, surface(index * 36, 9, 0.03) * CFrame.new(0, -length / 2 + 0.1, 0), vec(0.32, length, 0.2), WHITE)
-		put(v, surface(index * 36, 9, 0.05) * CFrame.new(0, -length, 0), vec(0.15, 0.24, 0.13), egg.Accent, true)
-	end
-	for index = 0, 3 do
-		local center = surface(index * 90 + 45, 4.3 + index % 2 * 0.7, 0.05)
-		for turn = 0, 2 do
-			put(v, center * rot(0, 0, turn * 60), vec(0.13, 0.95, 0.1), if golden then WHITE else egg.Accent, true)
+-- Schale: je Schicht wenige grosse Quader, darauf einzelne Würfel in anderen Farben
+local function shell(v: S, base: Color3, skin: Skin)
+	for layer = 0, LAYERS - 1 do
+		local height = (layer + 0.5) / LAYERS
+		local r = radius(height)
+		local n = math.floor(r)
+		local color = base:Lerp(rgb(16, 12, 26), math.max(0, 0.32 - height) * 0.8)
+		local seen = -1
+		for row = n, 0, -1 do
+			local half = math.round(math.sqrt(math.max(0, r * r - row * row)))
+			if half > seen then
+				seen = half
+				v:Box(vec((half * 2 + 1) * G, G + row * 0.002, (row * 2 + 1) * G), CFrame.new(0, (layer + 0.5) * G, 0), color)
+			end
+			local rows: { number } = if row == 0 then { 0 } else { row, -row }
+			for _, z in rows do
+				-- Randwürfel dieser Reihe
+				local inner = math.round(math.sqrt(math.max(0, r * r - (row + 1) * (row + 1))))
+				local first = if row == n then 0 else math.min(half, inner + 1)
+				for x = first, half do
+					local columns: { number } = if x == 0 then { 0 } else { x, -x }
+					for _, sx in columns do
+						local angle = math.deg(math.atan2(sx, -z))
+						local tone, neon = skin(angle, height, layer, noise(sx, layer, z))
+						if tone then
+							local out = Vector3.new(sx, 0, z).Unit * (0.035 + 0.05 * noise(z, sx, layer))
+							v:Box(Vector3.one * G * 0.98, CFrame.new(sx * G + out.X, (layer + 0.5) * G, z * G + out.Z), tone, neon)
+						end
+					end
+				end
+			end
 		end
 	end
 end
 
-function DECOR.Volcano(v, egg)
-	-- glühende Risse zwischen Gesteinsplatten, Krater mit Flamme
-	for index = 0, 8 do
-		local angle = index * 40
-		put(v, surface(angle, 3.4, 0.01) * rot(0, 0, 26), vec(0.2, 0.95, 0.12), egg.Pattern, true)
-		put(v, surface(angle + 7, 5.6, 0.01) * rot(0, 0, -32), vec(0.18, 0.95, 0.12), egg.Accent, true)
-		put(v, surface(angle, 7.7, 0.01) * rot(0, 0, 20), vec(0.16, 0.8, 0.12), egg.Pattern, true)
-		put(v, surface(angle + 26, 4.4 + index % 2 * 2, 0.05) * rot(0, 0, index * 25), vec(0.5, 0.42, 0.18), Color3.fromRGB(48, 36, 42))
-	end
-	for index = 0, 4 do
-		local height = 0.4 + index % 3 * 0.22
-		put(v, CFrame.new(0, 3.5, 0) * rot(0, index * 72, 0) * CFrame.new(0, height / 2, -0.22) * rot(-12, 0, 0), vec(0.22, height, 0.2), if index % 2 == 0 then egg.Accent else egg.Pattern, true)
-	end
+-- Spiegelbildlicher Aufsatz links und rechts
+local function sides(v: S, build: () -> ())
+	v:Mirror(build)
 end
 
-function DECOR.Crystal(v, egg)
-	-- Kristalle brechen durch die Schale
-	for index = 0, 10 do
-		local size = 0.7 + index * 5 % 4 * 0.2
-		local frame = surface(index * 71, 2.4 + index * 0.66, 0) * rot(-52 + index % 3 * 14, 0, 45)
-		local color = if index % 3 == 0 then egg.Accent elseif index % 3 == 1 then egg.Pattern else egg.Pattern:Lerp(egg.Accent, 0.5)
-		put(v, frame, vec(0.24, size, 0.24), color, true, 0.08)
-		put(v, frame * CFrame.new(0, size * 0.6, 0), vec(0.14, size * 0.35, 0.14), WHITE, true)
-	end
-	for _, tilt in { rot(0, 0, 0), rot(0, 0, 24), rot(20, 0, -20) } do
-		put(v, CFrame.new(0, 3.4, 0) * tilt * CFrame.new(0, 0.4, 0), vec(0.26, 0.9, 0.26), egg.Pattern, true, 0.05)
-	end
+local function ring(v: S, name: string, y: number, size: number, tilt: CFrame, color: Color3, big: Color3, spin: number)
+	local at = CFrame.new(0, y * G, 0) * tilt
+	v:Group(name, at, spin)
+	v:Dots(at, size * G, math.floor(size * 5), G * 0.72, color, true, math.floor(size * 5 / 4), big)
+	v:Group()
 end
 
-function DECOR.Cosmos(v, egg)
-	-- Galaxiespirale, Sterne und ein Planetenring
-	for index = 0, 19 do
-		local color = egg.Pattern:Lerp(egg.Accent, index / 19)
-		put(v, surface(index * 29, 2 + index * 0.4, 0.02) * rot(0, 0, 18), vec(0.55, 0.15 + index % 3 * 0.05, 0.08), color, true)
-	end
-	for index = 0, 9 do
-		put(v, surface(index * 83 + 15, 2.4 + index * 0.75, 0.04) * rot(0, 0, 45), vec(0.17, 0.17, 0.1), if index % 2 == 0 then WHITE else Color3.fromRGB(255, 225, 120), true)
-	end
-	v:Group("OrbitPlanet", vec(0, 1.8, 0))
-	v._joint:SetAttribute("Spin", 0.15)
-	for index = 0, 21 do
-		put(v, CFrame.new(0, 1.8, 0) * rot(14, 0, -16) * rot(0, index * 16.36, 0) * CFrame.new(0, 0, -1.85), vec(0.5, 0.06, 0.26), if index % 2 == 0 then egg.Pattern else egg.Accent, true, 0.1)
+-- Kleine Brocken, die um das Ei kreisen
+local function floaters(v: S, count: number, distance: number, colors: { Color3 }, neon: boolean?)
+	local at = CFrame.new(0, 11 * G, 0)
+	v:Group("Floaters", at, 0.06)
+	for index = 1, count do
+		local angle = index / count * math.pi * 2 + noise(index, 1)
+		local r = distance * (0.92 + noise(index, 2) * 0.25)
+		local x, y, z = math.sin(angle) * r, (noise(index, 3) - 0.45) * 13, math.cos(angle) * r
+		local color = colors[index % #colors + 1]
+		v:Box(Vector3.one * G * (1.2 + noise(index, 4) * 1.1), at * CFrame.new(x * G, y * G, z * G) * rot(index * 40, index * 65, 0), color, neon)
+		v:Box(Vector3.one * G * 0.6, at * CFrame.new((x + 1.7) * G, (y + 1.2) * G, z * G), color, neon)
 	end
 	v:Group()
 end
 
--- Unterkante des Eis liegt auf y = 0
-function EggBuilder.Build(eggId: string, scale: number?): Model
-	local egg = Config.Eggs[eggId]
-	local golden = egg.Neon
-	local v = Voxel.new(eggId, scale)
-
-	for index, width in LAYERS do
-		local y = (index - 0.5) * LAYER_HEIGHT
-		-- Verlauf von dunkel (unten) nach hell (oben)
-		local color = egg.Base:Lerp(if index < 5 then DARK else WHITE, math.abs(index - 5) * 0.035)
-		v:Box(vec(width, LAYER_HEIGHT, width * 0.5), vec(0, y, 0), color)
-		v:Box(vec(width * 0.5, LAYER_HEIGHT, width), vec(0, y, 0), color)
-		v:Box(vec(width * 0.82, LAYER_HEIGHT, width * 0.82), vec(0, y, 0), color)
+local function crown(v: S, y: number, size: number, band: Color3, prong: Color3)
+	local at = CFrame.new(0, y * G, 0)
+	v:Group("Crown", at, 0.08)
+	v:Dots(at, size * G, math.floor(size * 6), G, band, true)
+	for index = 0, 6 do
+		local spot = at * rot(0, index / 7 * 360, 0) * CFrame.new(0, 0, -size * G)
+		local tall = if index % 2 == 0 then 4 else 3
+		v:Box(vec(G * 1.3, G * tall, G * 1.3), spot * CFrame.new(0, tall / 2 * G, 0), prong, true)
+		v:Box(Vector3.one * G * 0.8, spot * CFrame.new(0, (tall + 0.9) * G, 0), PALE, true)
 	end
-	DECOR[egg.Zone](v, egg, golden)
+	v:Group()
+end
 
-	if golden then
-		-- Zierband, Krone, kreisender Funkenring und Aura
-		for index = 0, 7 do
-			put(v, surface(index * 45, 1.9, 0.02) * rot(0, 0, 45), vec(0.26, 0.26, 0.12), Color3.fromRGB(255, 245, 190), true)
-			local height = if index % 2 == 0 then 0.5 else 0.3
-			put(v, CFrame.new(0, 3.42, 0) * rot(0, index * 45, 0) * CFrame.new(0, height / 2, -0.52), vec(0.24, height, 0.12), Color3.fromRGB(255, 235, 130), true)
+-- Flügel aus senkrechten Säulen, die nach aussen länger werden
+local function wing(v: S, y: number, color: Color3, dark: Color3, tip: Color3)
+	sides(v, function()
+		for column = 0, 9 do
+			local top = y + column * 0.95 + (if column > 7 then -1 else 0)
+			local long = 3 + math.min(column, 7) * 0.95
+			local x, z = 7.2 + column, 0.5 + column * 0.25
+			v:Box(vec(G, long * G, G), CFrame.new(x * G, (top - long / 2) * G, z * G), if column % 2 == 0 then color else dark)
+			cube(v, x, top, z, shade(color, 0.4))
+			cube(v, x, top - long, z, tip, true)
 		end
-		v:Group("OrbitRing", vec(0, 1.7, 0))
-		v._joint:SetAttribute("Spin", -0.3)
-		for index = 0, 7 do
-			put(v, CFrame.new(0, 1.7, 0) * rot(0, index * 45, 0) * CFrame.new(0, math.sin(index * 1.57) * 0.3, -1.95) * rot(45, 0, 45), vec(0.2, 0.2, 0.2), if index % 2 == 0 then egg.Accent else Color3.fromRGB(255, 240, 160), true)
+	end)
+end
+
+type Theme = { Skin: (Egg) -> Skin, Top: (S, Egg, boolean) -> () }
+local THEMES: { [string]: Theme } = {}
+
+-- Wiese: Rankenmuster, eingerollte Triebe, zwei grosse Blattohren, Gänseblümchen
+THEMES.Meadow = {
+	Skin = function(egg)
+		return function(angle, height, _, dice)
+			local vine = math.sin(math.rad(angle * 3) + height * 11)
+			if vine > 0.82 then
+				return rgb(60, 130, 45)
+			elseif dice > 0.93 then
+				return rgb(255, 250, 235), true
+			elseif dice > 0.8 then
+				return rgb(255, 205, 70)
+			elseif dice < 0.24 then
+				return shade(egg.Base, if dice < 0.12 then -0.22 else 0.28)
+			end
+			return nil
+		end
+	end,
+	Top = function(v, _, rich)
+		local stem, leaf = rgb(70, 150, 50), rgb(125, 225, 70)
+		sides(v, function()
+			limb(v, { vec(3, 18, 0), vec(7, 25, 1), vec(12, 24, 0), vec(11, 18, 0), vec(8, 20, 0) }, 2, 1, function(t)
+				return if t > 0.9 then rgb(255, 245, 160) else stem:Lerp(leaf, t), t > 0.9
+			end)
+			-- Blatt, stufig aus Reihen
+			for row = 0, 8 do
+				local half = math.round(3.1 * math.sin(math.min(1, (row + 1) / 9.5) * math.pi))
+				v:Box(vec((half * 2 + 1) * G, G, G), CFrame.new((8.2 + row * 0.55) * G, (9 + row) * G, -1.6 * G), if row % 3 == 1 then shade(leaf, -0.18) else leaf)
+				cube(v, 8.2 + row * 0.55, 9 + row, -2.4, stem)
+			end
+		end)
+		for index = 0, 4 do
+			local x, z = math.sin(index * 1.257) * 3.4, math.cos(index * 1.257) * 3.4
+			limb(v, { vec(x * 0.6, 20, z * 0.6), vec(x, 24, z), vec(x * 1.4, 25 + index % 2 * 2, z * 1.4) }, 1, 1, function()
+				return stem
+			end)
+			local top = 26 + index % 2 * 2
+			for _, offset in { vec(1, 0, 0), vec(-1, 0, 0), vec(0, 0, 1), vec(0, 0, -1) } do
+				cube(v, x * 1.4 + offset.X, top, z * 1.4 + offset.Z, rgb(255, 250, 240))
+			end
+			cube(v, x * 1.4, top + 0.4, z * 1.4, GOLD, true, 1.2)
+		end
+		floaters(v, if rich then 9 else 6, 12.5, { rgb(150, 235, 90), rgb(255, 230, 110) }, true)
+	end,
+}
+
+-- Kirschblüten: geschwungene Äste mit Blütenwolken, Blütenblätter im Kreis
+THEMES.Sakura = {
+	Skin = function(egg)
+		return function(angle, height, _, dice)
+			if math.abs(math.sin(math.rad(angle * 2.5)) * 0.09 + 0.55 - height) < 0.028 then
+				return egg.Accent, true
+			elseif height > 0.72 and dice > 0.35 then
+				return if dice > 0.7 then egg.Accent:Lerp(egg.Base, 0.4) else rgb(255, 235, 244)
+			elseif dice > 0.88 then
+				return rgb(255, 250, 252)
+			elseif dice < 0.22 then
+				return shade(egg.Base, if dice < 0.12 then -0.16 else 0.35)
+			end
+			return nil
+		end
+	end,
+	Top = function(v, egg, rich)
+		local bark = rgb(95, 55, 60)
+		local pinks = { rgb(255, 150, 195), rgb(255, 205, 225), egg.Accent }
+		local function cloud(x: number, y: number, z: number, size: number)
+			for index = 1, 12 do
+				local a, b = noise(index, x) * math.pi * 2, noise(index, y) * 2 - 1
+				local r = size * math.sqrt(1 - b * b)
+				cube(v, x + math.sin(a) * r, y + b * size * 0.7, z + math.cos(a) * r, pinks[index % 3 + 1], index % 6 == 0, 2)
+			end
+		end
+		sides(v, function()
+			limb(v, { vec(4, 17, 0), vec(11, 19, 0), vec(8, 27, 1), vec(13, 30, 1) }, 3, 1, function(t)
+				return shade(bark, t * 0.15)
+			end)
+			limb(v, { vec(8, 22, 0), vec(12, 22, -3), vec(14, 24, -3) }, 2, 1, function()
+				return bark
+			end)
+			cloud(12, 30, 1, 2.6)
+			cloud(14, 24, -3, 2)
+			cloud(8, 26, 1, 1.7)
+		end)
+		for petal = 0, 4 do -- Blüte auf der Vorderseite
+			local a = petal * 1.257
+			cube(v, math.sin(a) * 2, 9 + math.cos(a) * 2, -8.4, rgb(255, 245, 250), false, 1.9)
+		end
+		cube(v, 0, 9, -8.9, GOLD, true, 1.7)
+		floaters(v, if rich then 12 else 8, 13, pinks, true)
+	end,
+}
+
+-- Wüste: gestreiftes Pharaonentuch, Sonnenscheibe, Türkisbänder
+THEMES.Desert = {
+	Skin = function(egg)
+		return function(angle, height, layer, dice)
+			if layer == 6 or layer == 9 then
+				return if math.floor(angle / 15) % 2 == 0 then rgb(35, 165, 185) else GOLD, false
+			elseif layer == 7 or layer == 8 then
+				return if math.floor((angle + layer * 8) / 16) % 3 == 0 then rgb(255, 120, 40) else rgb(30, 70, 150)
+			elseif dice > 0.9 then
+				return egg.Accent, true
+			elseif dice < 0.3 then
+				return shade(egg.Base, if dice < 0.16 then -0.22 else 0.3)
+			end
+			return if height > 0.86 then GOLD else nil
+		end
+	end,
+	Top = function(v, _, rich)
+		local blue, gold = rgb(35, 85, 175), rgb(250, 185, 50)
+		sides(v, function()
+			for row = 0, 13 do -- Tuch fällt seitlich nach unten
+				local out = 5.5 + math.sin(math.min(1, row / 9) * 1.57) * 4.3
+				local color = if row % 2 == 0 then blue else gold
+				v:Box(vec((3 + row * 0.18) * G, G, 4 * G), CFrame.new(out * G, (20 - row) * G, 1 * G), color)
+			end
+			cube(v, 10, 6, 1, rgb(60, 235, 235), true, 2)
+			limb(v, { vec(3, 21, -2), vec(9, 25, -2), vec(5, 31, -2) }, 2, 1, function(t)
+				return if t > 0.85 then rgb(80, 240, 240) else gold, t > 0.85
+			end)
+		end)
+		limb(v, { vec(0, 20, -5), vec(0, 23, -8), vec(0, 25, -5), vec(0, 27, -8) }, 2, 2, function(t)
+			return if t > 0.92 then rgb(255, 90, 50) else gold, t > 0.92
+		end)
+		v:Group("Sun", CFrame.new(0, 31 * G, 0) * rot(90, 0, 0), 0.06)
+		local at = CFrame.new(0, 31 * G, 0) * rot(90, 0, 0)
+		for index = 0, 3 do
+			v:Box(vec(5.4 * G, G, 5.4 * G), at * rot(0, index * 22.5, 0), rgb(255, 150, 40), true)
+		end
+		for index = 0, 11 do
+			v:Box(vec(G, G, (if index % 2 == 0 then 3 else 1.6) * G), at * rot(0, index * 30, 0) * CFrame.new(0, 0, -5.4 * G), rgb(255, 220, 90), true)
 		end
 		v:Group()
-		local aura = v:Box(vec(2.6, 3.2, 2.6), vec(0, 1.8, 0), egg.Base, { Transparency = 1, Name = "AuraPart" })
-		v:Sparkle(aura, egg.Base, 14)
-		v:Glow(aura, egg.Base, 11, 1.6)
+		if rich then
+			ring(v, "RingB", 9, 13, rot(18, 0, -14), rgb(60, 235, 235), GOLD, -0.05)
+		end
+	end,
+}
+
+-- Süssigkeiten: tropfender Guss, Zuckerstangen-Hörner, Kirsche, Streusel
+THEMES.Candy = {
+	Skin = function(egg)
+		local sprinkles = { rgb(255, 90, 130), rgb(90, 220, 255), rgb(255, 225, 80), rgb(130, 240, 130) }
+		return function(angle, height, layer, dice)
+			local drip = 0.52 + 0.13 * math.sin(math.rad(angle * 5)) + 0.07 * math.sin(math.rad(angle * 9 + 40))
+			if height > drip then
+				return if dice > 0.86 then sprinkles[layer % 4 + 1] else shade(rgb(255, 248, 240), -0.1 * dice), dice > 0.93
+			elseif (math.floor(angle / 20) + math.floor(layer / 3)) % 2 == 0 then
+				return shade(egg.Base, 0.35)
+			end
+			return if dice < 0.2 then shade(egg.Base, -0.14) else nil
+		end
+	end,
+	Top = function(v, _, rich)
+		sides(v, function()
+			limb(v, { vec(4, 17, 1), vec(11, 20, 1), vec(9, 31, 1), vec(17, 30, 1), vec(15, 23, 1) }, 3, 2, function(t)
+				return if math.floor(t * 14) % 2 == 0 then rgb(235, 45, 80) else rgb(255, 250, 250)
+			end)
+		end)
+		for index = 0, 7 do
+			local a = index / 8 * math.pi * 2
+			cube(v, math.sin(a) * 3.4, 21, math.cos(a) * 3.4, rgb(255, 250, 245), false, 3)
+			cube(v, math.sin(a + 0.4) * 1.8, 23, math.cos(a + 0.4) * 1.8, rgb(255, 215, 232), false, 2.4)
+		end
+		cube(v, 0, 25, 0, rgb(225, 25, 60), false, 3.4)
+		cube(v, -1, 26, -1, rgb(255, 190, 200), true, 1)
+		limb(v, { vec(0, 26, 0), vec(1, 30, 0), vec(4, 31, 0) }, 1, 1, function()
+			return rgb(70, 170, 60)
+		end)
+		floaters(v, if rich then 12 else 8, 13, { rgb(90, 220, 255), rgb(255, 225, 80), rgb(255, 110, 160), rgb(130, 240, 130) }, true)
+	end,
+}
+
+-- Schnee: gestaffelte Eiszacken wie ein Kragen, schwebende Schneeflocke
+THEMES.Snow = {
+	Skin = function(egg)
+		return function(angle, height, _, dice)
+			local frost = 0.6 + 0.12 * math.sin(math.rad(angle * 4)) + 0.05 * math.sin(math.rad(angle * 11))
+			if height > frost then
+				return shade(rgb(235, 246, 255), -0.12 * dice)
+			elseif math.abs(math.sin(math.rad(angle * 3) - height * 9)) < 0.07 then
+				return rgb(90, 225, 255), true
+			elseif dice < 0.3 then
+				return egg.Base:Lerp(egg.Accent, 0.2 + dice * 1.6)
+			end
+			return nil
+		end
+	end,
+	Top = function(v, _, rich)
+		local ice = { rgb(120, 205, 255), rgb(185, 235, 255), rgb(70, 150, 240) }
+		for index = 0, 9 do
+			local a = index / 10 * math.pi * 2
+			local tall = if index % 2 == 0 then (if rich then 13 else 11) else 7
+			local x, z = math.sin(a), math.cos(a)
+			limb(v, { vec(x * 5, 16, z * 5), vec(x * 8.5, 18, z * 8.5), vec(x * 9, 16 + tall, z * 9) }, 3, 1, function(t)
+				return if t > 0.85 then rgb(200, 250, 255) else ice[index % 3 + 1]:Lerp(ice[2], t), t > 0.85
+			end)
+		end
+		local at = CFrame.new(0, 30 * G, 0) * rot(90, 0, 0)
+		v:Group("Flake", at, 0.08)
+		for index = 0, 5 do
+			local arm = at * rot(0, index * 60, 0)
+			v:Box(vec(G, G, 6 * G), arm * CFrame.new(0, 0, -3.5 * G), rgb(150, 235, 255), true)
+			for _, side in { -1, 1 } do
+				v:Box(vec(G * 0.8, G * 0.8, 2.4 * G), arm * CFrame.new(side * G, 0, -5 * G) * rot(0, side * -45, 0), rgb(235, 252, 255), true)
+			end
+		end
+		v:Group()
+		floaters(v, if rich then 10 else 7, 13, { rgb(210, 245, 255), rgb(90, 200, 255) }, true)
+	end,
+}
+
+-- Riff: Korallengeweih, Flossenfächer, Luftblasen
+THEMES.Reef = {
+	Skin = function(egg)
+		return function(angle, height, layer, dice)
+			local wave = math.sin(math.rad(angle * 4)) * 0.045
+			local band = (height + wave) * 7
+			if band % 1 < 0.2 then
+				return rgb(110, 245, 235), layer % 2 == 0
+			elseif math.floor(band) % 2 == 0 then
+				return if dice > 0.3 then rgb(20, 90, 185) else nil
+			elseif dice > 0.9 then
+				return egg.Accent, true
+			end
+			return if dice < 0.25 then shade(egg.Base, 0.25) else nil
+		end
+	end,
+	Top = function(v, _, rich)
+		local coral, tip = rgb(255, 95, 105), rgb(255, 205, 150)
+		local function paint(t: number): (Color3, boolean?)
+			return if t > 0.88 then tip else coral:Lerp(rgb(255, 150, 90), t), t > 0.88
+		end
+		sides(v, function()
+			limb(v, { vec(3, 18, 0), vec(9, 22, 0), vec(8, 32, 0) }, 3, 1, paint)
+			limb(v, { vec(7, 23, 0), vec(13, 24, 0), vec(14, 30, 0) }, 2, 1, paint)
+			limb(v, { vec(8, 27, 0), vec(5, 29, 0), vec(4, 33, 0) }, 1, 1, paint)
+			limb(v, { vec(12, 25, 0), vec(15, 24, -2), vec(17, 27, -2) }, 1, 1, paint)
+			for index = 0, 6 do -- Flosse
+				local long = 7 - math.abs(index - 3) * 0.7
+				limb(v, { vec(7.4, 7 + index, 0), vec(8 + long, 4 + index * 2.1, 2) }, 1, 1, function(t)
+					return if t > 0.85 then rgb(255, 225, 120) elseif index % 2 == 0 then rgb(30, 190, 210) else rgb(20, 120, 200), t > 0.85
+				end)
+			end
+		end)
+		limb(v, { vec(0, 20, 1), vec(1, 26, 2), vec(-1, 29, 1) }, 2, 1, paint)
+		for arm = 0, 4 do -- Seestern
+			local a = arm * 1.257
+			limb(v, { vec(0, 9, -8.4), vec(math.sin(a) * 3.4, 9 + math.cos(a) * 3.4, -8.4) }, 2, 1, function()
+				return rgb(255, 205, 80)
+			end)
+		end
+		floaters(v, if rich then 12 else 8, 13, { rgb(190, 250, 255), rgb(100, 220, 255) }, true)
+	end,
+}
+
+-- Vulkan: verkrustete Platten, Lavarisse, schwere Hörner, Flamme im Krater
+THEMES.Volcano = {
+	Skin = function(egg)
+		return function(angle, height, layer, dice)
+			local crack = math.sin(math.rad(angle * 3) + math.sin(height * 14) * 1.3) * math.sin(height * 13 + math.rad(angle * 2))
+			if math.abs(crack) < 0.09 then
+				return if dice > 0.5 then rgb(255, 95, 20) else rgb(255, 165, 35), true
+			elseif height < 0.14 then
+				return rgb(255, 80, 20), dice > 0.6
+			elseif dice < 0.5 then
+				return shade(egg.Base, if (layer + math.floor(dice * 10)) % 2 == 0 then -0.35 else 0.14)
+			end
+			return nil
+		end
+	end,
+	Top = function(v, _, rich)
+		local rock = rgb(62, 46, 52)
+		sides(v, function()
+			limb(v, { vec(5, 15, 0), vec(17, 14, 0), vec(17, 25, -1), vec(10, if rich then 34 else 31, -3) }, 5, 1, function(t)
+				return if t > 0.8 then rgb(255, 170, 40) elseif math.floor(t * 16) % 4 == 3 then rgb(255, 90, 20) else shade(rock, 0.12 * (math.floor(t * 16) % 2)), t > 0.8 or math.floor(t * 16) % 4 == 3
+			end)
+			limb(v, { vec(6, 9, -2), vec(12, 8, -4), vec(13, 13, -5) }, 3, 1, function(t)
+				return if t > 0.75 then rgb(255, 140, 30) else rock, t > 0.75
+			end)
+		end)
+		for index = 0, 9 do
+			local a = index / 10 * math.pi * 2
+			cube(v, math.sin(a) * 4, 20 + index % 2, math.cos(a) * 4, shade(rock, -0.2 * (index % 2)), false, 3)
+		end
+		for index = 0, 12 do
+			local t = index / 12
+			cube(v, (noise(index, 7) - 0.5) * 5 * (1 - t), 21 + t * 8, (noise(index, 8) - 0.5) * 5 * (1 - t), rgb(255, 80, 15):Lerp(rgb(255, 225, 90), t), true, 3 - t * 2)
+		end
+		floaters(v, if rich then 10 else 6, 14, { rock, rgb(255, 120, 30) }, nil)
+		if rich then
+			ring(v, "RingB", 10, 14, rot(16, 0, 12), rgb(255, 80, 20), rgb(255, 190, 50), -0.06)
+		end
+	end,
+}
+
+-- Pilzwald: breiter Hut mit leuchtenden Lamellen, kleine Pilze, Sporen
+THEMES.Mushroom = {
+	Skin = function(egg)
+		return function(angle, height, _, dice)
+			if height < 0.24 + 0.09 * math.sin(math.rad(angle * 5)) then
+				return if dice > 0.5 then rgb(60, 120, 80) else rgb(40, 85, 70)
+			elseif dice > 0.9 then
+				return egg.Accent, true
+			elseif dice < 0.35 then
+				return shade(egg.Base, if dice < 0.17 then -0.3 else 0.25)
+			end
+			return nil
+		end
+	end,
+	Top = function(v, egg, rich)
+		local red, glow = rgb(215, 40, 90), egg.Accent
+		local function cap(x: number, y: number, z: number, size: number, color: Color3)
+			for layer = 0, math.ceil(size * 0.75) do
+				local r = size * math.sqrt(1 - (layer / (size * 0.85)) ^ 2 * 0.9)
+				if r ~= r or r < 0.6 then
+					break
+				end
+				local tone = shade(color, layer * 0.035 - 0.08)
+				for _, factor in { 0.4, 0.72, 0.93 } do
+					v:Box(vec(r * 2 * factor * G, G + factor * 0.01, r * 2 * math.sqrt(1 - factor * factor * 0.86) * G), CFrame.new(x * G, (y + layer) * G, z * G), tone)
+				end
+			end
+		end
+		cap(0, 17, 0, if rich then 13 else 11.5, red)
+		for index = 0, 23 do -- Lamellen
+			local at = CFrame.new(0, 16.3 * G, 0) * rot(0, index * 15, 0)
+			v:Box(vec(0.6 * G, 0.6 * G, 4 * G), at * CFrame.new(0, 0, -8.2 * G), if index % 2 == 0 then glow else shade(red, 0.6), index % 2 == 0)
+		end
+		for index = 0, 13 do -- Tupfen auf dem Hut
+			local a = index * 2.4
+			local r = 3 + index % 4 * 2.3
+			local y = 17 + math.sqrt(math.max(0, 1 - (r / 11.5) ^ 2)) * 9.2
+			cube(v, math.sin(a) * r, y, math.cos(a) * r, rgb(255, 240, 235), index % 5 == 0, 2.2)
+		end
+		for index = 0, 3 do -- kleine Pilze am Rand
+			local a = 0.5 + index * 1.7
+			local x, z = math.sin(a) * 8.5, -math.cos(a) * 8.5
+			v:Box(vec(1.4 * G, 4 * G, 1.4 * G), CFrame.new(x * G, 5 * G, z * G), rgb(240, 225, 215))
+			cap(x, 7 + index % 2, z, 2.8, if index % 2 == 0 then rgb(40, 200, 180) else rgb(170, 80, 230))
+		end
+		floaters(v, if rich then 12 else 8, 14, { glow, rgb(200, 130, 255) }, true)
+	end,
+}
+
+-- Kristall: ein Strauss grosser Prismen, helle Adern, schwebende Splitter
+THEMES.Crystal = {
+	Skin = function(egg)
+		return function(angle, height, layer, dice)
+			local facet = math.floor((angle + layer * 7) / 24) + math.floor(layer / 4)
+			if math.abs(math.sin(math.rad(angle * 2.5) + height * 8)) < 0.05 then
+				return egg.Pattern, true
+			elseif facet % 3 == 0 then
+				return shade(egg.Base, -0.3)
+			elseif facet % 3 == 1 and dice > 0.35 then
+				return shade(egg.Base, 0.28)
+			end
+			if dice > 0.93 then
+				return rgb(255, 235, 255), true
+			end
+			return nil
+		end
+	end,
+	Top = function(v, egg, rich)
+		local tones = { egg.Base, egg.Pattern, egg.Accent, shade(egg.Base, -0.25) }
+		for index = 0, 10 do
+			local a = index * 2.4
+			local lean = if index == 0 then 0 else 18 + index * 5
+			local tall = (if index == 0 then 15 else 14 - index * 0.75) * (if rich then 1.15 else 1)
+			local at = CFrame.new(0, 14 * G, 0) * CFrame.Angles(0, a, 0) * rot(-lean, 0, 0)
+			local color = tones[index % 4 + 1]
+			for _, turn in { 0, 45 } do
+				v:Box(vec(2.6 * G, tall * G, 2.6 * G), at * CFrame.new(0, tall / 2 * G, 0) * rot(0, turn, 0), if turn == 0 then color else shade(color, 0.18))
+				v:Box(vec(1.7 * G, 2 * G, 1.7 * G), at * CFrame.new(0, (tall + 0.7) * G, 0) * rot(0, turn, 0), shade(color, 0.45))
+			end
+			v:Box(vec(0.9 * G, 1.8 * G, 0.9 * G), at * CFrame.new(0, (tall + 2.3) * G, 0), shade(color, 0.7), true)
+		end
+		wing(v, 13, egg.Pattern, shade(egg.Pattern, -0.25), egg.Accent)
+		floaters(v, if rich then 10 else 7, 13, { egg.Pattern, egg.Accent }, true)
+	end,
+}
+
+-- Kosmos: Sternenhimmel, leuchtendes Auge, Planetenringe, Strahlenhörner
+THEMES.Cosmos = {
+	Skin = function(egg)
+		return function(angle, height, _, dice)
+			local swirl = math.sin(math.rad(angle * 2) + height * 10)
+			local front = math.sqrt((angle / 34) ^ 2 + ((height - 0.45) / 0.17) ^ 2)
+			if front < 0.42 then
+				return rgb(255, 255, 255), true
+			elseif front < 0.85 then
+				return egg.Accent, true
+			elseif front < 1.15 then
+				return rgb(10, 6, 24)
+			elseif dice > 0.94 then
+				return rgb(255, 245, 200), true
+			elseif swirl > 0.72 then
+				return if dice > 0.5 then rgb(200, 70, 220) else rgb(125, 60, 230)
+			elseif dice < 0.3 then
+				return rgb(24, 14, 62)
+			end
+			return nil
+		end
+	end,
+	Top = function(v, egg, rich)
+		local purple = rgb(110, 60, 230)
+		sides(v, function()
+			limb(v, { vec(4, 18, 1), vec(12, 20, 1), vec(9, 29, 1), vec(14, if rich then 36 else 33, 1) }, 4, 1, function(t)
+				return if t > 0.7 then egg.Accent else rgb(45, 28, 105):Lerp(purple, t * 1.3), t > 0.7
+			end)
+			limb(v, { vec(3, 20, 3), vec(6, 25, 5), vec(4, 30, 6) }, 2, 1, function(t)
+				return if t > 0.7 then rgb(255, 130, 240) else purple, t > 0.7
+			end)
+			limb(v, { vec(7, 10, 0), vec(13, 11, 1), vec(15, 17, 1) }, 3, 1, function(t)
+				return if t > 0.75 then egg.Accent else rgb(60, 35, 140), t > 0.75
+			end)
+		end)
+		ring(v, "RingB", 11, 13, rot(20, 0, -18), egg.Accent, rgb(255, 130, 240), -0.05)
+		v:Group("Planet", CFrame.new(0, 11 * G, 0) * rot(0, 0, 14), 0.1)
+		local at = CFrame.new(0, 11 * G, 0) * rot(0, 0, 14) * CFrame.new(0, 0, -16 * G)
+		for _, turn in { 0, 45 } do
+			v:Box(vec(3 * G, 3 * G, 3 * G), at * rot(0, turn, 0), rgb(255, 160, 80))
+		end
+		v:Dots(at * rot(25, 0, 20), 3.4 * G, 16, 0.6 * G, rgb(255, 235, 170), true)
+		v:Group()
+		floaters(v, if rich then 12 else 8, 14, { rgb(255, 245, 200), egg.Accent }, true)
+	end,
+}
+
+-- Höhe der schwebenden Krone, knapp über dem Aufsatz (in Würfeln)
+local CROWN: { [string]: number } = { Meadow = 31, Sakura = 32, Desert = 39, Candy = 34, Reef = 36, Mushroom = 31, Volcano = 34 }
+
+-- Fertige Figur bei Massstab 1; Unterkante des Eis liegt auf y = 0
+function EggBuilder.Sculpt(eggId: string): S
+	local egg = Config.Eggs[eggId] :: Egg
+	local theme = THEMES[egg.Zone]
+	local v = Sculpt.new()
+	local skin = theme.Skin(egg)
+	if egg.Neon then
+		-- Gold ersetzt die Grundfarbe, die Verzierung der Welt bleibt zu etwa einem Drittel erhalten
+		shell(v, GOLD, function(angle, height, layer, dice)
+			local color, neon = skin(angle, height, layer, dice)
+			if color and (neon or noise(layer, angle, 3) > 0.66) then
+				return color, neon
+			elseif dice > 0.9 then
+				return PALE, true
+			elseif dice < 0.34 then
+				return if dice < 0.17 then DEEP_GOLD else rgb(255, 222, 95)
+			end
+			return nil
+		end)
+	else
+		shell(v, egg.Base, skin)
 	end
-	return v.Model
+	theme.Top(v, egg, egg.Neon)
+	if egg.Neon then
+		crown(v, CROWN[egg.Zone] or 38, 5, GOLD, if egg.Zone == "Desert" then rgb(60, 235, 235) else egg.Accent)
+		ring(v, "RingA", 8, 12, rot(-14, 0, 9), PALE, egg.Accent, 0.07)
+	end
+	return v
+end
+
+function EggBuilder.Build(eggId: string, scale: number?): Model
+	local egg = Config.Eggs[eggId]
+	local size = scale or 1
+	local model = Creature.Build(eggId, function()
+		return EggBuilder.Sculpt(eggId)
+	end, size, 230)
+	if egg.Neon then
+		Creature.Aura(model, Vector3.new(0, 1.8, 0) * size, 3 * size, egg.Accent, 14, 11, 1.6)
+	end
+	return model
 end
 
 return EggBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="9">
+        <Item class="ModuleScript" referent="10">
           <Properties>
             <string name="Name">PetBuilder</string>
             <string name="Source"><![CDATA[--!strict
--- Baut Pets aus Voxel-Körperplänen. Blickrichtung -Z, Füße auf y = 0.
--- Animierbare Gelenke: Head, Tail, WingL, WingR, LegFL, LegFR, LegBL, LegBR, ArmL, ArmR
+-- Pets als fein gebaute Fabelwesen: Federschichten, Schuppenplatten, Stacheln, Krallen, Leuchtadern.
+-- Jeder Plan ist ein Körperbau; Farben, Features und Seltenheit machen daraus die einzelnen Pets.
 local Config = require(script.Parent.Parent.Config)
-local Voxel = require(script.Parent.Voxel)
+local Creature = require(script.Parent.Creature)
+local Sculpt = require(script.Parent.Sculpt)
 
-type V = Voxel.Voxel
+type S = Sculpt.Sculpt
 type Pet = typeof(Config.Pets.Bunny)
+type Look = { P: Color3, S: Color3, A: Color3, Dark: Color3, Light: Color3, Tier: number, Glow: boolean, F: { [string]: any } }
 
 local PetBuilder = {}
 
-local DARK = Color3.fromRGB(25, 22, 32)
-local WHITE = Color3.fromRGB(255, 255, 255)
-local vec = Vector3.new
-local deg = math.rad
+local vec, rgb = Vector3.new, Color3.fromRGB
+local shade, rot, along, noise = Sculpt.Shade, Sculpt.Rot, Sculpt.Along, Sculpt.Noise
+local BONE, INK, MOUTH = rgb(255, 246, 222), rgb(18, 13, 26), rgb(150, 25, 45)
 
-local function shade(color: Color3, amount: number): Color3
-	return if amount < 0 then color:Lerp(DARK, -amount) else color:Lerp(WHITE, amount)
+local function at(x: number, y: number, z: number): CFrame
+	return CFrame.new(x, y, z)
 end
 
-local function rot(x: number, y: number, z: number): CFrame
-	return CFrame.Angles(deg(x), deg(y), deg(z))
-end
+------------------------------------------------------------------- Bausteine
 
--- Grosse Augen: Lidrand, farbige Iris, zwei Glanzpunkte
-local function eyes(v: V, x: number, y: number, z: number, size: number, iris: Color3, neon: boolean)
-	v:Pair(vec(size * 1.2, size * 1.6, 0.1), vec(x, y, z + 0.02), DARK)
-	v:Pair(vec(size * 0.8, size * 0.62, 0.06), vec(x, y - size * 0.36, z - 0.05), iris, { Neon = neon })
-	v:Pair(vec(size * 0.5, size * 0.5, 0.06), vec(x - size * 0.18, y + size * 0.4, z - 0.06), WHITE)
-	v:Pair(vec(size * 0.22, size * 0.22, 0.06), vec(x + size * 0.28, y - size * 0.18, z - 0.08), WHITE)
-end
-
--- Fellbüschel: schräg stehende kleine Voxel, gespiegelt
-local function tufts(v: V, points: { Vector3 }, color: Color3, size: number)
-	for index, point in points do
-		v:Pair(vec(size, size * 1.7, size), point, color, { Rotation = rot(18, 0, -22 - index % 2 * 14) })
-	end
-end
-
-local function wings(v: V, pivot: Vector3, reach: number, membrane: Color3, bone: Color3, tip: Color3, neon: boolean, feathered: boolean)
+-- Grimmiges Leuchtauge auf beiden Seiten, Blick nach vorn
+local function eyes(v: S, frame: CFrame, x: number, size: number, look: Look, lid: Color3)
+	v.Keep = true
 	for _, side in { -1, 1 } do
-		v:Group(if side == -1 then "WingL" else "WingR", vec(pivot.X * side, pivot.Y, pivot.Z))
-		local count = 5
-		for index = 1, count do
-			local fraction = index / count
-			local x = (pivot.X + reach * (index - 0.5) / count) * side
-			local y = pivot.Y + math.sin(fraction * math.pi * 0.75) * reach * 0.42
-			local depth = if feathered then 1.2 + fraction * 1.5 else 2.7 - fraction * 1.3
-			local width = reach / count + 0.04
-			v:Box(vec(width, 0.34, 0.4), vec(x, y + 0.08, pivot.Z), bone)
-			v:Box(vec(width, 0.16, depth), vec(x, y, pivot.Z + 0.2 + depth / 2), membrane)
-			-- leuchtende Hinterkante / Federspitzen
-			v:Box(vec(width * 0.72, 0.18, 0.45), vec(x, y, pivot.Z + 0.35 + depth), tip, { Neon = neon })
-		end
-		v:Box(vec(0.3, 0.75, 0.3), vec((pivot.X + reach) * side, pivot.Y + reach * 0.36, pivot.Z), tip, { Neon = neon })
+		local eye = frame * at(x * side, 0, 0)
+		v:Box(vec(size * 1.35, size * 1.15, 0.12), eye, INK)
+		v:Box(vec(size, size * 0.8, 0.14), eye * at(0, -size * 0.04, -0.03), look.A, true)
+		v:Box(vec(size * 0.3, size * 0.8, 0.14), eye * at(-side * size * 0.12, -size * 0.04, -0.06), INK)
+		v:Box(vec(size * 0.22, size * 0.22, 0.14), eye * at(side * size * 0.22, size * 0.16, -0.08), Color3.new(1, 1, 1), true)
 	end
-	v:Group()
+	v.Keep = false
+	for _, side in { -1, 1 } do
+		v:Box(vec(size * 1.7, size * 0.42, 0.34), frame * at(x * side, size * 0.62, -0.06) * rot(0, 0, side * 17), lid)
+	end
 end
 
-local function crystals(v: V, positions: { Vector3 }, color: Color3, neon: boolean)
-	for index, position in positions do
-		local tilt = rot(12 * (index % 3 - 1), 45, 14 * (index % 2 * 2 - 1))
-		v:Box(vec(0.32, 1.05, 0.32), position, color, { Neon = neon, Rotation = tilt })
-		v:Box(vec(0.2, 0.55, 0.2), position + vec(0.3, -0.2, 0.15), shade(color, 0.4), { Neon = neon, Rotation = tilt })
+-- Drei Krallen vorn an der Pfote
+local function claws(v: S, x: number, z: number, width: number, color: Color3)
+	for index = -1, 1 do
+		v:Spike(at(x + index * width * 0.34, 0.16, z) * rot(-112, 0, 0), 0.42, 0.2, color, BONE)
 	end
+end
+
+-- Edelstein in gefasstem Rahmen, Vorderseite -Z
+local function gem(v: S, frame: CFrame, size: number, metal: Color3, stone: Color3)
+	local diamond = frame * rot(0, 0, 45)
+	v:Box(vec(size, size, 0.14), diamond, metal)
+	v:Box(vec(size * 0.72, size * 0.72, 0.16), diamond * at(0, 0, -0.04), shade(metal, -0.45))
+	v:Box(vec(size * 0.52, size * 0.52, 0.2), diamond * at(0, 0, -0.07), stone, true)
+	v:Box(vec(size * 0.18, size * 0.18, 0.2), diamond * at(-size * 0.06, size * 0.1, -0.11), shade(stone, 0.75), true)
+	for index = 0, 3 do
+		v:Spike(frame * rot(0, 0, index * 90) * at(0, size * 0.62, 0), size * 0.42, size * 0.24, metal, shade(metal, 0.4))
+	end
+end
+
+local function crystals(v: S, spots: { CFrame }, size: number, color: Color3)
+	for index, spot in spots do
+		local tall = size * (0.8 + noise(index, 5) * 0.5)
+		v:Box(vec(size * 0.34, tall, size * 0.34), spot * at(0, tall / 2, 0) * rot(0, 45, 0), shade(color, 0.12))
+		v:Spike(spot * at(0, tall, 0), size * 0.5, size * 0.34, shade(color, 0.35), shade(color, 0.6), true)
+		v:Spike(spot * rot(24, index * 70, 18), tall * 0.75, size * 0.22, color, shade(color, 0.5), true)
+	end
+end
+
+-- Schicht kleiner Fell- oder Federplättchen rund um eine Achse (Y von `frame`), Spitzen zeigen nach unten
+local function ruff(v: S, frame: CFrame, radiusX: number, radiusZ: number, count: number, length: number, color: Color3, tip: Color3, flare: number, neon: boolean?)
+	for index = 0, count - 1 do
+		local angle = index / count * math.pi * 2
+		local spot = frame * at(math.sin(angle) * radiusX, 0, -math.cos(angle) * radiusZ) * CFrame.Angles(0, -angle, 0) * rot(180 - flare, 0, 0)
+		local long = length * (0.85 + noise(index, count) * 0.3)
+		local width = math.max(radiusX, radiusZ) * 6.6 / count
+		v:Box(vec(width, long * 0.65, 0.16), spot * at(0, long * 0.32, 0), if index % 2 == 0 then color else shade(color, -0.12))
+		v:Box(vec(width * 0.62, long * 0.42, 0.14), spot * at(0, long * 0.78, 0), tip, neon and index % 2 == 0)
+	end
+end
+
+-- Schwanz: Kurve aus dünner werdenden Gliedern mit Stacheln oder Fellbüscheln
+local function tail(v: S, points: { Vector3 }, count: number, thick: number, thin: number, color: (index: number) -> Color3, spikes: Color3?, neon: boolean, belly: Color3?)
+	v:Path(points, count, function(frame, t, index, length)
+		local width = thick + (thin - thick) * t
+		v:Box(vec(width, length * 1.25, width), frame, color(index))
+		v:Box(vec(width * 0.7, length * 1.1, width * 1.18), frame, shade(color(index), 0.08))
+		if belly then
+			v:Box(vec(width * 0.6, length * 0.8, 0.12), frame * at(0, 0, -width * 0.55), belly)
+		end
+		if spikes and index % 2 == 1 then
+			local top = frame:VectorToObjectSpace(vec(0, 1, 0))
+			local out = (top - vec(0, top.Y, 0))
+			local direction = if out.Magnitude > 0.05 then frame:VectorToWorldSpace(out.Unit) else vec(0, 1, 0)
+			v:Spike(along(frame.Position + direction * width * 0.45, direction), width * 0.75 + 0.15, width * 0.45, spikes, shade(spikes, 0.35), neon)
+		end
+	end)
 end
 
 ------------------------------------------------------------------- Vierbeiner
 
-local function quad(v: V, pet: Pet, neon: boolean)
-	local f = pet.Features
-	local p, s, a = pet.Primary, pet.Secondary, pet.Accent
-	local leg = if f.Tall then 1.7 else 1.05
-	local bodyY = leg + 0.75
-
-	-- Rumpf
-	v:Soft(vec(2.0, 1.6, 3.0), vec(0, bodyY, 0.1), p, 0.2)
-	v:Box(vec(1.6, 0.2, 2.5), vec(0, bodyY + 0.8, 0.1), shade(p, -0.14))
-	v:Box(vec(1.5, 0.22, 2.4), vec(0, bodyY - 0.8, 0.1), s)
-	v:Box(vec(1.4, 1.15, 0.2), vec(0, bodyY - 0.12, -1.44), s)
-	v:Box(vec(1.0, 0.4, 0.2), vec(0, bodyY - 0.5, -1.52), shade(s, 0.35))
-	v:Box(vec(0.6, 0.4, 0.2), vec(0, bodyY + 0.2, -1.52), shade(s, 0.35))
-	tufts(v, { vec(1.0, bodyY - 0.55, -0.5), vec(1.0, bodyY - 0.6, 0.2), vec(1.0, bodyY - 0.55, 0.9) }, shade(p, -0.16), 0.26)
-	for index = 0, 2 do
-		v:Box(vec(0.42, 0.24, 0.42), vec(0, bodyY + 0.9, -0.6 + index * 0.75), shade(p, -0.24), { Rotation = rot(0, 45, 0) })
-	end
-
-	-- Beine
-	for _, info in { { "LegFL", -0.62, -0.95 }, { "LegFR", 0.62, -0.95 }, { "LegBL", -0.62, 1.1 }, { "LegBR", 0.62, 1.1 } } :: { { any } } do
-		local name, x, z = info[1], info[2], info[3]
-		v:Group(name, vec(x, leg, z))
-		v:Box(vec(0.58, leg - 0.2, 0.62), vec(x, 0.2 + (leg - 0.2) / 2, z), shade(p, -0.08))
-		v:Box(vec(0.7, 0.36, 0.82), vec(x, 0.18, z - 0.06), s)
-		v:Box(vec(0.66, 0.16, 0.7), vec(x, 0.46, z), shade(s, -0.15))
-		for _, toe in { -0.2, 0, 0.2 } do
-			v:Box(vec(0.13, 0.17, 0.1), vec(x + toe, 0.12, z - 0.48), shade(s, -0.4))
+local function quadTail(v: S, look: Look)
+	local style = look.F.Tail
+	v:Group("Tail", at(0, 2.7, 1.7))
+	if style == "Puff" then
+		for index = 0, 9 do
+			local a = index * 2.4
+			v:Feather(at(0, 2.9, 1.7) * rot(62, 0, 0) * CFrame.Angles(0, a, 0) * rot(-(12 + index * 6), 0, 0), 1.0, 0.46, look.S, look.Light)
 		end
-	end
-	v:Group()
-
-	-- Mähne: drei Lagen Fellzacken rund um den Hals, dazu ein Brustlatz
-	if f.Mane then
-		local center = vec(0, bodyY + 0.62, -1.0)
-		for layer = 0, 2 do
-			local count, radius = 12 - layer * 2, 1.34 - layer * 0.2
-			local color = if layer == 0 then shade(p, -0.28) elseif layer == 1 then shade(p, 0.12) else shade(s, 0.1)
-			for index = 0, count - 1 do
-				local turn = rot(0, 0, (index + layer % 2 * 0.5) * 360 / count)
-				local spot = CFrame.new(center + vec(0, 0, 0.55 - layer * 0.5)) * turn * CFrame.new(0, radius, 0) * rot(42 - layer * 6, 0, 0)
-				v:Box(vec(0.62, 1.25 - layer * 0.18, 0.4), spot.Position, color, { Rotation = spot.Rotation })
-			end
-		end
-		for index = 0, 2 do
-			local size = 1.0 - index * 0.24
-			v:Box(vec(size, size, 0.3), vec(0, bodyY - 0.05 - index * 0.38, -1.62 + index * 0.08), shade(s, 0.35 - index * 0.12), { Rotation = rot(0, 0, 45) })
-		end
-	end
-
-	-- Kopf
-	local headY = bodyY + (if f.Tall then 1.7 else 1.15)
-	local headZ = -1.75
-	if f.Tall then
-		v:Box(vec(0.95, 1.6, 0.95), vec(0, bodyY + 0.8, -1.2), p, { Rotation = rot(-14, 0, 0) })
-	end
-	v:Group("Head", vec(0, headY - 0.5, headZ + 0.6))
-	v:Soft(vec(2.1, 1.75, 1.7), vec(0, headY + 0.03, headZ), p, 0.2)
-	tufts(v, { vec(1.02, headY - 0.45, headZ + 0.1), vec(1.04, headY - 0.1, headZ + 0.35) }, s, 0.28)
-	v:Box(vec(0.3, 0.5, 0.3), vec(0, headY + 1.0, headZ - 0.35), shade(p, -0.2), { Rotation = rot(24, 0, 0) })
-	v:Box(vec(1.5, 0.2, 1.2), vec(0, headY + 0.86, headZ + 0.05), shade(p, -0.14))
-	v:Box(vec(1.0, 0.68, 0.6), vec(0, headY - 0.36, headZ - 0.98), s)
-	v:Box(vec(0.38, 0.24, 0.16), vec(0, headY - 0.1, headZ - 1.3), DARK)
-	v:Box(vec(0.12, 0.08, 0.05), vec(-0.08, headY - 0.05, headZ - 1.39), WHITE)
-	v:Box(vec(0.07, 0.2, 0.06), vec(0, headY - 0.33, headZ - 1.29), DARK)
-	v:Pair(vec(0.28, 0.08, 0.06), vec(0.16, headY - 0.46, headZ - 1.29), DARK)
-	v:Pair(vec(0.36, 0.2, 0.08), vec(0.76, headY - 0.2, headZ - 0.86), Color3.fromRGB(255, 150, 160):Lerp(p, 0.35))
-	v:Pair(vec(0.42, 0.5, 0.16), vec(0.8, headY - 0.38, headZ - 0.76), s)
-	eyes(v, 0.56, headY + 0.24, headZ - 0.87, 0.36, a, neon)
-	if f.Mane then
-		v:Pair(vec(0.72, 0.24, 0.16), vec(0.56, headY + 0.56, headZ - 0.94), shade(p, -0.45), { Rotation = rot(0, 0, 20) })
-		v:Pair(vec(0.14, 0.26, 0.12), vec(0.3, headY - 0.74, headZ - 1.2), WHITE)
-	end
-
-	if f.Ears == "Long" then
-		v:Pair(vec(0.44, 1.7, 0.34), vec(0.45, headY + 1.55, headZ + 0.1), p, { Rotation = rot(8, 0, -7) })
-		v:Pair(vec(0.22, 1.25, 0.08), vec(0.45, headY + 1.5, headZ - 0.1), a, { Rotation = rot(8, 0, -7) })
-	elseif f.Ears ~= "None" then
-		v:Pair(vec(0.62, 0.55, 0.36), vec(0.6, headY + 1.05, headZ + 0.1), p)
-		v:Pair(vec(0.36, 0.45, 0.3), vec(0.66, headY + 1.45, headZ + 0.1), shade(p, -0.2))
-		v:Pair(vec(0.3, 0.42, 0.08), vec(0.6, headY + 1.05, headZ - 0.12), if neon then s else a)
-	end
-	if f.Marks then
-		v:Box(vec(0.26, 0.5, 0.1), vec(0, headY + 0.52, headZ - 0.88), a, { Neon = neon })
-		v:Pair(vec(0.34, 0.14, 0.1), vec(0.74, headY + 0.66, headZ - 0.88), a, { Neon = neon })
-	end
-	if f.Horn then
-		-- gedrehtes Einhorn
-		for index = 0, 4 do
-			local size = 0.5 - index * 0.09
-			v:Box(vec(size, 0.36, size), vec(0, headY + 1.05 + index * 0.32, headZ - 0.5 - index * 0.1), if index % 2 == 0 then a else shade(a, 0.6), { Neon = true, Rotation = rot(-16, index * 24, 0) })
-		end
-	end
-	if f.Cap then
-		-- Pilzhut mit Punkten
-		for layer = 0, 3 do
-			local width = 3 - layer * 0.62
-			local color = if layer == 0 then shade(a, -0.2) else shade(a, (layer - 1) * 0.08)
-			v:Box(vec(width, 0.36, width * 0.7), vec(0, headY + 1.05 + layer * 0.34, headZ + 0.1), color)
-			v:Box(vec(width * 0.7, 0.36, width), vec(0, headY + 1.05 + layer * 0.34, headZ + 0.1), color)
-		end
-		for _, spot in { vec(0.6, 1.5, -1.1), vec(-0.75, 1.42, -1.1), vec(1.2, 1.5, 0.2), vec(-1.2, 1.5, 0.4), vec(0, 2.3, 0) } do
-			v:Box(vec(0.42, 0.42, 0.42), vec(spot.X, headY + spot.Y, headZ + 0.1 + spot.Z), WHITE)
-		end
-	end
-	if f.Horns then
-		v:Pair(vec(0.34, 0.8, 0.34), vec(0.5, headY + 1.3, headZ - 0.35), DARK, { Rotation = rot(20, 0, -18) })
-		v:Pair(vec(0.22, 0.5, 0.22), vec(0.66, headY + 1.85, headZ - 0.2), a, { Neon = neon, Rotation = rot(-10, 0, -8) })
-	end
-	if f.Antlers then
-		v:Pair(vec(0.24, 1.5, 0.24), vec(0.65, headY + 1.6, headZ + 0.1), shade(p, -0.3), { Rotation = rot(0, 0, -24) })
-		v:Pair(vec(0.2, 0.9, 0.2), vec(1.35, headY + 2.2, headZ + 0.1), a, { Neon = neon, Rotation = rot(0, 0, -50) })
-		v:Pair(vec(0.2, 0.95, 0.2), vec(0.85, headY + 2.65, headZ + 0.1), a, { Neon = neon, Rotation = rot(0, 0, 8) })
-		v:Pair(vec(0.2, 0.6, 0.2), vec(0.75, headY + 1.7, headZ - 0.3), a, { Neon = neon, Rotation = rot(-40, 0, 0) })
-	end
-	v:Group()
-
-	-- Schwanz
-	local tailBase = vec(0, bodyY + 0.3, 1.5)
-	v:Group("Tail", tailBase)
-	if f.Tail == "Puff" then
-		v:Box(vec(0.85, 0.85, 0.7), tailBase + vec(0, 0.15, 0.3), s)
-	elseif f.Tail == "Thin" then
-		v:Box(vec(0.34, 0.34, 1.1), tailBase + vec(0, 0.2, 0.5), p, { Rotation = rot(-25, 0, 0) })
-		v:Box(vec(0.34, 1.1, 0.34), tailBase + vec(0, 0.95, 1.0), p)
-		v:Box(vec(0.4, 0.42, 0.4), tailBase + vec(0, 1.6, 1.0), a, { Neon = neon })
-	elseif f.Tail == "Flame" then
-		v:Box(vec(0.7, 0.7, 0.9), tailBase + vec(0, 0.2, 0.4), p)
-		v:Box(vec(0.85, 1.0, 0.8), tailBase + vec(0, 0.65, 1.05), a, { Neon = true })
-		v:Box(vec(0.55, 0.8, 0.55), tailBase + vec(0.1, 1.45, 1.2), shade(a, 0.3), { Neon = true })
-		v:Box(vec(0.3, 0.55, 0.3), tailBase + vec(-0.05, 2.05, 1.25), shade(a, 0.6), { Neon = true })
+		v:Box(vec(0.8, 0.8, 0.7), at(0, 3, 1.95) * rot(45, 0, 0), look.S)
+	elseif style == "Thin" then
+		tail(v, { vec(0, 2.8, 1.6), vec(0, 2.2, 3.4), vec(0.6, 4.4, 3.8), vec(0.2, 5.0, 3.1) }, 12, 0.42, 0.24, function(index)
+			return if index % 3 == 0 then look.Dark else look.P
+		end, nil, false)
+		v:Spike(at(0.25, 4.95, 3.1) * rot(-60, 0, 0), 0.7, 0.42, look.A, shade(look.A, 0.4), look.Tier >= 2)
 	else
-		local spread: { number } = if f.Tail == "Multi" then { -32, 0, 32 } else { 0 }
-		for _, angle in spread do
-			local turn = CFrame.new(tailBase) * rot(0, angle, 0)
-			local function segment(size: Vector3, offset: Vector3, color: Color3, glow: boolean)
-				v:Box(size, (turn * CFrame.new(offset)).Position, color, { Rotation = rot(0, angle, 0), Neon = glow })
-			end
-			segment(vec(0.6, 0.6, 0.8), vec(0, 0.15, 0.35), p, false)
-			segment(vec(0.9, 0.9, 1.0), vec(0, 0.45, 1.05), p, false)
-			segment(vec(0.72, 0.78, 0.6), vec(0, 0.8, 1.75), if neon then a else s, neon)
+		-- buschige Schwänze: gebogene Feder-Garben, bei Multi mehrere als Fächer
+		local count = if style == "Multi" then math.min(9, 3 + look.Tier * 2) else 1
+		for number = 1, count do
+			local spread = if count == 1 then 0 else (number - (count + 1) / 2) / (count - 1) * 2
+			local lift = 1 - math.abs(spread) * 0.45
+			local points = { vec(0, 2.8, 1.6), vec(spread * 1.2, 2.9, 3.1), vec(spread * 3.0, 3.2 + lift * 1.6, 3.4), vec(spread * 3.3, 3.4 + lift * 3.2, 2.6) }
+			local size = if count == 1 then 1.05 else 0.62
+			v:Path(points, 7, function(frame, t, index, length)
+				local width = size * (0.55 + math.sin(math.min(t * 1.15, 1) * math.pi) * 0.8)
+				local flame = style == "Flame"
+				local color = if t > 0.72 then look.A elseif flame then look.A:Lerp(look.S, 1 - t) else look.P:Lerp(look.S, if t > 0.5 then 0.6 else 0)
+				local glow = (look.Glow or flame) and t > 0.72
+				v:Box(vec(width, length * 1.2, width * 0.8), frame, color, glow)
+				for side = 0, 3 do
+					v:Spike(frame * rot(0, side * 90 + index * 45, 0) * at(0, 0, -width * 0.42) * rot(-38, 0, 0), width * 0.9, width * 0.42, color, if index > 4 then shade(look.A, 0.4) else look.S, glow)
+				end
+			end)
 		end
-	end
-	v:Group()
-
-	if f.Hump then
-		for _, z in { -0.45, 0.85 } do
-			v:Soft(vec(1.2, 1, 0.95), vec(0, bodyY + 1.1, z), shade(p, 0.1), 0.2)
-		end
-		v:Box(vec(2.2, 0.3, 0.8), vec(0, bodyY + 0.95, 0.2), a)
-		v:Pair(vec(0.14, 1.1, 0.8), vec(1.08, bodyY + 0.4, 0.2), a)
-		v:Pair(vec(0.16, 0.2, 0.86), vec(1.1, bodyY - 0.1, 0.2), Color3.fromRGB(255, 205, 70))
-	end
-	if f.Shell then
-		for layer = 0, 3 do
-			local width = 2.9 - layer * 0.55
-			v:Box(vec(width, 0.42, width * 1.2), vec(0, bodyY + 0.3 + layer * 0.4, 0.2), if layer % 2 == 0 then a else shade(a, 0.16))
-		end
-		for _, spot in { vec(0, 1.75, 0.2), vec(0.75, 1.35, 0.2), vec(-0.75, 1.35, 0.2), vec(0, 1.35, 1.1), vec(0, 1.35, -0.7) } do
-			v:Box(vec(0.6, 0.24, 0.6), vec(0, bodyY, 0) + spot, shade(a, 0.4), { Rotation = rot(0, 45, 0) })
-		end
-	end
-	if f.Crystals then
-		crystals(v, { vec(0.35, bodyY + 1.15, -0.4), vec(-0.35, bodyY + 1.2, 0.3), vec(0.2, bodyY + 1.05, 1.0) }, a, neon)
-	end
-	if f.Marks then
-		for _, z in { -0.55, 0.2, 0.95 } do
-			v:Pair(vec(0.1, 0.72, 0.22), vec(1.02, bodyY + 0.15, z), a, { Neon = neon, Rotation = rot(20, 0, 0) })
-		end
-	end
-end
-
-------------------------------------------------------------------- Drache
-
-local function dragon(v: V, pet: Pet, neon: boolean)
-	local p, s, a = pet.Primary, pet.Secondary, pet.Accent
-	local dark = shade(p, -0.3)
-
-	v:Soft(vec(2.4, 2.1, 3.4), vec(0, 2.35, 0.2), p, 0.24)
-	v:Pair(vec(0.5, 1.1, 1.3), vec(1.12, 2.45, -0.75), shade(p, 0.12))
-	v:Pair(vec(0.12, 0.4, 0.4), vec(1.4, 2.7, -0.75), a, { Neon = neon, Rotation = rot(45, 0, 0) })
-	v:Box(vec(1.7, 0.3, 2.9), vec(0, 1.28, 0.2), s)
-	for index = 0, 3 do
-		v:Box(vec(1.5, 0.34, 0.2), vec(0, 1.55 + index * 0.4, -1.5), if index % 2 == 0 then s else shade(s, -0.12))
-	end
-	-- Schuppen an den Flanken
-	for _, offset in { vec(1.17, 2.9, -0.7), vec(1.17, 2.3, -0.1), vec(1.17, 2.9, 0.5), vec(1.17, 2.3, 1.1) } do
-		v:Pair(vec(0.12, 0.45, 0.45), offset, dark, { Rotation = rot(45, 0, 0) })
-	end
-
-	for _, info in { { "LegFL", -0.95, -0.85 }, { "LegFR", 0.95, -0.85 }, { "LegBL", -0.95, 1.25 }, { "LegBR", 0.95, 1.25 } } :: { { any } } do
-		local name, x, z = info[1], info[2], info[3]
-		v:Group(name, vec(x, 1.6, z))
-		v:Box(vec(0.85, 1.3, 1.0), vec(x, 1.1, z), dark)
-		v:Box(vec(0.95, 0.5, 1.2), vec(x, 0.25, z - 0.12), p)
-		for _, claw in { -0.3, 0, 0.3 } do
-			v:Box(vec(0.18, 0.2, 0.3), vec(x + claw, 0.1, z - 0.82), s)
-		end
-	end
-	v:Group()
-
-	-- Hals und Kopf
-	v:Box(vec(1.3, 1.5, 1.2), vec(0, 3.45, -1.45), p, { Rotation = rot(-25, 0, 0) })
-	v:Group("Head", vec(0, 3.9, -1.7))
-	v:Soft(vec(1.95, 1.5, 1.85), vec(0, 4.45, -2.2), p, 0.2)
-	v:Box(vec(0.7, 0.18, 1.0), vec(0, 5.24, -2.3), dark)
-	v:Box(vec(0.34, 0.34, 0.2), vec(0, 4.95, -3.12), a, { Neon = neon, Rotation = rot(0, 0, 45) })
-	for index = 0, 2 do
-		v:Pair(vec(0.12, 0.2, 0.12), vec(0.5, 4.02, -3.0 - index * 0.32), WHITE)
-		v:Box(vec(0.5 - index * 0.1, 0.3, 0.26), vec(0, 4.65, -3.05 - index * 0.34), if index % 2 == 0 then dark else p)
-	end
-	v:Box(vec(1.3, 0.55, 1.1), vec(0, 4.35, -3.5), p)
-	v:Box(vec(1.2, 0.3, 1.0), vec(0, 3.93, -3.35), s)
-	v:Pair(vec(0.18, 0.14, 0.2), vec(0.32, 4.68, -3.95), DARK)
-	v:Pair(vec(0.14, 0.24, 0.14), vec(0.48, 4.08, -3.95), WHITE)
-	v:Pair(vec(0.1, 0.56, 0.62), vec(0.98, 4.62, -2.62), DARK)
-	v:Pair(vec(0.1, 0.42, 0.44), vec(1.02, 4.62, -2.65), a, { Neon = true })
-	v:Pair(vec(0.1, 0.38, 0.13), vec(1.06, 4.62, -2.7), DARK)
-	v:Pair(vec(0.08, 0.13, 0.13), vec(1.08, 4.74, -2.54), WHITE)
-	v:Pair(vec(0.2, 0.2, 0.8), vec(0.8, 5.0, -2.6), dark)
-	v:Pair(vec(0.4, 0.4, 1.0), vec(0.6, 5.2, -1.4), s, { Rotation = rot(28, 0, 0) })
-	v:Pair(vec(0.28, 0.28, 0.9), vec(0.65, 5.7, -0.65), a, { Neon = neon, Rotation = rot(38, 0, 0) })
-	v:Pair(vec(0.5, 0.7, 0.14), vec(1.15, 4.3, -1.6), a, { Neon = neon, Rotation = rot(0, -30, 20) })
-	if pet.Features.Crown then
-		for index = 0, 4 do
-			local angle = index / 5 * math.pi * 2
-			v:Box(vec(0.24, 0.7, 0.24), vec(math.cos(angle) * 0.75, 6.4, -2.1 + math.sin(angle) * 0.75), a, { Neon = true })
-		end
-	end
-	v:Group()
-
-	-- Rückenstacheln
-	for index = 0, 4 do
-		local size = 0.75 - math.abs(index - 1.5) * 0.12
-		v:Box(vec(0.26, size, size), vec(0, 3.45, -0.95 + index * 0.62), a, { Neon = neon, Rotation = rot(45, 0, 0) })
-	end
-
-	wings(v, vec(1.0, 3.2, -0.6), 4.2, s, dark, a, neon, false)
-
-	-- Schwanz verjüngt sich zur Speerspitze
-	v:Group("Tail", vec(0, 2.2, 1.7))
-	for index = 0, 3 do
-		local width = 1.35 - index * 0.27
-		v:Box(vec(width, width, 0.95), vec(0, 2.15 - index * 0.22, 2.2 + index * 0.85), if index % 2 == 0 then p else dark)
-	end
-	for index = 0, 3 do
-		v:Box(vec(0.2, 0.46 - index * 0.06, 0.46 - index * 0.06), vec(0, 2.9 - index * 0.35, 2.2 + index * 0.85), a, { Neon = neon, Rotation = rot(45, 0, 0) })
-	end
-	v:Box(vec(0.95, 0.24, 0.95), vec(0, 1.45, 5.55), a, { Neon = neon, Rotation = rot(0, 45, 0) })
-	v:Group()
-end
-
-------------------------------------------------------------------- Phönix
-
-local function bird(v: V, pet: Pet, neon: boolean)
-	local p, s, a = pet.Primary, pet.Secondary, pet.Accent
-
-	v:Soft(vec(1.85, 2.0, 2.2), vec(0, 2.5, 0), p, 0.24)
-	tufts(v, { vec(0.92, 2.0, -0.6), vec(0.92, 1.9, 0), vec(0.92, 2.0, 0.6) }, s, 0.3)
-	v:Box(vec(1.35, 1.4, 0.3), vec(0, 2.35, -1.1), s)
-	-- gefiederte Brust
-	for row = 0, 3 do
-		for column = 0, 2 - row % 2 do
-			local x = (column - (2 - row % 2) / 2) * 0.42
-			v:Box(vec(0.34, 0.34, 0.12), vec(x, 1.95 + row * 0.33, -1.28), if row % 2 == 0 then a else shade(s, 0.3), { Neon = neon and row % 2 == 0, Rotation = rot(0, 0, 45) })
-		end
-	end
-	v:Box(vec(1.3, 0.7, 1.3), vec(0, 1.35, 0.15), shade(p, -0.18))
-	v:Pair(vec(0.22, 0.95, 0.22), vec(0.42, 0.6, 0.1), s)
-	v:Pair(vec(0.55, 0.18, 0.75), vec(0.42, 0.09, -0.08), s)
-
-	v:Group("Head", vec(0, 3.4, -0.4))
-	v:Box(vec(1.1, 0.7, 1.0), vec(0, 3.65, -0.45), p)
-	v:Soft(vec(1.6, 1.45, 1.5), vec(0, 4.5, -0.65), p, 0.2)
-	tufts(v, { vec(0.8, 4.05, -0.4), vec(0.84, 4.3, -0.05) }, s, 0.26)
-	v:Box(vec(0.55, 0.42, 0.75), vec(0, 4.35, -1.65), Color3.fromRGB(255, 200, 70))
-	v:Box(vec(0.4, 0.3, 0.3), vec(0, 4.1, -1.88), Color3.fromRGB(235, 160, 40))
-	eyes(v, 0.48, 4.68, -1.43, 0.3, a, neon)
-	for index = 0, 3 do
-		local crest = vec(0, 5.35 + index * 0.18, -0.95 + index * 0.45)
-		v:Box(vec(0.28, 0.95 + index * 0.12, 0.34), crest, if index % 2 == 0 then a else s, { Neon = neon and index % 2 == 0, Rotation = rot(24 + index * 9, 0, 0) })
-	end
-	v:Group()
-
-	wings(v, vec(0.8, 3.0, -0.4), 4.4, p, s, a, neon, true)
-
-	-- drei lange Schweiffedern
-	v:Group("Tail", vec(0, 2.3, 1.0))
-	for _, angle in { -26, 0, 26 } do
-		local turn = CFrame.new(0, 2.3, 0.9) * rot(8, angle, 0)
-		for index = 0, 4 do
-			local color = p:Lerp(s, index / 4)
-			local spot = turn * CFrame.new(0, 0, 0.5 + index * 0.75)
-			v:Box(vec(0.55 - index * 0.04, 0.24, 0.8), spot.Position, color, { Rotation = rot(8, angle, 0) })
-		end
-		local tip = turn * CFrame.new(0, 0.05, 4.45)
-		v:Box(vec(0.75, 0.3, 0.75), tip.Position, a, { Neon = neon, Rotation = rot(8, angle + 45, 0) })
 	end
 	v:Group()
 end
 
-------------------------------------------------------------------- Eule
-
-local function owl(v: V, pet: Pet, neon: boolean)
-	local p, s, a = pet.Primary, pet.Secondary, pet.Accent
-	v:Soft(vec(2.2, 2.3, 1.9), vec(0, 1.5, 0), p, 0.24)
-	for row = 0, 2 do
+local function quadHead(v: S, look: Look, y: number, z: number)
+	local p, s, a = look.P, look.S, look.A
+	local metal = if look.Tier >= 5 then rgb(255, 200, 70) else look.Dark
+	v:Group("Head", at(0, y - 0.7, z + 0.6))
+	local h = at(0, y, z)
+	v:Box(vec(1.75, 1.35, 1.5), h, p)
+	v:Box(vec(1.95, 0.95, 1.2), h * at(0, -0.05, 0.05), shade(p, -0.1))
+	v:Box(vec(1.45, 0.3, 1.3), h * at(0, 0.72, 0.1), shade(p, 0.12))
+	v:Box(vec(0.44, 0.2, 1.3), h * at(0, 0.84, 0.05), look.Dark)
+	v:Box(vec(1.35, 1.0, 0.3), h * at(0, 0, 0.8), shade(p, -0.16))
+	for row = 0, 2 do -- Stirnfell
 		for column = -1, 1 do
-			v:Box(vec(0.42, 0.34, 0.14), vec(column * 0.52, 0.85 + row * 0.5, -0.92), if (row + column) % 2 == 0 then s else shade(s, -0.18))
+			v:Spike(h * at(column * 0.42, 0.62 - row * 0.02, -0.55 + row * 0.42) * rot(66, 0, column * -16), 0.6, 0.36, shade(p, row * 0.08), look.Light)
 		end
 	end
-	v:Pair(vec(0.55, 0.3, 0.7), vec(0.5, 0.15, -0.45), a)
-	v:Group("Head", vec(0, 2.6, 0))
-	v:Soft(vec(2.4, 1.8, 2.0), vec(0, 3.35, 0), p, 0.24)
-	v:Box(vec(0.3, 0.6, 0.12), vec(0, 3.95, -1.02), shade(s, -0.1), { Rotation = rot(0, 0, 45) })
-	v:Pair(vec(0.9, 0.2, 0.2), vec(0.55, 3.98, -1.05), shade(p, -0.3), { Rotation = rot(0, 0, 14) })
-	v:Pair(vec(0.98, 1.02, 0.16), vec(0.53, 3.4, -0.98), s)
-	v:Pair(vec(0.66, 0.68, 0.1), vec(0.53, 3.4, -1.08), a, { Neon = neon })
-	v:Pair(vec(0.36, 0.4, 0.1), vec(0.5, 3.4, -1.14), DARK)
-	v:Pair(vec(0.14, 0.14, 0.06), vec(0.42, 3.52, -1.2), WHITE)
-	v:Box(vec(0.34, 0.5, 0.4), vec(0, 3.0, -1.15), Color3.fromRGB(255, 190, 60))
-	v:Pair(vec(0.5, 0.75, 0.4), vec(0.85, 4.4, 0), shade(p, -0.18), { Rotation = rot(0, 0, -20) })
-	v:Group()
-	for _, side in { -1, 1 } do
-		v:Group(if side == -1 then "WingL" else "WingR", vec(1.05 * side, 2.4, 0))
-		v:Box(vec(0.34, 1.7, 1.4), vec(1.22 * side, 1.6, 0.1), shade(p, -0.18))
-		v:Box(vec(0.38, 0.4, 1.0), vec(1.24 * side, 0.75, 0.3), s)
+	-- Schnauze je Tierart: Hase kurz mit Nagezähnen, Katze flach, Huftier lang, Raubtier mit Reisszähnen
+	local hare, cat, hoof = look.F.Ears == "Long" or look.F.Cap, look.F.Tail == "Thin" and not look.F.Hump, look.F.Tall == true
+	if hare or cat then
+		v:Mirror(function()
+			v:Box(vec(0.5, 0.42, 0.5), h * at(0.24, -0.26, -0.86), s)
+			for index = 0, 1 do
+				v:Box(vec(1.0, 0.06, 0.06), h * at(0.85, -0.2 - index * 0.16, -0.98) * rot(0, -18, 8 - index * 16), look.Light)
+			end
+		end)
+		v:Box(vec(0.3, 0.2, 0.16), h * at(0, -0.02, -1.08), if hare then a else INK)
+		v:Box(vec(0.62, 0.16, 0.4), h * at(0, -0.56, -0.8), if hare then s else MOUTH)
+		v.Keep = true
+		v:Mirror(function()
+			if hare then
+				v:Box(vec(0.18, 0.32, 0.12), h * at(0.1, -0.56, -1.05), BONE)
+			else
+				v:Spike(h * at(0.28, -0.42, -1.04) * rot(180, 0, 0), 0.36, 0.16, BONE)
+			end
+		end)
+		v.Keep = false
+		v:Box(vec(0.6, 0.2, 0.5), h * at(0, -0.7, -0.72), s)
+	elseif hoof then
+		for index = 0, 3 do
+			local width = 1.05 - index * 0.13
+			v:Box(vec(width, 0.7 - index * 0.06, 0.45), h * at(0, -0.12 - index * 0.13, -0.8 - index * 0.36), if index > 2 then s elseif index % 2 == 0 then p else shade(p, -0.08))
+			v:Box(vec(width * 0.4, 0.14, 0.46), h * at(0, 0.26 - index * 0.15, -0.8 - index * 0.36), s)
+		end
+		v:Mirror(function()
+			v:Box(vec(0.13, 0.16, 0.12), h * at(0.18, -0.42, -2.12), INK)
+		end)
+		v:Box(vec(0.5, 0.16, 0.7), h * at(0, -0.84, -1.6), shade(s, -0.2))
+	else
+		v:Box(vec(1.0, 0.5, 1.15), h * at(0, -0.16, -1.15), s)
+		v:Box(vec(0.66, 0.3, 1.2), h * at(0, 0.12, -1.08) * rot(6, 0, 0), p)
+		v:Box(vec(0.42, 0.26, 0.2), h * at(0, 0.02, -1.74), INK)
+		v:Box(vec(0.8, 0.2, 0.95), h * at(0, -0.48, -1.1), MOUTH)
+		v:Box(vec(0.86, 0.2, 1.0), h * at(0, -0.7, -1.02) * rot(-13, 0, 0), s)
+		v.Keep = true
+		v:Mirror(function()
+			for index = 0, 2 do
+				v:Spike(h * at(0.38, -0.36, -1.6 + index * 0.32) * rot(180, 0, 0), if index == 0 then 0.42 else 0.22, 0.16, BONE)
+			end
+			v:Spike(h * at(0.28, -0.72, -1.42), 0.28, 0.13, BONE)
+		end)
+		v.Keep = false
 	end
-	v:Group("Tail", vec(0, 0.9, 0.9))
-	v:Box(vec(1.2, 0.26, 1.0), vec(0, 0.75, 1.25), shade(p, -0.25), { Rotation = rot(18, 0, 0) })
+	eyes(v, h * at(0, 0.18, -0.78), 0.54, if hare or cat then 0.5 else 0.42, look, look.Dark)
+	-- Backenfell in drei Lagen
+	v:Mirror(function()
+		for index = 0, 5 do
+			v:Feather(h * at(0.85, 0.2 - index * 0.17, 0.25 - index * 0.1) * rot(0, 24, -(74 + index * 13)), 0.85 - index * 0.05, 0.34, if index % 2 == 0 then s else p, look.Light)
+		end
+	end)
+	if look.F.Ears == "Long" then
+		v:Mirror(function()
+			v:Path({ vec(0.5, y + 0.6, z + 0.2), vec(0.8, y + 1.7, z + 0.3), vec(1.0, y + 2.3, z + 0.7), vec(1.55, y + 2.5, z + 1.1) }, 6, function(frame, t, _, length)
+				local width = 0.34 + math.sin(t * math.pi) * 0.4
+				v:Box(vec(width, length * 1.2, 0.26), frame, if t > 0.8 then look.Dark else p)
+				v:Box(vec(width * 0.55, length * 1.1, 0.1), frame * at(0, 0, -0.14), a, look.Tier >= 2)
+			end)
+		end)
+	elseif look.F.Ears == "Pointy" then
+		v:Mirror(function()
+			local ear = h * at(0.6, 0.6, 0.15) * rot(8, 0, -14)
+			for index = 0, 3 do
+				local width = 0.74 - index * 0.17
+				v:Box(vec(width, 0.34, 0.4 - index * 0.06), ear * at(0, 0.15 + index * 0.31, 0), if index == 3 then look.Dark else p)
+				if index < 3 then
+					v:Box(vec(width * 0.52, 0.32, 0.1), ear * at(0, 0.14 + index * 0.3, -0.2), a, look.Glow)
+				end
+			end
+			v:Feather(ear * at(0.32, 0.1, 0) * rot(0, 0, -22), 0.8, 0.24, s, look.Light)
+		end)
+	end
+	-- Stirnzeichen und Stirnkamm
+	if look.Tier >= 3 or look.F.Marks then
+		gem(v, h * at(0, 0.5, -0.8) * rot(-12, 0, 0), 0.4, metal, a)
+	end
+	for index = 0, 4 do
+		v:Spike(h * at(0, 0.8, -0.35 + index * 0.32) * rot(28 + index * 9, 0, 0), 0.5 + math.sin(index * 0.8) * 0.35, 0.3, if index % 2 == 0 then a else s, shade(a, 0.4), look.Glow)
+	end
+	if look.F.Antlers then
+		v:Mirror(function()
+			local base = { vec(0.55, y + 0.6, z + 0.2), vec(1.5, y + 1.3, z + 0.8), vec(1.5, y + 3.0, z + 0.7), vec(2.4, y + 3.5, z) }
+			v:Path(base, 10, function(frame, t, _, length)
+				local width = 0.32 - t * 0.14
+				v:Box(vec(width, length * 1.25, width), frame, shade(rgb(130, 85, 50):Lerp(s, t * 0.5), 0))
+			end)
+			for index = 1, 4 do
+				local spot = Sculpt.Bezier(base, index * 0.23)
+				v:Spike(CFrame.new(spot) * rot(-20, 0, if index % 2 == 0 then 30 else -55), 1.1 - index * 0.08, 0.24, rgb(150, 100, 60), a, true)
+				v:Box(Vector3.one * 0.24, CFrame.new(spot + vec(0, 0.2, 0)) * rot(30, 45, 0), a, true)
+			end
+			v:Spike(CFrame.new(base[4]) * rot(-20, 0, 10), 0.7, 0.2, a, shade(a, 0.5), true)
+		end)
+	end
+	if look.F.Horns then
+		v:Mirror(function()
+			v:Path({ vec(0.6, y + 0.6, z), vec(1.7, y + 0.8, z + 0.4), vec(2.0, y + 2.0, z - 0.2), vec(1.3, y + 2.6, z - 0.9) }, 9, function(frame, t, index, length)
+				local width = 0.52 * (1 - t * 0.8)
+				v:Box(vec(width, length * 1.2, width), frame, if t > 0.75 then a elseif index % 3 == 0 then shade(INK, 0.3) else shade(INK, 0.1), t > 0.75)
+			end)
+		end)
+	end
+	if look.F.Horn then
+		for index = 0, 6 do
+			local width = 0.42 - index * 0.055
+			v:Box(vec(width, 0.32, width), h * at(0, 0.85, -0.5) * rot(-32, 0, 0) * at(0, index * 0.29, 0) * rot(0, index * 24, 0), if index % 2 == 0 then a else rgb(255, 235, 150), true)
+		end
+	end
+	if look.F.Cap then
+		for layer = 0, 5 do
+			local r = 1.9 * math.sqrt(1 - (layer / 6.2) ^ 2)
+			for _, turn in { 0, 45 } do
+				v:Box(vec(r * 1.7, 0.24, r * 1.7), h * at(0, 0.85 + layer * 0.22, 0.15) * rot(-6, turn, 0), shade(a, layer * 0.05 - 0.05))
+			end
+		end
+		for index = 0, 9 do
+			local turn, down = index * 137.5, 25 + index % 3 * 22
+			v:Box(vec(0.42, 0.14, 0.42), h * at(0, 0.75, 0.15) * rot(0, turn, 0) * rot(-down, 0, 0) * at(0, 1.72 - down * 0.0015, 0), BONE)
+		end
+		for index = 0, 15 do
+			v:Box(vec(0.09, 0.12, 0.95), h * at(0, 0.7, 0.15) * rot(-6, index * 22.5, 0) * at(0, 0, -1.1), shade(a, 0.65), index % 2 == 0)
+		end
+	end
 	v:Group()
 end
 
-------------------------------------------------------------------- Fisch (schwebt)
+local function quad(v: S, look: Look)
+	local p, s, a = look.P, look.S, look.A
+	local lift = if look.F.Tall then 0.7 else 0
+	local armor = if look.Tier >= 5 then rgb(255, 200, 70) elseif look.Tier >= 3 then shade(look.Dark, 0.1) else look.Dark
+	local body = 2.35 + lift
+	-- Rumpf: tiefe Brust, schmale Taille, runde Hüfte
+	v:Path({ vec(0, body + 0.25, -1.25), vec(0, body + 0.05, -0.2), vec(0, body + 0.25, 0.8), vec(0, body + 0.05, 1.65) }, 8, function(frame, t, index, length)
+		local width = 1.35 + math.cos((t - 0.22) * math.pi * 2.1) * 0.3
+		v:Box(vec(width, length * 1.3, width * 1.12), frame, if index % 2 == 0 then p else shade(p, -0.1))
+		v:Box(vec(width * 1.2, length * 1.25, width * 0.78), frame, if index % 2 == 0 then shade(p, -0.06) else p)
+		v:Box(vec(width * 0.7, length * 0.9, 0.2), frame * at(0, 0, width * 0.55), if index % 2 == 0 then s else shade(s, -0.14))
+	end)
+	-- Brustfell: überlappende Lagen
+	for row = 0, 3 do
+		for column = 0, 3 - row % 2 do
+			local x = (column - (3 - row % 2) / 2) * 0.42
+			v:Feather(at(x, body + 0.85 - row * 0.36, -1.42 - row * 0.05) * rot(180 - 14, 0, x * 14), 0.72, 0.42, if row % 2 == 0 then s else shade(s, -0.12), if row == 3 then a else look.Light, row == 3 and look.Glow)
+		end
+	end
+	-- Fell an den Flanken in dichten, nach hinten gerichteten Lagen
+	v:Mirror(function()
+		for row = 0, 3 do
+			for column = 0, 6 do
+				local z = -1.05 + column * 0.4 + row % 2 * 0.2
+				local bulge = 0.8 + math.cos((column / 6 - 0.2) * math.pi * 2.1) * 0.16
+				v:Feather(at(bulge - row * 0.03, body + 0.72 - row * 0.4, z) * rot(0, 0, -7) * rot(112 + row * 7, 0, 0) * rot(0, 90, 0), 0.78 + noise(row, column) * 0.22, 0.42, shade(p, (row - 1) * -0.1 + noise(column, row) * 0.1), if row == 3 then s else shade(p, 0.28))
+			end
+		end
+		if look.F.Marks then
+			for index = 0, 3 do
+				v:Box(vec(0.08, 0.85, 0.15), at(1.08 - (if index > 1 then 0.1 else 0), body + 0.15, -0.95 + index * 0.6) * rot(26, 0, 0), a, true)
+				v:Box(vec(0.08, 0.15, 0.42), at(1.08 - (if index > 1 then 0.1 else 0), body + 0.5, -0.65 + index * 0.6), a, true)
+			end
+		end
+	end)
+	-- Beine mit Schulterplatte, Manschette und Krallen
+	for _, info in { { "LegFL", -0.78, -0.85, 1 }, { "LegFR", 0.78, -0.85, 1 }, { "LegBL", -0.74, 1.15, 0 }, { "LegBR", 0.74, 1.15, 0 } } :: { { any } } do
+		local x, z, front = info[2], info[3], info[4] == 1
+		local side = if x < 0 then -1 else 1
+		v:Group(info[1], at(x, 1.7 + lift, z))
+		v:Box(vec(0.72, 1.2, if front then 0.85 else 1.1), at(x, 1.85 + lift, z) * rot(if front then 8 else -14, 0, 0), p)
+		v:Box(vec(0.84, 0.7, if front then 0.7 else 0.9), at(x, 1.95 + lift, z), shade(p, 0.1))
+		v:Box(vec(0.5, 1.25 + lift, 0.52), at(x, 0.95 + lift / 2, z + (if front then 0 else 0.16)), shade(p, -0.14))
+		for index = 0, 2 do -- Fell am Oberschenkel
+			v:Feather(at(x + side * 0.44, 2.25 + lift, z - 0.28 + index * 0.28) * rot(168, 0, side * 7) * rot(0, 90, 0), 1.15 - math.abs(index - 1) * 0.15, 0.36, if index == 1 then shade(p, 0.16) else p, s)
+		end
+		ruff(v, at(x, 1.35 + lift * 0.5, z), 0.36, 0.36, 7, 0.55, s, look.Light, 20)
+		v:Box(vec(0.68, 0.3, 0.68), at(x, 0.62, z), armor)
+		v:Box(vec(0.72, 0.09, 0.72), at(x, 0.62, z), a, look.Tier >= 3)
+		v:Box(vec(0.86, 0.4, 1.0), at(x, 0.22, z - 0.12), if look.Tier >= 3 then look.Dark else s)
+		if look.F.Tall then -- Huf mit Spalt
+			v:Box(vec(0.1, 0.42, 0.3), at(x, 0.22, z - 0.52), INK)
+		else
+			claws(v, x, z - 0.56, 0.86, look.Dark)
+		end
+		if look.Tier >= 3 then
+			local plate = at(x + side * 0.42, 2.05 + lift, z) * rot(0, side * -90, 0)
+			gem(v, plate, if front then 0.62 else 0.46, armor, a)
+			v:Spike(at(x + side * 0.4, 2.35 + lift, z + 0.1) * rot(20, 0, side * -42), 0.8, 0.34, armor, a, look.Glow)
+		end
+	end
+	v:Group()
+	-- Rückenkamm
+	if not look.F.Shell and not look.F.Hump then
+		for index = 0, 5 do
+			v:Spike(at(0, body + 0.8, -0.7 + index * 0.45) * rot(38, 0, 0), 0.45 + look.Tier * 0.09, 0.3, if look.Tier >= 3 then a else look.Dark, if look.Tier >= 3 then shade(a, 0.4) else s, look.Glow)
+		end
+	end
+	if look.F.Hump then
+		for _, z in { -0.25, 0.95 } do
+			for layer = 0, 3 do
+				v:Box(vec(1.4 - layer * 0.28, 0.32, 1.05 - layer * 0.2), at(0, body + 0.95 + layer * 0.28, z), if layer == 3 then look.Dark else p)
+			end
+		end
+		-- Satteldecke mit Troddeln
+		v:Box(vec(1.95, 0.14, 0.75), at(0, body + 0.86, 0.35), a)
+		v:Mirror(function()
+			v:Box(vec(0.12, 1.1, 0.8), at(1.08, body + 0.35, 0.35), a)
+			v:Box(vec(0.14, 0.2, 0.82), at(1.1, body + 0.1, 0.35), rgb(255, 205, 80))
+			for index = -1, 1 do
+				v:Spike(at(1.1, body - 0.2, 0.35 + index * 0.26) * rot(180, 0, 0), 0.4, 0.2, rgb(255, 205, 80), rgb(235, 70, 60))
+			end
+		end)
+	end
+	if look.F.Shell then
+		for layer = 0, 5 do
+			local r = 1.95 * math.sqrt(1 - (layer / 6.4) ^ 2)
+			for _, turn in { 0, 30, 60 } do
+				v:Box(vec(r * 1.45, 0.25, r * 1.75), at(0, body + 0.35 + layer * 0.24, 0.2) * rot(0, turn, 0), if layer == 0 then s else shade(a, layer * 0.05 - 0.1))
+			end
+		end
+		for index = 0, 12 do -- Schildplatten mit Stacheln
+			local down = if index == 0 then 0 elseif index < 6 then 38 else 68
+			local spot = at(0, body + 0.3, 0.2) * rot(0, index * 72 + (if index > 5 then 36 else 0), 0) * rot(-down, 0, 0) * at(0, 1.62 + down * 0.0035, 0)
+			v:Box(vec(0.75, 0.2, 0.75), spot * rot(0, 45, 0), shade(p, -0.25))
+			v:Box(vec(0.5, 0.24, 0.5), spot * rot(0, 45, 0), shade(p, 0.15))
+			v:Spike(spot * at(0, 0.1, 0), 0.5, 0.28, s, BONE)
+		end
+	end
+	if look.F.Crystals then
+		local spots = {}
+		for index = 0, 4 do
+			table.insert(spots, at((index % 2 - 0.5) * 0.9, body + 0.75, -0.6 + index * 0.45) * rot(20 + index * 5, 0, (index % 2 - 0.5) * -50))
+		end
+		crystals(v, spots, 0.95, a)
+	end
+	-- Hals und Mähne
+	local headY, headZ = 3.75 + lift * 1.7, -2.0
+	v:Path({ vec(0, body + 0.35, -0.85), vec(0, headY - 0.5, headZ + 0.75) }, 3, function(frame, _, index, length)
+		v:Box(vec(1.15 - index * 0.05, length * 1.4, 1.1), frame, shade(p, index % 2 * -0.1))
+	end)
+	if look.F.Mane then
+		for layer = 0, 2 do
+			local frame = at(0, headY - 0.1, headZ + 0.95 - layer * 0.2)
+			local count = 15
+			for index = 0, count - 1 do
+				local angle = index / count * 360 + layer * 12
+				local tone = if layer == 2 then s elseif layer == 1 then shade(p, -0.2) else look.Dark
+				v:Feather(frame * rot(0, 0, angle) * at(0, 0.55, 0) * rot(20 - layer * 14, 0, 0), 1.75 - layer * 0.35, 0.52, tone, if layer == 0 then a else shade(tone, 0.25), layer == 0 and look.Glow)
+			end
+		end
+	else
+		ruff(v, at(0, headY - 0.75, headZ + 0.75) * rot(-28, 0, 0), 0.72, 0.68, 13, 0.95, s, look.Light, 24)
+	end
+	quadHead(v, look, headY, headZ)
+	quadTail(v, look)
+end
 
-local function fish(v: V, pet: Pet, neon: boolean)
-	local p, s, a = pet.Primary, pet.Secondary, pet.Accent
-	local y = 2.3
-	v:Soft(vec(1.6, 1.8, 2.5), vec(0, y, 0), p, 0.22)
-	v:Soft(vec(1.3, 1.4, 1.0), vec(0, y, -1.55), p, 0.16)
+------------------------------------------------------------------- Drachen
+
+-- Kopf mit aufgerissenem Maul; `frame` sitzt am Halsende und blickt nach -Z
+local function dragonHead(v: S, frame: CFrame, look: Look, k: number)
+	local p, s, a = look.P, look.S, look.A
+	local function box(x: number, y: number, z: number, frameOffset: CFrame, color: Color3, neon: boolean?)
+		v:Box(vec(x, y, z) * k, frame * CFrame.new(frameOffset.Position * k) * frameOffset.Rotation, color, neon)
+	end
+	local function spike(offset: CFrame, length: number, width: number, color: Color3, tip: Color3?, neon: boolean?)
+		v:Spike(frame * CFrame.new(offset.Position * k) * offset.Rotation, length * k, width * k, color, tip, neon)
+	end
+	box(1.5, 0.95, 1.5, at(0, 0.1, 0), p)
+	box(1.75, 0.6, 1.1, at(0, 0.1, 0.05), look.Dark)
+	box(1.15, 0.25, 1.3, at(0, 0.62, -0.1), shade(p, 0.14))
+	-- Oberkiefer mit Panzerplatten
+	box(1.15, 0.5, 1.35, at(0, 0.02, -1.25), p)
+	box(0.95, 0.28, 1.0, at(0, 0.3, -1.2) * rot(-6, 0, 0), look.Dark)
+	box(0.55, 0.22, 0.9, at(0, 0.46, -1.0) * rot(-10, 0, 0), shade(p, 0.2))
+	box(1.2, 0.36, 0.4, at(0, 0.12, -1.85), look.Dark)
+	-- Rachen und Unterkiefer
+	box(0.95, 0.4, 1.4, at(0, -0.36, -0.95) * rot(9, 0, 0), a, true)
+	box(1.05, 0.26, 1.55, at(0, -0.66, -0.95) * rot(16, 0, 0), p)
+	box(0.8, 0.2, 1.3, at(0, -0.82, -0.9) * rot(16, 0, 0), s)
+	for _, side in { -1, 1 } do
+		for index = 0, 4 do
+			local long = if index == 1 then 0.46 else 0.26
+			spike(at(side * (0.5 - (if index == 0 then 0.12 else 0)), -0.2, -1.92 + index * 0.33) * rot(180, 0, 0), long, 0.17, BONE)
+			if index < 4 then
+				spike(at(side * 0.42, -0.72 + (index - 3) * 0.09 + 0.18, -1.68 + index * 0.33), if index == 0 then 0.42 else 0.22, 0.15, BONE)
+			end
+		end
+		box(0.16, 0.12, 0.2, at(side * 0.32, 0.34, -1.95), a, true)
+		-- Hörner in zwei Paaren
+		for index = 0, 5 do
+			local width = 0.42 * (1 - index / 6.5)
+			box(width, 0.42, width, at(side * (0.52 + index * 0.13), 0.65 + index * 0.24 + index * index * 0.012, 0.45 + index * 0.3 - index * index * 0.02) * rot(48 - index * 6, 0, side * -18), if index > 3 then a elseif index % 2 == 0 then look.Dark else shade(look.Dark, 0.15), index > 3)
+		end
+		-- Wangenstacheln
+		for index = 0, 3 do
+			spike(at(side * 0.78, 0.42 - index * 0.3, 0.3 + index * 0.06) * rot(74, 0, side * -(28 + index * 14)), 0.95 - index * 0.12, 0.3, if index % 2 == 0 then s else look.Dark, a, look.Glow)
+		end
+		box(0.6, 0.24, 0.8, at(side * 0.58, 0.56, -0.42) * rot(14, side * 10, side * 16), look.Dark)
+	end
+	-- Augen an den Seiten der Stirn
+	v.Keep = true
+	for _, side in { -1, 1 } do
+		box(0.14, 0.34, 0.52, at(side * 0.78, 0.26, -0.42), INK)
+		box(0.16, 0.22, 0.4, at(side * 0.8, 0.26, -0.44), a, true)
+		box(0.42, 0.22, 0.12, at(side * 0.42, 0.34, -0.79) * rot(0, 0, side * 14), a, true)
+	end
+	v.Keep = false
+	for index = 0, 3 do
+		spike(at(0, 0.7, -0.45 + index * 0.35) * rot(30 + index * 12, 0, 0), 0.75 + index * 0.1, 0.32, a, shade(a, 0.45), look.Glow)
+	end
+end
+
+-- Hals entlang einer Kurve: Bauchplatten vorn, Schuppen seitlich, Stacheln hinten
+local function neck(v: S, points: { Vector3 }, count: number, thick: number, thin: number, look: Look)
+	v:Path(points, count, function(frame, t, index, length)
+		local width = thick + (thin - thick) * t
+		v:Box(vec(width, length * 1.25, width * 0.95), frame, if index % 2 == 0 then look.P else shade(look.P, -0.12))
+		v:Box(vec(width * 0.74, length * 0.92, 0.2), frame * at(0, 0, -width * 0.52), if index % 2 == 0 then look.S else shade(look.S, -0.16))
+		v:Box(vec(width * 0.5, length * 0.3, 0.22), frame * at(0, length * 0.2, -width * 0.55), shade(look.S, 0.3))
+		if look.Glow and index % 2 == 0 then
+			v:Box(vec(width * 0.8, length * 0.14, 0.2), frame * at(0, -length * 0.48, -width * 0.53), look.A, true)
+		end
+		for _, side in { -1, 1 } do
+			v:Box(vec(0.16, length * 0.95, width * 0.5), frame * at(side * width * 0.52, 0, -width * 0.05) * rot(0, 0, side * -10), look.Dark)
+			v:Spike(frame * at(side * width * 0.5, 0, width * 0.25) * rot(60, 0, side * -50), width * 0.42, width * 0.26, look.Dark, look.A)
+		end
+		v:Spike(frame * at(0, 0, width * 0.42) * rot(65, 0, 0), width * 0.62 + 0.1, width * 0.34, look.A, shade(look.A, 0.4), look.Glow)
+	end)
+end
+
+local function batWing(v: S, look: Look, shoulder: Vector3, k: number)
+	v:Group("WingR", CFrame.new(shoulder))
+	local wrist = shoulder + vec(2.0, 2.0, 0.5) * k
+	v:Path({ shoulder, shoulder + vec(0.9, 1.7, 0.5) * k, wrist }, 5, function(frame, t, index, length)
+		local width = (0.52 - t * 0.14) * k
+		v:Box(vec(width, length * 1.2, width), frame, if index % 2 == 0 then look.Dark else shade(look.P, -0.1))
+		v:Spike(frame * at(0, 0, -width * 0.4) * rot(-50, 0, 0), 0.4 * k, 0.22 * k, look.S, look.A)
+	end)
+	v:Box(Vector3.one * 0.6 * k, CFrame.new(wrist) * rot(0, 0, 45), look.Dark)
+	v:Spike(CFrame.new(wrist) * rot(-10, 0, 8), 1.2 * k, 0.4 * k, look.Dark, look.A, look.Glow)
+	-- Flughaut: Strahlen vom Handgelenk, Hinterkante gebogt
+	v:Fan(CFrame.new(wrist) * rot(0, 12, 0), 52, 208, 20, function(t)
+		return (3.5 - 0.6 * t + math.sin(t * math.pi) * 0.25) * k
+	end, shade(look.S, -0.25):Lerp(look.P, 0.35), look.S, look.Dark, look.A, 5, look.Glow)
+	-- Haut zwischen Arm und Körper
 	for index = 0, 5 do
-		v:Pair(vec(0.08, 0.3, 0.3), vec(0.81, y - 0.45 + index % 2 * 0.4, -0.75 + index * 0.32), shade(p, -0.14), { Rotation = rot(45, 0, 0) })
+		local t = index / 5
+		local top = shoulder:Lerp(wrist, t) + vec(0, 0.2, 0.1)
+		local long = (1.4 + t * 1.5) * k
+		v:Box(vec(0.44 * k, long, 0.09), CFrame.new(top - vec(0, long / 2, -0.05)), shade(look.S, -0.2 - (index % 2) * 0.08))
 	end
-	v:Box(vec(1.1, 1.2, 0.9), vec(0, y, 1.5), p)
-	v:Box(vec(1.56, 0.7, 0.9), vec(0, y + 0.55, -0.3), s)
-	v:Box(vec(1.18, 0.75, 0.7), vec(0, y + 0.3, 1.5), s)
-	v:Box(vec(1.24, 0.6, 0.55), vec(0, y + 0.4, -1.6), s)
-	eyes(v, 0.36, y + 0.12, -2.06, 0.32, a, neon)
-	v:Box(vec(0.5, 0.16, 0.12), vec(0, y - 0.35, -2.03), shade(s, -0.3))
-	v:Pair(vec(0.12, 0.12, 0.7), vec(0.55, y - 0.5, -2.1), a)
-	v:Box(vec(0.2, 0.9, 1.6), vec(0, y + 1.15, 0.1), a, { Neon = neon, Rotation = rot(-10, 0, 0) })
-	for _, side in { -1, 1 } do
-		v:Group(if side == -1 then "WingL" else "WingR", vec(0.75 * side, y - 0.4, -0.4))
-		v:Box(vec(1.1, 0.16, 0.9), vec(1.2 * side, y - 0.45, -0.2), a, { Neon = neon })
-		v:Box(vec(0.6, 0.16, 0.7), vec(1.85 * side, y - 0.45, 0.15), s)
-	end
-	v:Group("Tail", vec(0, y, 1.9))
-	v:Box(vec(0.3, 0.7, 0.8), vec(0, y, 2.2), p)
-	v:Box(vec(0.2, 1.5, 0.8), vec(0, y + 0.55, 2.9), a, { Neon = neon, Rotation = rot(-28, 0, 0) })
-	v:Box(vec(0.2, 1.5, 0.8), vec(0, y - 0.55, 2.9), s, { Rotation = rot(28, 0, 0) })
+	v:MirrorGroup("WingL")
 	v:Group()
 end
 
-------------------------------------------------------------------- Golem
-
-local function golem(v: V, pet: Pet, neon: boolean)
-	local p, s, a = pet.Primary, pet.Secondary, pet.Accent
-	local glow = neon or pet.Features.Glow == true
-	local dark = shade(p, -0.25)
-	v:Soft(vec(3.1, 2.1, 2.0), vec(0, 3.1, 0), p, 0.24)
-	v:Box(vec(1.2, 1.2, 0.12), vec(0, 3.25, -0.97), dark, { Rotation = rot(0, 0, 45) })
-	v:Pair(vec(0.9, 0.3, 1.2), vec(1.35, 4.62, 0), Color3.fromRGB(110, 175, 80):Lerp(s, 0.6))
-	v:Box(vec(1.6, 0.4, 1.7), vec(0, 2.05, 0), s)
-	v:Box(vec(2.0, 0.9, 1.5), vec(0, 1.75, 0), dark)
-	v:Pair(vec(1.0, 0.7, 1.5), vec(1.35, 4.2, 0), s, { Rotation = rot(0, 0, -10) })
-	v:Box(vec(0.8, 0.8, 0.16), vec(0, 3.25, -1.03), a, { Neon = glow, Rotation = rot(0, 0, 45) })
-	v:Pair(vec(0.16, 0.95, 0.12), vec(0.95, 2.9, -1.0), a, { Neon = glow, Rotation = rot(0, 0, 30) })
-	v:Box(vec(0.16, 0.6, 0.12), vec(0.15, 2.4, -1.0), a, { Neon = glow })
-	v:Group("Head", vec(0, 4.1, -0.2))
-	v:Soft(vec(1.6, 1.3, 1.5), vec(0, 4.75, -0.35), p, 0.16)
-	v:Box(vec(1.6, 0.35, 0.5), vec(0, 5.15, -0.95), dark)
-	v:Pair(vec(0.36, 0.26, 0.12), vec(0.36, 4.8, -1.12), a, { Neon = true })
-	v:Box(vec(1.1, 0.4, 0.4), vec(0, 4.3, -0.95), s)
-	v:Group()
-	for _, side in { -1, 1 } do
-		v:Group(if side == -1 then "ArmL" else "ArmR", vec(1.8 * side, 3.8, 0))
-		v:Box(vec(0.9, 1.5, 1.0), vec(2.0 * side, 3.1, 0), dark)
-		v:Soft(vec(1.3, 1.5, 1.4), vec(2.1 * side, 1.7, -0.1), p, 0.18)
-		for finger = -1, 1 do
-			v:Box(vec(0.3, 0.4, 0.4), vec((2.1 + finger * 0.38) * side, 0.85, -0.4), dark)
+local function dragon(v: S, look: Look)
+	local p, s, a = look.P, look.S, look.A
+	local heads = look.F.Heads or 1
+	-- Rumpf aufrecht, breite Brust
+	v:Path({ vec(0, 1.5, 1.7), vec(0, 2.1, 0.9), vec(0, 2.9, 0.1), vec(0, 3.6, -0.5) }, 6, function(frame, t, index, length)
+		local width = 1.75 + math.sin(t * math.pi) * 0.65
+		v:Box(vec(width, length * 1.3, width * 0.85), frame, if index % 2 == 0 then p else shade(p, -0.1))
+		v:Box(vec(width * 0.8, length * 1.2, width), frame, shade(p, 0.06))
+	end)
+	for index = 0, 5 do -- Brustplatten
+		local width = 1.5 - math.abs(index - 3) * 0.14
+		v:Box(vec(width, 0.46, 0.3), at(0, 1.25 + index * 0.42, -0.7 - math.sin(index / 5 * math.pi) * 0.3) * rot(-8 + index * 5, 0, 0), if index % 2 == 0 then s else shade(s, -0.16))
+		if look.Glow then
+			v:Box(vec(width * 1.06, 0.08, 0.26), at(0, 1.03 + index * 0.42, -0.72 - math.sin(index / 5 * math.pi) * 0.3), a, true)
 		end
-		v:Box(vec(0.3, 0.7, 1.46), vec(2.1 * side, 1.7, -0.12), a, { Neon = glow })
 	end
-	for _, info in { { "LegFL", -0.7 }, { "LegFR", 0.7 } } :: { { any } } do
-		local name, x = info[1], info[2]
-		v:Group(name, vec(x, 1.4, 0))
-		v:Box(vec(1.0, 1.0, 1.1), vec(x, 0.85, 0), p)
-		v:Box(vec(1.15, 0.4, 1.4), vec(x, 0.2, -0.1), dark)
+	v:Mirror(function() -- Schuppen in versetzten Reihen
+		for row = 0, 3 do
+			for column = 0, 3 do
+				v:Spike(at(1.08 - row * 0.05, 2.9 - row * 0.46, -0.5 + column * 0.5 + row % 2 * 0.25) * rot(130, 0, -14), 0.62, 0.42, if (row + column) % 2 == 0 then look.Dark else shade(p, 0.12), if row == 0 then a else s)
+			end
+		end
+	end)
+	for index = 0, 4 do
+		v:Spike(at(0, 3.45 - index * 0.38, 0.65 + index * 0.42) * rot(52, 0, 0), 1.0 - index * 0.08, 0.42, a, shade(a, 0.4), look.Glow)
+	end
+	for _, info in { { "LegFL", -1.15, -0.75, 1 }, { "LegFR", 1.15, -0.75, 1 }, { "LegBL", -1.2, 1.2, 0 }, { "LegBR", 1.2, 1.2, 0 } } :: { { any } } do
+		local x, z, front = info[2], info[3], info[4] == 1
+		local side = if x < 0 then -1 else 1
+		v:Group(info[1], at(x, 2.1, z))
+		v:Box(vec(1.0, if front then 1.4 else 1.5, if front then 1.0 else 1.6), at(x, if front then 1.95 else 1.5, z), p)
+		v:Box(vec(1.12, 0.62, if front then 1.12 else 1.3), at(x + side * 0.06, 2.3, z), look.Dark)
+		v:Box(vec(0.78, 1.0, 0.8), at(x, 0.85, z), shade(p, -0.12))
+		v:Box(vec(0.92, 0.34, 0.94), at(x, 1.15, z), look.Dark)
+		v:Box(vec(0.96, 0.1, 0.98), at(x, 1.15, z), a, look.Tier >= 5)
+		v:Box(vec(1.05, 0.42, 1.25), at(x, 0.22, z - 0.18), look.Dark)
+		v:Box(vec(0.8, 0.16, 0.9), at(x, 0.5, z - 0.2), p)
+		claws(v, x, z - 0.72, 1.1, s)
+		for index = 0, 2 do
+			v:Spike(at(x + side * 0.5, 2.55 - index * 0.35, z + 0.1 + index * 0.1) * rot(18, 0, side * -(35 + index * 18)), 0.8 - index * 0.16, 0.34, if index == 1 then s else look.Dark, a, look.Glow)
+		end
 	end
 	v:Group()
-	crystals(v, { vec(0.95, 4.75, 0.6), vec(-0.95, 4.8, 0.5), vec(0, 4.4, 0.9) }, a, glow)
+	if look.F.Crystals then
+		crystals(v, { at(0.7, 3.5, 0.3) * rot(20, 0, -35), at(-0.7, 3.5, 0.3) * rot(20, 0, 35), at(0.8, 2.7, 1.2) * rot(35, 0, -40), at(-0.8, 2.7, 1.2) * rot(35, 0, 40), at(0, 3.0, 1.1) * rot(40, 0, 0) }, 1.15, a)
+	end
+	if look.Tier >= 6 then
+		gem(v, at(0, 3.0, -1.35) * rot(-10, 0, 0), 0.8, rgb(255, 200, 70), a)
+	end
+	-- Hälse und Köpfe
+	local ends: { Vector3 } = if heads == 1 then { vec(0, 6.0, -1.9) } elseif heads == 2 then { vec(-1.25, 5.9, -1.8), vec(1.25, 5.9, -1.8) } else { vec(0, 6.7, -1.5), vec(-2.3, 5.2, -2.1), vec(2.3, 5.2, -2.1) }
+	for index, top in ends do
+		local x = top.X
+		neck(v, { vec(x * 0.25, 3.3, -0.4), vec(x * 0.8, 4.0, -1.9), vec(x * 0.95, top.Y - 0.9, -0.4), top + vec(0, -0.1, 0.55) }, 8, 1.3, 0.95, look)
+		v:Group(if index == 1 then "Head" else `Head{index}`, CFrame.new(top + vec(0, -0.2, 0.5)))
+		dragonHead(v, CFrame.new(top) * rot(-6, x * -11, x * -3), look, if heads == 3 and index > 1 then 0.86 else 1)
+		if look.F.Crown and index == 1 then
+			for prong = 0, 6 do
+				v:Spike(CFrame.new(top + vec(0, 1.5, 0.1)) * rot(0, prong / 7 * 360, 0) * at(0, 0, -0.75) * rot(-14, 0, 0), if prong % 2 == 0 then 1.1 else 0.7, 0.3, rgb(255, 205, 80), a, true)
+			end
+			v:Dots(CFrame.new(top + vec(0, 1.5, 0.1)), 0.78, 20, 0.22, rgb(255, 205, 80), true)
+		end
+		v:Group()
+	end
+	batWing(v, look, vec(0.85, 3.5, 0.35), if look.Tier >= 7 then 1.12 else 1)
+	-- Schwanz schwingt nach vorn herum und endet in einer Klinge
+	v:Group("Tail", at(0, 1.5, 1.8))
+	tail(v, { vec(0, 1.5, 1.7), vec(0, 0.6, 3.6), vec(1.6, 0.3, 4.4), vec(3.0, 0.5, 3.0), vec(2.9, 1.0, 1.6) }, 13, 1.35, 0.36, function(index)
+		return if index % 2 == 0 then p else shade(p, -0.16)
+	end, a, look.Glow, nil)
+	for index = 0, 2 do
+		v:Spike(at(2.85, 0.95, 1.8) * rot(-68, (index - 1) * 34, 0), 1.25 - math.abs(index - 1) * 0.35, 0.42, a, shade(a, 0.45), look.Glow)
+	end
+	v:Group()
 end
 
-local PLANS: { [string]: (V, Pet, boolean) -> () } = {
-	Quad = quad, Dragon = dragon, Bird = bird, Owl = owl, Fish = fish, Golem = golem,
+------------------------------------------------------------------- Schlangendrache
+
+local function serpent(v: S, look: Look)
+	local p, s, a = look.P, look.S, look.A
+	-- zwei Windungen am Boden, die sich nach oben zusammenziehen
+	local last = vec(0, 0, 0)
+	for index = 0, 44 do
+		local t = index / 44
+		local angle = 2.9 + t * math.pi * 4.15
+		local r = 2.95 - t * 1.75
+		local width = 0.3 + math.min(1, t * 3.2) * 0.8
+		local spot = vec(math.sin(angle) * r, 0.5 + t * t * 2.3 + math.sin(angle * 2) * 0.16 * (1 - t), -math.cos(angle) * r + 0.45)
+		if index > 0 then
+			local frame = along((spot + last) / 2, spot - last)
+			local out = vec(math.sin(angle), 0, -math.cos(angle))
+			local face = CFrame.lookAt((spot + last) / 2, (spot + last) / 2 + out)
+			local length = (spot - last).Magnitude
+			v:Box(vec(length * 1.35, width, width * 0.72), face, if index % 2 == 0 then p else shade(p, -0.14))
+			v:Box(vec(length * 1.32, width * 0.72, width), face, if index % 2 == 0 then shade(p, 0.08) else shade(p, -0.08))
+			v:Box(vec(length * 1.3, width * 0.24, width * 0.8), face * at(0, -width * 0.42, 0), if index % 2 == 0 then s else shade(s, -0.15))
+			v:Box(vec(length * 0.7, width * 0.5, 0.16), face * at(0, width * 0.1, -width * 0.52) * rot(0, 0, 45), look.Dark)
+			if index % 2 == 0 then
+				v:Spike(face * at(0, width * 0.42, -width * 0.2) * rot(-28, 0, 0), 0.35 + width * 0.42, width * 0.36, a, shade(a, 0.45), look.Glow)
+			end
+			if index == 1 then
+				for fin = 0, 4 do
+					v:Spike(frame * rot(180, 0, (fin - 2) * 26), 1.3 - math.abs(fin - 2) * 0.25, 0.32, s, a, look.Glow)
+				end
+			end
+		end
+		last = spot
+	end
+	neck(v, { last, last:Lerp(vec(0, 3.6, 0.6), 0.6), vec(0, 3.8, -1.0), vec(0, 5.0, 0.2), vec(0, 5.9, -0.9) }, 11, 1.25, 0.95, look)
+	if look.Tier >= 5 then
+		gem(v, at(0, 3.5, -1.0) * rot(12, 0, 0), 0.8, rgb(255, 200, 70), a)
+	end
+	-- Kragen: zwei Fächer hinter dem Kopf
+	v:Group("WingR", at(0.3, 4.9, 0.1))
+	v:Fan(at(0.3, 4.9, 0.15) * rot(0, 16, 0), 14, 150, 18, function(t)
+		return 2.7 + math.sin(t * math.pi) * 0.7
+	end, look.Dark:Lerp(p, 0.5), s, look.Dark, a, 3, look.Glow)
+	v:MirrorGroup("WingL")
+	-- kleine schwebende Flossenarme
+	v:Group("ArmR", at(0.8, 3.0, -0.4))
+	v:Path({ vec(0.6, 3.0, -0.4), vec(1.5, 2.9, -0.6), vec(1.8, 2.5, -1.5) }, 4, function(frame, t, _, length)
+		v:Box(vec(0.44 - t * 0.12, length * 1.25, 0.44 - t * 0.12), frame, if t > 0.6 then look.Dark else p)
+	end)
+	for index = -1, 1 do
+		v:Spike(at(1.8 + index * 0.16, 2.45, -1.5) * rot(-118, index * -16, 0), 0.6, 0.2, s, BONE)
+		v:Feather(at(1.5, 2.9, -0.5) * rot(38, 0, -70 + index * 24), 1.3, 0.38, s, a, look.Glow)
+	end
+	v:MirrorGroup("ArmL")
+	v:Group("Head", at(0, 5.8, -0.7))
+	dragonHead(v, at(0, 6.1, -1.3) * rot(-8, 0, 0), look, 1.05)
+	v:Mirror(function() -- lange Bartfäden
+		v:Path({ vec(0.6, 6.0, -3.0), vec(1.6, 6.4, -3.6), vec(2.4, 5.4, -3.2), vec(3.0, 5.9, -2.6) }, 9, function(frame, t, _, length)
+			v:Box(vec(0.15, length * 1.2, 0.15), frame, if t > 0.6 then a else s, t > 0.6 and look.Glow)
+		end)
+	end)
+	v:Group()
+end
+
+------------------------------------------------------------------- Vögel
+
+local function featherWing(v: S, look: Look, shoulder: Vector3, k: number)
+	local p, s, a = look.P, look.S, look.A
+	v:Group("WingR", CFrame.new(shoulder))
+	local arm = { shoulder, shoulder + vec(1.3, -0.1, 0.35) * k, shoulder + vec(2.0, 1.5, 0.4) * k, shoulder + vec(3.0, 2.7, 0.1) * k }
+	-- drei Lagen: lange Schwungfedern hinten, zwei kürzere davor
+	for layer = 0, 2 do
+		local count = 15 - layer * 2
+		for index = 0, count - 1 do
+			local t = index / (count - 1)
+			local spot = Sculpt.Bezier(arm, 0.1 + t * 0.9)
+			local angle = 172 - t * 150 + layer * 3
+			local long = ((if layer == 0 then 1.9 + t * 1.5 elseif layer == 1 then 1.35 + t * 0.75 else 0.85 + t * 0.3) + noise(index, layer) * 0.16) * k
+			local color = if layer == 0 then shade(p, -0.32) elseif layer == 1 then p else s
+			v:Feather(CFrame.new(spot + vec(0, 0, 0.22 - layer * 0.2)) * rot(0, 0, -angle) * rot(0, 14, 0), long, (0.46 - layer * 0.03) * k, if index % 2 == 0 then color else shade(color, 0.13), if layer == 0 then a else shade(color, 0.35), layer == 0 and look.Glow)
+		end
+	end
+	v:Path(arm, 8, function(frame, t, index, length)
+		local width = (0.62 - t * 0.26) * k
+		v:Box(vec(width, length * 1.25, width), frame * at(0, 0, -0.18), if index % 2 == 0 then s else shade(s, -0.12))
+		if index % 2 == 0 then
+			v:Spike(CFrame.new(frame.Position) * rot(-34, 0, 24 - t * 40), 0.62 * k, 0.26 * k, look.Dark, a, look.Glow)
+		end
+	end)
+	v:MirrorGroup("WingL")
+	v:Group()
+end
+
+local function bird(v: S, look: Look)
+	local p, s, a = look.P, look.S, look.A
+	local gold = if look.Tier >= 6 then rgb(255, 196, 60) else look.Dark
+	-- Rumpf mit dachziegelartigen Federn
+	v:Path({ vec(0, 1.5, 0.45), vec(0, 2.6, 0.15), vec(0, 3.9, -0.2) }, 5, function(frame, t, _, length)
+		local width = 1.05 + math.sin(t * math.pi * 0.85) * 0.75
+		v:Box(vec(width, length * 1.3, width * 0.9), frame, shade(p, -0.1))
+	end)
+	for row = 0, 6 do
+		local y = 4.0 - row * 0.36
+		local width = 0.55 + math.sin((row + 1.5) / 8.5 * math.pi) * 0.45
+		ruff(v, at(0, y, -0.2 + row * 0.09), width, width * 0.92, 12, 0.62, if row < 2 then s elseif row % 2 == 0 then p else shade(p, 0.16), if row < 2 then look.Light else shade(p, 0.35), 13)
+	end
+	-- Amulett mit herabhängenden Splittern
+	gem(v, at(0, 3.0, -1.2) * rot(4, 0, 0), 0.95, gold, a)
+	gem(v, at(0, 2.05, -1.12) * rot(-6, 0, 0), 0.5, gold, a)
+	v:Mirror(function()
+		v:Path({ vec(0.35, 3.3, -1.16), vec(0.85, 3.5, -0.9), vec(1.0, 4.0, -0.3) }, 5, function(frame, _, index, length)
+			v:Box(vec(0.15, length * 1.1, 0.15), frame, if index % 2 == 0 then shade(gold, 0.3) else gold)
+		end)
+		-- Beine und Fänge
+		ruff(v, at(0.5, 1.7, 0.15), 0.36, 0.36, 8, 0.75, s, look.Light, 14)
+		v:Box(vec(0.26, 0.9, 0.26), at(0.5, 0.65, 0.15), gold)
+		v:Box(vec(0.4, 0.18, 0.4), at(0.5, 0.95, 0.15), shade(gold, 0.3))
+		v:Box(vec(0.5, 0.24, 0.5), at(0.5, 0.2, 0.05), shade(gold, -0.2))
+		for toe = -1, 1 do
+			v:Spike(at(0.5 + toe * 0.16, 0.2, -0.1) * rot(-100, toe * -26, 0), 0.7, 0.22, gold, INK)
+		end
+		v:Spike(at(0.5, 0.2, 0.2) * rot(105, 0, 0), 0.45, 0.2, gold, INK)
+	end)
+	-- Kopf
+	v:Group("Head", at(0, 4.2, -0.3))
+	local h = at(0, 4.95, -0.5)
+	ruff(v, at(0, 4.5, -0.35), 0.62, 0.6, 12, 0.7, s, look.Light, 24)
+	v:Box(vec(1.15, 1.15, 1.15), h, p)
+	v:Box(vec(1.28, 0.75, 0.95), h * at(0, 0.02, 0.05), shade(p, -0.1))
+	v:Box(vec(0.95, 0.75, 0.2), h * at(0, -0.02, -0.58), s)
+	eyes(v, h * at(0, 0.12, -0.68), 0.34, 0.32, look, look.Dark)
+	v.Keep = true
+	v:Box(vec(0.46, 0.34, 0.6), h * at(0, -0.16, -0.9), rgb(255, 205, 80))
+	v:Box(vec(0.3, 0.3, 0.3), h * at(0, -0.24, -1.26), rgb(240, 160, 40))
+	v:Spike(h * at(0, -0.3, -1.32) * rot(170, 0, 0), 0.34, 0.2, rgb(200, 115, 25))
+	v:Box(vec(0.32, 0.12, 0.4), h * at(0, -0.44, -0.85), rgb(200, 115, 25))
+	v.Keep = false
+	for index = 0, 6 do -- Federkamm
+		v:Feather(h * at(0, 0.45, 0.1 + index * 0.08) * rot(12 + index * 13, 0, 0) * at((index % 2 - 0.5) * 0.24, 0, 0), 1.7 - index * 0.1, 0.36, if index % 2 == 0 then p else s, a, look.Glow)
+	end
+	v:Mirror(function()
+		for index = 0, 3 do
+			v:Feather(h * at(0.56, 0.3 - index * 0.16, 0.1) * rot(48, 0, -(36 + index * 20)), 1.15 - index * 0.14, 0.3, if index % 2 == 0 then s else p, a, look.Glow)
+		end
+	end)
+	v:Group()
+	featherWing(v, look, vec(0.75, 3.6, 0.15), 1)
+	-- Schweif: breiter Fächer nach unten, dahinter lange Zierfedern
+	v:Group("Tail", at(0, 1.7, 0.7))
+	for layer = 0, 1 do
+		local count = 11 - layer * 2
+		for index = 0, count - 1 do
+			local t = index / (count - 1) * 2 - 1
+			v:Feather(at(t * 0.3, 1.9, 0.6 - layer * 0.12) * rot(0, 0, t * 74) * rot(145 + layer * 5, 0, 0), (2.7 - layer * 0.8) - math.abs(t) * 0.45, 0.46, if layer == 0 then shade(p, if index % 2 == 0 then -0.3 else -0.14) elseif index % 2 == 0 then p else s, a, look.Glow and layer == 0)
+		end
+	end
+	for index = -1, 1 do
+		v:Path({ vec(index * 0.2, 1.8, 0.8), vec(index * 0.7, 2.0, 2.4), vec(index * 1.6, 0.6, 2.8), vec(index * 2.1, 1.3, 3.9) }, 9, function(frame, t, _, length)
+			v:Box(vec(0.26 + math.sin(t * math.pi) * 0.16, length * 1.2, 0.12), frame, p:Lerp(a, t))
+		end)
+		gem(v, at(index * 2.1, 1.35, 3.95) * rot(-60, 0, 0), 0.62, s, a)
+	end
+	v:Group()
+end
+
+------------------------------------------------------------------- Eulen
+
+local function owl(v: S, look: Look)
+	local p, s, a = look.P, look.S, look.A
+	v:Path({ vec(0, 0.7, 0.15), vec(0, 2.0, 0.1), vec(0, 3.3, 0) }, 5, function(frame, t, _, length)
+		local width = 1.6 + math.sin(t * math.pi) * 0.5
+		v:Box(vec(width, length * 1.3, width * 0.85), frame, shade(p, -0.12))
+	end)
+	for row = 0, 7 do
+		local y = 3.4 - row * 0.36
+		local width = 0.86 + math.sin((row + 1) / 9 * math.pi) * 0.28
+		ruff(v, at(0, y, 0.05), width, width * 0.86, 14, 0.62, if row % 2 == 0 then p else shade(p, -0.16), if row % 3 == 0 then a else shade(p, 0.3), 12, look.Tier >= 3)
+	end
+	for row = 0, 4 do -- helle Brust mit Pfeilmuster
+		for column = 0, 3 - row % 2 do
+			local x = (column - (3 - row % 2) / 2) * 0.38
+			v:Feather(at(x, 3.15 - row * 0.4, -1.04 - math.sin(row / 4 * math.pi) * 0.14) * rot(180 - 6, 0, 0), 0.62, 0.38, if (row + column) % 2 == 0 then s else shade(s, -0.18), if row % 2 == 0 then a else look.Dark)
+		end
+	end
+	if look.Tier >= 3 then
+		gem(v, at(0, 3.0, -1.25), 0.62, rgb(255, 196, 60), a)
+	end
+	v:Mirror(function()
+		v:Box(vec(0.6, 0.3, 0.7), at(0.5, 0.16, -0.5), rgb(235, 165, 50))
+		claws(v, 0.5, -0.82, 0.66, rgb(235, 165, 50))
+	end)
+	-- Kopf: strahlenförmiger Gesichtsschleier um riesige Augen
+	v:Group("Head", at(0, 3.5, 0))
+	local h = at(0, 4.45, -0.1)
+	v:Box(vec(2.2, 1.5, 1.6), h, p)
+	v:Box(vec(2.4, 1.05, 1.3), h, shade(p, -0.12))
+	v:Box(vec(1.7, 0.4, 1.4), h * at(0, 0.8, 0), shade(p, 0.12))
+	for _, side in { -1, 1 } do
+		local eye = h * at(side * 0.56, 0.02, -0.86)
+		for index = 0, 13 do
+			v:Box(vec(0.2, 0.42, 0.1), eye * rot(0, 0, index * 25.7) * at(0, 0.56, 0), if index % 2 == 0 then s else shade(s, -0.2))
+		end
+		v:Box(vec(0.8, 0.8, 0.14), eye, look.Dark)
+		v:Box(vec(0.8, 0.8, 0.13), eye * rot(0, 0, 45), look.Dark)
+		v.Keep = true
+		v:Box(vec(0.6, 0.6, 0.18), eye * at(0, 0, -0.03), a, true)
+		v:Box(vec(0.6, 0.6, 0.17), eye * at(0, 0, -0.03) * rot(0, 0, 45), a, true)
+		v:Box(vec(0.32, 0.4, 0.2), eye * at(-side * 0.04, 0, -0.06), INK)
+		v:Box(vec(0.13, 0.13, 0.2), eye * at(side * 0.14, 0.15, -0.09), Color3.new(1, 1, 1), true)
+		v.Keep = false
+		v:Box(vec(1.05, 0.22, 0.4), eye * at(0, 0.5, -0.05) * rot(0, 0, side * 18), look.Dark)
+		for index = 0, 3 do -- Federohren
+			v:Feather(h * at(side * (0.75 + index * 0.1), 0.65 - index * 0.12, -0.3 + index * 0.16) * rot(8 + index * 9, 0, side * -(14 + index * 15)), 1.35 - index * 0.2, 0.36, if index % 2 == 0 then look.Dark else p, a, look.Tier >= 3)
+		end
+	end
+	v.Keep = true
+	v:Box(vec(0.34, 0.42, 0.5), h * at(0, -0.28, -1.0), rgb(255, 195, 70))
+	v:Spike(h * at(0, -0.4, -1.12) * rot(168, 0, 0), 0.44, 0.28, rgb(235, 150, 35), INK)
+	v.Keep = false
+	for index = 0, 4 do
+		v:Spike(h * at(0, 0.95, -0.5 + index * 0.26) * rot(20 + index * 8, 0, 0), 0.5 + math.sin(index) * 0.2, 0.28, a, shade(a, 0.4), look.Tier >= 3)
+	end
+	v:Group()
+	-- halb geöffnete Schwingen in Lagen
+	v:Group("WingR", at(1.0, 3.2, 0))
+	for layer = 0, 2 do
+		for index = 0, 8 - layer do
+			local t = index / 8
+			v:Feather(at(1.0 + t * 0.9, 3.3 - t * 0.15, 0.4 - layer * 0.2) * rot(0, 0, -(172 - t * 62)), 2.5 - layer * 0.72 + t * 0.35, 0.42, if layer == 0 then look.Dark elseif layer == 1 then p else s, if layer == 0 then a else shade(p, 0.35), layer == 0 and look.Tier >= 3)
+		end
+	end
+	v:Path({ vec(0.9, 3.4, 0), vec(1.5, 3.6, 0), vec(2.0, 3.2, 0.1) }, 4, function(frame, _, index, length)
+		v:Box(vec(0.5, length * 1.3, 0.55), frame, if index % 2 == 0 then s else shade(s, -0.15))
+	end)
+	v:MirrorGroup("WingL")
+	v:Group("Tail", at(0, 1.1, 0.9))
+	for index = -3, 3 do
+		v:Feather(at(index * 0.2, 1.4, 0.8) * rot(0, 0, index * 9) * rot(140, 0, 0), 1.7 - math.abs(index) * 0.1, 0.4, if index % 2 == 0 then look.Dark else p, a)
+	end
+	v:Group()
+end
+
+------------------------------------------------------------------- Fische (schweben)
+
+local function fish(v: S, look: Look)
+	local p, s, a = look.P, look.S, look.A
+	local y = 2.9
+	local shark = look.F.Shark
+	local function profile(t: number): number
+		return math.max(0.3, math.sin(math.min(1, t * 1.25 + 0.22) * math.pi * (if t > 0.62 then 1 else 0.86)) * 1.0 + 0.55 * (1 - t))
+	end
+	for index = 0, 9 do
+		local t = (index + 0.5) / 10
+		local r = profile(t) * (0.72 + math.min(1, t * 3.5) * 0.28) * (if shark then 1.08 else 1.15)
+		local z = -1.9 + t * 4.2
+		local color = if look.F.Bands and (index == 2 or index == 6) then s elseif index % 2 == 0 then p else shade(p, -0.1)
+		v:Box(vec(r * 1.3, r * 1.9, 0.46), at(0, y, z), color)
+		v:Box(vec(r * 1.6, r * 1.3, 0.45), at(0, y, z), color)
+		v:Box(vec(r * 1.0, r * 0.4, 0.47), at(0, y - r * 0.82, z), s)
+		if index > 1 then
+			v:Mirror(function() -- Schuppen
+				for row = 0, 2 do
+					v:Spike(at(r * 0.76, y + r * (0.55 - row * 0.5), z - 0.1) * rot(96, 0, -8), 0.5, 0.36, if (row + index) % 3 == 0 then s else shade(color, 0.14), if row == 0 and look.Tier >= 3 then a else shade(color, 0.35))
+				end
+			end)
+		end
+		if index > 1 and index < 9 then
+			v:Spike(at(0, y + r * 0.85, z) * rot(38, 0, 0), 0.75 + math.sin(t * math.pi) * (if shark then 1.1 else 0.75), 0.3, if index % 2 == 0 then a else look.Dark, shade(a, 0.4), look.Tier >= 3)
+		end
+	end
+	-- Maul
+	v:Group("Head", at(0, y, -1.5))
+	v:Box(vec(1.5, 0.75, 1.0), at(0, y + 0.3, -2.1), p)
+	v:Box(vec(1.15, 0.45, 0.6), at(0, y + 0.34, -2.7), shade(p, -0.1))
+	v:Box(vec(1.2, 0.3, 1.0), at(0, y - 0.55, -2.15) * rot(10, 0, 0), s)
+	v:Box(vec(1.05, 0.4, 0.8), at(0, y - 0.22, -2.1), MOUTH)
+	v.Keep = true
+	if shark then
+		for index = 0, 3 do
+			v:Mirror(function()
+				v:Spike(at(0.5 - index * 0.12, y + 0.12, -2.3 - index * 0.2) * rot(180, 0, 0), 0.32, 0.18, BONE)
+				v:Spike(at(0.5 - index * 0.1, y - 0.45, -2.15 - index * 0.16), 0.24, 0.16, BONE)
+			end)
+		end
+	end
+	v:Mirror(function()
+		v:Box(vec(0.12, 0.62, 0.62), at(0.78, y + 0.35, -2.05), INK)
+		v:Box(vec(0.14, 0.46, 0.46), at(0.8, y + 0.35, -2.08), if look.Tier >= 2 then a else rgb(255, 210, 80), true)
+		v:Box(vec(0.16, 0.26, 0.22), at(0.81, y + 0.35, -2.14), INK)
+		v:Box(vec(0.18, 0.12, 0.12), at(0.81, y + 0.46, -2.22), Color3.new(1, 1, 1), true)
+	end)
+	v.Keep = false
+	v:Mirror(function()
+		v:Box(vec(0.3, 0.2, 0.8), at(0.76, y + 0.72, -2.05) * rot(16, 0, -14), look.Dark)
+		if not shark then -- Barteln
+			v:Path({ vec(0.5, y - 0.1, -2.9), vec(1.2, y + 0.3, -3.5), vec(1.7, y - 0.9, -3.2) }, 6, function(frame, t, _, length)
+				v:Box(vec(0.13, length * 1.2, 0.13), frame, if t > 0.6 then a else s)
+			end)
+		end
+	end)
+	for index = 0, 2 do
+		v:Spike(at(0, y + 0.65, -2.5 + index * 0.35) * rot(30, 0, 0), 0.6 + index * 0.15, 0.28, a, shade(a, 0.4), look.Tier >= 3)
+	end
+	if look.Tier >= 3 then
+		gem(v, at(0, y + 0.72, -2.55) * rot(70, 0, 0), 0.42, rgb(255, 200, 70), a)
+	end
+	v:Group()
+	-- grosse gefächerte Flossen
+	v:Group("WingR", at(0.75, y - 0.2, -0.7))
+	v:Fan(at(0.7, y - 0.2, -0.6) * rot(62, 0, 0), 62, 150, 12, function(t)
+		return 2.6 - t * 0.9
+	end, p, s, look.Dark, a, 3, look.Tier >= 3)
+	v:MirrorGroup("WingL")
+	v:Group("Tail", at(0, y, 2.1))
+	for _, up in { 1, -1 } do
+		v:Fan(at(0, y, 2.0) * rot(0, -90, 0), if up == 1 then 42 else 92, if up == 1 then 88 else 142, 7, function(t)
+			return if up == 1 then 3.0 - t * 1.1 else 1.9 + t * 0.9
+		end, p, s, look.Dark, a, 3, look.Tier >= 3)
+	end
+	v:Group()
+	v:Fan(at(0, y - 0.9, 0.6) * rot(0, -90, 0), 110, 165, 6, function()
+		return 1.3
+	end, p, s, look.Dark, a, 3, false)
+end
+
+------------------------------------------------------------------- Golems
+
+local function golem(v: S, look: Look)
+	local p, s, a = look.P, look.S, look.A
+	-- Rumpf aus versetzten Steinplatten mit Leuchtfugen
+	v:Box(vec(1.7, 0.9, 1.3), at(0, 2.0, 0), look.Dark)
+	v:Box(vec(1.35, 0.5, 1.1), at(0, 2.55, 0), a, true)
+	v:Box(vec(2.3, 0.75, 1.6), at(0, 2.95, 0), p)
+	v:Box(vec(3.0, 1.2, 1.9), at(0, 3.85, 0), p)
+	v:Box(vec(2.6, 0.5, 2.1), at(0, 4.1, 0), shade(p, 0.12))
+	for index = 0, 13 do -- vorgesetzte Brocken
+		local x, y = (index % 5 - 2) * 0.6, 3.0 + (index // 5) * 0.55
+		if math.abs(x) > 0.5 or y > 3.9 then
+			v:Box(vec(0.55, 0.5, 0.3 + noise(index, 1) * 0.22), at(x, y, -1.0) * rot(0, 0, (noise(index, 2) - 0.5) * 12), shade(if index % 3 == 0 then s else p, (noise(index, 3) - 0.5) * 0.35))
+			v:Box(vec(0.55, 0.5, 0.3), at(x, y, 0.98), shade(p, (noise(index, 4) - 0.6) * 0.35))
+		end
+	end
+	gem(v, at(0, 3.55, -1.14), 1.05, if look.Tier >= 4 then rgb(255, 195, 65) else look.Dark, a)
+	v:Mirror(function()
+		for index = 0, 2 do
+			v:Box(vec(0.13, 0.62, 0.12), at(0.75 + index * 0.24, 3.45 + index * 0.32, -1.17) * rot(0, 0, if index % 2 == 0 then 38 else -32), a, true)
+		end
+		-- Gürtelplatten und Lendentuch
+		for index = 0, 2 do
+			v:Box(vec(0.62, 0.85 - index * 0.1, 0.16), at(0.6 + index * 0.24, 1.65, -0.72 + index * 0.4) * rot(-10, -index * 34, 8), if index % 2 == 0 then s else shade(s, -0.2))
+		end
+	end)
+	for index = 0, 4 do
+		v:Box(vec(0.8 - index * 0.13, 0.3, 0.14), at(0, 1.85 - index * 0.28, -0.78 - index * 0.03), if index % 2 == 0 then a else s, index % 2 == 0)
+	end
+	-- Kopf zwischen den Schultern
+	v:Group("Head", at(0, 4.5, -0.3))
+	local h = at(0, 5.05, -0.5)
+	v:Box(vec(1.35, 1.1, 1.2), h, p)
+	v:Box(vec(1.5, 0.35, 1.3), h * at(0, 0.38, -0.06) * rot(8, 0, 0), look.Dark)
+	v:Box(vec(1.1, 0.42, 0.4), h * at(0, -0.42, -0.55), s)
+	v:Box(vec(0.8, 0.16, 0.42), h * at(0, -0.26, -0.58), a, true)
+	v.Keep = true
+	v:Mirror(function()
+		v:Box(vec(0.46, 0.3, 0.12), h * at(0.36, 0.08, -0.6), INK)
+		v:Box(vec(0.38, 0.17, 0.14), h * at(0.36, 0.07, -0.63) * rot(0, 0, 12), a, true)
+		v:Spike(h * at(0.42, -0.3, -0.78), 0.5, 0.24, BONE)
+	end)
+	v.Keep = false
+	for index = 0, 6 do
+		local x = (index - 3) * 0.24
+		v:Spike(h * at(x, 0.5, 0) * rot(-6, 0, -x * 38), 1.25 - math.abs(x) * 0.8, 0.34, if index % 2 == 1 then a else s, shade(a, 0.4), index % 2 == 1 or look.Glow)
+	end
+	v:Group()
+	v:Group("ArmR", at(1.6, 4.2, 0))
+	for layer = 0, 2 do -- Schulterplatten
+		v:Box(vec(1.45 - layer * 0.2, 0.36, 1.75 - layer * 0.2), at(2.0 + layer * 0.12, 4.75 - layer * 0.36, 0) * rot(0, 0, -20 - layer * 8), if layer % 2 == 0 then s else look.Dark)
+	end
+	crystals(v, { at(1.7, 4.85, -0.35) * rot(-14, 0, -16), at(2.25, 4.65, 0.2) * rot(10, 0, -38), at(1.6, 4.85, 0.5) * rot(26, 0, -8) }, 1.05, a)
+	v:Box(vec(0.8, 1.2, 0.85), at(2.2, 3.55, 0), shade(p, -0.18))
+	v:Box(vec(0.6, 0.3, 0.65), at(2.3, 2.95, 0), a, true)
+	v:Box(vec(1.25, 1.2, 1.3), at(2.4, 2.2, -0.1), p)
+	v:Box(vec(1.4, 0.4, 1.45), at(2.4, 2.5, -0.1), s)
+	v:Box(vec(1.42, 0.12, 1.47), at(2.4, 2.24, -0.1), a, true)
+	for index = 0, 2 do
+		v:Spike(at(3.0, 2.6 - index * 0.36, -0.1 + (index - 1) * 0.35) * rot(0, 0, -(58 + index * 14)), 0.75, 0.34, look.Dark, a, look.Glow)
+	end
+	v:Box(vec(1.1, 0.6, 1.1), at(2.4, 1.35, -0.15), look.Dark)
+	for finger = -1, 1 do
+		v:Box(vec(0.32, 0.6, 0.42), at(2.4 + finger * 0.37, 0.95, -0.45), p)
+		v:Box(vec(0.28, 0.34, 0.36), at(2.4 + finger * 0.37, 0.62, -0.32), shade(p, -0.2))
+	end
+	v:MirrorGroup("ArmL")
+	for _, info in { { "LegFL", -0.7 }, { "LegFR", 0.7 } } :: { { any } } do
+		local x = info[2]
+		v:Group(info[1], at(x, 1.7, 0))
+		v:Box(vec(0.95, 0.9, 1.1), at(x, 1.25, 0), p)
+		v:Box(vec(1.05, 0.14, 1.2), at(x, 0.86, 0), a, true)
+		v:Box(vec(1.15, 0.55, 1.35), at(x, 0.5, -0.05), s)
+		v:Box(vec(1.25, 0.3, 1.6), at(x, 0.15, -0.12), look.Dark)
+		for toe = -1, 1 do
+			v:Box(vec(0.34, 0.26, 0.4), at(x + toe * 0.38, 0.15, -0.98), p)
+		end
+	end
+	v:Group()
+end
+
+------------------------------------------------------------------- Hüter: Robe, Umhang, Stab
+
+local function keeper(v: S, look: Look)
+	local p, s, a = look.P, look.S, look.A
+	local gold = rgb(255, 196, 60)
+	-- Robe aus Stofflagen
+	for layer = 0, 4 do
+		local y = 0.95 + layer * 0.52
+		local r = 1.35 - layer * 0.17
+		ruff(v, at(0, y + 0.45, 0), r, r * 0.85, 14, 0.95, if layer % 2 == 0 then p else shade(p, -0.2), if layer == 0 then a elseif layer % 2 == 0 then s else shade(p, 0.25), 9, layer == 0)
+		v:Box(vec(r * 1.7, 0.56, r * 1.45), at(0, y, 0), look.Dark)
+	end
+	v:Box(vec(1.9, 1.3, 1.35), at(0, 3.75, 0), p)
+	v:Box(vec(1.45, 0.34, 1.45), at(0, 3.2, 0), gold)
+	-- Schärpe mit Runen
+	v:Box(vec(0.95, 2.3, 0.12), at(0, 1.95, -1.12) * rot(-9, 0, 0), look.Dark)
+	v:Box(vec(0.75, 2.1, 0.14), at(0, 2.0, -1.14) * rot(-9, 0, 0), s)
+	for index = 0, 3 do
+		v:Box(vec(0.42, 0.11, 0.16), at(0, 2.75 - index * 0.45, -1.06 - index * 0.07) * rot(0, 0, if index % 2 == 0 then 32 else -32), a, true)
+	end
+	gem(v, at(0, 3.75, -0.78), 0.72, gold, a)
+	-- Kragen aus Dornen
+	for layer = 0, 1 do
+		for index = 0, 11 do
+			v:Spike(at(0, 4.35 - layer * 0.12, 0) * rot(0, index * 30 + layer * 15, 0) * at(0, 0, -0.75) * rot(-(62 + layer * 26), 0, 0), 1.15 - layer * 0.2, 0.42, if layer == 0 then s else p, if layer == 0 then a else look.Light, layer == 0)
+		end
+	end
+	v:Group("Head", at(0, 4.4, 0))
+	local h = at(0, 5.1, -0.15)
+	v:Box(vec(1.3, 1.25, 1.2), h, look.Dark)
+	v:Box(vec(1.1, 1.05, 0.2), h * at(0, -0.02, -0.62), if look.F.Cap then BONE else shade(p, 0.45))
+	v:Box(vec(1.2, 0.3, 0.24), h * at(0, 0.38, -0.66), s)
+	eyes(v, h * at(0, 0.1, -0.74), 0.29, 0.31, look, look.Dark)
+	v.Keep = true
+	v:Box(vec(0.62, 0.2, 0.12), h * at(0, -0.36, -0.72), INK)
+	for index = -1, 1 do
+		v:Spike(h * at(index * 0.2, -0.28, -0.76) * rot(180, 0, 0), 0.24, 0.15, BONE)
+	end
+	v.Keep = false
+	if look.F.Cap then -- breiter Pilzhut mit Lamellen
+		for layer = 0, 6 do
+			local r = 2.25 * math.sqrt(1 - (layer / 7.4) ^ 2)
+			for _, turn in { 0, 30, 60 } do
+				v:Box(vec(r * 1.75, 0.27, r * 1.0), h * at(0, 0.72 + layer * 0.26, 0.1) * rot(-5, turn * 2, 4), shade(s, layer * 0.04 - 0.1))
+			end
+		end
+		for index = 0, 19 do
+			v:Box(vec(0.12, 0.13, 1.1), h * at(0, 0.56, 0.1) * rot(-5, index * 18, 4) * at(0, 0, -1.4), if index % 2 == 0 then a else shade(s, 0.55), index % 2 == 0)
+		end
+		for index = 0, 11 do
+			local down = 18 + index % 4 * 16
+			v:Box(vec(0.5, 0.16, 0.5), h * at(0, 0.6, 0.1) * rot(0, index * 137.5, 0) * rot(-down, 0, 0) * at(0, 2.18, 0), if index % 3 == 0 then a else BONE, index % 3 == 0)
+		end
+	else -- Helm in Form eines Tempeldachs
+		for tier = 0, 1 do
+			local y, wide = 0.72 + tier * 0.75, 1.55 - tier * 0.4
+			v:Box(vec(wide * 1.5, 0.22, wide * 1.4), h * at(0, y, 0), look.Dark)
+			v:Box(vec(wide * 1.15, 0.24, wide * 1.05), h * at(0, y + 0.2, 0), s)
+			v:Box(vec(wide * 0.8, 0.36, wide * 0.72), h * at(0, y + 0.45, 0), shade(p, 0.2))
+			for corner = 0, 3 do
+				v:Spike(h * at(0, y, 0) * rot(0, corner * 90 + 45, 0) * at(0, 0, -wide * 0.92) * rot(-52, 0, 0), 0.85, 0.32, s, gold, true)
+				v:Box(vec(0.16, 0.42, 0.16), h * at(0, y - 0.3, 0) * rot(0, corner * 90 + 45, 0) * at(0, 0, -wide * 0.95), a, true)
+			end
+		end
+		v:Spike(h * at(0, 1.9, 0), 1.1, 0.36, gold, a, true)
+	end
+	v:Group()
+	-- weite Ärmel
+	v:Group("ArmR", at(0.95, 4.1, 0))
+	v:Path({ vec(0.8, 4.2, 0), vec(1.8, 3.9, -0.1), vec(2.2, 3.1, -0.7) }, 5, function(frame, t, index, length)
+		local width = 0.75 + t * 0.35
+		v:Box(vec(width, length * 1.25, width), frame, if index % 2 == 0 then p else shade(p, -0.15))
+	end)
+	for index = 0, 6 do -- herabhängender Stoff
+		local t = index / 6
+		local spot = vec(1.2 + t * 1.1, 3.7 - t * 0.6, -0.1 - t * 0.5)
+		v:Feather(CFrame.new(spot) * rot(180, 0, -4), 1.1 + t * 0.8, 0.4, if index % 2 == 0 then shade(p, -0.25) else s, a, true)
+	end
+	v:Box(vec(0.5, 0.45, 0.5), at(2.25, 2.95, -0.85), if look.F.Cap then BONE else look.Dark)
+	v:MirrorGroup("ArmL")
+	-- linke Hand: schwebende Flamme
+	for index = 0, 7 do
+		v:Box(Vector3.one * (0.62 - index * 0.065), at(-2.25 + (noise(index, 1) - 0.5) * 0.3, 3.45 + index * 0.2, -0.95 + (noise(index, 2) - 0.5) * 0.3) * rot(index * 20, index * 40, 0), a:Lerp(Color3.new(1, 1, 1), index / 9), true)
+	end
+	-- rechte Hand: Stab mit Laterne
+	v:Group("ArmR2", at(2.25, 3.0, -0.95))
+	for index = 0, 10 do
+		v:Box(vec(0.25, 0.56, 0.25), at(2.25 + math.sin(index * 1.3) * 0.05, 0.35 + index * 0.54, -0.98), if index % 3 == 2 then gold else rgb(95, 62, 48))
+	end
+	v:Path({ vec(2.25, 5.9, -0.98), vec(2.2, 7.3, -0.98), vec(3.4, 7.4, -0.98), vec(3.4, 6.5, -0.98) }, 8, function(frame, t, _, length)
+		v:Box(vec(0.3 - t * 0.12, length * 1.25, 0.3 - t * 0.12), frame, if t > 0.8 then gold else rgb(95, 62, 48))
+	end)
+	v:Box(vec(0.55, 0.7, 0.55), at(3.38, 5.95, -0.98), a, true)
+	for _, y in { 5.55, 6.35 } do
+		v:Box(vec(0.78, 0.16, 0.78), at(3.38, y, -0.98), look.Dark)
+	end
+	for corner = 0, 3 do
+		v:Box(vec(0.12, 0.8, 0.12), at(3.38, 5.95, -0.98) * rot(0, corner * 90 + 45, 0) * at(0, 0, -0.44), gold)
+	end
+	v:Spike(at(3.38, 5.5, -0.98) * rot(180, 0, 0), 0.55, 0.3, gold, a, true)
+	v:Group()
+end
+
+------------------------------------------------------------------- Zusammenbau
+
+local PLANS: { [string]: (S, Look) -> () } = {
+	Quad = quad, Dragon = dragon, Serpent = serpent, Bird = bird, Owl = owl, Fish = fish, Golem = golem, Keeper = keeper,
 }
 
--- Körperpläne unterscheiden sich stark in der Größe; das hier gleicht sie an.
-local PLAN_SCALE = { Quad = 1, Dragon = 0.72, Bird = 0.74, Owl = 0.9, Fish = 0.95, Golem = 0.78 }
+local TARGET = 4.7 -- Grösse eines seltenen Pets in Studs, gewöhnliche sind kleiner, geheime grösser
 
-local BASE_SCALE = 1.15
+-- Fertige Figur in Spielgrösse
+function PetBuilder.Sculpt(petId: string): S
+	local pet = Config.Pets[petId] :: Pet
+	local rarity = Config.Rarities[pet.Rarity]
+	local look: Look = {
+		P = pet.Primary, S = pet.Secondary, A = pet.Accent,
+		Dark = shade(pet.Primary, -0.55), Light = shade(pet.Secondary, 0.3),
+		Tier = rarity.Order, Glow = rarity.Neon, F = pet.Features,
+	}
+	local v = Sculpt.new()
+	PLANS[pet.Plan](v, look)
+
+	local all = {}
+	for _, group in v.Groups do
+		table.move(group.Pieces, 1, #group.Pieces, #all + 1, all)
+	end
+	local low, high = Creature.Bounds(all)
+	local size = high - low
+	local measure = math.max(size.Y, size.X * 0.76, size.Z * 0.72)
+	if rarity.Order >= 5 then
+		-- Legendär: kreisende Splitter; Mythisch: Runenring am Boden; Geheim: zweiter, schräger Ring
+		local middle = at(0, size.Y * 0.5, 0)
+		local reach = math.max(size.X * 0.36, 2.8)
+		v:Group("OrbitShards", middle, 0.14)
+		for index = 1, 3 + rarity.Order do
+			local angle = index / (3 + rarity.Order) * 360
+			local spot = middle * rot(0, angle, 0) * at(0, math.sin(angle * 3) * 1.3, -reach) * rot(20, 0, 30)
+			v:Spike(spot, 0.6, 0.34, look.A, shade(look.A, 0.6), true)
+			v:Spike(spot * rot(180, 0, 0), 0.45, 0.34, look.A, shade(look.A, 0.3), true)
+		end
+		if rarity.Order >= 6 then
+			local ground = at(0, 0.1, 0)
+			v:Group("OrbitRune", ground, -0.06)
+			v:Dots(ground, reach * 1.05, 48, 0.17, look.A, true, 6, shade(look.A, 0.4))
+			v:Dots(ground, reach * 0.8, 24, 0.13, shade(look.A, 0.3), true)
+		end
+		if rarity.Order >= 7 then
+			local tilted = middle * rot(18, 0, 14)
+			v:Group("OrbitHalo", tilted, 0.1)
+			v:Dots(tilted, reach * 1.2, 64, 0.16, shade(look.A, 0.35), true, 8, look.A)
+		end
+		v:Group()
+	end
+	return v:Scale(TARGET * rarity.Scale / measure)
+end
 
 function PetBuilder.Build(petId: string, scale: number?): Model
 	local pet = Config.Pets[petId]
 	local rarity = Config.Rarities[pet.Rarity]
-	local v = Voxel.new(petId, (scale or 1) * BASE_SCALE * rarity.Scale * PLAN_SCALE[pet.Plan])
-	PLANS[pet.Plan](v, pet, rarity.Neon)
-	local neonColor = pet.Accent
-	if rarity.Order >= 5 then
-		-- Legendär und höher: kreisende Splitter; ab Mythisch Heiligenschein, Geheim mit Runenring am Boden
-		local unscaled = 1 / PLAN_SCALE[pet.Plan]
-		local function ring(name: string, y: number, radius: number, count: number, size: Vector3, spin: number, tilt: CFrame)
-			v:Group("Orbit" .. name, vec(0, y, 0))
-			v._joint:SetAttribute("Spin", spin)
-			for index = 1, count do
-				local spot = CFrame.new(0, y, 0) * CFrame.Angles(0, index / count * math.pi * 2, 0) * CFrame.new(0, 0, -radius) * tilt
-				v:Box(size, spot.Position, if index % 2 == 0 then neonColor else shade(neonColor, 0.45), { Neon = true, Rotation = spot.Rotation })
-			end
-			v:Group()
-		end
-		ring("Shards", 2.2 * unscaled, 2.6 * unscaled, 2 + rarity.Order, vec(0.24, 0.5, 0.24) * unscaled, 0.18, rot(25, 0, 35))
-		if rarity.Order >= 6 then
-			ring("Halo", (if pet.Plan == "Bird" then 6.6 else 6.9), 1.05, 12, vec(0.56, 0.14, 0.2), 0.3, CFrame.new())
-		end
-		if rarity.Order >= 7 then
-			ring("Rune", 0.12, 3.0 * unscaled, 18, vec(0.7, 0.08, 0.22) * unscaled, -0.1, CFrame.new())
-			ring("RuneInner", 0.12, 2.3 * unscaled, 9, vec(0.36, 0.08, 0.36) * unscaled, 0.2, rot(0, 45, 0))
-		end
-	end
+	local model = Creature.Build(petId, function()
+		return PetBuilder.Sculpt(petId)
+	end, scale or 1)
 	if rarity.Particles > 0 then
-		v:Group("Aura", vec(0, 2.6, 0))
-		local aura = v:Box(vec(2.5, 2.5, 2.5), vec(0, 2.6, 0), pet.Accent, { Transparency = 1, Name = "AuraPart" })
-		v:Sparkle(aura, pet.Accent, rarity.Particles)
-		v:Glow(aura, pet.Accent, 8 + rarity.Order, 1)
-		v:Group()
+		local size = (scale or 1) * rarity.Scale
+		Creature.Aura(model, vec(0, 2.4, 0) * size, 2.5 * size, pet.Accent, rarity.Particles, 8 + rarity.Order, 1)
 	end
-	return v.Model
+	return model
 end
 
 return PetBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="10">
+        <Item class="ModuleScript" referent="11">
           <Properties>
             <string name="Name">RodBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -1143,7 +2363,187 @@ return RodBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="11">
+        <Item class="ModuleScript" referent="12">
+          <Properties>
+            <string name="Name">Sculpt</string>
+            <string name="Source"><![CDATA[--!strict
+-- Baukasten für fein gebaute Figuren (Pets, Eier). Eine Figur ist eine Liste von Gruppen (Körper, Kopf,
+-- Flügel ...), jede Gruppe eine Liste von Quadern. Creature.luau macht daraus ein Roblox-Modell.
+-- Vorne ist -Z, rechts ist +X.
+local Sculpt = {}
+Sculpt.__index = Sculpt
+
+export type Piece = { Size: Vector3, At: CFrame, Color: Color3, Neon: boolean, Keep: boolean }
+export type Group = { Name: string, Pivot: CFrame, Spin: number, Pieces: { Piece } }
+type Fields = { Groups: { Group }, Current: Group, Keep: boolean }
+export type Sculpt = typeof(setmetatable({} :: Fields, Sculpt))
+
+local vec = Vector3.new
+local WHITE, BLACK = Color3.new(1, 1, 1), Color3.fromRGB(16, 12, 26)
+
+function Sculpt.Shade(color: Color3, amount: number): Color3
+	return color:Lerp(if amount > 0 then WHITE else BLACK, math.abs(amount))
+end
+
+function Sculpt.Rot(x: number, y: number, z: number): CFrame
+	return CFrame.Angles(math.rad(x), math.rad(y), math.rad(z))
+end
+
+-- Gleichmässig gestreute, aber immer gleiche Zahl von 0 bis 1
+function Sculpt.Noise(a: number, b: number, c: number?): number
+	local value = math.sin(a * 127.1 + b * 311.7 + (c or 0) * 74.7) * 43758.5453
+	return value - math.floor(value)
+end
+
+-- Rahmen, dessen Y-Achse entlang `direction` zeigt
+function Sculpt.Along(position: Vector3, direction: Vector3): CFrame
+	local up = direction.Unit
+	local side = if math.abs(up.X) > 0.95 then vec(0, 0, 1) else vec(1, 0, 0)
+	local right = (side - up * side:Dot(up)).Unit
+	return CFrame.fromMatrix(position, right, up)
+end
+
+-- Punkt auf einer Bézier-Kurve mit beliebig vielen Stützpunkten
+function Sculpt.Bezier(points: { Vector3 }, t: number): Vector3
+	local list = table.clone(points)
+	for last = #list - 1, 1, -1 do
+		for index = 1, last do
+			list[index] = list[index]:Lerp(list[index + 1], t)
+		end
+	end
+	return list[1]
+end
+
+function Sculpt.new(): Sculpt
+	local body: Group = { Name = "Body", Pivot = CFrame.identity, Spin = 0, Pieces = {} }
+	return setmetatable({ Groups = { body }, Current = body, Keep = false } :: Fields, Sculpt)
+end
+
+-- Beginnt eine bewegliche Gruppe; ohne Namen geht es am Körper weiter.
+-- Mit Spin dreht sich die Gruppe um die Y-Achse ihres Drehpunkts (Umdrehungen pro Sekunde).
+function Sculpt.Group(self: Sculpt, name: string?, pivot: CFrame?, spin: number?)
+	if name and pivot then
+		self.Current = { Name = name, Pivot = pivot, Spin = spin or 0, Pieces = {} }
+		table.insert(self.Groups, self.Current)
+	else
+		self.Current = self.Groups[1]
+	end
+end
+
+function Sculpt.Box(self: Sculpt, size: Vector3, at: CFrame, color: Color3, neon: boolean?)
+	table.insert(self.Current.Pieces, { Size = size, At = at, Color = color, Neon = neon == true, Keep = self.Keep })
+end
+
+local function mirrored(at: CFrame): CFrame
+	local x, y, z, a, b, c, d, e, f, g, h, i = at:GetComponents()
+	return CFrame.new(-x, y, z, a, -b, -c, -d, e, f, -g, h, i)
+end
+
+-- Quader auf beiden Seiten
+function Sculpt.Both(self: Sculpt, size: Vector3, at: CFrame, color: Color3, neon: boolean?)
+	self:Box(size, at, color, neon)
+	self:Box(size, mirrored(at), color, neon)
+end
+
+-- Führt `build` aus und spiegelt alles, was dabei entsteht, auf die andere Seite
+function Sculpt.Mirror(self: Sculpt, build: () -> ())
+	local pieces = self.Current.Pieces
+	local first = #pieces + 1
+	build()
+	for index = first, #pieces do
+		local copy = table.clone(pieces[index])
+		copy.At = mirrored(copy.At)
+		table.insert(pieces, copy)
+	end
+end
+
+-- Spiegelt die aktuelle Gruppe als neue Gruppe (rechter Flügel -> linker Flügel)
+function Sculpt.MirrorGroup(self: Sculpt, name: string)
+	local source = self.Current
+	self:Group(name, mirrored(source.Pivot))
+	for _, piece in source.Pieces do
+		local copy = table.clone(piece)
+		copy.At = mirrored(piece.At)
+		table.insert(self.Current.Pieces, copy)
+	end
+end
+
+-- Stachel/Zahn/Kralle: wird entlang +Y stufig dünner
+function Sculpt.Spike(self: Sculpt, at: CFrame, length: number, width: number, color: Color3, tip: Color3?, neon: boolean?)
+	local steps = if length < 0.45 then 2 elseif length < 1.1 then 3 else 4
+	local part = length / steps
+	for index = 0, steps - 1 do
+		local size = width * (1 - index / steps * 0.85)
+		local last = index == steps - 1
+		self:Box(vec(size, part * 1.12, size), at * CFrame.new(0, (index + 0.5) * part, 0) * CFrame.Angles(0, math.pi / 4, 0), if last then tip or color else color, neon and (last or tip == nil))
+	end
+end
+
+-- Feder entlang +Y, flach in der XY-Ebene, mit dunklem Kiel und farbiger Spitze
+function Sculpt.Feather(self: Sculpt, at: CFrame, length: number, width: number, color: Color3, tip: Color3, neon: boolean?)
+	self:Box(vec(width * 0.7, length * 0.3, 0.1), at * CFrame.new(0, length * 0.14, 0), Sculpt.Shade(color, -0.18))
+	self:Box(vec(width, length * 0.5, 0.13), at * CFrame.new(0, length * 0.45, 0), color)
+	self:Box(vec(width * 0.22, length * 0.72, 0.2), at * CFrame.new(0, length * 0.42, 0), Sculpt.Shade(color, 0.3))
+	self:Box(vec(width * 0.72, length * 0.22, 0.12), at * CFrame.new(0, length * 0.78, 0), color:Lerp(tip, 0.55))
+	self:Box(vec(width * 0.4, length * 0.16, 0.11), at * CFrame.new(0, length * 0.93, 0), tip, neon)
+end
+
+-- Folge von Quadern entlang einer Kurve; `each` bekommt Rahmen, Fortschritt 0-1, Nummer und Länge
+function Sculpt.Path(_self: Sculpt, points: { Vector3 }, count: number, each: (at: CFrame, t: number, index: number, length: number) -> ())
+	for index = 1, count do
+		local from, to = Sculpt.Bezier(points, (index - 1) / count), Sculpt.Bezier(points, index / count)
+		each(Sculpt.Along((from + to) / 2, to - from), (index - 0.5) / count, index, (to - from).Magnitude)
+	end
+end
+
+-- Fächer dünner Strahlen (Flughaut, Flosse, Kragen) aus der Mitte von `at`, Winkel gegen +Y im Uhrzeigersinn
+function Sculpt.Fan(self: Sculpt, at: CFrame, from: number, to: number, count: number, length: (t: number) -> number, inner: Color3, outer: Color3, bone: Color3, tip: Color3, every: number, neon: boolean?)
+	local step = math.rad(math.abs(to - from)) / count
+	for index = 0, count do
+		local t = index / count
+		local isBone = index % every == 0
+		local reach = length(t) * (if isBone then 1.08 else 0.9 - 0.07 * math.abs((index % every) - every / 2))
+		local ray = at * Sculpt.Rot(0, 0, -(from + (to - from) * t))
+		for ring = 0, 3 do
+			local a, b = reach * ring / 4, reach * (ring + 1) / 4
+			local color = inner:Lerp(outer, ring / 3)
+			self:Box(vec(b * step * 1.12, b - a + 0.02, 0.09), ray * CFrame.new(0, (a + b) / 2, 0), color, false)
+		end
+		if isBone then
+			self:Box(vec(0.17, reach, 0.2), ray * CFrame.new(0, reach / 2, 0), bone)
+			self:Spike(ray * CFrame.new(0, reach * 0.97, 0), reach * 0.16 + 0.12, 0.17, tip, tip, neon)
+		else
+			self:Box(vec(reach * step * 0.8, reach * 0.09, 0.11), ray * CFrame.new(0, reach * 1.02, 0), tip, neon)
+		end
+	end
+end
+
+-- Ring aus kleinen Würfeln in der XZ-Ebene von `at`
+function Sculpt.Dots(self: Sculpt, at: CFrame, radius: number, count: number, size: number, color: Color3, neon: boolean, big: number?, bigColor: Color3?)
+	for index = 0, count - 1 do
+		local spot = at * CFrame.Angles(0, index / count * math.pi * 2, 0) * CFrame.new(0, 0, -radius)
+		local isBig = big ~= nil and index % big == 0
+		self:Box(Vector3.one * (if isBig then size * 2.3 else size), spot, if isBig then bigColor or color else color, neon)
+	end
+end
+
+-- Vergrössert die ganze Figur um den Ursprung
+function Sculpt.Scale(self: Sculpt, factor: number): Sculpt
+	for _, group in self.Groups do
+		group.Pivot = CFrame.new(group.Pivot.Position * factor) * group.Pivot.Rotation
+		for _, piece in group.Pieces do
+			piece.Size *= factor
+			piece.At = CFrame.new(piece.At.Position * factor) * piece.At.Rotation
+		end
+	end
+	return self
+end
+
+return Sculpt
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="13">
           <Properties>
             <string name="Name">Voxel</string>
             <string name="Source"><![CDATA[--!strict
@@ -1277,7 +2677,7 @@ return Voxel
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="12">
+      <Item class="ModuleScript" referent="14">
         <Properties>
           <string name="Name">Config</string>
           <string name="Source"><![CDATA[--!strict
@@ -1297,7 +2697,7 @@ return {
 }
 ]]></string>
         </Properties>
-        <Item class="ModuleScript" referent="13">
+        <Item class="ModuleScript" referent="15">
           <Properties>
             <string name="Name">Eggs</string>
             <string name="Source"><![CDATA[--!strict
@@ -1373,7 +2773,7 @@ return Eggs
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="14">
+        <Item class="ModuleScript" referent="16">
           <Properties>
             <string name="Name">Game</string>
             <string name="Source"><![CDATA[--!strict
@@ -1444,7 +2844,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="15">
+        <Item class="ModuleScript" referent="17">
           <Properties>
             <string name="Name">Map</string>
             <string name="Source"><![CDATA[--!strict
@@ -1508,7 +2908,7 @@ return Map
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="16">
+        <Item class="ModuleScript" referent="18">
           <Properties>
             <string name="Name">Pen</string>
             <string name="Source"><![CDATA[--!strict
@@ -1532,7 +2932,7 @@ return Levels
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="17">
+        <Item class="ModuleScript" referent="19">
           <Properties>
             <string name="Name">Pets</string>
             <string name="Source"><![CDATA[--!strict
@@ -1544,7 +2944,7 @@ export type Pet = {
 	Name: string,
 	Zone: string,
 	Rarity: string,
-	Plan: string, -- Quad | Dragon | Bird | Owl | Fish | Golem
+	Plan: string, -- Quad | Dragon | Serpent | Bird | Owl | Fish | Golem | Keeper
 	Primary: Color3,
 	Secondary: Color3,
 	Accent: Color3,
@@ -1585,8 +2985,8 @@ add("GaiaPhoenix", "Gaia-Phönix", "Meadow", "Mythic", "Bird", rgb(70, 200, 80),
 add("SakuraCat", "Sakura-Katze", "Sakura", "Common", "Quad", rgb(255, 190, 215), rgb(255, 250, 252), rgb(235, 90, 145), { Ears = "Pointy", Tail = "Thin" })
 add("Kitsune", "Kitsune", "Sakura", "Uncommon", "Quad", rgb(255, 250, 245), rgb(255, 160, 195), rgb(225, 50, 80), { Ears = "Pointy", Tail = "Multi", Marks = true })
 add("Koi", "Koi-Geist", "Sakura", "Rare", "Fish", rgb(255, 250, 245), rgb(250, 95, 60), rgb(255, 170, 200))
-add("TempleGolem", "Tempelwächter", "Sakura", "Epic", "Golem", rgb(170, 165, 175), rgb(200, 55, 65), rgb(255, 120, 190))
-add("BlossomDragon", "Blütendrache", "Sakura", "Legendary", "Dragon", rgb(250, 130, 180), rgb(255, 235, 245), rgb(255, 80, 160))
+add("TempleGolem", "Tempelwächter", "Sakura", "Epic", "Keeper", rgb(170, 165, 175), rgb(200, 55, 65), rgb(255, 120, 190))
+add("BlossomDragon", "Blütendrache", "Sakura", "Legendary", "Serpent", rgb(250, 130, 180), rgb(255, 235, 245), rgb(255, 80, 160))
 add("SakuraPhoenix", "Sakura-Phönix", "Sakura", "Mythic", "Bird", rgb(255, 120, 175), rgb(255, 240, 248), rgb(255, 60, 150))
 -- Wüste
 add("DesertFox", "Fennek", "Desert", "Common", "Quad", rgb(240, 205, 140), rgb(255, 246, 222), rgb(255, 150, 120), { Ears = "Long", Tail = "Bushy" })
@@ -1607,19 +3007,19 @@ add("SnowBunny", "Schneehase", "Snow", "Common", "Quad", rgb(245, 250, 255), rgb
 add("SnowOwl", "Schnee-Eule", "Snow", "Uncommon", "Owl", rgb(245, 248, 255), rgb(185, 205, 225), rgb(255, 200, 70))
 add("IceWolf", "Eiswolf", "Snow", "Rare", "Quad", rgb(150, 205, 245), rgb(245, 252, 255), rgb(60, 200, 255), { Ears = "Pointy", Tail = "Bushy", Mane = true, Crystals = true, Marks = true })
 add("FrostGolem", "Frostgolem", "Snow", "Epic", "Golem", rgb(150, 210, 245), rgb(245, 252, 255), rgb(40, 190, 255))
-add("FrostDragon", "Frostdrache", "Snow", "Legendary", "Dragon", rgb(90, 170, 240), rgb(235, 250, 255), rgb(100, 235, 255))
+add("FrostDragon", "Frostdrache", "Snow", "Legendary", "Dragon", rgb(90, 170, 240), rgb(235, 250, 255), rgb(100, 235, 255), { Crystals = true })
 add("BlizzardPhoenix", "Blizzard-Phönix", "Snow", "Mythic", "Bird", rgb(170, 225, 255), rgb(255, 255, 255), rgb(40, 180, 255))
 -- Korallenriff
-add("Clownfish", "Clownfisch", "Reef", "Common", "Fish", rgb(255, 125, 35), rgb(255, 252, 245), rgb(40, 35, 50))
+add("Clownfish", "Clownfisch", "Reef", "Common", "Fish", rgb(255, 125, 35), rgb(255, 252, 245), rgb(40, 35, 50), { Bands = true })
 add("SeaTurtle", "Schildkröte", "Reef", "Uncommon", "Quad", rgb(90, 190, 120), rgb(225, 245, 180), rgb(50, 130, 95), { Ears = "None", Tail = "Puff", Shell = true })
-add("Shark", "Riffhai", "Reef", "Rare", "Fish", rgb(85, 125, 170), rgb(235, 245, 255), rgb(50, 210, 255))
+add("Shark", "Riffhai", "Reef", "Rare", "Fish", rgb(85, 125, 170), rgb(235, 245, 255), rgb(50, 210, 255), { Shark = true })
 add("CoralGolem", "Korallengolem", "Reef", "Epic", "Golem", rgb(60, 110, 165), rgb(255, 120, 130), rgb(255, 205, 90))
-add("TideDragon", "Gezeitendrache", "Reef", "Legendary", "Dragon", rgb(25, 110, 200), rgb(170, 245, 240), rgb(60, 255, 220))
+add("TideDragon", "Gezeitendrache", "Reef", "Legendary", "Serpent", rgb(25, 110, 200), rgb(170, 245, 240), rgb(60, 255, 220))
 add("OceanPhoenix", "Ozean-Phönix", "Reef", "Mythic", "Bird", rgb(30, 150, 230), rgb(190, 250, 255), rgb(255, 120, 130))
 -- Vulkan
 add("AshCat", "Aschekatze", "Volcano", "Common", "Quad", rgb(85, 78, 85), rgb(140, 130, 135), rgb(255, 120, 40), { Ears = "Pointy", Tail = "Thin" })
 add("EmberFox", "Glutfuchs", "Volcano", "Uncommon", "Quad", rgb(210, 65, 35), rgb(60, 45, 50), rgb(255, 180, 50), { Ears = "Pointy", Tail = "Bushy", Marks = true })
-add("MagmaGolem", "Magmagolem", "Volcano", "Rare", "Golem", rgb(65, 55, 62), rgb(95, 80, 85), rgb(255, 100, 20), { Glow = true })
+add("MagmaGolem", "Magmagolem", "Volcano", "Rare", "Golem", rgb(65, 55, 62), rgb(95, 80, 85), rgb(255, 100, 20))
 add("HellHound", "Höllenhund", "Volcano", "Epic", "Quad", rgb(48, 38, 44), rgb(120, 30, 30), rgb(255, 80, 20), { Ears = "Pointy", Tail = "Flame", Mane = true, Horns = true, Marks = true })
 add("MagmaDragon", "Magmadrache", "Volcano", "Legendary", "Dragon", rgb(75, 40, 42), rgb(230, 80, 30), rgb(255, 150, 20))
 add("InfernoPhoenix", "Inferno-Phönix", "Volcano", "Secret", "Bird", rgb(235, 60, 25), rgb(255, 180, 40), rgb(255, 110, 0))
@@ -1627,29 +3027,29 @@ add("InfernoPhoenix", "Inferno-Phönix", "Volcano", "Secret", "Bird", rgb(235, 6
 add("ShroomBunny", "Pilzhase", "Mushroom", "Common", "Quad", rgb(245, 230, 220), rgb(255, 250, 245), rgb(220, 50, 70), { Ears = "None", Tail = "Puff", Cap = true })
 add("GlowCat", "Leuchtkatze", "Mushroom", "Uncommon", "Quad", rgb(70, 50, 120), rgb(150, 110, 210), rgb(80, 255, 200), { Ears = "Pointy", Tail = "Thin", Marks = true })
 add("SporeOwl", "Sporeneule", "Mushroom", "Rare", "Owl", rgb(125, 65, 175), rgb(240, 225, 255), rgb(90, 255, 190))
-add("MycelGolem", "Myzelgolem", "Mushroom", "Epic", "Golem", rgb(95, 75, 95), rgb(200, 60, 120), rgb(80, 255, 200), { Glow = true })
-add("SporeDragon", "Sporendrache", "Mushroom", "Legendary", "Dragon", rgb(110, 50, 165), rgb(235, 215, 255), rgb(70, 255, 190))
+add("MycelGolem", "Myzelhüter", "Mushroom", "Epic", "Keeper", rgb(95, 75, 95), rgb(200, 60, 120), rgb(80, 255, 200), { Cap = true })
+add("SporeDragon", "Sporendrache", "Mushroom", "Legendary", "Serpent", rgb(110, 50, 165), rgb(235, 215, 255), rgb(70, 255, 190))
 add("SpiritPhoenix", "Waldgeist-Phönix", "Mushroom", "Secret", "Bird", rgb(50, 200, 160), rgb(225, 255, 245), rgb(190, 90, 255))
 -- Kristall
 add("CrystalBunny", "Kristallhase", "Crystal", "Common", "Quad", rgb(200, 175, 255), rgb(240, 230, 255), rgb(150, 100, 255), { Ears = "Long", Tail = "Puff", Crystals = true })
 add("PrismKoi", "Prisma-Koi", "Crystal", "Uncommon", "Fish", rgb(130, 235, 245), rgb(255, 140, 235), rgb(255, 245, 130))
 add("AmethystWolf", "Amethystwolf", "Crystal", "Rare", "Quad", rgb(125, 75, 200), rgb(220, 200, 255), rgb(210, 120, 255), { Ears = "Pointy", Tail = "Bushy", Mane = true, Crystals = true, Marks = true })
 add("AuroraDeer", "Aurorahirsch", "Crystal", "Epic", "Quad", rgb(60, 90, 160), rgb(170, 240, 230), rgb(90, 255, 190), { Ears = "Pointy", Tail = "Puff", Antlers = true, Tall = true, Marks = true })
-add("CrystalDragon", "Kristalldrache", "Crystal", "Legendary", "Dragon", rgb(150, 95, 235), rgb(190, 250, 255), rgb(255, 120, 250))
+add("CrystalDragon", "Kristalldrache", "Crystal", "Legendary", "Dragon", rgb(150, 95, 235), rgb(190, 250, 255), rgb(255, 120, 250), { Crystals = true })
 add("AuroraPhoenix", "Aurora-Phönix", "Crystal", "Secret", "Bird", rgb(50, 215, 180), rgb(170, 110, 255), rgb(100, 255, 170))
 -- Kosmos
 add("StarCat", "Sternenkatze", "Cosmos", "Common", "Quad", rgb(55, 45, 115), rgb(130, 110, 215), rgb(255, 230, 110), { Ears = "Pointy", Tail = "Thin", Marks = true })
 add("NebulaFox", "Nebelfuchs", "Cosmos", "Uncommon", "Quad", rgb(120, 60, 190), rgb(255, 130, 215), rgb(110, 220, 255), { Ears = "Pointy", Tail = "Multi", Marks = true })
 add("MoonOwl", "Mondeule", "Cosmos", "Rare", "Owl", rgb(65, 70, 130), rgb(225, 230, 255), rgb(255, 240, 160))
 add("GalaxyWolf", "Galaxiewolf", "Cosmos", "Epic", "Quad", rgb(35, 25, 80), rgb(110, 70, 210), rgb(90, 230, 255), { Ears = "Pointy", Tail = "Flame", Mane = true, Crystals = true, Marks = true })
-add("SupernovaDragon", "Supernova-Drache", "Cosmos", "Legendary", "Dragon", rgb(60, 30, 120), rgb(255, 120, 200), rgb(255, 215, 80))
-add("PrimordialDragon", "Kosmischer Urdrache", "Cosmos", "Secret", "Dragon", rgb(22, 16, 50), rgb(95, 60, 215), rgb(60, 255, 230), { Crown = true })
+add("SupernovaDragon", "Supernova-Drache", "Cosmos", "Legendary", "Dragon", rgb(60, 30, 120), rgb(255, 120, 200), rgb(255, 215, 80), { Heads = 2 })
+add("PrimordialDragon", "Kosmischer Urdrache", "Cosmos", "Secret", "Dragon", rgb(22, 16, 50), rgb(95, 60, 215), rgb(60, 255, 230), { Crown = true, Heads = 3 })
 
 return Pets
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="18">
+        <Item class="ModuleScript" referent="20">
           <Properties>
             <string name="Name">Rarities</string>
             <string name="Source"><![CDATA[--!strict
@@ -1677,7 +3077,7 @@ return Rarities
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="19">
+        <Item class="ModuleScript" referent="21">
           <Properties>
             <string name="Name">Rewards</string>
             <string name="Source"><![CDATA[--!strict
@@ -1708,7 +3108,7 @@ return Rewards
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="20">
+        <Item class="ModuleScript" referent="22">
           <Properties>
             <string name="Name">Rods</string>
             <string name="Source"><![CDATA[--!strict
@@ -1752,7 +3152,7 @@ return Rods
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="21">
+        <Item class="ModuleScript" referent="23">
           <Properties>
             <string name="Name">Sounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -1776,7 +3176,7 @@ return Sounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="22">
+        <Item class="ModuleScript" referent="24">
           <Properties>
             <string name="Name">Store</string>
             <string name="Source"><![CDATA[--!strict
@@ -1799,7 +3199,7 @@ return Store
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="23">
+        <Item class="ModuleScript" referent="25">
           <Properties>
             <string name="Name">Zones</string>
             <string name="Source"><![CDATA[--!strict
@@ -1876,7 +3276,7 @@ return Zones
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="24">
+      <Item class="ModuleScript" referent="26">
         <Properties>
           <string name="Name">Format</string>
           <string name="Source"><![CDATA[--!strict
@@ -1943,7 +3343,7 @@ return Format
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="25">
+      <Item class="ModuleScript" referent="27">
         <Properties>
           <string name="Name">Formulas</string>
           <string name="Source"><![CDATA[--!strict
@@ -2132,7 +3532,7 @@ return Formulas
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="26">
+      <Item class="ModuleScript" referent="28">
         <Properties>
           <string name="Name">Net</string>
           <string name="Source"><![CDATA[--!strict
@@ -2190,7 +3590,7 @@ return Net
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="27">
+      <Item class="ModuleScript" referent="29">
         <Properties>
           <string name="Name">TextFont</string>
           <string name="Source"><![CDATA[--!strict
@@ -2201,15 +3601,15 @@ return Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Hea
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="28">
+  <Item class="ServerScriptService" referent="30">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="29">
+    <Item class="Folder" referent="31">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="30">
+      <Item class="ModuleScript" referent="32">
         <Properties>
           <string name="Name">Bake</string>
           <string name="Source"><![CDATA[--!strict
@@ -2363,7 +3763,7 @@ return Bake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="31">
+      <Item class="ModuleScript" referent="33">
         <Properties>
           <string name="Name">CharacterService</string>
           <string name="Source"><![CDATA[--!strict
@@ -2460,7 +3860,133 @@ return CharacterService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="32">
+      <Item class="ModuleScript" referent="34">
+        <Properties>
+          <string name="Name">CreatureBake</string>
+          <string name="Source"><![CDATA[--!strict
+-- Legt für jedes Ei und Pet eine fertige, fein gebaute Vorlage in ReplicatedStorage.Creatures ab.
+-- Läuft nach dem Serverstart im Hintergrund, die Eier und Pets der ersten Welten zuerst.
+-- Quelle sind die Blender-Modelle (ServerStorage: EggModels, PetModels1 bis PetModels3) oder verschmolzene Teile.
+local GeometryService = game:GetService("GeometryService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+
+local Shared = ReplicatedStorage.Shared
+local Config = require(Shared.Config)
+local Creature = require(Shared.Builders.Creature)
+local EggBuilder = require(Shared.Builders.EggBuilder)
+local PetBuilder = require(Shared.Builders.PetBuilder)
+
+local CreatureBake = {}
+
+local WORKERS = 3 -- so viele Figuren entstehen gleichzeitig
+local MAX_FAILURES = 4 -- danach bleibt es bei den groben Fassungen
+
+local meshes: { [string]: { Part: MeshPart, Turn: CFrame } } = {}
+
+local function findBlenderModels()
+	for _, folder in ServerStorage:GetChildren() do
+		if folder.Name:match("^EggModels") or folder.Name:match("^PetModels") then
+			local turn = CFrame.Angles(0, math.rad(folder:GetAttribute("Turn") :: number? or 0), 0)
+			for _, item in folder:GetDescendants() do
+				if item:IsA("MeshPart") then
+					meshes[item.Name] = { Part = item, Turn = turn }
+				end
+			end
+		end
+	end
+end
+
+local function finish(part: BasePart, section: Creature.Section)
+	part.Anchored = false
+	part.CanCollide = false
+	part.CanTouch = false
+	part.CanQuery = false
+	part.Massless = true
+	part.CastShadow = section.Neon == nil
+	part.Material = if section.Neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	part.Color = section.Neon or Color3.new(1, 1, 1)
+end
+
+local function bakeSection(id: string, section: Creature.Section): BasePart
+	local mesh = meshes[`{id}_{section.Name}`]
+	if mesh then
+		local low, high = Creature.Bounds(section.Pieces)
+		local copy = mesh.Part:Clone()
+		copy:ClearAllChildren()
+		finish(copy, section)
+		copy.Size = high - low
+		copy.CFrame = CFrame.new((low + high) / 2) * mesh.Turn
+		return copy
+	end
+	local parts: { BasePart } = {}
+	for index, piece in section.Pieces do
+		parts[index] = Creature.Block(piece)
+	end
+	local main = table.remove(parts, 1) :: BasePart
+	if #parts == 0 then
+		return main
+	end
+	local union = (GeometryService :: any):UnionAsync(main, parts, {
+		CollisionFidelity = Enum.CollisionFidelity.Box,
+		RenderFidelity = Enum.RenderFidelity.Automatic,
+		SplitApart = false,
+	})[1]
+	finish(union, section)
+	union.UsePartColor = section.Neon ~= nil
+	return union
+end
+
+-- onReady wird für jede fertige Vorlage aufgerufen
+function CreatureBake.Start(onReady: (id: string) -> ())
+	findBlenderModels()
+	local folder = Instance.new("Folder")
+	folder.Name = "Creatures"
+	folder.Parent = ReplicatedStorage
+
+	local queue: { { Id: string, Order: number, Egg: boolean } } = {}
+	for id, egg in Config.Eggs do
+		table.insert(queue, { Id = id, Order = egg.Order * 3 - 2, Egg = true })
+	end
+	for id, pet in Config.Pets do
+		table.insert(queue, { Id = id, Order = pet.Order, Egg = false })
+	end
+	table.sort(queue, function(a, b)
+		return a.Order < b.Order or (a.Order == b.Order and a.Egg)
+	end)
+
+	local position, failures = 0, 0
+	for _ = 1, WORKERS do
+		task.spawn(function()
+			while position < #queue and failures < MAX_FAILURES do
+				position += 1
+				local id = queue[position].Id
+				local ok, result = pcall(function(): Model
+					local figure = if queue[position].Egg then EggBuilder.Sculpt(id) else PetBuilder.Sculpt(id)
+					-- erst alle Teile verschmelzen, dann zusammensetzen
+					return Creature.Assemble(id, figure, function(section)
+						return { bakeSection(id, section) }
+					end)
+				end)
+				if ok then
+					result:SetAttribute("Items", #result:GetDescendants())
+					result.Parent = folder
+					onReady(id)
+				else
+					failures += 1
+					warn(`[Creatures] {id} bleibt grob: {result}`)
+				end
+				task.wait()
+			end
+		end)
+	end
+end
+
+return CreatureBake
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="35">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[--!strict
@@ -2793,7 +4319,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="33">
+      <Item class="ModuleScript" referent="36">
         <Properties>
           <string name="Name">EconomyService</string>
           <string name="Source"><![CDATA[--!strict
@@ -3017,7 +4543,7 @@ return EconomyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="34">
+      <Item class="ModuleScript" referent="37">
         <Properties>
           <string name="Name">FishingService</string>
           <string name="Source"><![CDATA[--!strict
@@ -3171,7 +4697,7 @@ return FishingService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="35">
+      <Item class="ModuleScript" referent="38">
         <Properties>
           <string name="Name">Loot</string>
           <string name="Source"><![CDATA[--!strict
@@ -3206,7 +4732,7 @@ return Loot
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="36">
+      <Item class="Script" referent="39">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -3222,6 +4748,7 @@ local PenService = require(script.Parent.PenService)
 local FishingService = require(script.Parent.FishingService)
 local RewardService = require(script.Parent.RewardService)
 local StoreService = require(script.Parent.StoreService)
+local CreatureBake = require(script.Parent.CreatureBake)
 local CharacterService = require(script.Parent.CharacterService)
 
 if not Workspace:FindFirstChild("Map") then
@@ -3241,10 +4768,11 @@ RewardService.Start()
 StoreService.Start()
 CharacterService.Start()
 DataService.Start() -- zuletzt: ab hier werden Spieler geladen
+CreatureBake.Start(PenService.Refresh)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="37">
+      <Item class="ModuleScript" referent="40">
         <Properties>
           <string name="Name">MapBuilder</string>
           <string name="Source"><![CDATA[--!strict
@@ -3815,7 +5343,7 @@ return MapBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="38">
+      <Item class="ModuleScript" referent="41">
         <Properties>
           <string name="Name">PenService</string>
           <string name="Source"><![CDATA[--!strict
@@ -4024,7 +5552,7 @@ local function petBillboard(petId: string, income: number): BillboardGui
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "Info"
 	gui.Size = UDim2.fromScale(7.5, 2.7)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, 7.4 * rarity.Scale, 0)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 4.9 * rarity.Scale + 1.6, 0)
 	gui.MaxDistance = 70
 	gui.LightInfluence = 0
 	for index, row in { { rarity.Name, rarity.Color }, { pet.Name, Color3.new(1, 1, 1) }, { Format.Money(income) .. "/s", Color3.fromRGB(110, 255, 120) } } :: { { any } } do
@@ -4111,6 +5639,23 @@ local function render(profile: Profile)
 		model.Parent = plot.Folder
 		plot.Models[uid] = model
 		plot.Keys[uid] = key
+	end
+end
+
+-- Tauscht die grobe Fassung gegen die feine, sobald deren Vorlage fertig ist
+function PenService.Refresh(id: string)
+	for profile, plot in plots do
+		local changed = false
+		for uid, model in plot.Models do
+			if model.Name == id then
+				model:Destroy()
+				plot.Models[uid] = nil
+				changed = true
+			end
+		end
+		if changed then
+			render(profile)
+		end
 	end
 end
 
@@ -4317,7 +5862,7 @@ return PenService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="39">
+      <Item class="ModuleScript" referent="42">
         <Properties>
           <string name="Name">Remotes</string>
           <string name="Source"><![CDATA[--!strict
@@ -4371,7 +5916,7 @@ return Remotes
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="40">
+      <Item class="ModuleScript" referent="43">
         <Properties>
           <string name="Name">RewardService</string>
           <string name="Source"><![CDATA[--!strict
@@ -4460,7 +6005,7 @@ return RewardService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="41">
+      <Item class="ModuleScript" referent="44">
         <Properties>
           <string name="Name">Scenery</string>
           <string name="Source"><![CDATA[--!strict
@@ -5596,7 +7141,7 @@ return Scenery
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="42">
+      <Item class="ModuleScript" referent="45">
         <Properties>
           <string name="Name">StoreService</string>
           <string name="Source"><![CDATA[--!strict
@@ -5685,26 +7230,26 @@ return StoreService
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="43">
+  <Item class="SoundService" referent="46">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="44">
+  <Item class="StarterPlayer" referent="47">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <float name="CharacterWalkSpeed">26</float>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="45">
+    <Item class="StarterPlayerScripts" referent="48">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="46">
+      <Item class="Folder" referent="49">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="47">
+        <Item class="ModuleScript" referent="50">
           <Properties>
             <string name="Name">Ambience</string>
             <string name="Source"><![CDATA[--!strict
@@ -5783,7 +7328,7 @@ return Ambience
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="48">
+        <Item class="ModuleScript" referent="51">
           <Properties>
             <string name="Name">CastVisuals</string>
             <string name="Source"><![CDATA[--!strict
@@ -5996,7 +7541,7 @@ return CastVisuals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="49">
+        <Item class="ModuleScript" referent="52">
           <Properties>
             <string name="Name">FishingController</string>
             <string name="Source"><![CDATA[--!strict
@@ -6174,7 +7719,7 @@ return FishingController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="50">
+        <Item class="LocalScript" referent="53">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -6232,7 +7777,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="51">
+        <Item class="ModuleScript" referent="54">
           <Properties>
             <string name="Name">Sfx</string>
             <string name="Source"><![CDATA[--!strict
@@ -6263,7 +7808,7 @@ return Sfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="52">
+        <Item class="ModuleScript" referent="55">
           <Properties>
             <string name="Name">State</string>
             <string name="Source"><![CDATA[--!strict
@@ -6324,11 +7869,11 @@ return State
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="53">
+        <Item class="Folder" referent="56">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="54">
+          <Item class="ModuleScript" referent="57">
             <Properties>
               <string name="Name">Hud</string>
               <string name="Source"><![CDATA[--!strict
@@ -6620,7 +8165,7 @@ return Hud
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="55">
+          <Item class="ModuleScript" referent="58">
             <Properties>
               <string name="Name">Panels</string>
               <string name="Source"><![CDATA[--!strict
@@ -7307,7 +8852,7 @@ return Panels
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="56">
+          <Item class="ModuleScript" referent="59">
             <Properties>
               <string name="Name">PowerBar</string>
               <string name="Source"><![CDATA[--!strict
@@ -7432,7 +8977,7 @@ return PowerBar
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="57">
+          <Item class="ModuleScript" referent="60">
             <Properties>
               <string name="Name">Reveal</string>
               <string name="Source"><![CDATA[--!strict
@@ -7533,10 +9078,10 @@ local function play(result: any)
 	local oldType, oldFov = camera.CameraType, camera.FieldOfView
 	camera.CameraType = Enum.CameraType.Scriptable
 	local startFrame = camera.CFrame
-	local focus = origin.Position + Vector3.new(0, 1.9, 0)
+	local focus = origin.Position + Vector3.new(0, 2.3, 0)
 	-- Eier und Pets blicken nach -Z, also filmt die Kamera von dort
-	local far = CFrame.lookAt((origin * CFrame.new(1.2, 3.2, -8)).Position, focus)
-	local near = CFrame.lookAt((origin * CFrame.new(0, 2.3, -4.6)).Position, focus)
+	local far = CFrame.lookAt((origin * CFrame.new(1.4, 3.6, -10.5)).Position, focus)
+	local near = CFrame.lookAt((origin * CFrame.new(0, 2.8, -6.6)).Position, focus)
 
 	-- 1. Zoom + immer heftigeres Wackeln
 	local started = os.clock()
@@ -7567,7 +9112,7 @@ local function play(result: any)
 	flash.BackgroundTransparency = 0
 	Sfx.Play("Flash")
 	egg:Destroy()
-	local model = PetBuilder.Build(result.Pet, 0.74)
+	local model = PetBuilder.Build(result.Pet, 0.9 / rarity.Scale)
 	model:PivotTo(origin)
 	model.Parent = stage
 	confetti(stage, origin, { rarity.Color, pet.Primary, pet.Accent, Theme.White }, 14 + rarity.Order * 8)
@@ -7672,7 +9217,7 @@ return Reveal
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="58">
+          <Item class="ModuleScript" referent="61">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--!strict
@@ -7881,29 +9426,22 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="59">
+          <Item class="ModuleScript" referent="62">
             <Properties>
               <string name="Name">Thumb</string>
               <string name="Source"><![CDATA[--!strict
 -- 3D-Vorschaubilder für Eier, Pets und Angeln
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage.Shared.Config)
 local Builders = ReplicatedStorage.Shared.Builders
+local Creature = require(Builders.Creature)
 local EggBuilder = require(Builders.EggBuilder)
 local PetBuilder = require(Builders.PetBuilder)
 local RodBuilder = require(Builders.RodBuilder)
 
 local Thumb = {}
 
--- Abstand und Höhe der Kamera je Körperplan, damit alles ins Bild passt
-local FRAMING = {
-	Egg = { Distance = 5.6, Height = 1.75 },
-	Rod = { Distance = 9.5, Height = 2.1 },
-	Pet = { Distance = 8.6, Height = 2 },
-	Winged = { Distance = 11, Height = 2.6 },
-}
-
+local FOV = 36
 local cache: { [string]: ViewportFrame } = {}
 
 local function build(kind: string, id: string, silhouette: boolean?): ViewportFrame
@@ -7919,7 +9457,7 @@ local function build(kind: string, id: string, silhouette: boolean?): ViewportFr
 		model = RodBuilder.Build(id)
 		model:PivotTo(CFrame.Angles(0, 0.7, math.rad(-32)))
 	else
-		model = PetBuilder.Build(id, 0.87)
+		model = PetBuilder.Build(id)
 	end
 	for _, part in model:GetDescendants() do
 		-- Partikel und Licht wirken in ViewportFrames nicht
@@ -7937,17 +9475,18 @@ local function build(kind: string, id: string, silhouette: boolean?): ViewportFr
 		viewport.ImageTransparency = 0.35
 	end
 
-	local framing = kind
-	if kind == "Pet" then
-		local plan = Config.Pets[id].Plan
-		framing = if plan == "Dragon" or plan == "Bird" then "Winged" else "Pet"
-	end
-	local frame = (FRAMING :: any)[framing]
 	local camera = Instance.new("Camera")
-	camera.FieldOfView = 36
-	local target = Vector3.new(if kind == "Rod" then 1.0 else 0, frame.Height, 0)
+	camera.FieldOfView = FOV
+	local target, distance = Vector3.new(1.0, 2.1, 0), 9.5
+	if kind ~= "Rod" then
+		-- Eier und Pets sind unterschiedlich gross: Abstand aus dem sichtbaren Umfang
+		local low, high = Creature.Extents(model)
+		local size = high - low
+		target = (low + high) / 2
+		distance = math.max(size.Y * 1.12, size.X * 0.98, size.Z * 0.8) / 2 / math.tan(math.rad(FOV / 2)) + size.Z * 0.35
+	end
 	local direction = if kind == "Pet" then Vector3.new(-0.62, 0.38, -1) else Vector3.new(-0.3, 0.25, -1)
-	camera.CFrame = CFrame.lookAt(target + direction.Unit * frame.Distance, target)
+	camera.CFrame = CFrame.lookAt(target + direction.Unit * distance, target)
 	camera.Parent = viewport
 	viewport.CurrentCamera = camera
 	return viewport
@@ -7955,7 +9494,8 @@ end
 
 -- Jede Vorschau wird nur einmal gebaut und danach geklont
 function Thumb.New(kind: string, id: string, props: { [string]: any }, silhouette: boolean?): ViewportFrame
-	local key = kind .. id .. (if silhouette then "Hidden" else "")
+	-- sobald der Server die feine Fassung liefert, entsteht das Bild neu
+	local key = kind .. id .. (if Creature.IsFine(id) then "Fine" else "") .. (if silhouette then "Hidden" else "")
 	if not cache[key] then
 		cache[key] = build(kind, id, silhouette)
 	end
@@ -7972,7 +9512,7 @@ return Thumb
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="60">
+        <Item class="ModuleScript" referent="63">
           <Properties>
             <string name="Name">WorldAnimator</string>
             <string name="Source"><![CDATA[--!strict
@@ -7983,6 +9523,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Theme = require(script.Parent.UI.Theme)
 
@@ -8038,7 +9579,7 @@ end
 
 local function setupEgg(entry: Entry)
 	local gui = Theme.New("BillboardGui", {
-		Name = "Timer", Size = UDim2.fromScale(5, 1.5), StudsOffsetWorldSpace = Vector3.new(0, 5, 0), MaxDistance = 60, LightInfluence = 0, Parent = entry.Root,
+		Name = "Timer", Size = UDim2.fromScale(5, 1.5), StudsOffsetWorldSpace = Vector3.new(0, if Config.Eggs[entry.Model:GetAttribute("EggId") :: string].Neon then 8.2 else 6.6, 0), MaxDistance = 60, LightInfluence = 0, Parent = entry.Root,
 	})
 	entry.Label = Theme.Text({ Size = UDim2.fromScale(1, 1), Text = "", Parent = gui })
 	entry.Prompt = entry.Root:FindFirstChild("HatchPrompt") :: ProximityPrompt?
@@ -8070,8 +9611,8 @@ local function animatePet(entry: Entry, time: number)
 			offset = CFrame.Angles(0, 0, side * (math.sin(t * 5) * 0.35 + 0.1))
 		elseif name == "Tail" then
 			offset = CFrame.Angles(math.sin(t * 2.1) * 0.1, math.sin(t * 4) * 0.3, 0)
-		elseif name == "Head" then
-			offset = CFrame.Angles(math.sin(t * 1.7) * 0.09, math.sin(t * 0.8) * 0.25, 0)
+		elseif name:sub(1, 4) == "Head" then -- mehrköpfige Drachen: Head2, Head3
+			offset = CFrame.Angles(math.sin(t * 1.7) * 0.09, math.sin(t * 0.8 + #name) * 0.25, 0)
 		elseif name == "ArmL" or name == "ArmR" then
 			offset = CFrame.Angles(math.sin(t * 2 + (if name == "ArmL" then 0 else math.pi)) * 0.25, 0, 0)
 		elseif name == "LegFL" or name == "LegBR" then
@@ -8145,7 +9686,7 @@ return WorldAnimator
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="61">
+  <Item class="Workspace" referent="64">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="FallenPartsDestroyHeight">-45</float>
