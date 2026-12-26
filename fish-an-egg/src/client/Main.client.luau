@@ -13,7 +13,8 @@ local Hud = require(Client.UI.Hud)
 local Panels = require(Client.UI.Panels)
 local Reveal = require(Client.UI.Reveal)
 local Hotbar = require(Client.Hotbar)
-local PondSign = require(Client.PondSign)
+local UpgradeSigns = require(Client.UpgradeSigns)
+local Training = require(Client.Training)
 local FishingController = require(Client.FishingController)
 local WorldAnimator = require(Client.WorldAnimator)
 local Ambience = require(Client.Ambience)
@@ -27,7 +28,8 @@ Reveal.Start()
 WorldAnimator.Start()
 Ambience.Start()
 FishingController.Start()
-PondSign.Start()
+UpgradeSigns.Start()
+Training.Start()
 
 Net.Events.Notify.OnClientEvent:Connect(Hud.Toast)
 
@@ -35,10 +37,6 @@ Net.Events.EggCaught.OnClientEvent:Connect(function(eggId: string)
 	local egg = Config.Eggs[eggId]
 	Sfx.Play("Catch")
 	Hud.Toast(`{egg.Name} geangelt!`, "Success")
-end)
-
-Net.Events.FishCaught.OnClientEvent:Connect(function(rating: string)
-	Sfx.Play(if rating == "Weak" then "Splash" else "Catch")
 end)
 
 Net.Events.PetHatched.OnClientEvent:Connect(function(result)
@@ -56,11 +54,12 @@ end)
 
 -- Stände auf der Map öffnen ihr Fenster
 ProximityPromptService.PromptTriggered:Connect(function(prompt)
-	if prompt:GetAttribute("PondUpgrade") then
-		if PondSign.IsOwn(prompt) then
-			PondSign.Upgrade()
+	local upgrade = prompt:GetAttribute("Upgrade")
+	if type(upgrade) == "string" then
+		if UpgradeSigns.IsOwn(prompt) then
+			UpgradeSigns.Upgrade(upgrade)
 		else
-			Hud.Toast("Das ist nicht dein Teich", "Info")
+			Hud.Toast("Das Schild gehört dir nicht", "Info")
 		end
 		return
 	end

@@ -129,9 +129,9 @@ function Formulas.Income(data: any, passes: any): number
 	return sum * Formulas.MoneyMultiplier(data, passes)
 end
 
--- Kraft für einen Fang am Teich
-function Formulas.CatchStrength(level: number, rating: string, multiplier: number): number
-	return Config.Ponds[level].Strength * (Game.Training.Rating :: any)[rating] * multiplier
+-- Kraft pro Sekunde am Teich
+function Formulas.TrainStrength(level: number, multiplier: number): number
+	return Config.Ponds[level].Strength * multiplier
 end
 
 function Formulas.RebirthRequirement(rebirths: number): number

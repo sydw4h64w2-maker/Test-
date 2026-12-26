@@ -105,8 +105,8 @@ test("Training: 20 Teiche, jeder besser als der vorige", function()
 			assert(pond.Strength > last.Strength and pond.Price > last.Price, pond.Name)
 		end
 	end
-	near(Formulas.CatchStrength(1, "Perfect", 3), Config.Ponds[1].Strength * 6, 1e-9)
-	assert(Formulas.CatchStrength(1, "Weak", 1) < Formulas.CatchStrength(1, "Good", 1))
+	equal(Formulas.TrainStrength(1, Config.Rods[1].Multiplier), 20, "Angel 1 gibt 20 Kraft pro Sekunde")
+	near(Formulas.TrainStrength(2, 3), Config.Ponds[2].Strength * 3, 1e-9)
 end)
 test("Loot-Verteilung entspricht den Chancen", function()
 	local Loot = h.Require(h.Tree("src/server", "Server").Loot)
@@ -123,11 +123,11 @@ end)
 
 ------------------------------------------------------------------- Balancing
 
-print("Balancing (Bot: Ø-Wurf, kauft gierig, abwechselnd 6 s am See und 2 Fänge am Teich)")
+print("Balancing (Bot: Ø-Wurf, kauft gierig, abwechselnd 6 s am See und 6 s am Teich)")
 do
 	local rng = Harness.Random.new(5)
 	local Loot = h.Require(h.Tree("src/server", "Server").Loot)
-	local data = { Money = 50, Strength = 10, PondLevel = 1, EquippedRod = "Wood", PenLevel = 1, Rebirths = 0, Pets = {}, Eggs = {} }
+	local data = { Money = 50, Strength = Config.Game.Start.Strength, PondLevel = 1, EquippedRod = "Wood", PenLevel = 1, Rebirths = 0, Pets = {}, Eggs = {} }
 	local time, rodIndex, bestZone = 0, 1, 1
 	local queue, log = {}, {}
 	while time < 12 * 3600 do
@@ -171,8 +171,8 @@ do
 			data.PondLevel += 1
 		end
 		-- jede zweite Runde steht der Bot am Teich statt am See
-		for _ = 1, if time % 12 == 0 then 2 else 0 do
-			data.Strength += Formulas.CatchStrength(data.PondLevel, if rng:NextNumber() < 0.2 then "Perfect" else "Good", Formulas.StrengthMultiplier(data, {}))
+		if time % 12 == 0 then
+			data.Strength += 6 * Formulas.TrainStrength(data.PondLevel, Formulas.StrengthMultiplier(data, {}))
 		end
 	end
 	print("  Zonen erreicht: " .. table.concat(log, " | "))

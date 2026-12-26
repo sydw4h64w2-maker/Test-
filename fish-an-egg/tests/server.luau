@@ -43,6 +43,9 @@ local function newPlayer(id: number)
 	root.Name = "HumanoidRootPart"
 	local character = roblox.Instance.new("Model")
 	root.Parent = character
+	local humanoid = roblox.Instance.new("Humanoid")
+	humanoid.Health = 100
+	humanoid.Parent = character
 	character.PrimaryPart = root
 	player.Character = character
 	player.Parent = roblox.Instance.new("Folder")
@@ -321,8 +324,8 @@ test("Teiche: 20 eigene Formen, keine ragt heraus oder versperrt den Wurf", func
 		end
 		assert(count > 150 and count < 1600, `{pond.Id}: {count} Teile`)
 		assert(info.Y < 4 and info.Radius <= 10.4, pond.Id)
-		for _, rating in { "Perfect", "Good", "Weak" } do
-			assert(PondBuilder.Catch(level, rating).PrimaryPart, "Fang fehlt")
+		for _, golden in { true, false } do
+			assert(PondBuilder.Catch(level, golden).PrimaryPart, "Fang fehlt")
 		end
 	end
 end)
@@ -442,7 +445,7 @@ test("Wurf: Server berechnet Weite selbst, Ei kommt erst nach dem Einholen", fun
 	local hit, result = game1.Call("StopBar", round.Id, serverNow)
 	assert(hit, result)
 	equal(result.Rating, "Perfect")
-	near(result.Distance, Formulas.ThrowDistance(10, 1.15), 1e-6)
+	near(result.Distance, Formulas.ThrowDistance(Config.Game.Start.Strength, 1.15), 1e-6)
 	equal(next(profile.Data.Eggs), nil, "Ei zu früh")
 	local again = game1.Call("StopBar", round.Id, serverNow)
 	equal(again, false, "Runde doppelt gewertet")
@@ -491,49 +494,57 @@ test("Ungültige Eingaben werden abgewiesen", function()
 		equal((game1.Call(table.unpack(case))), false, case[1])
 	end
 end)
-test("Training: am eigenen Teich angeln gibt Kraft, das Schild baut den Teich gegen Geld aus", function()
+test("Training: am eigenen Teich stehen gibt jede Sekunde Kraft, das Schild baut ihn gegen Geld aus", function()
 	local data = profile.Data
 	local cf = game1.Config.Map.PondCFrame(1)
+	task.wait(3) -- das Ei aus dem letzten Wurf am See kommt noch an
 	local before, back = data.Strength, root.Position
 	local eggs = 0
 	for _ in data.Eggs do eggs += 1 end
 	local plots = game1.Workspace.Plots
 	local puddle = plots:FindFirstChild("PondPuddle", true)
 	assert(puddle and (puddle.PrimaryPart.CFrame.Position - cf.Position).Magnitude < 0.01, "Teich fehlt")
+	local user = profile.Player
+	local perSecond = Formulas.TrainStrength(1, Formulas.StrengthMultiplier(data, {}))
+	equal(perSecond, 20 * Formulas.Rod(data.EquippedRod).Multiplier, "20 mal Angel")
 	-- fremder Teich zählt nicht
 	root.Position = (game1.Config.Map.PondCFrame(2) * roblox.CFrame.new(0, 3, -13)).Position
-	equal((game1.Call("StartBar")), false, "fremder Teich")
+	task.wait(1.3)
+	equal(data.Strength, before, "fremder Teich")
+	equal(user:GetAttribute("Training"), nil)
 	root.Position = (cf * roblox.CFrame.new(0, 3, -13)).Position
 	local money = data.Money
-	serverNow += 100
-	task.wait(0.25)
-	local good, round = game1.Call("StartBar")
-	assert(good, round)
-	serverNow += 0.5
-	task.wait(0.15)
-	local fine, cast = game1.Call("StopBar", round.Id, serverNow)
-	assert(fine, cast)
-	equal(cast.Egg, nil)
-	equal(cast.Pond, 1)
-	near(cast.Strength, Formulas.CatchStrength(1, cast.Rating, Formulas.StrengthMultiplier(data, {})), 1e-9)
-	assert((cast.Landing - cf.Position).Magnitude < 5, "Köder landet neben dem Teich")
-	equal(data.Strength, before, "Kraft gibt es erst mit dem Fang")
-	equal((game1.Call("StartBar")), false, "zweiter Wurf zugleich")
-	task.wait(Formulas.CastTimes(cast.Distance, cast.Bite).Total + 0.1)
-	near(data.Strength, before + cast.Strength, 1e-9)
-	equal(data.PondLevel, 1, "Fänge allein bauen den Teich nicht aus")
+	equal((game1.Call("StartBar")), false, "am Teich gibt es keine Power-Bar")
+	task.wait(3.2)
+	local ticks = (data.Strength - before) / perSecond
+	assert(ticks >= 2 and ticks <= 4 and ticks % 1 == 0, `{ticks} Sekunden gezählt`)
+	equal(user:GetAttribute("Training"), 1)
+	equal(data.PondLevel, 1, "Training allein baut den Teich nicht aus")
 	local event
 	for _, entry in game1.Events do
-		event = if entry[1] == "FishCaught" then entry else event
+		event = if entry[1] == "Trained" then entry else event
 	end
-	equal(event[2], cast.Rating)
+	equal(event[2], perSecond)
+	root.Position = back
+	task.wait(1.2)
+	local after = data.Strength
+	task.wait(1.2)
+	equal(data.Strength, after, "Kraft ohne Teich")
+	equal(user:GetAttribute("Training"), nil, "Anzeige läuft weiter")
 	-- Ausbau am Schild
 	local price = game1.Config.Ponds[2].Price
 	local sign = plots:FindFirstChild("PondSign", true)
 	assert(sign and sign:FindFirstChildOfClass("ClickDetector") and sign:FindFirstChildOfClass("ProximityPrompt"), "Schild fehlt")
 	local spot = cf:PointToObjectSpace(sign.CFrame.Position)
-	assert(math.abs(spot.X) + game1.Config.Map.PondSign.Width / 2 < 12.6 and spot.Z < -10, "Schild steht falsch")
-	equal(plots:FindFirstChild("Button", true):GetAttribute("PondPrice"), price)
+	assert(math.abs(spot.X) + game1.Config.Map.Sign.Width / 2 < 12.6 and spot.Z < -10, "Schild steht falsch")
+	equal(sign.Parent.Button:GetAttribute("Price"), price)
+	local pen = plots:FindFirstChild("PenSign", true)
+	assert(pen and pen:FindFirstChildOfClass("ClickDetector"), "Schild am Gehege fehlt")
+	equal(pen:FindFirstChildOfClass("ProximityPrompt"):GetAttribute("Upgrade"), "Pen")
+	equal(pen.Parent.Button:GetAttribute("Price"), game1.Config.Pen[data.PenLevel + 1].Price)
+	for _, item in plots:GetDescendants() do
+		equal(item:GetAttribute("Panel"), nil, "am Grundstück geht noch ein Fenster auf")
+	end
 	money = data.Money
 	data.Money = price - 1
 	equal((game1.Call("UpgradePond")), false, "ohne Geld")
@@ -640,7 +651,7 @@ test("Robux-Kauf wird genau einmal gutgeschrieben und erst nach dem Speichern be
 end)
 test("Rebirth setzt zurück, behält Pets", function()
 	equal((game1.Call("Rebirth")), false)
-	profile.Data.Strength = 200_000
+	profile.Data.Strength = 2_000_000
 	task.wait(1.05)
 	assert(game1.Call("Rebirth"))
 	equal(profile.Data.Strength, Config.Game.Start.Strength)

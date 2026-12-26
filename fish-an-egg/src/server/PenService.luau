@@ -19,6 +19,7 @@ local EconomyService = require(script.Parent.EconomyService)
 local Loot = require(script.Parent.Loot)
 local PlotParts = require(script.Parent.PlotParts)
 local Remotes = require(script.Parent.Remotes)
+local buildUpgradeSign = require(script.Parent.UpgradeSign)
 
 type Profile = DataService.Profile
 type PenLevel = typeof(Config.Pen[1])
@@ -64,33 +65,6 @@ local function buildSign(parent: Instance, cframe: CFrame, title: string, level:
 	end
 end
 
--- Tafel neben dem Tor: nächste Ausbaustufe
-local function buildUpgradeBoard(parent: Instance, cframe: CFrame, levelIndex: number)
-	local level, nextLevel = Config.Pen[levelIndex], Config.Pen[levelIndex + 1]
-	for _, x in { -2.8, 2.8 } do
-		part(parent, Vector3.new(0.8, 5.6, 0.8), cframe * CFrame.new(x, 2.8, 0.3), level.Wood)
-	end
-	part(parent, Vector3.new(8, 5.2, 0.6), cframe * CFrame.new(0, 4.8, 0.1), level.Wood)
-	local board = part(parent, Vector3.new(7.4, 4.6, 0.7), cframe * CFrame.new(0, 4.8, 0), level.Board)
-	local gui = surface(board, Enum.NormalId.Front)
-	text(gui, "Next", if nextLevel then `{nextLevel.Icon} {nextLevel.Name}` else `{level.Icon} {level.Name}`, Color3.fromRGB(255, 232, 110), UDim2.fromScale(0.9, 0.28), UDim2.fromScale(0.05, 0.04))
-	text(gui, "Slots", if nextLevel then `🐾 {level.Slots} > {nextLevel.Slots}` else `🐾 {level.Slots}`, Color3.new(1, 1, 1), UDim2.fromScale(0.9, 0.3), UDim2.fromScale(0.05, 0.32))
-	local price = Instance.new("Frame")
-	price.Size = UDim2.fromScale(0.8, 0.3)
-	price.Position = UDim2.fromScale(0.1, 0.65)
-	price.BackgroundColor3 = if nextLevel then Color3.fromRGB(92, 214, 40) else Color3.fromRGB(112, 118, 142)
-	price.BorderSizePixel = 0
-	price.Parent = gui
-	text(price, "Price", if nextLevel then Format.Money(nextLevel.Price) else "MAX", Color3.new(1, 1, 1), UDim2.fromScale(0.9, 0.8), UDim2.fromScale(0.05, 0.1))
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.ActionText = "Ausbauen"
-	prompt.ObjectText = "Gehege"
-	prompt.MaxActivationDistance = 9
-	prompt.RequiresLineOfSight = false
-	prompt:SetAttribute("Panel", "Gehege")
-	prompt.Parent = board
-end
-
 -- Stellt das Gehege einer Ausbaustufe auf: sichtbares Modell, Hindernisse und Schilder
 local function buildStructure(plot: Plot, title: string, levelIndex: number)
 	local old = plot.Folder:FindFirstChild("Structure")
@@ -123,7 +97,17 @@ local function buildStructure(plot: Plot, title: string, levelIndex: number)
 		solid(structure, block.Size, origin * block.At)
 	end
 	buildSign(structure, origin * CFrame.new(0, info.SignY, 0.5), title, level)
-	buildUpgradeBoard(structure, origin * CFrame.new(13.8, 0, -2.4), levelIndex)
+	local nextLevel = Config.Pen[levelIndex + 1]
+	buildUpgradeSign(structure, Config.Map.SignCFrame("Pen", plot.Index), {
+		Kind = "Pen",
+		Title = if nextLevel then "GEHEGE UPGRADE" else "MAX GEHEGE",
+		Name = if nextLevel then `{nextLevel.Icon} {nextLevel.Name}` else `{level.Icon} {level.Name}`,
+		Stats = if nextLevel
+			then { `🐾 {level.Slots} > {nextLevel.Slots}`, `💰 x{Format.Short(level.Boost)} > x{Format.Short(nextLevel.Boost)}` }
+			else { `🐾 {level.Slots}`, `💰 x{Format.Short(level.Boost)}` },
+		Price = if nextLevel then nextLevel.Price else nil,
+		Wood = level.Wood, Board = level.Board,
+	})
 	structure.Parent = plot.Folder
 end
 

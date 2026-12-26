@@ -1,5 +1,5 @@
 --!strict
--- Alle Fenster: Shop, Verkauf, Eier, Pets, Training, Gehege, Index, Rebirth, Rewards, Daily, Store.
+-- Alle Fenster: Shop, Verkauf, Eier, Pets, Index, Rebirth, Rewards, Daily, Store.
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -201,19 +201,6 @@ local function topBar(parent: Instance, title: string, panel: string, entries: {
 	Thumb.New("Icon", "Money", { Size = UDim2.fromOffset(60, 60), Position = UDim2.fromOffset(2, -3), ZIndex = 2, Parent = purse })
 	wallet = Theme.Text({ Text = Format.Money(State.Data.Money), Size = UDim2.fromOffset(82, 27), Position = UDim2.fromOffset(62, 14), TextXAlignment = LEFT, ZIndex = 2, Parent = purse })
 	Theme.Button({ Text = "+", Color = Theme.Green, Radius = 21, TextInset = 0, Size = UDim2.fromOffset(42, 42), Position = UDim2.fromOffset(148, 7), ZIndex = 2, Parent = purse, OnClick = onPlus })
-end
-
--- Bunte Zeile: Bildkästchen links, Titel daneben, rechts Platz für Balken oder Knopf
-local function lineCard(parent: Instance, size: UDim2, position: UDim2, color: Color3, kind: string, id: string, title: string): (Frame, TextLabel)
-	local frame = Theme.Box(color, { Size = size, Position = position, Parent = parent }, 18, 3)
-	Theme.Dots(frame, 14, Theme.White, 0.75)
-	local height = size.Y.Offset
-	local tile = Theme.Box(color:Lerp(Theme.Dark(color), 0.35), { Size = UDim2.fromOffset(height - 18, height - 18), Position = UDim2.fromOffset(9, 9), Parent = frame }, 14, 3)
-	local grow = if kind == "Icon" then 26 else 6 -- Symbole haben mehr Rand im Bild
-	Thumb.New(kind, id, { Size = UDim2.new(1, grow, 1, grow), Position = UDim2.fromOffset(-grow / 2, -grow / 2), ZIndex = 2, Parent = tile })
-	local tall = height > 90
-	local label = Theme.Text({ Text = title, Size = UDim2.fromOffset(if tall then 370 else 170, 32), Position = UDim2.fromOffset(height + 10, if tall then 14 else height / 2 - 16), TextXAlignment = LEFT, Outline = 3.5, Parent = frame })
-	return frame, label
 end
 
 local function sorted(items: any, compare: (any, any) -> boolean): { any }
@@ -471,96 +458,6 @@ definitions.Shop = {
 	end,
 }
 
------------------------------------------------------------------ Training
-
-definitions.Training = {
-	Title = "Training", Color = Theme.Orange, Keys = { "PondLevel", "EquippedRod", "Rebirths", "Passes" }, Fixed = true,
-	Render = function(parent)
-		local data = State.Data
-		local multiplier = Formulas.StrengthMultiplier(data, data.Passes)
-		local level = data.PondLevel
-		local pond, nextPond = Config.Ponds[level], Config.Ponds[level + 1]
-		pill(`Teich {level}/{#Config.Ponds}`)
-		pill(`Kraft x{Format.Short(multiplier)}`, 2)
-
-		-- links: eigener Teich
-		local side = Theme.Box(DETAIL, { Size = UDim2.fromOffset(286, 430), Position = UDim2.fromOffset(6, 4), Parent = parent }, 20, 3)
-		Theme.Dots(side, 16, Theme.White, 0.85)
-		local box = Theme.Box(Theme.Dark(Theme.Cyan), { Size = UDim2.fromOffset(258, 186), Position = UDim2.fromOffset(14, 14), Parent = side }, 16, 3)
-		Theme.Rays(box, 176, UDim2.fromScale(0.5, 0.5), Theme.Cyan, 0.75)
-		Thumb.New("Pond", tostring(level), { Size = UDim2.fromOffset(254, 182), Position = UDim2.fromOffset(2, 2), ZIndex = 2, Parent = box })
-		Theme.Title({ Text = pond.Name, Size = UDim2.fromOffset(258, 38), Position = UDim2.fromOffset(14, 208), Outline = 4, Parent = side })
-		Theme.Text({ Text = `+{Format.Short(Formulas.CatchStrength(level, "Good", multiplier))} Kraft pro Fang`, TextColor3 = Theme.Yellow, Size = UDim2.fromOffset(258, 26), Position = UDim2.fromOffset(14, 250), Parent = side })
-		progressBar(side, UDim2.fromOffset(258, 32), UDim2.fromOffset(14, 288), if nextPond then math.min(1, data.Money / nextPond.Price) else 1,
-			if nextPond then `Upgrade: {Format.Money(nextPond.Price)}` else "Bester Teich!")
-		Theme.Text({ Text = if nextPond then "Klick aufs Schild am Teich!" else "Alle Teiche geschafft!", Size = UDim2.fromOffset(258, 20), Position = UDim2.fromOffset(14, 326), Parent = side })
-		button(side, "Zum Teich!", Theme.Green, UDim2.fromOffset(258, 60), UDim2.fromOffset(14, 356), function()
-			if Hud.Call("Teleport", "Pond") then
-				closePanel()
-			end
-		end)
-
-		-- rechts: alle Teiche
-		local cells = grid(scroller(parent, UDim2.new(0, 420, 1, -4), UDim2.fromOffset(302, 2)), 1, 122, 146)
-		for index, entry in Config.Ponds do
-			local open = index <= level
-			local color = if index == level then Theme.Green elseif open then Theme.Cyan else Theme.Gray
-			local cell = Theme.Box(color, { LayoutOrder = index, Parent = cells }, 16, if index == level then 4 else 3)
-			Theme.Dots(cell, 6, Theme.White, 0.7)
-			Thumb.New("Pond", tostring(index), { Size = UDim2.new(1, -6, 0, 92), Position = UDim2.fromOffset(3, 3), ZIndex = 2, Parent = cell }, not open)
-			Theme.Text({ Text = entry.Name, Size = UDim2.new(1, -10, 0, 20), Position = UDim2.fromOffset(5, 96), ZIndex = 3, Outline = 2.5, Parent = cell })
-			Theme.Text({ Text = if index == level then "Dein Teich" elseif open then `+{Format.Short(entry.Strength)} Kraft` else Format.Money(entry.Price), TextColor3 = if open then Theme.Yellow else Theme.White, Size = UDim2.new(1, -10, 0, 18), Position = UDim2.fromOffset(5, 120), ZIndex = 3, Outline = 2.5, Parent = cell })
-			if index < level then
-				local mark = Theme.Box(Theme.Green, { Size = UDim2.fromOffset(28, 28), Position = UDim2.new(1, -24, 0, -5), ZIndex = 5, Parent = cell }, 14, 2.5)
-				Thumb.New("Icon", "Check", { Size = UDim2.fromScale(1, 1), ZIndex = 6, Parent = mark })
-			end
-		end
-	end,
-}
-
------------------------------------------------------------------ Gehege
-
-definitions.Gehege = {
-	Title = "Mein Gehege", Color = Theme.Mint, Tilt = -1.6, Keys = { "PenLevel", "Pets", "Rebirths", "Passes" }, Fixed = true,
-	Render = function(parent)
-		local data = State.Data
-		local level, nextLevel = Config.Pen[data.PenLevel], Config.Pen[data.PenLevel + 1]
-		pill(`Pets {count(data.Pets, "Slot")}/{level.Slots}`)
-		pill(`+{Format.Money(State.Income())}/s`, 2)
-		-- links: was die nächste Stufe bringt
-		for index, line in {
-			{ "Fläche", "Icon", "Gehege", tostring(level.Size), nextLevel and tostring(nextLevel.Size) },
-			{ "Pet-Plätze", "Pet", "Penguin", tostring(level.Slots), nextLevel and tostring(nextLevel.Slots) },
-			{ "Nester", "Icon", "Eggs", tostring(level.Nests), nextLevel and tostring(nextLevel.Nests) },
-			{ "Einkommen", "Icon", "Money", "x" .. Format.Short(level.Boost), nextLevel and "x" .. Format.Short(nextLevel.Boost) },
-		} :: { { any } } do
-			local frame = lineCard(parent, UDim2.fromOffset(446, 82), UDim2.fromOffset(6, 5 + (index - 1) * 91), ({ Theme.Blue, Theme.Purple, Theme.Orange, Theme.Yellow })[index], line[2], line[3], line[1])
-			Theme.Text({ Text = if line[5] then `{line[4]}  >  {line[5]}` else line[4], Size = UDim2.fromOffset(160, 36), Position = UDim2.fromOffset(272, 23), TextXAlignment = Enum.TextXAlignment.Right, Outline = 4, Parent = frame })
-		end
-		-- rechts: Bild der nächsten Stufe, auf der letzten das eigene Gehege
-		local shown = math.min(data.PenLevel + 1, #Config.Pen)
-		local side = Theme.Box(DETAIL, { Size = UDim2.fromOffset(248, 355), Position = UDim2.fromOffset(466, 5), Parent = parent }, 20, 3)
-		Theme.Dots(side, 16, Theme.White, 0.85)
-		local box = Theme.Box(Theme.Dark(Theme.Mint), { Size = UDim2.fromOffset(220, 200), Position = UDim2.fromOffset(14, 14), Parent = side }, 16, 3)
-		Theme.Rays(box, 190, UDim2.fromScale(0.5, 0.5), Theme.Mint, 0.75)
-		Thumb.New("Pen", tostring(shown), { Size = UDim2.fromOffset(216, 196), Position = UDim2.fromOffset(2, 2), ZIndex = 2, Parent = box })
-		Theme.Title({ Text = Config.Pen[shown].Name, Size = UDim2.fromOffset(220, 38), Position = UDim2.fromOffset(14, 224), Outline = 4, Parent = side })
-		Theme.Pill(`Stufe {shown}/{#Config.Pen}`, Theme.Mint, { Size = UDim2.fromOffset(130, 28), Position = UDim2.fromOffset(59, 272), Parent = side })
-		Theme.Text({ Text = if nextLevel then "Deine nächste Stufe" else "Dein Gehege ist fertig!", Size = UDim2.fromOffset(220, 22), Position = UDim2.fromOffset(14, 314), Parent = side })
-
-		button(parent, "Best Pets", Theme.Purple, UDim2.fromOffset(348, 58), UDim2.fromOffset(6, 374), function()
-			Hud.Call("PlaceBestPets")
-		end)
-		if nextLevel then
-			priceButton(parent, "Ausbauen  " .. Format.Money(nextLevel.Price), nextLevel.Price, UDim2.fromOffset(348, 58), UDim2.fromOffset(366, 374), function()
-				buy("UpgradePen")
-			end)
-		else
-			button(parent, "Maximalstufe!", Theme.Gray, UDim2.fromOffset(348, 58), UDim2.fromOffset(366, 374), function() end)
-		end
-	end,
-}
-
 ----------------------------------------------------------------- Eier und Pets
 
 local picked: { [string]: string } = {} -- markierter Gegenstand je Fenster
@@ -707,9 +604,6 @@ definitions.Pets = {
 					Hud.Toast("Deine besten Pets sind im Gehege!", "Success")
 				end
 			end },
-			{ "Gehege ausbauen", Theme.Cyan, function()
-				openPanel("Gehege")
-			end },
 			{ "Verkaufen", Theme.Red, function()
 				tab.Sell = "Pets"
 				openPanel("Sell")
@@ -750,6 +644,9 @@ definitions.Angeln = {
 			openPanel("Shop")
 		end)
 
+		-- Kraft pro Sekunde am eigenen Teich ohne den Anteil der Angel
+		local current = Formulas.Rod(data.EquippedRod)
+		local perRod = Formulas.StrengthMultiplier(data, data.Passes) / (if current then current.Multiplier else 1)
 		local shown: { number }, owned, nextRod = {}, 0, 0
 		for index, rod in Config.Rods do
 			local has = data.Rods[rod.Id] ~= nil
@@ -785,7 +682,7 @@ definitions.Angeln = {
 				Theme.Shine(frame, 22)
 			end
 			Theme.Title({ Text = rod.Name, Size = UDim2.fromOffset(276, 42), Position = UDim2.fromOffset(12, 230), Outline = 5, Parent = frame })
-			Theme.Text({ Text = `x{Format.Short(rod.Multiplier)} Kraft`, Size = UDim2.fromOffset(276, 26), Position = UDim2.fromOffset(12, 279), Parent = frame })
+			Theme.Text({ Text = `+{Format.Short(Formulas.TrainStrength(data.PondLevel, perRod * rod.Multiplier))} Kraft/s`, Size = UDim2.fromOffset(276, 26), Position = UDim2.fromOffset(12, 279), Parent = frame })
 			-- weisse Kaufzeile: links Preis, rechts Knopf
 			local line = Theme.New("Frame", { Size = UDim2.fromOffset(276, 60), Position = UDim2.fromOffset(12, 316), BackgroundColor3 = Theme.White, Parent = frame }, { Theme.Corner(16), Theme.Stroke(3) })
 			Theme.Text({ Text = if data.Rods[rod.Id] then "Gehört dir" elseif rod.Price == 0 then "Gratis" else Format.Money(rod.Price), Size = UDim2.fromOffset(118, 28), Position = UDim2.fromOffset(14, 16), TextXAlignment = LEFT, TextColor3 = Theme.Ink, Outline = false, Parent = line })

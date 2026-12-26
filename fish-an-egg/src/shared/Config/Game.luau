@@ -9,7 +9,7 @@ return {
 		LoadRetrySeconds = 5,
 	},
 
-	Start = { Money = 50, Strength = 10, Rod = "Wood" },
+	Start = { Money = 50, Strength = 100, Rod = "Wood" },
 	Limits = { MaxEggs = 100, MaxPets = 300 },
 
 	-- Power-Bar: Der Zeiger folgt einer Cosinus-Welle, die Server UND Client gleich berechnen.
@@ -27,7 +27,7 @@ return {
 	Throw = {
 		Base = 14,
 		PerDecade = 51,
-		StrengthUnit = 10,
+		StrengthUnit = 100,
 		MinFactor = 0.5, -- völlig danebengeklickt
 		MaxFactor = 1.0, -- Rand der goldenen Zone
 		PerfectFactor = 1.15, -- goldene Zone
@@ -46,14 +46,8 @@ return {
 		CameraFollow = true, -- Kamera fliegt beim eigenen Wurf mit
 	},
 
-	-- Training am Teich neben dem Gehege, kostenlos. Kraft pro Fang steht in Ponds.luau (mal Angel mal Rebirth-Bonus).
-	Training = {
-		Rating = { Perfect = 2, Great = 1.4, Good = 1, Weak = 0.5 }, -- gutes Timing gibt mehr Kraft
-		BiteMin = 0.15, BiteMax = 0.45, -- hier beisst es schneller als im See
-	},
-
 	Rebirth = {
-		BaseStrength = 100_000,
+		BaseStrength = 1_000_000,
 		StrengthGrowth = 20,
 		MoneyBonus = 0.5, -- +50 % Geld je Rebirth
 		StrengthBonus = 0.5, -- +50 % Trainingsgewinn je Rebirth

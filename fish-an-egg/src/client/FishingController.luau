@@ -1,5 +1,5 @@
 --!strict
--- Steuert die eigene Angel-Runde am See und am Trainings-Teich: Power-Bar starten, Klick melden, Wurf zeigen.
+-- Steuert die eigene Angel-Runde am See: Power-Bar starten, Klick melden, Wurf zeigen.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -7,13 +7,12 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
-local Format = require(ReplicatedStorage.Shared.Format)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Net = require(ReplicatedStorage.Shared.Net)
 local CastVisuals = require(script.Parent.CastVisuals)
 local Hotbar = require(script.Parent.Hotbar)
-local PondSign = require(script.Parent.PondSign)
 local Sfx = require(script.Parent.Sfx)
+local UpgradeSigns = require(script.Parent.UpgradeSigns)
 local UI = script.Parent.UI
 local Hud = require(UI.Hud)
 local Panels = require(UI.Panels)
@@ -29,18 +28,12 @@ local round: any = nil
 local retryAt = 0
 local lastError = ""
 
--- "Lake" am Ufer, "Pond" am eigenen Teich (ausser mit Pet oder Ei in der Hand), sonst nil
-local function place(): string?
+-- Steht die Figur am Ufer des Sees?
+local function atShore(): boolean
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if not root or not humanoid or humanoid.Health <= 0 then
-		return nil
-	elseif Config.Map.InShore(root.Position) then
-		return "Lake"
-	end
-	local plot = Hotbar.OwnPlot()
-	return if plot and not Hotbar.IsHolding() and Config.Map.InPond(plot, root.Position) then "Pond" else nil
+	return root ~= nil and humanoid ~= nil and humanoid.Health > 0 and Config.Map.InShore(root.Position)
 end
 
 local function blocked(): boolean
@@ -50,7 +43,7 @@ end
 local function requestRound()
 	phase = "Requesting"
 	local ok, result = Net.Functions.StartBar:InvokeServer()
-	if ok and place() and not blocked() then
+	if ok and atShore() and not blocked() then
 		round = result
 		lastError = ""
 		phase = "Aiming"
@@ -117,14 +110,14 @@ local function throw()
 		return
 	end
 	PowerBar.SetPointer(result.Pointer)
-	PowerBar.ShowResult(result.Rating, if result.Pond then `+{Format.Short(result.Strength)} Kraft` else `{math.floor(result.Distance)} m`)
+	PowerBar.ShowResult(result.Rating, `{math.floor(result.Distance)} m`)
 	if result.Rating == "Perfect" then
 		Sfx.Play("Perfect")
 	end
 	task.delay(0.45, PowerBar.Hide)
 
 	local follow, restore = cameraFollower()
-	CastVisuals.Play(result, if Config.Game.Cast.CameraFollow and not result.Pond then follow else nil)
+	CastVisuals.Play(result, if Config.Game.Cast.CameraFollow then follow else nil)
 	restore()
 	retryAt = os.clock() + 0.35
 	phase = "Idle"
@@ -134,17 +127,18 @@ end
 function FishingController.Action()
 	if phase == "Aiming" then
 		throw()
-	elseif phase == "Idle" and not place() and Hotbar.IsHolding() then
+	elseif phase == "Idle" and not atShore() and Hotbar.IsHolding() then
 		Hud.Call("Teleport", "Base")
-	elseif phase == "Idle" and not place() then
+	elseif phase == "Idle" and not atShore() then
 		Hud.Call("Teleport", "Lake")
 	end
 end
 
--- Klick in die Welt: auf die Upgrade-Tafel oder Wurf
+-- Klick in die Welt: auf ein Upgrade-Schild oder Wurf
 local function click(ray: Ray)
-	if not blocked() and PondSign.Hits(ray) then
-		PondSign.Upgrade()
+	local sign = if blocked() then nil else UpgradeSigns.Hits(ray)
+	if sign then
+		UpgradeSigns.Upgrade(sign)
 	else
 		throw()
 	end
@@ -179,7 +173,7 @@ function FishingController.Start()
 	RunService.RenderStepped:Connect(function()
 		if phase == "Casting" then
 			Hud.SetAction(nil)
-		elseif place() then
+		elseif atShore() then
 			Hud.SetAction("WERFEN!")
 		elseif Hotbar.IsHolding() then -- Pet oder Ei in der Hand
 			Hud.SetAction(if Hotbar.NeedsTravel() then "GEHEGE!" else nil)
@@ -187,11 +181,11 @@ function FishingController.Start()
 			Hud.SetAction("ANGELN!")
 		end
 		if phase == "Idle" then
-			if os.clock() >= retryAt and not blocked() and place() then
+			if os.clock() >= retryAt and not blocked() and atShore() then
 				task.spawn(requestRound)
 			end
 		elseif phase == "Aiming" then
-			if blocked() or not place() then
+			if blocked() or not atShore() then
 				cancel()
 			else
 				PowerBar.SetPointer(Formulas.BarPosition(Workspace:GetServerTimeNow() - round.Start, round.Period))

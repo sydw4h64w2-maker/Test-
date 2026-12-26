@@ -180,7 +180,7 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 	})
 	Theme.AutoScale(stats)
 	local strength, reach = statRow(stats, "Strength", Theme.Yellow, 1, function()
-		openPanel("Training")
+		Hud.Call("Teleport", "Pond") -- dort gibt es Kraft
 	end)
 	local money, income = statRow(stats, "Money", Theme.Money, 2, function()
 		openPanel("Shop")

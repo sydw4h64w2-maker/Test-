@@ -16,7 +16,7 @@ local EVENTS = {
 	"StateChanged", -- Server -> Client: geänderte Felder des Spielstands
 	"CastStarted", -- Server -> alle: Wurf-Animation abspielen
 	"EggCaught", -- Server -> Client: Ei ist im Inventar
-	"FishCaught", -- Server -> Client: Fang am Trainings-Teich (Bewertung)
+	"Trained", -- Server -> Client: Kraft dieser Sekunde am Trainings-Teich
 	"PetHatched", -- Server -> Client: Reveal-Animation
 	"Notify", -- Server -> Client: Hinweistext
 	"Announce", -- Server -> alle: seltenes Pet geschlüpft

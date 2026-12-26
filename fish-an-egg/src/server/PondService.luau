@@ -1,18 +1,21 @@
 --!strict
--- Trainings-Teich neben dem Gehege: Modell der aktuellen Stufe, Upgrade-Tafel und Ausbau.
--- Ausgebaut wird mit Geld, indem man die Tafel neben dem Teich anklickt (Config/Ponds.luau).
+-- Trainings-Teich neben dem Gehege: Modell der aktuellen Stufe, Upgrade-Schild, Ausbau und Training.
+-- Wer an seinem Teich steht, bekommt jede Sekunde Kraft. Ausgebaut wird mit Geld per Klick auf das Schild (Config/Ponds.luau).
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Format = require(Shared.Format)
+local Formulas = require(Shared.Formulas)
+local Net = require(Shared.Net)
 local PondBuilder = require(Shared.Builders.PondBuilder)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local PenService = require(script.Parent.PenService)
 local PlotParts = require(script.Parent.PlotParts)
 local Remotes = require(script.Parent.Remotes)
+local buildSign = require(script.Parent.UpgradeSign)
 
 type Profile = DataService.Profile
 
@@ -22,58 +25,6 @@ local shown: { [Profile]: number } = {} -- gebaute Stufe
 
 function PondService.Level(profile: Profile): number
 	return profile.Data.PondLevel
-end
-
--- Tafel neben dem Teich: aktuelle und nächste Stufe, darunter der grüne Knopf mit dem Preis. Den Klick wertet der Client aus.
-local function buildSign(parent: Instance, origin: CFrame, level: number)
-	local pond, nextPond = Config.Ponds[level], Config.Ponds[level + 1]
-	local sign = Config.Map.PondSign
-	local at = origin * sign.Offset
-	local width, height = sign.Width, sign.Height
-	for _, x in { -width / 2 + 0.5, width / 2 - 0.5 } do
-		PlotParts.Part(parent, Vector3.new(0.9, 3, 0.9), at * CFrame.new(x, -height / 2, 0.4), pond.Wood)
-	end
-	PlotParts.Part(parent, Vector3.new(width, height, 0.6), at * CFrame.new(0, 0, 0.35), pond.Wood)
-	local board = PlotParts.Part(parent, Vector3.new(width - 0.6, height - 0.6, 0.6), at, pond.Board)
-	board.Name = "PondSign"
-	local gui = PlotParts.Surface(board, Enum.NormalId.Front)
-	PlotParts.Text(gui, "Title", if nextPond then "TEICH UPGRADE" else "MAX TEICH", Color3.fromRGB(255, 226, 90), UDim2.fromScale(0.92, 0.17), UDim2.fromScale(0.04, 0.03))
-	PlotParts.Text(gui, "Next", if nextPond then `{nextPond.Icon} {nextPond.Name}` else `{pond.Icon} {pond.Name}`, Color3.new(1, 1, 1), UDim2.fromScale(0.92, 0.2), UDim2.fromScale(0.04, 0.21))
-	PlotParts.Text(gui, "Strength", if nextPond then `💪 {Format.Short(pond.Strength)} > {Format.Short(nextPond.Strength)}` else `💪 {Format.Short(pond.Strength)}`, Color3.fromRGB(140, 255, 130), UDim2.fromScale(0.9, 0.18), UDim2.fromScale(0.05, 0.43))
-
-	local green, dark = Color3.fromRGB(80, 210, 50), Color3.fromRGB(38, 122, 30)
-	if not nextPond then
-		green, dark = Color3.fromRGB(112, 118, 142), Color3.fromRGB(70, 74, 96)
-	end
-	PlotParts.Part(parent, Vector3.new(width - 1.2, 2, 0.6), at * CFrame.new(0, -height / 2 + 1.5, -0.3), dark)
-	local button = PlotParts.Part(parent, Vector3.new(width - 1.6, 1.6, 0.6), at * CFrame.new(0, -height / 2 + 1.55, -0.6), green)
-	button.Name = "Button"
-	local face = PlotParts.Surface(button, Enum.NormalId.Front)
-	PlotParts.Text(face, "Price", if nextPond then Format.Money(nextPond.Price) else "MAX", Color3.new(1, 1, 1), UDim2.fromScale(0.9, 0.8), UDim2.fromScale(0.05, 0.1))
-	if not nextPond then
-		return
-	end
-	button:SetAttribute("PondPrice", nextPond.Price) -- der Client färbt den Knopf grau, solange das Geld fehlt
-	-- Leuchtpfeil über der Tafel
-	local yellow = Color3.fromRGB(255, 222, 60)
-	for step = 0, 4 do
-		PlotParts.Part(parent, Vector3.new(3.4 - step * 0.7, 0.36, 0.5), at * CFrame.new(0, height / 2 + 1.8 + step * 0.35, 0), yellow, true)
-	end
-	PlotParts.Part(parent, Vector3.new(1.1, 1.3, 0.5), at * CFrame.new(0, height / 2 + 1, 0), yellow, true)
-
-	for _, part in { board, button } do -- Hand-Zeiger über der Tafel
-		local click = Instance.new("ClickDetector")
-		click.MaxActivationDistance = 40
-		click.Parent = part
-	end
-	-- E-Taste und Gamepad
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.ActionText = "Teich upgraden"
-	prompt.ObjectText = nextPond.Name
-	prompt.MaxActivationDistance = 7
-	prompt.RequiresLineOfSight = false
-	prompt:SetAttribute("PondUpgrade", true)
-	prompt.Parent = board
 end
 
 local function render(profile: Profile)
@@ -89,7 +40,7 @@ local function render(profile: Profile)
 	if old then
 		old:Destroy()
 	end
-	local pond, info = Config.Ponds[level], PondBuilder.Info(level)
+	local pond, nextPond, info = Config.Ponds[level], Config.Ponds[level + 1], PondBuilder.Info(level)
 	local origin = Config.Map.PondCFrame(index)
 	if shown[profile] and level > shown[profile] then
 		PlotParts.Celebrate(folder, origin * CFrame.new(0, 2, 6), 24, { pond.Water, pond.Board })
@@ -107,7 +58,15 @@ local function render(profile: Profile)
 	end
 
 	PlotParts.Solid(structure, Vector3.new(14, 16, 14), origin * CFrame.new(0, 8, 17.5)) -- Figur hinter dem Teich
-	buildSign(structure, origin, level)
+	buildSign(structure, Config.Map.SignCFrame("Pond", index), {
+		Kind = "Pond",
+		Title = if nextPond then "TEICH UPGRADE" else "MAX TEICH",
+		Name = if nextPond then `{nextPond.Icon} {nextPond.Name}` else `{pond.Icon} {pond.Name}`,
+		-- der Besitzer sieht hier die Werte mit seiner Angel (client/UpgradeSigns.luau)
+		Stats = { if nextPond then `💪 +{Format.Short(pond.Strength)}/s > +{Format.Short(nextPond.Strength)}/s` else `💪 +{Format.Short(pond.Strength)}/s` },
+		Price = if nextPond then nextPond.Price else nil,
+		Wood = pond.Wood, Board = pond.Board,
+	})
 	structure.Parent = folder
 end
 
@@ -115,12 +74,6 @@ end
 function PondService.IsAt(profile: Profile, position: Vector3): boolean
 	local index = PenService.PlotOf(profile)
 	return index ~= nil and Config.Map.InPond(index, position)
-end
-
--- Stelle auf dem Wasser, an der der Köder landet
-function PondService.Landing(profile: Profile, x: number, z: number): Vector3
-	local index = PenService.PlotOf(profile) :: number
-	return (Config.Map.PondCFrame(index) * CFrame.new(x, PondBuilder.Info(PondService.Level(profile)).Y + 0.2, z)).Position
 end
 
 -- Vor dem Teich, Blick aufs Wasser
@@ -146,6 +99,21 @@ local function upgrade(profile: Profile): (boolean, any?)
 	return true, profile.Data.PondLevel
 end
 
+-- Eine Sekunde Training für jeden, der an seinem Teich steht
+local function train(profile: Profile)
+	local character = profile.Player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local training = root ~= nil and humanoid ~= nil and humanoid.Health > 0 and PondService.IsAt(profile, root.Position)
+	local level = if training then PondService.Level(profile) else nil
+	profile.Player:SetAttribute("Training", level) -- alle Clients zeigen daraus das Angeln
+	if level then
+		local amount = Formulas.TrainStrength(level, Formulas.StrengthMultiplier(profile.Data, profile.Passes))
+		EconomyService.AddStrength(profile, amount)
+		Net.Events.Trained:FireClient(profile.Player, amount)
+	end
+end
+
 -- Tauscht die grobe Fassung gegen die feine, sobald deren Vorlage fertig ist
 function PondService.Refresh(id: string)
 	for profile, level in shown do
@@ -168,6 +136,14 @@ function PondService.Start()
 		table.insert(profile.OnRelease, function()
 			shown[profile] = nil
 		end)
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			for _, profile in DataService.All() do
+				train(profile)
+			end
+		end
 	end)
 end
 

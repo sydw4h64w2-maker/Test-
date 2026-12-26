@@ -13,6 +13,7 @@ local EggBuilder = require(ReplicatedStorage.Shared.Builders.EggBuilder)
 local PetBuilder = require(ReplicatedStorage.Shared.Builders.PetBuilder)
 local Sfx = require(script.Parent.Sfx)
 local State = require(script.Parent.State)
+local UpgradeSigns = require(script.Parent.UpgradeSigns)
 local Hud = require(script.Parent.UI.Hud)
 local Theme = require(script.Parent.UI.Theme)
 local Thumb = require(script.Parent.UI.Thumb)
@@ -41,15 +42,7 @@ local function keyOf(stack: Stack): string
 	return stack.Kind .. stack.Id
 end
 
-local function ownPlot(): number?
-	local folder = Workspace:FindFirstChild("Plots")
-	for _, plot in if folder then folder:GetChildren() else {} do
-		if plot:GetAttribute("OwnerId") == Players.LocalPlayer.UserId then
-			return plot:GetAttribute("Index") :: number?
-		end
-	end
-	return nil
-end
+local ownPlot = UpgradeSigns.OwnPlot
 
 local function clearGhost()
 	if ghost then
@@ -158,7 +151,7 @@ end
 -- Stelle im eigenen Gehege, vom Eingang aus gemessen; nil, wenn der Klick daneben ging
 local function hitPen(ray: Ray): Vector3?
 	local plot = ownPlot()
-	if not plot or ray.Direction.Y > -0.01 then
+	if not plot or ray.Direction.Y > -0.01 or UpgradeSigns.Hits(ray) then -- der Klick aufs Schild baut aus
 		return nil
 	end
 	local hit = ray.Origin + ray.Direction * ((PetPath.Floor - ray.Origin.Y) / ray.Direction.Y)
@@ -262,11 +255,6 @@ function Hotbar.NeedsTravel(): boolean
 	local size = Config.Pen[State.Data.PenLevel].Size
 	local middle = (Config.Map.PlotCFrame(plot) * CFrame.new(0, 0, size / 2)).Position
 	return (middle - root.Position).Magnitude > size * 0.8 + 10
-end
-
--- Nummer des eigenen Geheges
-function Hotbar.OwnPlot(): number?
-	return ownPlot()
 end
 
 function Hotbar.IsHolding(): boolean

@@ -47,7 +47,7 @@ local petModel
 local h = Harness.new({
 	Lighting = lighting,
 	Workspace = workspaceFolder,
-	Players = { LocalPlayer = player, GetPlayerByUserId = function() return player end },
+	Players = { LocalPlayer = player, GetPlayerByUserId = function() return player end, GetPlayers = function() return { player } end, PlayerRemoving = Harness.signal() },
 	TweenService = tween,
 	RunService = { RenderStepped = frame, PreSimulation = frame },
 	SoundService = roblox.Instance.new("Folder"),
@@ -161,7 +161,7 @@ local Panels = h.Require(client.UI.Panels)
 task.wait(0.1)
 h.Require(client.UI.Hud).SetAction("ANGELN!")
 snapshot("Hud")
-for _, name in { "Shop", "Angeln", "Training", "Gehege", "Eier", "Pets", "Sell", "Index", "Rebirth", "Rewards", "Daily" } do
+for _, name in { "Shop", "Angeln", "Eier", "Pets", "Sell", "Index", "Rebirth", "Rewards", "Daily" } do
 	test("Fenster " .. name, function()
 		Panels.Open(name)
 		assert(Panels.IsOpen())
@@ -302,33 +302,72 @@ test("Angeln gibt es am Stand, nicht im Shop", function()
 	assert(list.CanvasPosition.X > 1000, "scrollt nicht zur Angel am Podest")
 	Panels.Close()
 end)
-test("Klick auf das Schild am Teich baut nur den eigenen Teich aus", function()
-	local PondSign = h.Require(client.PondSign)
+test("Klick auf ein Schild baut nur das eigene Gehege oder den eigenen Teich aus", function()
+	local Signs = h.Require(client.UpgradeSigns)
 	local Vector3, CFrame = roblox.Vector3.new, roblox.CFrame.new
 	local character = roblox.Instance.new("Model")
 	local root = roblox.Instance.new("Part")
 	root.Name = "HumanoidRootPart"
 	root.Parent = character
 	player.Character = character
-	local calls = 0
+	local calls, penCalls = 0, 0
+	serverNet.Functions.UpgradePen.OnServerInvoke = function()
+		penCalls += 1
+		return true, 2
+	end
 	serverNet.Functions.UpgradePond.OnServerInvoke = function()
 		calls += 1
 		return true, 14
 	end
-	local function hits(plotIndex, offset, target)
-		local sign = Config.Map.PondCFrame(plotIndex) * Config.Map.PondSign.Offset
+	local function hits(plotIndex, offset, target, kind)
+		local sign = Config.Map.SignCFrame(kind or "Pond", plotIndex)
 		root.CFrame = sign * CFrame(-9, -2, -2)
 		local from = (sign * CFrame(offset)).Position
-		return PondSign.Hits(roblox.Ray.new(from, ((sign * CFrame(target)).Position - from).Unit))
+		return (kind or "Pond") == Signs.Hits(roblox.Ray.new(from, ((sign * CFrame(target)).Position - from).Unit))
 	end
 	assert(hits(3, Vector3(-8, 4, -16), Vector3(0, 0, 0)), "Mitte der Tafel nicht getroffen")
 	assert(hits(3, Vector3(-8, 4, -16), Vector3(3, -3, 0)), "Knopf nicht getroffen")
 	assert(not hits(3, Vector3(-8, 4, -16), Vector3(-9, 0, 0)), "Klick aufs Wasser zählt als Tafel")
 	assert(not hits(3, Vector3(0, 0, 16), Vector3(0, 0, 0)), "von hinten")
 	assert(not hits(5, Vector3(-8, 4, -16), Vector3(0, 0, 0)), "fremde Tafel")
-	PondSign.Upgrade()
+	assert(hits(3, Vector3(-8, 4, -16), Vector3(0, 0, 0), "Pen"), "Schild am Gehege nicht getroffen")
+	assert(not hits(3, Vector3(0, 0, 16), Vector3(0, 0, 0), "Pen"), "Gehege-Schild von hinten")
+	Signs.Upgrade("Pond")
+	Signs.Upgrade("Pen")
 	equal(calls, 1)
+	equal(penCalls, 1)
 	root:Destroy() -- die Figur ist wieder weg
+end)
+test("Am Teich angelt die Figur von selbst", function()
+	local character = roblox.Instance.new("Model")
+	local root = roblox.Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.CFrame = Config.Map.PondCFrame(3) * roblox.CFrame.new(0, 3, -13)
+	root.Parent = character
+	character.PrimaryPart = root
+	character.Parent = workspaceFolder
+	player.Character = character
+	camera.CFrame = root.CFrame
+	player:SetAttribute("Training", 13)
+	local jumps, inside = 0, false
+	local started = os.clock()
+	while os.clock() - started < 2.6 do
+		frame:Fire(1 / 30)
+		local show = workspaceFolder:FindFirstChild("Training")
+		assert(show, "Köder fehlt")
+		local fish = show:FindFirstChildOfClass("Model")
+		if fish and not inside then jumps += 1 end
+		inside = fish ~= nil
+		task.wait(0.03)
+	end
+	assert(jumps >= 2 and jumps <= 3, `{jumps} Fische in 2,6 s`)
+	serverNet.Events.Trained:FireClient(player, 20)
+	task.wait()
+	assert(root:FindFirstChild("Gain"), "+20 fehlt")
+	player:SetAttribute("Training", nil)
+	frame:Fire(1 / 30)
+	assert(not workspaceFolder:FindFirstChild("Training"), "angelt nach dem Weggehen weiter")
+	character:Destroy()
 end)
 test("Power-Bar und Wurf-Anzeige", function()
 	local PowerBar = h.Require(client.UI.PowerBar)

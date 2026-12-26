@@ -171,26 +171,6 @@ function Icons.Sell(v)
 	v:Put(0.8, 0.3, 0.2, 0, 1.5, -1.8, BARK)
 end
 
--- Kleiner Stall hinter dem Zaun
-function Icons.Gehege(v)
-	v:Put(5.8, 0.6, 4.4, 0, 0.3, 0, LEAF)
-	v:Put(5.8, 0.5, 4.4, 0, -0.2, 0, WOOD)
-	v:Put(3, 2.2, 2.2, 0, 1.7, 0.8, RED)
-	for step = 0, 3 do
-		v:Put(3.8 - step, 0.5, 2.7, 0, 3 + step * 0.45, 0.8, shade(BARK, step * 0.08))
-	end
-	v:Put(1.1, 1.5, 0.2, 0, 1.35, -0.35, WHITE)
-	v:Put(0.8, 1.2, 0.2, 0, 1.25, -0.42, BARK)
-	for index = -2, 2 do
-		if index ~= 0 then
-			v:Put(0.45, 1.5, 0.45, index * 1.25, 1.2, -1.8, WHITE)
-		end
-	end
-	for side = -1, 1, 2 do
-		v:Put(1.9, 0.3, 0.3, side * 1.9, 1.4, -1.8, WHITE)
-	end
-end
-
 function Icons.Store(v)
 	local gem = rgb(70, 200, 245)
 	for step, width in { 3.4, 4.6, 5.2, 4, 2.8, 1.5 } do

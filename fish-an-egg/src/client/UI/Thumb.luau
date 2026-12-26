@@ -6,9 +6,7 @@ local Builders = ReplicatedStorage.Shared.Builders
 local Creature = require(Builders.Creature)
 local EggBuilder = require(Builders.EggBuilder)
 local IconShapes = require(Builders.IconShapes)
-local PenBuilder = require(Builders.PenBuilder)
 local PetBuilder = require(Builders.PetBuilder)
-local PondBuilder = require(Builders.PondBuilder)
 local RodBuilder = require(Builders.RodBuilder)
 local Sculpt = require(Builders.Sculpt)
 
@@ -39,10 +37,6 @@ local function build(kind: string, id: string, silhouette: boolean?): ViewportFr
 		end)
 	elseif kind == "Rod" then
 		model = RodBuilder.Build(id)
-	elseif kind == "Pen" then
-		model = PenBuilder.Build(tonumber(id) :: number)
-	elseif kind == "Pond" then
-		model = PondBuilder.Build(tonumber(id) :: number)
 	else
 		model = PetBuilder.Build(id)
 	end
@@ -71,13 +65,8 @@ local function build(kind: string, id: string, silhouette: boolean?): ViewportFr
 	local distance = math.max(size.Y * 1.12, size.X * 0.98, size.Z * 0.8) / 2 / math.tan(math.rad(FOV / 2)) + size.Z * 0.35
 	if kind == "Icon" then
 		distance *= if FRONTAL[id] then 1.06 else 1.32
-	elseif kind == "Pen" then
-		distance = size.X * 1.75
-	elseif kind == "Pond" then
-		distance = 51
-		target = Vector3.new(0, 9, 6)
 	end
-	local direction = if kind == "Icon" and FRONTAL[id] then Vector3.new(-0.16, 0.12, -1) elseif kind == "Pen" then Vector3.new(-0.55, 0.62, -1) elseif kind == "Pond" then Vector3.new(-0.32, 0.36, -1) elseif kind == "Icon" then Vector3.new(-0.42, 0.34, -1) elseif kind == "Pet" then Vector3.new(-0.62, 0.38, -1) else Vector3.new(-0.3, 0.25, -1)
+	local direction = if kind == "Icon" and FRONTAL[id] then Vector3.new(-0.16, 0.12, -1) elseif kind == "Icon" then Vector3.new(-0.42, 0.34, -1) elseif kind == "Pet" then Vector3.new(-0.62, 0.38, -1) else Vector3.new(-0.3, 0.25, -1)
 	camera.CFrame = CFrame.lookAt(target + direction.Unit * distance, target)
 	if kind == "Rod" then
 		-- lange Angeln liegen schräg im Bild, halb von der Seite gesehen
@@ -93,7 +82,7 @@ end
 -- Jede Vorschau wird nur einmal gebaut und danach geklont
 function Thumb.New(kind: string, id: string, props: { [string]: any }, silhouette: boolean?): ViewportFrame
 	-- sobald der Server die feine Fassung liefert, entsteht das Bild neu
-	local template = if kind == "Rod" then RodBuilder.TemplateId(id) elseif kind == "Pen" then PenBuilder.TemplateId(tonumber(id) :: number) elseif kind == "Pond" then PondBuilder.TemplateId(tonumber(id) :: number) else id
+	local template = if kind == "Rod" then RodBuilder.TemplateId(id) else id
 	local key = kind .. id .. (if Creature.IsFine(template) then "Fine" else "") .. (if silhouette then "Hidden" else "")
 	if not cache[key] then
 		cache[key] = build(kind, id, silhouette)

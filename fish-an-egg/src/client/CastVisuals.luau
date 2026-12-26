@@ -1,5 +1,5 @@
 --!strict
--- Zeigt Würfe aller Spieler: Armbewegung, fliegender Köder, Platschen, Ei oder Fisch am Haken.
+-- Zeigt Würfe aller Spieler: Armbewegung, fliegender Köder, Platschen, Ei am Haken.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -8,7 +8,6 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local EggBuilder = require(ReplicatedStorage.Shared.Builders.EggBuilder)
-local PondBuilder = require(ReplicatedStorage.Shared.Builders.PondBuilder)
 local Sfx = require(script.Parent.Sfx)
 
 local CastVisuals = {}
@@ -30,7 +29,7 @@ local function block(parent: Instance, size: Vector3, color: Color3, neon: boole
 end
 
 -- Schultergelenk für R15 und R6 (Motor6D oder AnimationConstraint, beide haben Transform)
-local function shoulder(character: Model?): any
+function CastVisuals.Shoulder(character: Model?): any
 	if not character then
 		return nil
 	end
@@ -54,8 +53,7 @@ local function armAngle(time: number, times: any): number
 	return 40
 end
 
-local function splash(parent: Instance, position: Vector3, color: Color3, power: number)
-	Sfx.Play("Splash", 1.1 - power * 0.2)
+function CastVisuals.Splash(parent: Instance, position: Vector3, color: Color3, power: number)
 	local started = os.clock()
 	local ring = {}
 	for index = 1, 12 do
@@ -94,37 +92,17 @@ local function splash(parent: Instance, position: Vector3, color: Color3, power:
 	end)
 end
 
-local function arc(from: Vector3, to: Vector3, height: number, alpha: number): Vector3
+function CastVisuals.Arc(from: Vector3, to: Vector3, height: number, alpha: number): Vector3
 	return from:Lerp(to, alpha) + Vector3.new(0, 4 * height * alpha * (1 - alpha), 0)
 end
 
--- `onFrame` bekommt bei eigenen Würfen (Köderposition, Phase) für die Kamera
-function CastVisuals.Play(cast: any, onFrame: ((Vector3, string) -> ())?)
-	local player = Players:GetPlayerByUserId(cast.UserId)
-	local character = player and player.Character
-	if not character then
-		return
-	end
-	local times = Formulas.CastTimes(cast.Distance, cast.Bite)
-	local pond: number? = cast.Pond -- Stufe des Trainings-Teichs, am See nil
-	local water = if pond then Config.Ponds[pond].Water else rgb(120, 200, 255)
-	local high = if pond then 3 else 7 -- im kleinen Teich flachere Würfe
-	for _, zone in Config.Zones do
-		if zone.Id == cast.Zone then
-			water = zone.Water
-		end
-	end
-	local folder = Instance.new("Folder")
-	folder.Name = "Cast"
-	folder.Parent = Workspace
-
-	-- Köder mit Schnur zur Angelspitze
+-- Köder und Schnur zur Angelspitze
+function CastVisuals.Bobber(folder: Instance, tip: Attachment?): (Part, Part)
 	local bobber = block(folder, Vector3.new(0.9, 0.5, 0.9), rgb(255, 70, 70))
 	local cap = block(folder, Vector3.new(0.7, 0.4, 0.7), Color3.new(1, 1, 1))
 	local hook = Instance.new("Attachment")
 	hook.Parent = bobber
-	local tip = character:FindFirstChild("Tip", true)
-	if tip and tip:IsA("Attachment") then
+	if tip then
 		local line = Instance.new("Beam")
 		line.Attachment0 = tip
 		line.Attachment1 = hook
@@ -136,8 +114,31 @@ function CastVisuals.Play(cast: any, onFrame: ((Vector3, string) -> ())?)
 		line.Transparency = NumberSequence.new(0.15)
 		line.Parent = folder
 	end
+	return bobber, cap
+end
 
-	local joint = shoulder(character)
+-- `onFrame` bekommt bei eigenen Würfen (Köderposition, Phase) für die Kamera
+function CastVisuals.Play(cast: any, onFrame: ((Vector3, string) -> ())?)
+	local player = Players:GetPlayerByUserId(cast.UserId)
+	local character = player and player.Character
+	if not character then
+		return
+	end
+	local times = Formulas.CastTimes(cast.Distance, cast.Bite)
+	local water = rgb(120, 200, 255)
+	for _, zone in Config.Zones do
+		if zone.Id == cast.Zone then
+			water = zone.Water
+		end
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "Cast"
+	folder.Parent = Workspace
+
+	local tip = character:FindFirstChild("Tip", true)
+	local bobber, cap = CastVisuals.Bobber(folder, if tip and tip:IsA("Attachment") then tip else nil)
+
+	local joint = CastVisuals.Shoulder(character)
 	local started = os.clock()
 	local poseConnection = RunService.PreSimulation:Connect(function()
 		if joint then
@@ -173,9 +174,10 @@ function CastVisuals.Play(cast: any, onFrame: ((Vector3, string) -> ())?)
 		local landing: Vector3 = cast.Landing
 		local flightEnd = times.Windup + times.Flight
 		while now() < flightEnd do
-			place(arc(from, landing, high + cast.Distance * 0.13, (now() - times.Windup) / times.Flight), "Flight")
+			place(CastVisuals.Arc(from, landing, 7 + cast.Distance * 0.13, (now() - times.Windup) / times.Flight), "Flight")
 		end
-		splash(folder, landing, water, 1)
+		Sfx.Play("Splash", 0.9)
+		CastVisuals.Splash(folder, landing, water, 1)
 
 		local biteEnd = flightEnd + times.Bite
 		while now() < biteEnd do
@@ -185,13 +187,14 @@ function CastVisuals.Play(cast: any, onFrame: ((Vector3, string) -> ())?)
 			place(landing + Vector3.new(0, dip, 0), "Bite")
 		end
 
-		splash(folder, landing, water, 1.5)
-		local egg = if pond then PondBuilder.Catch(pond, cast.Rating) else EggBuilder.Build(cast.Egg, 1.1)
+		Sfx.Play("Splash", 0.8)
+		CastVisuals.Splash(folder, landing, water, 1.5)
+		local egg = EggBuilder.Build(cast.Egg, 1.1)
 		egg.Parent = folder
 		while now() < times.Total do
 			local alpha = (now() - biteEnd) / times.Reel
 			local target = character:GetPivot().Position + Vector3.new(0, 1, 0)
-			local position = arc(landing, target, high + 1 + cast.Distance * 0.07, alpha * alpha * (3 - 2 * alpha))
+			local position = CastVisuals.Arc(landing, target, 8 + cast.Distance * 0.07, alpha * alpha * (3 - 2 * alpha))
 			local size = if alpha > 0.9 then (1 - alpha) * 10 else 1
 			egg:PivotTo(CFrame.new(position - Vector3.new(0, 3.2, 0)) * CFrame.Angles(now() * 5, now() * 7, 0) * CFrame.new(0, -1.6 * size, 0))
 			place(position, "Reel")
