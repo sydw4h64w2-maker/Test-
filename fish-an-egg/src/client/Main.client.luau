@@ -14,6 +14,7 @@ local Panels = require(Client.UI.Panels)
 local Reveal = require(Client.UI.Reveal)
 local FishingController = require(Client.FishingController)
 local WorldAnimator = require(Client.WorldAnimator)
+local Ambience = require(Client.Ambience)
 
 State.Start() -- wartet, bis der Server den Spielstand geladen hat
 
@@ -21,6 +22,7 @@ Hud.Start(Panels.Open, FishingController.Action)
 Panels.Start()
 Reveal.Start()
 WorldAnimator.Start()
+Ambience.Start()
 FishingController.Start()
 
 Net.Events.Notify.OnClientEvent:Connect(Hud.Toast)

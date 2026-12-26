@@ -56,7 +56,7 @@ local function teleport(profile: Profile, target: any): (boolean, any?)
 		destination = CFrame.lookAt(Vector3.new(0, 4, -8), Vector3.new(0, 4, 10))
 	elseif target == "Shop" or target == "Sell" then
 		local stand = map.Stands[target]
-		destination = CFrame.lookAt(stand + Vector3.new(0, 4, 7.5), stand + Vector3.new(0, 4, 0))
+		destination = stand * CFrame.new(0, 4, 7.5) -- Blick (-Z) auf den Tresen
 	end
 	if not destination then
 		return false, "Ziel nicht verfügbar"

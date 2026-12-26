@@ -3,20 +3,24 @@
 local Map = {
 	WaterY = -0.8,
 	LakeBedY = -4,
-	LakeHalfWidth = 60,
+	LakeHalfWidth = 34, -- Wasser; daneben liegen begehbare Ufer bis zur Wand
+	WallHalfWidth = 46, -- hier beginnen die Terrassen der Schlucht
 	LakeLength = 340,
-	HubHalfWidth = 66, -- flacher Bereich mit den Gehegen, dahinter steigen die Klippen an
+	HubHalfWidth = 66, -- Platz und Gehege
 	HubDepth = 234,
 	SeaY = -5, -- Meer rund um die Insel
-	Cell = 6, -- Kantenlänge eines Klippen-Voxels
-	StepHeight = 4, -- Höhe einer Klippenstufe (überspringbar)
-	Spawn = Vector3.new(0, 1, -26),
+	TerraceHeight = 12,
+	TerraceDepth = 13,
+	-- Z-Position des Wahrzeichens jeder Welt (Windmühle, Teehaus, Eisburg, Vulkan, Kristallhain, Sternwarte)
+	Landmarks = { Meadow = 30, Sakura = 80, Snow = 132, Volcano = 188, Crystal = 242, Cosmos = 300 } :: { [string]: number },
+	Spawn = Vector3.new(0, 0.3, -23),
 	-- Bereich, in dem die Power-Bar automatisch startet
-	Shore = { HalfWidth = 58, ZMin = -14, ZMax = 3, YMin = -2, YMax = 20 },
+	Shore = { HalfWidth = 44, ZMin = -14, ZMax = 3, YMin = -2, YMax = 20 },
 	Stands = {
-		Shop = Vector3.new(-32, 0, -21),
-		Sell = Vector3.new(32, 0, -21),
-		Training = Vector3.new(54, 0, -21),
+		-- Tresen zeigt nach +Z des CFrame
+		Shop = CFrame.new(-57, 0, -6) * CFrame.Angles(0, math.pi, 0),
+		Sell = CFrame.new(57, 0, -6) * CFrame.Angles(0, math.pi, 0),
+		Training = CFrame.new(60, 0, -23) * CFrame.Angles(0, -math.pi / 2, 0),
 	},
 	PlotSize = 44,
 	-- Optional: Textur für den klassischen Noppen-Look, z. B. "rbxassetid://123". Leer = glatt.

@@ -5,7 +5,7 @@ Roblox-Simulator: Angel auswerfen, Eier fischen, ausbrüten, Pets sammeln, Geheg
 ## Starten
 
 **Ohne Zusatzprogramme:** `FishAnEgg.rbxlx` in Roblox Studio öffnen und auf *Play* klicken.
-Die Insel wird beim Start per Skript gebaut, im Bearbeiten-Modus ist die Welt deshalb zunächst leer.
+Die Map wird beim Start per Skript gebaut, im Bearbeiten-Modus ist die Welt deshalb zunächst leer.
 
 **Mit Rojo:** `rojo serve` in diesem Ordner, in Studio über das Rojo-Plugin verbinden.
 Place-Datei neu erzeugen: `rojo build -o FishAnEgg.rbxlx`
@@ -42,6 +42,8 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
 - **Neues Pet:** Zeile in `Config/Pets.luau`, dann in einem Ei in `Config/Eggs.luau` eintragen.
 - **Chancen:** `OneIn = 5000` heisst „1 zu 5.000“; `Weight`-Einträge teilen sich den Rest.
 - **Neue Angel:** Eintrag in `Config/Rods.luau`; eigene Formen stehen in `Builders/RodBuilder.luau` unter `THEMES`.
+- **Aussehen der Welten:** Farben, Bäume und Wahrzeichen in `src/server/Scenery.luau` (`Scenery.Biomes`),
+  Masse und Positionen in `Config/Map.luau`. Zuckerstangen, Schneemänner und Girlanden stehen in `plaza()` im `MapBuilder`.
 - **Map von Hand bearbeiten:** in Studio in der Command Bar
   `require(game.ServerScriptService.Server.MapBuilder).Build()` ausführen, ändern, speichern.
   Gibt es `workspace.Map`, wird sie nicht mehr neu erzeugt.

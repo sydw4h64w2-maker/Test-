@@ -34,7 +34,17 @@ local tween = {
 		end }
 	end,
 }
+local lighting = { ClockTime = 14 }
+local windmill = roblox.Instance.new("Model")
+local hub = roblox.Instance.new("Part")
+hub.Parent = windmill
+windmill.PrimaryPart = hub
+windmill:SetAttribute("Axis", "Z")
+windmill:SetAttribute("Speed", 0.5)
+windmill.Parent = workspaceFolder
+local turned
 local h = Harness.new({
+	Lighting = lighting,
 	Workspace = workspaceFolder,
 	Players = { LocalPlayer = player, GetPlayerByUserId = function() return player end },
 	TweenService = tween,
@@ -46,7 +56,7 @@ local h = Harness.new({
 	CollectionService = {
 		GetInstanceAddedSignal = function() return Harness.signal() end,
 		GetInstanceRemovedSignal = function() return Harness.signal() end,
-		GetTagged = function() return {} end,
+		GetTagged = function(_, tag) return if tag == "MapSpin" then { windmill } else {} end,
 	},
 }, { TweenInfo = { new = function() return {} end } })
 local serverNet, clientNet = Harness.network(player)
@@ -185,5 +195,21 @@ test("Reveal spielt vollständig ab und gibt die Kamera frei", function()
 	assert(not workspaceFolder:FindFirstChild("RevealStage"), "Bühne blieb stehen")
 	assert(camera.CameraType ~= roblox.Enum.CameraType.Scriptable, "Kamera hängt")
 	assert(gui.Hud.Enabled, "HUD bleibt aus")
+end)
+test("In den hinteren Welten wird es Nacht, vorn wieder Tag", function()
+	camera.CFrame = roblox.CFrame.new(0, 20, 300)
+	for _ = 1, 120 do
+		frame:Fire(1 / 20)
+	end
+	assert(lighting.ClockTime > 23, "bleibt hell")
+	camera.CFrame = roblox.CFrame.new(0, 20, 0)
+	for _ = 1, 120 do
+		frame:Fire(1 / 20)
+	end
+	assert(math.abs(lighting.ClockTime - 14) < 0.1, "bleibt dunkel")
+	turned = select(4, hub.CFrame:GetComponents())
+	task.wait(0.2)
+	frame:Fire(1 / 20)
+	assert(select(4, hub.CFrame:GetComponents()) ~= turned, "Windmühle steht still")
 end)
 Check.finish()

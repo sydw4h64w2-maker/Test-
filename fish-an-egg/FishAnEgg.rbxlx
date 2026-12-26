@@ -7,7 +7,7 @@
         <G>0.47</G>
         <B>0.55</B>
       </Color3>
-      <float name="Brightness">2.6</float>
+      <float name="Brightness">2.5</float>
       <float name="ClockTime">14</float>
       <bool name="GlobalShadows">true</bool>
       <Color3 name="OutdoorAmbient">
@@ -31,32 +31,39 @@
     <Item class="BloomEffect" referent="2">
       <Properties>
         <string name="Name">Bloom</string>
-        <float name="Intensity">0.6</float>
-        <float name="Size">24</float>
-        <float name="Threshold">1.6</float>
+        <float name="Intensity">0.9</float>
+        <float name="Size">30</float>
+        <float name="Threshold">1.3</float>
       </Properties>
     </Item>
     <Item class="ColorCorrectionEffect" referent="3">
       <Properties>
         <string name="Name">Color</string>
-        <float name="Contrast">0.06</float>
-        <float name="Saturation">0.18</float>
+        <float name="Contrast">0.14</float>
+        <float name="Saturation">0.3</float>
+      </Properties>
+    </Item>
+    <Item class="SunRaysEffect" referent="4">
+      <Properties>
+        <string name="Name">SunRays</string>
+        <float name="Intensity">0.06</float>
+        <float name="Spread">0.7</float>
       </Properties>
     </Item>
   </Item>
-  <Item class="ReplicatedStorage" referent="4">
+  <Item class="ReplicatedStorage" referent="5">
     <Properties>
       <string name="Name">ReplicatedStorage</string>
     </Properties>
-    <Item class="Folder" referent="5">
+    <Item class="Folder" referent="6">
       <Properties>
         <string name="Name">Shared</string>
       </Properties>
-      <Item class="Folder" referent="6">
+      <Item class="Folder" referent="7">
         <Properties>
           <string name="Name">Builders</string>
         </Properties>
-        <Item class="ModuleScript" referent="7">
+        <Item class="ModuleScript" referent="8">
           <Properties>
             <string name="Name">EggBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -246,7 +253,7 @@ return EggBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="8">
+        <Item class="ModuleScript" referent="9">
           <Properties>
             <string name="Name">PetBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -734,7 +741,7 @@ return PetBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="9">
+        <Item class="ModuleScript" referent="10">
           <Properties>
             <string name="Name">RodBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -1024,7 +1031,7 @@ return RodBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="10">
+        <Item class="ModuleScript" referent="11">
           <Properties>
             <string name="Name">Voxel</string>
             <string name="Source"><![CDATA[--!strict
@@ -1158,7 +1165,7 @@ return Voxel
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="11">
+      <Item class="ModuleScript" referent="12">
         <Properties>
           <string name="Name">Config</string>
           <string name="Source"><![CDATA[--!strict
@@ -1178,7 +1185,7 @@ return {
 }
 ]]></string>
         </Properties>
-        <Item class="ModuleScript" referent="12">
+        <Item class="ModuleScript" referent="13">
           <Properties>
             <string name="Name">Eggs</string>
             <string name="Source"><![CDATA[--!strict
@@ -1246,7 +1253,7 @@ return Eggs
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="13">
+        <Item class="ModuleScript" referent="14">
           <Properties>
             <string name="Name">Game</string>
             <string name="Source"><![CDATA[--!strict
@@ -1317,7 +1324,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="14">
+        <Item class="ModuleScript" referent="15">
           <Properties>
             <string name="Name">Map</string>
             <string name="Source"><![CDATA[--!strict
@@ -1325,20 +1332,24 @@ return {
 local Map = {
 	WaterY = -0.8,
 	LakeBedY = -4,
-	LakeHalfWidth = 60,
+	LakeHalfWidth = 34, -- Wasser; daneben liegen begehbare Ufer bis zur Wand
+	WallHalfWidth = 46, -- hier beginnen die Terrassen der Schlucht
 	LakeLength = 340,
-	HubHalfWidth = 66, -- flacher Bereich mit den Gehegen, dahinter steigen die Klippen an
+	HubHalfWidth = 66, -- Platz und Gehege
 	HubDepth = 234,
 	SeaY = -5, -- Meer rund um die Insel
-	Cell = 6, -- Kantenlänge eines Klippen-Voxels
-	StepHeight = 4, -- Höhe einer Klippenstufe (überspringbar)
-	Spawn = Vector3.new(0, 1, -26),
+	TerraceHeight = 12,
+	TerraceDepth = 13,
+	-- Z-Position des Wahrzeichens jeder Welt (Windmühle, Teehaus, Eisburg, Vulkan, Kristallhain, Sternwarte)
+	Landmarks = { Meadow = 30, Sakura = 80, Snow = 132, Volcano = 188, Crystal = 242, Cosmos = 300 } :: { [string]: number },
+	Spawn = Vector3.new(0, 0.3, -23),
 	-- Bereich, in dem die Power-Bar automatisch startet
-	Shore = { HalfWidth = 58, ZMin = -14, ZMax = 3, YMin = -2, YMax = 20 },
+	Shore = { HalfWidth = 44, ZMin = -14, ZMax = 3, YMin = -2, YMax = 20 },
 	Stands = {
-		Shop = Vector3.new(-32, 0, -21),
-		Sell = Vector3.new(32, 0, -21),
-		Training = Vector3.new(54, 0, -21),
+		-- Tresen zeigt nach +Z des CFrame
+		Shop = CFrame.new(-57, 0, -6) * CFrame.Angles(0, math.pi, 0),
+		Sell = CFrame.new(57, 0, -6) * CFrame.Angles(0, math.pi, 0),
+		Training = CFrame.new(60, 0, -23) * CFrame.Angles(0, -math.pi / 2, 0),
 	},
 	PlotSize = 44,
 	-- Optional: Textur für den klassischen Noppen-Look, z. B. "rbxassetid://123". Leer = glatt.
@@ -1378,7 +1389,7 @@ return Map
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="15">
+        <Item class="ModuleScript" referent="16">
           <Properties>
             <string name="Name">Pen</string>
             <string name="Source"><![CDATA[--!strict
@@ -1402,7 +1413,7 @@ return Levels
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="16">
+        <Item class="ModuleScript" referent="17">
           <Properties>
             <string name="Name">Pets</string>
             <string name="Source"><![CDATA[--!strict
@@ -1491,7 +1502,7 @@ return Pets
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="17">
+        <Item class="ModuleScript" referent="18">
           <Properties>
             <string name="Name">Rarities</string>
             <string name="Source"><![CDATA[--!strict
@@ -1519,7 +1530,7 @@ return Rarities
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="18">
+        <Item class="ModuleScript" referent="19">
           <Properties>
             <string name="Name">Rewards</string>
             <string name="Source"><![CDATA[--!strict
@@ -1550,7 +1561,7 @@ return Rewards
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="19">
+        <Item class="ModuleScript" referent="20">
           <Properties>
             <string name="Name">Rods</string>
             <string name="Source"><![CDATA[--!strict
@@ -1594,7 +1605,7 @@ return Rods
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="20">
+        <Item class="ModuleScript" referent="21">
           <Properties>
             <string name="Name">Sounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -1618,7 +1629,7 @@ return Sounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="21">
+        <Item class="ModuleScript" referent="22">
           <Properties>
             <string name="Name">Store</string>
             <string name="Source"><![CDATA[--!strict
@@ -1641,7 +1652,7 @@ return Store
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="22">
+        <Item class="ModuleScript" referent="23">
           <Properties>
             <string name="Name">Zones</string>
             <string name="Source"><![CDATA[--!strict
@@ -1655,8 +1666,6 @@ export type Zone = {
 	To: number,
 	IncomeBase: number,
 	Eggs: { EggEntry },
-	Ground: Color3,
-	GroundAlt: Color3,
 	Water: Color3,
 }
 
@@ -1666,32 +1675,32 @@ local Zones: { Zone } = {
 	{
 		Id = "Meadow", Name = "Wiese", Icon = "🌼", From = 0, To = 55, IncomeBase = 1,
 		Eggs = { { Id = "MeadowEgg", Weight = 1 }, { Id = "MeadowRareEgg", OneIn = 12 }, { Id = "SakuraEgg", OneIn = 40 } },
-		Ground = rgb(92, 222, 48), GroundAlt = rgb(74, 202, 40), Water = rgb(64, 180, 255),
+		Water = rgb(64, 180, 255),
 	},
 	{
 		Id = "Sakura", Name = "Kirschblüten", Icon = "🌸", From = 55, To = 105, IncomeBase = 10,
 		Eggs = { { Id = "SakuraEgg", Weight = 1 }, { Id = "SakuraRareEgg", OneIn = 14 }, { Id = "SnowEgg", OneIn = 50 } },
-		Ground = rgb(246, 170, 205), GroundAlt = rgb(236, 154, 192), Water = rgb(120, 190, 255),
+		Water = rgb(120, 190, 255),
 	},
 	{
 		Id = "Snow", Name = "Schnee", Icon = "❄️", From = 105, To = 160, IncomeBase = 120,
 		Eggs = { { Id = "SnowEgg", Weight = 1 }, { Id = "SnowRareEgg", OneIn = 16 }, { Id = "VolcanoEgg", OneIn = 60 } },
-		Ground = rgb(240, 247, 255), GroundAlt = rgb(222, 236, 250), Water = rgb(130, 225, 255),
+		Water = rgb(130, 225, 255),
 	},
 	{
 		Id = "Volcano", Name = "Vulkan", Icon = "🌋", From = 160, To = 215, IncomeBase = 1_500,
 		Eggs = { { Id = "VolcanoEgg", Weight = 1 }, { Id = "VolcanoRareEgg", OneIn = 18 }, { Id = "CrystalEgg", OneIn = 70 } },
-		Ground = rgb(74, 62, 68), GroundAlt = rgb(62, 51, 57), Water = rgb(255, 110, 40),
+		Water = rgb(255, 110, 40),
 	},
 	{
 		Id = "Crystal", Name = "Kristall", Icon = "💎", From = 215, To = 270, IncomeBase = 20_000,
 		Eggs = { { Id = "CrystalEgg", Weight = 1 }, { Id = "CrystalRareEgg", OneIn = 20 }, { Id = "CosmosEgg", OneIn = 80 } },
-		Ground = rgb(150, 110, 220), GroundAlt = rgb(134, 96, 204), Water = rgb(150, 120, 255),
+		Water = rgb(150, 120, 255),
 	},
 	{
 		Id = "Cosmos", Name = "Kosmos", Icon = "🌌", From = 270, To = 340, IncomeBase = 300_000,
 		Eggs = { { Id = "CosmosEgg", Weight = 1 }, { Id = "CosmosRareEgg", OneIn = 25 } },
-		Ground = rgb(48, 38, 92), GroundAlt = rgb(38, 30, 78), Water = rgb(70, 40, 160),
+		Water = rgb(70, 40, 160),
 	},
 }
 
@@ -1700,7 +1709,7 @@ return Zones
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="23">
+      <Item class="ModuleScript" referent="24">
         <Properties>
           <string name="Name">Format</string>
           <string name="Source"><![CDATA[--!strict
@@ -1767,7 +1776,7 @@ return Format
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="24">
+      <Item class="ModuleScript" referent="25">
         <Properties>
           <string name="Name">Formulas</string>
           <string name="Source"><![CDATA[--!strict
@@ -1956,7 +1965,7 @@ return Formulas
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="25">
+      <Item class="ModuleScript" referent="26">
         <Properties>
           <string name="Name">Net</string>
           <string name="Source"><![CDATA[--!strict
@@ -2014,7 +2023,7 @@ return Net
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="26">
+      <Item class="ModuleScript" referent="27">
         <Properties>
           <string name="Name">TextFont</string>
           <string name="Source"><![CDATA[--!strict
@@ -2025,15 +2034,15 @@ return Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Hea
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="27">
+  <Item class="ServerScriptService" referent="28">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="28">
+    <Item class="Folder" referent="29">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="29">
+      <Item class="ModuleScript" referent="30">
         <Properties>
           <string name="Name">CharacterService</string>
           <string name="Source"><![CDATA[--!strict
@@ -2094,7 +2103,7 @@ local function teleport(profile: Profile, target: any): (boolean, any?)
 		destination = CFrame.lookAt(Vector3.new(0, 4, -8), Vector3.new(0, 4, 10))
 	elseif target == "Shop" or target == "Sell" then
 		local stand = map.Stands[target]
-		destination = CFrame.lookAt(stand + Vector3.new(0, 4, 7.5), stand + Vector3.new(0, 4, 0))
+		destination = stand * CFrame.new(0, 4, 7.5) -- Blick (-Z) auf den Tresen
 	end
 	if not destination then
 		return false, "Ziel nicht verfügbar"
@@ -2130,7 +2139,7 @@ return CharacterService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="30">
+      <Item class="ModuleScript" referent="31">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[--!strict
@@ -2463,7 +2472,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="31">
+      <Item class="ModuleScript" referent="32">
         <Properties>
           <string name="Name">EconomyService</string>
           <string name="Source"><![CDATA[--!strict
@@ -2687,7 +2696,7 @@ return EconomyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="32">
+      <Item class="ModuleScript" referent="33">
         <Properties>
           <string name="Name">FishingService</string>
           <string name="Source"><![CDATA[--!strict
@@ -2841,7 +2850,7 @@ return FishingService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="33">
+      <Item class="ModuleScript" referent="34">
         <Properties>
           <string name="Name">Loot</string>
           <string name="Source"><![CDATA[--!strict
@@ -2876,7 +2885,7 @@ return Loot
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="34">
+      <Item class="Script" referent="35">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -2914,12 +2923,12 @@ DataService.Start() -- zuletzt: ab hier werden Spieler geladen
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="35">
+      <Item class="ModuleScript" referent="36">
         <Properties>
           <string name="Name">MapBuilder</string>
           <string name="Source"><![CDATA[--!strict
--- Erzeugt die Voxel-Insel im Meer. Läuft beim Serverstart, wenn es kein workspace.Map gibt.
--- Selbst gestalten: in Studio in der Command Bar einmal
+-- Baut die Map: Platz mit Ständen, Gehege, dann die Schlucht mit einer Welt nach der anderen bis zum schwarzen Loch.
+-- Läuft beim Serverstart, wenn es kein workspace.Map gibt. Selbst gestalten: in Studio in der Command Bar einmal
 --   require(game.ServerScriptService.Server.MapBuilder).Build()
 -- ausführen, Map verändern und speichern. Danach wird deine Version benutzt.
 local CollectionService = game:GetService("CollectionService")
@@ -2929,38 +2938,18 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage.Shared.Config)
 local TextFont = require(ReplicatedStorage.Shared.TextFont)
 local RodBuilder = require(ReplicatedStorage.Shared.Builders.RodBuilder)
+local Scenery = require(script.Parent.Scenery)
 
 local Map = Config.Map
 local MapBuilder = {}
 
 local rgb = Color3.fromRGB
 local vec = Vector3.new
-local DARK, WHITE = rgb(20, 18, 30), rgb(255, 255, 255)
-
-type Options = { Neon: boolean?, Transparency: number?, Ghost: boolean?, Material: Enum.Material?, Shadow: boolean? }
-
-local function box(parent: Instance, size: Vector3, at: CFrame | Vector3, color: Color3, options: Options?): Part
-	local opts: Options = options or {}
-	local part = Instance.new("Part")
-	part.Anchored = true
-	part.Size = size
-	part.CFrame = if typeof(at) == "Vector3" then CFrame.new(at) else at
-	part.Color = color
-	part.Material = if opts.Neon then Enum.Material.Neon else (opts.Material or Enum.Material.SmoothPlastic)
-	part.Transparency = opts.Transparency or 0
-	part.TopSurface = Enum.SurfaceType.Smooth
-	part.BottomSurface = Enum.SurfaceType.Smooth
-	if opts.Ghost then
-		part.CanCollide = false
-		part.CanQuery = false
-		part.CanTouch = false
-	end
-	if opts.Shadow == false then
-		part.CastShadow = false
-	end
-	part.Parent = parent
-	return part
-end
+local cf = CFrame.new
+local box = Scenery.Box
+local DARK, WHITE, GOLD = rgb(14, 12, 22), rgb(255, 255, 255), rgb(255, 196, 48)
+local BOTTOM = Map.SeaY - 8
+local FAR = Map.LakeLength + 32 -- hinter der letzten Zone steht das schwarze Loch
 
 local function studs(part: BasePart)
 	if Map.StudTexture ~= "" then
@@ -2974,240 +2963,173 @@ local function studs(part: BasePart)
 	end
 end
 
-------------------------------------------------------------------- Dekoration
-
-type Decor = (Instance, Vector3, number, Random) -> ()
-
-local function leafTree(trunk: Color3, leaves: { Color3 }): Decor
-	return function(parent, at, s, random)
-		local tree = Instance.new("Model")
-		tree.Name = "Tree"
-		local turn = CFrame.new(at) * CFrame.Angles(0, random:NextInteger(0, 3) * math.pi / 2, 0)
-		box(tree, vec(1.6, 7, 1.6) * s, turn * CFrame.new(0, 3.5 * s, 0), trunk)
-		box(tree, vec(3, 1, 1) * s, turn * CFrame.new(1.4 * s, 5 * s, 0), trunk)
-		box(tree, vec(7.5, 3.4, 7.5) * s, turn * CFrame.new(0, 7.8 * s, 0), leaves[1])
-		box(tree, vec(5.4, 2.8, 5.4) * s, turn * CFrame.new(0.4 * s, 10.6 * s, -0.3 * s), leaves[2])
-		box(tree, vec(3, 1.8, 3) * s, turn * CFrame.new(0, 12.7 * s, 0), leaves[3])
-		box(tree, vec(3.2, 2.6, 3.2) * s, turn * CFrame.new(3.6 * s, 6.8 * s, 1.5 * s), leaves[2])
-		box(tree, vec(2.8, 2.4, 2.8) * s, turn * CFrame.new(-3.4 * s, 8.6 * s, -1.8 * s), leaves[3])
-		tree.Parent = parent
+local function biomeAt(z: number): (string, Scenery.Biome)
+	local id = Config.Zones[1].Id
+	for _, zone in Config.Zones do
+		if z >= zone.From then
+			id = zone.Id
+		end
 	end
+	return id, Scenery.Biomes[id]
 end
 
-local function pine(parent: Instance, at: Vector3, s: number)
-	local tree = Instance.new("Model")
-	tree.Name = "Pine"
-	box(tree, vec(1.4, 3, 1.4) * s, at + vec(0, 1.5, 0) * s, rgb(100, 72, 55))
-	for index = 0, 3 do
-		local width = 7.6 - index * 1.8
-		box(tree, vec(width, 1.8, width) * s, at + vec(0, 3.6 + index * 2.4, 0) * s, rgb(58, 128, 112))
-		box(tree, vec(width - 0.7, 0.7, width - 0.7) * s, at + vec(0, 4.8 + index * 2.4, 0) * s, WHITE)
-	end
-	tree.Parent = parent
-end
+------------------------------------------------------------------- Terrassenwände
 
-local function lavaRock(parent: Instance, at: Vector3, s: number, random: Random)
-	local rock = Instance.new("Model")
-	rock.Name = "LavaRock"
-	local height = random:NextNumber(3, 9) * s
-	box(rock, vec(5 * s, height, 5 * s), at + vec(0, height / 2, 0), rgb(56, 46, 52))
-	box(rock, vec(3.4 * s, height * 0.55, 3.4 * s), at + vec(2.6 * s, height * 0.27, 1.4 * s), rgb(72, 60, 66))
-	box(rock, vec(5.1 * s, 0.6, 1), at + vec(0, height * 0.6, 0.6), rgb(255, 110, 25), { Neon = true })
-	box(rock, vec(1, height * 0.6, 5.1 * s), at + vec(-0.8 * s, height * 0.3, 0), rgb(255, 150, 40), { Neon = true })
-	box(rock, vec(3 * s, 0.4, 3 * s), at + vec(0, height + 0.1, 0), rgb(255, 130, 30), { Neon = true })
-	rock.Parent = parent
-end
-
-local function crystalCluster(parent: Instance, at: Vector3, s: number, random: Random)
-	local cluster = Instance.new("Model")
-	cluster.Name = "Crystals"
-	local colors = { rgb(185, 110, 255), rgb(110, 235, 255), rgb(255, 130, 235) }
-	for index = 1, 4 do
-		local height = random:NextNumber(3, 11) * s
-		local tilt = CFrame.Angles(math.rad(random:NextInteger(-22, 22)), index, math.rad(random:NextInteger(-22, 22)))
-		local spot = CFrame.new(at + vec(random:NextNumber(-2, 2), 0, random:NextNumber(-2, 2)) * s) * tilt
-		local color = colors[random:NextInteger(1, 3)]
-		box(cluster, vec(1.5 * s, height, 1.5 * s), spot * CFrame.new(0, height / 2, 0), color, { Neon = index == 1, Transparency = if index == 1 then 0 else 0.15 })
-		box(cluster, vec(1, 1, 1) * s, spot * CFrame.new(0, height + 0.2, 0) * CFrame.Angles(0.8, 0.6, 0), color:Lerp(WHITE, 0.4), { Neon = true })
-	end
-	cluster.Parent = parent
-end
-
-local function starPillar(parent: Instance, at: Vector3, s: number, random: Random)
-	local pillar = Instance.new("Model")
-	pillar.Name = "StarPillar"
-	local height = random:NextNumber(4, 12) * s
-	box(pillar, vec(3.4 * s, height, 3.4 * s), at + vec(0, height / 2, 0), rgb(36, 28, 76))
-	box(pillar, vec(3.8 * s, 0.6, 3.8 * s), at + vec(0, height, 0), rgb(110, 75, 230), { Neon = true })
-	local float = CFrame.new(at + vec(0, height + 4 * s, 0))
-	local color = if random:NextInteger(1, 2) == 1 then rgb(90, 255, 235) else rgb(255, 225, 110)
-	for _, turn in { CFrame.Angles(0, 0, 0), CFrame.Angles(0.79, 0, 0.79), CFrame.Angles(0, 0.79, 0.79) } do
-		box(pillar, vec(1.7, 1.7, 1.7) * s, float * turn, color, { Neon = true })
-	end
-	pillar.Parent = parent
-end
-
-local function flowers(colors: { Color3 }): Decor
-	return function(parent, at, s, random)
-		for _ = 1, 3 do
-			local spot = at + vec(random:NextNumber(-2, 2), 0, random:NextNumber(-2, 2))
-			box(parent, vec(0.3, 1.2, 0.3) * s, spot + vec(0, 0.6, 0) * s, rgb(70, 160, 60), { Ghost = true, Shadow = false })
-			box(parent, vec(0.9, 0.5, 0.9) * s, spot + vec(0, 1.3, 0) * s, colors[random:NextInteger(1, #colors)], { Ghost = true, Shadow = false })
-			box(parent, vec(0.35, 0.6, 0.35) * s, spot + vec(0, 1.35, 0) * s, rgb(255, 225, 90), { Ghost = true, Shadow = false })
+-- origin: Fusslinie der Wand; +X läuft an der Wand entlang, +Z zeigt von der Schlucht weg
+local function terraces(ground: Instance, decor: Instance, origin: CFrame, length: number, random: Random, plain: boolean)
+	local count = math.floor(length / 10 + 0.5)
+	local width = length / count
+	local depth, height = Map.TerraceDepth, Map.TerraceHeight
+	for segment = 0, count - 1 do
+		local x = -length / 2 + width * (segment + 0.5)
+		local z = (origin * cf(x, 0, 0)).Position.Z
+		local id, biome = biomeAt(z)
+		local landmarkZ = Map.Landmarks[id]
+		local nearLandmark = not plain and z > 0 and math.abs(z - landmarkZ) < 9
+		for tier = 0, 2 do
+			local top = height * (tier + 1)
+			local front = origin * cf(x, 0, depth * tier)
+			local cap, rock = biome.Cap[(segment + tier) % 2 + 1], biome.Rock[(segment + tier) % 2 + 1]
+			-- hinter der ersten Stufe liegt die nächste Wand, darunter muss nichts gebaut werden
+			local low = if tier == 0 then BOTTOM else top - height - 2
+			box(ground, vec(width, top - 1.6 - low, depth), front * cf(0, (top - 1.6 + low) / 2, depth / 2), rock)
+			studs(box(ground, vec(width, 1.6, depth + 0.5), front * cf(0, top - 0.8, depth / 2 - 0.25), cap))
+			-- Relief: senkrechte Erdplatten oder waagrechte Steinlagen
+			for _ = 1, 2 do
+				local tint = rock:Lerp(if random:NextInteger(1, 2) == 1 then WHITE else DARK, 0.13)
+				if biome.Bricks then
+					box(ground, vec(random:NextNumber(4, width), 1.5, 0.5), front * cf(0, top - height + 1 + random:NextInteger(0, 4) * 1.9, -0.2), tint, { Ghost = true, Shadow = false })
+				else
+					local tall = random:NextNumber(3, 8)
+					box(ground, vec(random:NextNumber(1.4, 3), tall, 0.5), front * cf(random:NextNumber(-3.4, 3.4), top - height + tall / 2, -0.2), tint, { Ghost = true, Shadow = false })
+				end
+			end
+			-- Kante tropft in Stufen über die Wand
+			for column = 0, 3 do
+				local drop = random:NextInteger(0, 3) * 1.1
+				if drop > 0 then
+					box(ground, vec(width / 4, drop, 0.7), front * cf((column - 1.5) * width / 4, top - 1.6 - drop / 2, -0.3), biome.Cap[column % 2 + 1], { Ghost = true, Shadow = false })
+				end
+			end
+			-- Ranken und Blütentrauben
+			if biome.Vine and random:NextNumber() < 0.3 then
+				local spot = front * cf(random:NextNumber(-3, 3), top - 2, -0.9)
+				for index = 0, 3 do
+					box(decor, vec(2.6 - index * 0.5, 1.3, 0.7), spot * cf(index % 2 * 0.5, -index * 1.35, 0), (biome.Vine :: Color3):Lerp(WHITE, index * 0.1), { Ghost = true, Shadow = false })
+				end
+			end
+			if tier == 0 and not plain then
+				if segment % 3 == 1 then
+					Scenery.Door(decor, front, biome.Door)
+				elseif segment % 3 == 2 then
+					Scenery.Lantern(decor, front * cf(-width / 2 + 1, 0, -1), segment % 2 == 0)
+					if id == "Sakura" then
+						Scenery.Banner(decor, front)
+					end
+				end
+			end
+			-- Bewuchs
+			if not (tier == 0 and nearLandmark) and random:NextNumber() < 0.62 then
+				local spot = front * cf(random:NextNumber(-3, 3), top, depth * random:NextNumber(0.42, 0.62))
+				biome.Trees[random:NextInteger(1, #biome.Trees)](decor, spot, random:NextNumber(0.8, 1.15), random)
+			elseif not (tier == 0 and nearLandmark) then
+				local spot = front * cf(random:NextNumber(-3, 3), top, depth * 0.4)
+				biome.Small[random:NextInteger(1, #biome.Small)](decor, spot, random:NextNumber(0.8, 1.2), random)
+			end
 		end
 	end
 end
 
-local meadowTree = leafTree(rgb(122, 82, 52), { rgb(72, 170, 62), rgb(96, 196, 76), rgb(128, 218, 92) })
-local sakuraTree = leafTree(rgb(92, 62, 66), { rgb(255, 150, 195), rgb(255, 178, 212), rgb(255, 210, 230) })
-local meadowFlowers = flowers({ rgb(255, 90, 110), rgb(255, 255, 255), rgb(120, 150, 255) })
+local function canyon(ground: Instance, decor: Instance, random: Random)
+	local wall, hub = Map.WallHalfWidth, Map.HubHalfWidth
+	for _, side in { -1, 1 } do
+		local turn = CFrame.Angles(0, side * math.pi / 2, 0)
+		terraces(ground, decor, cf(side * wall, 0, FAR / 2) * turn, FAR, random, false)
+		terraces(ground, decor, cf(side * hub, 0, -Map.HubDepth / 2) * turn, Map.HubDepth, random, true)
+		-- hohe Erdwand links und rechts vom Eingang, davor stehen die Stände
+		local top = Map.TerraceHeight * 2 + 3
+		for index = 0, 4 do
+			local x = side * (wall + 4.2 + index * 8.4)
+			local rock = Scenery.Biomes.Meadow.Rock[index % 2 + 1]
+			box(ground, vec(8.4, top - BOTTOM, 6), vec(x, (top + BOTTOM) / 2, 3), rock)
+			box(ground, vec(8.4, 1.8, 7), vec(x, top + 0.9, 2.7), Scenery.Biomes.Meadow.Cap[index % 2 + 1])
+			for column = 0, 3 do
+				local drop = random:NextInteger(1, 4) * 1.1
+				box(ground, vec(2.1, drop, 0.7), vec(x + (column - 1.5) * 2.1, top - drop / 2, -0.4), Scenery.Biomes.Meadow.Cap[column % 2 + 1], { Ghost = true, Shadow = false })
+				local tall = random:NextNumber(5, 14)
+				box(ground, vec(1.9, tall, 0.5), vec(x + (column - 1.5) * 2.1, random:NextNumber(4, 12) + tall / 2 - 4, -0.2), rock:Lerp(DARK, random:NextNumber(0.05, 0.2)), { Ghost = true, Shadow = false })
+			end
+			if index % 2 == 1 then
+				Scenery.Biomes.Meadow.Trees[index % 4 + 1](decor, cf(x, top + 1.8, 4), 1, random)
+			end
+		end
+		-- Wahrzeichen jeder Welt auf der ersten Terrasse, Pfeiler an den Grenzen
+		for index, zone in Config.Zones do
+			local spot = cf(side * (wall + Map.TerraceDepth * 0.5), Map.TerraceHeight, Map.Landmarks[zone.Id]) * turn
+			Scenery.Landmarks[zone.Id](decor, spot, random)
+			Scenery.GatePillar(decor, cf(side * (wall - 2.4), 0, if index == 1 then -2 else zone.From), Scenery.Biomes[zone.Id].Floor[2])
+		end
+	end
+	terraces(ground, decor, cf(0, 0, -Map.HubDepth) * CFrame.Angles(0, math.pi, 0), (hub + Map.TerraceDepth * 3) * 2, random, true)
+end
 
-local DECOR: { [string]: { Decor } } = {
-	Meadow = { meadowTree, meadowTree, meadowFlowers },
-	Sakura = { sakuraTree, sakuraTree, flowers({ rgb(255, 120, 180), rgb(255, 255, 255) }) },
-	Snow = { pine :: any },
-	Volcano = { lavaRock },
-	Crystal = { crystalCluster },
-	Cosmos = { starPillar },
-}
+------------------------------------------------------------------- Boden
 
-------------------------------------------------------------------- Gelände
-
--- Schachbrett-Boden im flachen Innenbereich
 local function lawn(parent: Instance)
-	local a, b = rgb(66, 200, 36), rgb(88, 224, 48)
-	local columns, rows = 12, 20
-	local width, depth = Map.HubHalfWidth * 2 / columns, Map.HubDepth / rows
+	local floor = Scenery.Biomes.Meadow.Floor
+	local columns, rows = 12, 18
+	local start = -32
+	local width, depth = Map.HubHalfWidth * 2 / columns, (Map.HubDepth + start) / rows
 	for column = 0, columns - 1 do
 		for row = 0, rows - 1 do
-			local spot = vec(-Map.HubHalfWidth + width * (column + 0.5), -6, -depth * (row + 0.5))
-			local color = if (column + row) % 2 == 0 then a else b
-			studs(box(parent, vec(width, 12, depth), spot, color))
-			-- erhabene Noppen wie auf einer Bauplatte
-			-- (nicht unter Weg und Gehegen, dort wären sie unsichtbar)
-			local covered = spot.Z < -30 and (math.abs(spot.X) < 11 or (math.abs(spot.X) > 20 and math.abs(spot.X) < 64))
-			if Map.StudTexture == "" and not covered then
-				for index = 0, 3 do
-					local offset = vec((index % 2 - 0.5) * width / 2, 6.05, (index // 2 - 0.5) * depth / 2)
-					box(parent, vec(width * 0.27, 0.14, depth * 0.27), spot + offset, color:Lerp(WHITE, 0.07), { Ghost = true, Shadow = false })
-				end
-			end
+			local spot = vec(-Map.HubHalfWidth + width * (column + 0.5), -6, start - depth * (row + 0.5))
+			studs(box(parent, vec(width, 12, depth), spot, floor[(column + row) % 2 + 1]))
 		end
+	end
+	-- Weg durch die Gehege-Reihen
+	for index = 0, 48 do
+		box(parent, vec(16, 0.3, 4), vec(0, 0.12, -34 - index * 4), if index % 2 == 0 then rgb(196, 134, 74) else rgb(172, 112, 60))
 	end
 end
 
-type Cell = { Level: number, Top: number, Biome: string, Color: Color3 }
-
-local SNOW = Config.Zones[3]
-
--- Form der Klippen: Abstand zum flachen Innenbereich bestimmt die Stufe, Rauschen die Kontur
-local function cliffCell(x: number, z: number, random: Random): Cell?
-	local dx = math.max(math.abs(x) - (if z > 0 then Map.LakeHalfWidth else Map.HubHalfWidth), 0)
-	local dz = math.max(-Map.HubDepth - z, 0)
-	local distance = math.sqrt(dx * dx + dz * dz)
-	if distance <= 0 or z > Map.LakeLength + 6 then
-		return nil
-	end
-	-- Breite des Klippenrings: vorn bauchig, zum offenen Meer hin schmaler
-	local along = math.clamp(z / Map.LakeLength, 0, 1)
-	local reach = 64 - along * 26 + math.noise(x / 70, z / 60, 3) * 34
-	if z > Map.LakeLength - 30 then
-		reach -= (z - Map.LakeLength + 30) * 0.8
-	end
-	if distance > reach then
-		return nil
-	end
-	local rough = distance + math.noise(x / 26, z / 26, 9) * 11
-	local highest = math.floor(5 + math.noise(x / 60, z / 60, 21) * 4 - along * 1.5)
-	local level = math.clamp(math.floor(rough / 8), 0, math.max(highest, 2))
-
-	-- Biom: am See nach Zone; rund um die Gehege unten Wiese, oben Schnee
-	local zone = Config.Zones[1]
-	for _, entry in Config.Zones do
-		if z >= entry.From + math.noise(x / 18, 5) * 9 then
-			zone = entry
+-- Heller Steinplatz zwischen Gehegen und See
+local function plaza(parent: Instance, decor: Instance)
+	local random = Random.new(5)
+	local stones = { rgb(214, 226, 244), rgb(196, 210, 234), rgb(228, 236, 250), rgb(178, 194, 224) }
+	box(parent, vec(Map.HubHalfWidth * 2, 12, 32), vec(0, -6.15, -16), rgb(150, 166, 200))
+	for row = 0, 5 do
+		for column = 0, 12 do
+			local offset = if row % 2 == 0 then 0 else 5
+			local x = -60 + column * 10 + offset
+			local width = if x > 61 then 5.6 else 9.6
+			box(parent, vec(width, 0.4, 4.95), vec(math.min(x, 63), -0.1, -2.7 - row * 5.33), stones[random:NextInteger(1, #stones)])
 		end
 	end
-	if z < -22 + math.noise(x / 20, 8) * 16 and level >= 3 then
-		zone = SNOW
+	-- Mosaik mit goldenem Ei
+	local center = cf(0, 0, -23)
+	for index, info in { { 8, rgb(120, 146, 200) }, { 7.2, rgb(236, 242, 252) }, { 6.4, rgb(38, 120, 232) } } :: { { any } } do
+		local disc = box(decor, vec(0.2, info[1] * 2, info[1] * 2), center * cf(0, 0.12 + index * 0.05, 0) * CFrame.Angles(0, 0, math.pi / 2), info[2], { Ghost = true, Shadow = false, Shape = Enum.PartType.Cylinder })
+		disc.Name = "Mosaic"
 	end
-	local color = zone.Ground:Lerp(zone.GroundAlt, random:NextInteger(0, 2) / 2)
-	local bump = if random:NextInteger(1, 5) == 1 then 0.6 else 0
-	return { Level = level, Top = level * Map.StepHeight + bump, Biome = zone.Id, Color = color }
-end
-
-local ROCK: { [string]: { Color3 } } = {
-	Meadow = { rgb(150, 98, 60), rgb(124, 80, 52) },
-	Sakura = { rgb(122, 92, 92), rgb(100, 74, 78) },
-	Snow = { rgb(112, 88, 84), rgb(92, 72, 72) },
-	Volcano = { rgb(58, 48, 54), rgb(44, 36, 42) },
-	Crystal = { rgb(104, 76, 160), rgb(84, 60, 136) },
-	Cosmos = { rgb(34, 26, 70), rgb(26, 20, 56) },
-}
-
-local function cliffs(parent: Instance, decor: Instance, random: Random)
-	local size = Map.Cell
-	local limit = 26 -- Zellen links/rechts der Mitte
-	local bottom = Map.SeaY - 7
-	local drips = Random.new(11)
-	for column = -limit, limit - 1 do
-		local x = (column + 0.5) * size
-		local z = -Map.HubDepth - 108
-		-- gleich hohe Nachbarn in Z-Richtung werden zu einem Part verschmolzen
-		local run: Cell? = nil
-		local runStart = 0
-		local function finish(stop: number)
-			if run then
-				local length = stop - runStart
-				local middle = (stop + runStart) / 2
-				studs(box(parent, vec(size, 1.4, length), vec(x, run.Top - 0.7, middle), run.Color))
-				local rock = ROCK[run.Biome]
-				-- Gestein in zwei Schichten
-				local split = math.min(run.Top - 1.4, run.Level * Map.StepHeight * 0.45 + 1)
-				if run.Top - 1.4 - split > 0.5 then
-					box(parent, vec(size, run.Top - 1.4 - split, length), vec(x, (run.Top - 1.4 + split) / 2, middle), rock[1])
-				end
-				box(parent, vec(size, split - bottom, length), vec(x, (split + bottom) / 2, middle), rock[2])
-				-- Graskante tropft in Stufen über die Wand (nur auf der Innenseite sichtbar)
-				if run.Level >= 1 and run.Level <= 3 and middle > -Map.HubDepth then
-					local face = x - math.sign(x) * (size / 2 + 0.12)
-					local steps = math.floor(length / 3 + 0.5)
-					for index = 0, steps - 1 do
-						local drop = drips:NextInteger(0, 3) * 0.75
-						if drop > 0 then
-							box(parent, vec(0.5, drop, length / steps), vec(face, run.Top - 1.4 - drop / 2, runStart + length * (index + 0.5) / steps), run.Color, { Ghost = true, Shadow = false })
-						end
-					end
-				end
-				run = nil
-			end
-		end
-		while z < Map.LakeLength + 12 do
-			local cell = cliffCell(x, z + size / 2, random)
-			if not cell or not run or run.Top ~= cell.Top or run.Biome ~= cell.Biome or z - runStart >= size * 3 then
-				finish(z)
-				if cell then
-					run = cell
-					runStart = z
-				end
-			end
-			if cell then
-				local options = DECOR[cell.Biome]
-				local density = if cell.Level == 0 then 0.03 else 0.14
-				if random:NextNumber() < density then
-					local at = vec(x, cell.Top, z + size / 2)
-					local pick = options[random:NextInteger(1, #options)]
-					-- wie im Wald: im Schnee stehen vereinzelt auch grüne Bäume
-					if cell.Biome == "Snow" and z < 0 and random:NextInteger(1, 5) == 1 then
-						pick = DECOR.Meadow[1]
-					end
-					pick(decor, at, random:NextNumber(0.75, 1.35), random)
-				end
-			end
-			z += size
-		end
-		finish(z)
+	for index = 0, 11 do
+		box(decor, vec(1, 0.1, 1), center * CFrame.Angles(0, index * math.pi / 6, 0) * cf(0, 0.4, 5.4) * CFrame.Angles(0, math.pi / 4, 0), if index % 3 == 0 then GOLD else rgb(130, 220, 255), { Ghost = true, Shadow = false, Neon = index % 3 == 0 })
 	end
+	for index, width in { 2, 3.4, 4.2, 4.2, 3.6, 2.6, 1.4 } do
+		box(decor, vec(width, 0.1, 0.9), center * cf(0, 0.42, -3 + index * 0.85), if index == 3 or index == 5 then WHITE else GOLD, { Ghost = true, Shadow = false })
+	end
+
+	for _, side in { -1, 1 } do
+		for _, spot in { vec(14, 0, -28), vec(14, 0, -16.5), vec(44, 0, -28) } do
+			Scenery.StreetLamp(decor, cf(spot.X * side, 0, spot.Z))
+		end
+		Scenery.Bench(decor, cf(side * 26, 0, -28) * CFrame.Angles(0, math.pi, 0))
+		Scenery.CandyCane(decor, cf(side * 47.5, 0, -5) * CFrame.Angles(0, if side > 0 then math.pi else 0, 0))
+	end
+	Scenery.Snowman(decor, cf(-36, 0, -28.5) * CFrame.Angles(0, math.pi, 0))
+	Scenery.Snowman(decor, cf(36, 0, -28.5) * CFrame.Angles(0, math.pi, 0))
+	-- leuchtende Uferlinie: ab hier wird geangelt
+	box(decor, vec(Map.WallHalfWidth * 2, 0.5, 1.6), vec(0, 0.1, -0.6), rgb(255, 214, 40), { Neon = true, Ghost = true, Shadow = false })
+	box(decor, vec(Map.WallHalfWidth * 2 - 12, 0.12, 0.8), vec(0, 0.14, -14), rgb(255, 226, 110), { Neon = true, Ghost = true, Shadow = false })
 end
 
 local function sea(parent: Instance)
@@ -3218,42 +3140,15 @@ local function sea(parent: Instance)
 			water.Reflectance = 0.05
 		end
 	end
-	-- helle Gischtlinie, wo der Kanal ins Meer fällt
-	local edge = Map.LakeLength
-	box(parent, vec(Map.LakeHalfWidth * 2, Map.WaterY - Map.SeaY, 1.2), vec(0, (Map.WaterY + Map.SeaY) / 2, edge + 0.6), rgb(150, 120, 255), { Ghost = true, Neon = true, Transparency = 0.25 })
-	for index = -9, 9 do
-		box(parent, vec(5, 1, 4 + index % 3 * 2), vec(index * 6.4, Map.SeaY + 0.2, edge + 3), WHITE, { Ghost = true, Transparency = 0.2 })
-	end
-end
-
-local function snowman(parent: Instance, at: Vector3, turn: number)
-	local model = Instance.new("Model")
-	model.Name = "Snowman"
-	local origin = CFrame.new(at) * CFrame.Angles(0, turn, 0)
-	box(model, vec(4.4, 3.4, 4.4), origin * CFrame.new(0, 1.7, 0), WHITE)
-	box(model, vec(3.4, 2.8, 3.4), origin * CFrame.new(0, 4.6, 0), WHITE)
-	box(model, vec(2.8, 2.4, 2.8), origin * CFrame.new(0, 7.1, 0), WHITE)
-	box(model, vec(3, 0.7, 3), origin * CFrame.new(0, 5.9, 0), rgb(225, 60, 60))
-	box(model, vec(0.7, 2, 0.4), origin * CFrame.new(0.9, 4.9, -1.8), rgb(225, 60, 60))
-	box(model, vec(3.6, 0.4, 3.6), origin * CFrame.new(0, 8.4, 0), DARK)
-	box(model, vec(2.3, 1.8, 2.3), origin * CFrame.new(0, 9.4, 0), DARK)
-	box(model, vec(0.4, 0.4, 1.4), origin * CFrame.new(0, 7, -1.9), rgb(255, 140, 40))
-	for _, x in { -0.6, 0.6 } do
-		box(model, vec(0.4, 0.5, 0.1), origin * CFrame.new(x, 7.6, -1.42), DARK)
-	end
-	for _, y in { 4, 5 } do
-		box(model, vec(0.4, 0.4, 0.1), origin * CFrame.new(0, y, -1.72), DARK)
-	end
-	model.Parent = parent
 end
 
 local function zoneSign(parent: Instance, zone: any, z: number)
 	for _, side in { -1, 1 } do
-		local at = vec(side * (Map.LakeHalfWidth + 5), 0, z)
+		local at = vec(side * (Map.WallHalfWidth - 7.5), 0, z + 5)
 		box(parent, vec(1, 9, 1), at + vec(0, 4.5, 0), rgb(120, 80, 50))
-		local board = box(parent, vec(13, 4.5, 0.8), at + vec(0, 9.5, 0), rgb(248, 226, 176))
-		box(parent, vec(14.4, 5.8, 0.6), at + vec(0, 9.5, 0.2), rgb(150, 98, 52))
-		box(parent, vec(14.4, 0.7, 1), at + vec(0, 12.3, 0), zone.Water)
+		local board = box(parent, vec(9.4, 4, 0.8), at + vec(0, 9.5, 0), rgb(248, 226, 176))
+		box(parent, vec(10.6, 5.2, 0.6), at + vec(0, 9.5, 0.2), rgb(150, 98, 52))
+		box(parent, vec(10.6, 0.7, 1), at + vec(0, 12, 0), zone.Water)
 		local gui = Instance.new("SurfaceGui")
 		gui.Face = Enum.NormalId.Front
 		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
@@ -3272,56 +3167,100 @@ local function zoneSign(parent: Instance, zone: any, z: number)
 	end
 end
 
-local function lake(parent: Instance)
-	local half = Map.LakeHalfWidth
+------------------------------------------------------------------- See
+
+-- Gewundenes Leuchtband auf dem Wasser (Lava, Sternenpfad, Eisrinne)
+local function stream(parent: Instance, center: number, from: number, to: number, width: number, colors: { Color3 }, phase: number)
+	local step = 2
+	local index = 0
+	for z = from + step / 2, to - step / 2, step do
+		index += 1
+		local x = center + math.floor(math.sin(z / 9 + phase) * 7 + 0.5) * 0.9
+		box(parent, vec(width, 0.3, step + 0.1), vec(x, Map.WaterY + 0.12, z), colors[index % #colors + 1], { Neon = true, Ghost = true, Shadow = false })
+	end
+end
+
+local function lake(ground: Instance, decor: Instance, random: Random)
+	local half, wall = Map.LakeHalfWidth, Map.WallHalfWidth
 	for index, zone in Config.Zones do
-		local length = zone.To - zone.From
-		local z = (zone.From + zone.To) / 2
-		box(parent, vec(half * 2, 8, length), vec(0, Map.LakeBedY - 4, z), zone.Water:Lerp(DARK, 0.2))
-		local lava = zone.Id == "Volcano"
-		local depth = Map.WaterY - Map.LakeBedY
-		local water = box(parent, vec(half * 2, depth, length), vec(0, Map.LakeBedY + depth / 2, z), zone.Water, {
-			Ghost = true,
-			Transparency = if lava then 0 else 0.32,
-			Neon = lava or zone.Id == "Cosmos",
-			Shadow = false,
-		})
-		water.Name = "Water"
-		water.Reflectance = if lava then 0 else 0.08
-		if index > 1 then
-			zoneSign(parent, zone, zone.From)
-			-- Bojenkette zwischen den Zonen
-			for buoy = -4, 4 do
-				local at = vec(buoy * 12, Map.WaterY, zone.From)
-				box(parent, vec(1.8, 1.2, 1.8), at, if buoy % 2 == 0 then rgb(255, 75, 75) else WHITE, { Ghost = true })
-				box(parent, vec(0.7, 1.4, 0.7), at + vec(0, 1, 0), zone.Water:Lerp(WHITE, 0.3), { Ghost = true, Neon = true })
+		local biome = Scenery.Biomes[zone.Id]
+		local last = index == #Config.Zones
+		local to = if last then FAR else zone.To
+		local length, z = to - zone.From, (zone.From + to) / 2
+		-- Schachbrett am Grund schimmert durchs Wasser
+		local rows = math.floor(length / 11 + 0.5)
+		for row = 0, rows - 1 do
+			for column = 0, 5 do
+				local spot = vec(-half + half / 3 * (column + 0.5), Map.LakeBedY - 4, zone.From + length / rows * (row + 0.5))
+				box(ground, vec(half / 3, 8, length / rows), spot, biome.Water[(row + column) % 2 + 1])
+			end
+			-- begehbare Ufer
+			for _, side in { -1, 1 } do
+				for column = 0, 1 do
+					local width = (wall - half) / 2
+					local spot = vec(side * (half + width * (column + 0.5)), (BOTTOM + 0.05) / 2, zone.From + length / rows * (row + 0.5))
+					studs(box(ground, vec(width, 0.05 - BOTTOM, length / rows), spot, biome.Floor[(row + column) % 2 + 1]))
+				end
+				if row % 2 == 1 and random:NextNumber() < 0.85 then
+					local spot = cf(side * (half + 3 + random:NextNumber(0, 3)), 0, zone.From + length / rows * (row + 0.5)) * CFrame.Angles(0, side * math.pi / 2, 0)
+					biome.Small[random:NextInteger(1, #biome.Small)](decor, spot, random:NextNumber(0.55, 0.85), random)
+				end
 			end
 		end
-	end
-	-- Seerosen und Schilf am Ufer
-	local random = Random.new(7)
-	for _ = 1, 14 do
-		local at = vec(random:NextNumber(-half + 6, half - 6), Map.WaterY + 0.1, random:NextNumber(12, 48))
-		box(parent, vec(3, 0.2, 3), at, rgb(80, 175, 70), { Ghost = true, Shadow = false })
-		if random:NextInteger(1, 2) == 1 then
-			box(parent, vec(1, 0.7, 1), at + vec(0, 0.4, 0), rgb(255, 160, 205), { Ghost = true })
+		local depth = Map.WaterY - Map.LakeBedY
+		local water = box(ground, vec(half * 2, depth, length), vec(0, Map.LakeBedY + depth / 2, z), biome.Water[2], { Ghost = true, Transparency = 0.55, Shadow = false })
+		water.Name = "Water"
+		water.Reflectance = 0.1
+		if index > 1 then
+			zoneSign(decor, zone, zone.From)
+			for buoy = -4, 4 do
+				local at = vec(buoy * 7.4, Map.WaterY, zone.From)
+				box(decor, vec(1.6, 1.1, 1.6), at, if buoy % 2 == 0 then rgb(255, 70, 70) else WHITE, { Ghost = true })
+				box(decor, vec(0.6, 1.2, 0.6), at + vec(0, 1, 0), GOLD, { Ghost = true, Neon = true })
+			end
+		end
+		if zone.Id == "Meadow" or zone.Id == "Sakura" then
+			for _ = 1, 9 do
+				local at = vec(random:NextNumber(-half + 5, half - 5), Map.WaterY + 0.1, random:NextNumber(zone.From + 8, zone.To - 5))
+				box(decor, vec(3, 0.2, 2.2), at, rgb(70, 190, 70), { Ghost = true, Shadow = false })
+				box(decor, vec(1, 0.7, 1), at + vec(0.3, 0.4, 0), if zone.Id == "Meadow" then rgb(255, 160, 205) else WHITE, { Ghost = true, Shadow = false })
+			end
+		elseif zone.Id == "Snow" then
+			for _ = 1, 9 do
+				local at = vec(random:NextNumber(-half + 6, half - 6), Map.WaterY + 0.15, random:NextNumber(zone.From + 6, zone.To - 6))
+				box(decor, vec(random:NextNumber(4, 9), 0.5, random:NextNumber(4, 8)), at, rgb(236, 248, 255), { Ghost = true, Shadow = false })
+			end
+		elseif zone.Id == "Volcano" then
+			local lava = { rgb(255, 92, 16), rgb(255, 150, 30), rgb(255, 196, 60), rgb(255, 120, 20) }
+			stream(decor, -15, zone.From, zone.To, 6, lava, 0)
+			stream(decor, 15, zone.From, zone.To, 6, lava, 2)
+		elseif last then
+			stream(decor, -3, zone.From, to, 1.6, { rgb(255, 90, 235), rgb(255, 170, 250), rgb(120, 230, 255) }, 1)
+			stream(decor, 1, zone.From, to, 1, { rgb(150, 90, 255), rgb(120, 230, 255) }, 1)
 		end
 	end
-	for _, side in { -1, 1 } do
-		for index = 0, 9 do
-			local at = vec(side * (half - 1.5 - index % 3), Map.LakeBedY, 4 + index * 5)
-			box(parent, vec(0.5, 6 + index % 3, 0.5), at + vec(0, 3 + index % 3 / 2, 0), rgb(90, 160, 65), { Ghost = true })
-			box(parent, vec(0.8, 1.5, 0.8), at + vec(0, 6.5 + index % 3, 0), rgb(120, 75, 45), { Ghost = true })
-		end
+	-- Torii im Kirschblüten-See, Planeten und Sterne über dem Kosmos
+	Scenery.Torii(decor, cf(-40, 0, 68))
+	Scenery.Torii(decor, cf(40, 0, 92))
+	for _, info in { { -30, 40, 285, 6, rgb(130, 60, 230), rgb(255, 110, 230) }, { 34, 48, 300, 8, rgb(110, 60, 240), rgb(90, 230, 255) }, { 14, 62, 262, 4, rgb(255, 180, 50), rgb(255, 226, 90) } } :: { { any } } do
+		Scenery.Planet(decor, cf(info[1], info[2], info[3]), info[4], info[5], info[6])
 	end
+	-- schwarze Rückwand mit Sternen und dem schwarzen Loch
+	box(ground, vec(wall * 2 + 90, 110, 4), vec(0, 40, FAR + 2), rgb(8, 5, 20))
+	for _ = 1, 60 do
+		local size = random:NextNumber(0.4, 1.1)
+		box(decor, vec(size, size, 0.3), vec(random:NextNumber(-85, 85), random:NextNumber(8, 92), FAR - 0.2), if random:NextInteger(1, 3) == 1 then rgb(190, 140, 255) else WHITE, { Neon = true, Ghost = true, Shadow = false })
+	end
+	Scenery.BlackHole(decor, cf(0, 36, FAR - 15))
 end
 
 ------------------------------------------------------------------- Stände und Steg
 
-local function stand(parent: Instance, name: string, at: Vector3, color: Color3, title: string, panel: string)
+local function stand(parent: Instance, name: string, origin: CFrame, color: Color3, title: string, panel: string)
 	local model = Instance.new("Model")
 	model.Name = name
-	-- Tresen zeigt zum See (+Z)
+	local at = vec(0, 0, 0) -- lokal gebaut, am Ende an den Platz gedreht
+	-- Tresen zeigt nach +Z
 	box(model, vec(13, 0.6, 8), at + vec(0, 0.3, 0), rgb(205, 170, 120))
 	box(model, vec(12, 3.2, 2), at + vec(0, 2, 2.4), rgb(176, 122, 76))
 	box(model, vec(12.6, 0.5, 2.8), at + vec(0, 3.8, 2.5), rgb(232, 200, 150))
@@ -3353,22 +3292,32 @@ local function stand(parent: Instance, name: string, at: Vector3, color: Color3,
 	prompt:SetAttribute("Panel", panel)
 	prompt.Parent = counter
 
-	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromScale(12, 3)
-	gui.StudsOffsetWorldSpace = vec(0, 9.5, 0)
-	gui.MaxDistance = 180
-	gui.LightInfluence = 0
-	gui.Parent = counter
+	-- Holzschild über der Markise
+	box(model, vec(12.6, 3.6, 0.7), vec(0, 13.2, 2.6), rgb(134, 82, 44))
+	local board = box(model, vec(11.8, 2.8, 0.9), vec(0, 13.2, 2.6), color:Lerp(DARK, 0.25))
+	box(model, vec(13, 0.8, 1.6), vec(0, 15.2, 2.6), WHITE)
+	for index = 0, 5 do
+		box(model, vec(1.6, 0.6 + index % 3 * 0.4, 0.4), vec(-5.2 + index * 2.1, 14.6, 3.2), WHITE, { Ghost = true, Shadow = false })
+	end
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Back
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 40
+	gui.Parent = board
 	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
+	label.Size = UDim2.fromScale(0.94, 0.8)
+	label.Position = UDim2.fromScale(0.03, 0.1)
 	label.BackgroundTransparency = 1
 	label.FontFace = TextFont
 	label.TextScaled = true
 	label.TextColor3 = WHITE
-	label.TextStrokeColor3 = color:Lerp(DARK, 0.6)
-	label.TextStrokeTransparency = 0
 	label.Text = title
 	label.Parent = gui
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.CFrame = origin * part.CFrame
+		end
+	end
 	model.Parent = parent
 end
 
@@ -3382,70 +3331,42 @@ local function dock(parent: Instance)
 			box(parent, vec(1.2, 0.5, 1.2), vec(x, 3.7, z), rgb(255, 235, 150), { Neon = true })
 		end
 	end
-	-- Uferlinie als Hinweis, wo die Power-Bar startet
-	for _, side in { -1, 1 } do
-		box(parent, vec(50, 0.12, 1), vec(side * 32, 0.12, -14), rgb(255, 235, 120), { Neon = true, Ghost = true, Shadow = false })
-		box(parent, vec(54, 0.7, 1.6), vec(side * 33, 0.35, -0.6), rgb(235, 220, 170), { Ghost = true })
-	end
 end
 
 function MapBuilder.Build(): Folder
 	local random = Random.new(42)
 	local map = Instance.new("Folder")
 	map.Name = "Map"
-	local terrain = Instance.new("Folder")
-	terrain.Name = "Ground"
-	terrain.Parent = map
+	local ground = Instance.new("Folder")
+	ground.Name = "Ground"
+	ground.Parent = map
 	local decor = Instance.new("Folder")
 	decor.Name = "Decor"
 	decor.Parent = map
 
-	lawn(terrain)
-	cliffs(terrain, decor, random)
-	sea(terrain)
-	lake(terrain)
-
-	-- Weg vom Spawn durch die Gehege-Reihen
-	for index = 0, 48 do
-		local color = if index % 2 == 0 then rgb(176, 118, 66) else rgb(156, 102, 56)
-		box(terrain, vec(16, 0.3, 4), vec(0, 0.12, -34 - index * 4), color)
-	end
-	dock(map)
-	stand(map, "Shop", Map.Stands.Shop, rgb(70, 150, 255), "🎣 ANGEL-SHOP", "Shop")
-	stand(map, "Sell", Map.Stands.Sell, rgb(255, 95, 95), "💰 VERKAUF", "Sell")
-	stand(map, "Training", Map.Stands.Training, rgb(255, 165, 45), "💪 TRAINING", "Training")
-	-- Ausstellungsstücke neben dem Shop
+	lawn(ground)
+	plaza(ground, decor)
+	canyon(ground, decor, random)
+	lake(ground, decor, random)
+	sea(ground)
+	dock(decor)
+	stand(map, "Shop", Map.Stands.Shop, rgb(240, 120, 40), "🎣 ANGEL-SHOP", "Shop")
+	stand(map, "Sell", Map.Stands.Sell, rgb(40, 180, 80), "💰 VERKAUF", "Sell")
+	stand(map, "Training", Map.Stands.Training, rgb(60, 130, 245), "💪 TRAINING", "Training")
+	-- Ausstellungsstücke gegenüber vom Training
 	for index, id in { "Glacier", "Aurora", "Supernova" } do
-		local at = Map.Stands.Shop + vec(-10 - index * 4.5, 0, 0)
+		local at = vec(-60, 0, -12.5 - index * 5)
 		box(map, vec(3, 1.4, 3), at + vec(0, 0.7, 0), rgb(245, 240, 230))
-		box(map, vec(3.4, 0.3, 3.4), at + vec(0, 1.5, 0), rgb(255, 205, 70))
+		box(map, vec(3.4, 0.3, 3.4), at + vec(0, 1.5, 0), GOLD)
 		local rod = RodBuilder.Build(id, 0.9)
-		rod:PivotTo(CFrame.new(at + vec(0, 3.1, 0)) * CFrame.Angles(0, math.pi / 2, 0))
+		rod:PivotTo(cf(at + vec(0, 3.1, 0)))
 		rod.Parent = map
 		CollectionService:AddTag(rod, "FishingRod")
 	end
-
-	-- Blumen auf den freien Rasenstreifen, Schneemänner auf den Klippen
-	for _, side in { -1, 1 } do
-		for index = 0, 12 do
-			meadowFlowers(decor, vec(side * 64.8, 0, -36 - index * 15), 1, random)
-		end
-	end
-	for _, spot in { { 40, -272, 2.7 }, { -30, -268, 3.4 }, { 96, -150, 1.4 }, { -98, -110, -1.6 } } do
-		local ray = 0
-		for _, part in terrain:GetChildren() do
-			-- höchste Oberfläche unter dem Punkt suchen
-			local p = part :: BasePart
-			if math.abs(p.CFrame.Position.X - spot[1]) <= p.Size.X / 2 and math.abs(p.CFrame.Position.Z - spot[2]) <= p.Size.Z / 2 then
-				ray = math.max(ray, p.CFrame.Position.Y + p.Size.Y / 2)
-			end
-		end
-		snowman(decor, vec(spot[1], ray, spot[2]), spot[3])
-	end
 	-- Wolken
-	for index = 1, 16 do
+	for index = 1, 14 do
 		local side = if index % 2 == 0 then -1 else 1
-		local at = vec(side * random:NextNumber(180, 380), random:NextNumber(90, 150), random:NextNumber(-260, 400))
+		local at = vec(side * random:NextNumber(170, 380), random:NextNumber(90, 150), random:NextNumber(-260, 330))
 		local s = random:NextNumber(0.8, 2)
 		for _, piece in { { 34, 8, 18, 0 }, { 20, 8, 14, 6 }, { 14, 6, 24, -3 } } do
 			box(decor, vec(piece[1], piece[2], piece[3]) * s, at + vec(piece[4], piece[4] / 2, piece[4]) * s, WHITE, { Ghost = true, Shadow = false, Transparency = 0.15 })
@@ -3454,13 +3375,12 @@ function MapBuilder.Build(): Folder
 
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Anchored = true
-	spawn.Size = vec(12, 0.6, 12)
-	spawn.CFrame = CFrame.lookAt(Map.Spawn - vec(0, 0.65, 0), Map.Spawn + vec(0, -0.65, 10))
-	spawn.Color = rgb(255, 235, 150)
-	spawn.Material = Enum.Material.SmoothPlastic
+	spawn.Size = vec(12, 0.4, 12)
+	spawn.CFrame = CFrame.lookAt(Map.Spawn, Map.Spawn + vec(0, 0, 10))
+	spawn.Transparency = 1
+	spawn.CanCollide = false
 	spawn.Neutral = true
 	spawn.Duration = 0
-	spawn.TopSurface = Enum.SurfaceType.Smooth
 	spawn.Parent = map
 
 	map.Parent = Workspace
@@ -3471,7 +3391,7 @@ return MapBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="36">
+      <Item class="ModuleScript" referent="37">
         <Properties>
           <string name="Name">PenService</string>
           <string name="Source"><![CDATA[--!strict
@@ -3973,7 +3893,7 @@ return PenService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="37">
+      <Item class="ModuleScript" referent="38">
         <Properties>
           <string name="Name">Remotes</string>
           <string name="Source"><![CDATA[--!strict
@@ -4027,7 +3947,7 @@ return Remotes
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="38">
+      <Item class="ModuleScript" referent="39">
         <Properties>
           <string name="Name">RewardService</string>
           <string name="Source"><![CDATA[--!strict
@@ -4116,7 +4036,539 @@ return RewardService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="39">
+      <Item class="ModuleScript" referent="40">
+        <Properties>
+          <string name="Name">Scenery</string>
+          <string name="Source"><![CDATA[--!strict
+-- Bausteine der Map: Farben je Welt, Bäume, Laternen, Türen und Wahrzeichen.
+-- Alles blickt nach -Z (zur Schlucht hin) und steht auf y = 0 des übergebenen CFrame.
+local CollectionService = game:GetService("CollectionService")
+
+local Scenery = {}
+
+local rgb = Color3.fromRGB
+local vec = Vector3.new
+local cf = CFrame.new
+local WHITE, BLACK = rgb(255, 255, 255), rgb(14, 12, 22)
+local GOLD, WOOD, WOOD_DARK = rgb(255, 196, 48), rgb(134, 82, 44), rgb(92, 56, 34)
+local GLOW = rgb(255, 214, 110)
+
+export type Options = { Neon: boolean?, Transparency: number?, Ghost: boolean?, Shadow: boolean?, Shape: Enum.PartType? }
+export type Prop = (Instance, CFrame, number, Random) -> ()
+
+local function rot(x: number, y: number, z: number): CFrame
+	return CFrame.Angles(math.rad(x), math.rad(y), math.rad(z))
+end
+
+function Scenery.Box(parent: Instance, size: Vector3, at: CFrame | Vector3, color: Color3, options: Options?): Part
+	local opts: Options = options or {}
+	local part = Instance.new("Part")
+	part.Anchored = true
+	part.Size = size
+	part.CFrame = if typeof(at) == "Vector3" then cf(at) else at
+	part.Color = color
+	part.Material = if opts.Neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	part.Transparency = opts.Transparency or 0
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	if opts.Shape then
+		part.Shape = opts.Shape
+	end
+	if opts.Ghost then
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+	end
+	if opts.Shadow == false then
+		part.CastShadow = false
+	end
+	part.Parent = parent
+	return part
+end
+local box = Scenery.Box
+
+local GHOST: Options = { Ghost = true, Shadow = false }
+local GLOWING: Options = { Neon = true, Ghost = true, Shadow = false }
+
+export type Biome = {
+	Cap: { Color3 }, Rock: { Color3 }, Floor: { Color3 }, Water: { Color3 },
+	Bricks: boolean, Door: Color3, Vine: Color3?, Trees: { Prop }, Small: { Prop },
+}
+Scenery.Biomes = {} :: { [string]: Biome }
+
+------------------------------------------------------------------- Pflanzen
+
+-- Voxel-Laubkugel aus überkreuzten Platten
+local function crown(parent: Instance, at: CFrame, size: number, colors: { Color3 })
+	box(parent, vec(0.72, 0.2, 0.72) * size, at * cf(0, -0.36 * size, 0), colors[1])
+	box(parent, vec(1.04, 0.3, 0.74) * size, at * cf(0, -0.16 * size, 0), colors[1])
+	box(parent, vec(0.74, 0.34, 1.04) * size, at * cf(0, -0.1 * size, 0), colors[1])
+	box(parent, vec(0.94, 0.36, 0.94) * size, at * cf(0, 0.08 * size, 0), colors[2])
+	box(parent, vec(0.8, 0.3, 0.56) * size, at * cf(0.05 * size, 0.36 * size, 0), colors[2])
+	box(parent, vec(0.56, 0.34, 0.8) * size, at * cf(-0.03 * size, 0.34 * size, 0.02 * size), colors[3])
+	box(parent, vec(0.44, 0.24, 0.44) * size, at * cf(0.02 * size, 0.58 * size, 0), colors[3])
+end
+
+local function tree(trunk: Color3, leaves: { Color3 }): Prop
+	return function(parent, at, s, random)
+		local model = Instance.new("Model")
+		model.Name = "Tree"
+		local turn = at * rot(0, random:NextInteger(0, 7) * 45, 0)
+		box(model, vec(2.6, 1, 2.6) * s, turn * cf(0, 0.5 * s, 0), trunk)
+		box(model, vec(1.6, 6, 1.6) * s, turn * cf(0, 3 * s, 0), trunk)
+		box(model, vec(3.4, 1, 1) * s, turn * cf(1.6 * s, 5 * s, 0) * rot(0, 0, 28), trunk)
+		crown(model, turn * cf(0, 8 * s, 0), 8 * s, leaves)
+		crown(model, turn * cf(3.6 * s, 6.6 * s, 0.6 * s), 4.4 * s, leaves)
+		model.Parent = parent
+	end
+end
+
+local function pine(color: Color3, snow: boolean): Prop
+	return function(parent, at, s)
+		local model = Instance.new("Model")
+		model.Name = "Pine"
+		box(model, vec(1.4, 2.4, 1.4) * s, at * cf(0, 1.2 * s, 0), WOOD_DARK)
+		for index = 0, 4 do
+			local width = (7.4 - index * 1.45) * s
+			local layer = at * cf(0, (3 + index * 1.9) * s, 0) * rot(0, index % 2 * 45, 0)
+			box(model, vec(width, 1.5 * s, width), layer, color:Lerp(WHITE, index * 0.04))
+			if snow then
+				box(model, vec(width * 0.86, 0.5 * s, width * 0.86), layer * cf(0, 0.95 * s, 0), WHITE)
+			end
+		end
+		model.Parent = parent
+	end
+end
+
+local function crystals(colors: { Color3 }, count: number): Prop
+	return function(parent, at, s, random)
+		local model = Instance.new("Model")
+		model.Name = "Crystals"
+		for index = 1, count do
+			local height = random:NextNumber(3, 8) * s * (if index == 1 then 1.3 else 0.8)
+			local lean = if index == 1 then cf() else rot(0, index * 137, 0) * cf(0, 0, 1.1 * s) * rot(24, 0, 0)
+			local color = colors[random:NextInteger(1, #colors)]
+			box(model, vec(1.5 * s, height, 1.5 * s), at * lean * cf(0, height / 2, 0) * rot(0, 45, 0), color, { Neon = index % 2 == 0 })
+			box(model, vec(0.9 * s, 1.3 * s, 0.9 * s), at * lean * cf(0, height + 0.4 * s, 0) * rot(0, 45, 0), color:Lerp(WHITE, 0.45), { Neon = true })
+		end
+		model.Parent = parent
+	end
+end
+
+local function mushroom(cap: Color3, dot: Color3, glow: boolean): Prop
+	return function(parent, at, s)
+		box(parent, vec(0.9, 2, 0.9) * s, at * cf(0, s, 0), rgb(245, 232, 214))
+		box(parent, vec(3.2, 0.8, 2.4) * s, at * cf(0, 2.1 * s, 0), cap, { Neon = glow })
+		box(parent, vec(2.4, 0.8, 3.2) * s, at * cf(0, 2.1 * s, 0), cap, { Neon = glow })
+		box(parent, vec(2, 0.7, 2) * s, at * cf(0, 2.75 * s, 0), cap)
+		for _, spot in { vec(0.6, 3.1, 0.3), vec(-0.5, 3.1, -0.4), vec(1.1, 2.4, -1) } do
+			box(parent, vec(0.5, 0.2, 0.5) * s, at * cf(spot * s), dot, GHOST)
+		end
+	end
+end
+
+local function bush(colors: { Color3 }, blossom: Color3): Prop
+	return function(parent, at, s)
+		box(parent, vec(3.4, 1.8, 2.6) * s, at * cf(0, 0.9 * s, 0), colors[1], GHOST)
+		box(parent, vec(2.4, 2.6, 3) * s, at * cf(0.2 * s, 1.2 * s, 0), colors[2], GHOST)
+		for index = 0, 2 do
+			box(parent, vec(0.6, 0.6, 0.6) * s, at * cf((index - 1) * 1.1 * s, (1.6 + index % 2 * 0.8) * s, -1.5 * s), blossom, GHOST)
+		end
+	end
+end
+
+local function flowers(colors: { Color3 }): Prop
+	return function(parent, at, s, random)
+		for _ = 1, 3 do
+			local spot = at * cf(random:NextNumber(-2, 2), 0, random:NextNumber(-2, 2))
+			box(parent, vec(0.3, 1.2, 0.3) * s, spot * cf(0, 0.6 * s, 0), rgb(60, 160, 50), GHOST)
+			box(parent, vec(0.95, 0.5, 0.95) * s, spot * cf(0, 1.3 * s, 0), colors[random:NextInteger(1, #colors)], GHOST)
+		end
+	end
+end
+
+local function log(parent: Instance, at: CFrame, s: number)
+	box(parent, vec(5, 1.5, 1.5) * s, at * cf(0, 0.75 * s, 0) * rot(0, 24, 0), WOOD)
+	box(parent, vec(0.2, 1.1, 1.1) * s, at * rot(0, 24, 0) * cf(2.55 * s, 0.75 * s, 0), rgb(226, 178, 118))
+	box(parent, vec(2, 0.4, 1.6) * s, at * rot(0, 24, 0) * cf(-0.8 * s, 1.6 * s, 0), rgb(92, 200, 60))
+end
+
+local function rocks(color: Color3): Prop
+	return function(parent, at, s)
+		box(parent, vec(3.2, 1.8, 2.4) * s, at * cf(0, 0.9 * s, 0) * rot(0, 20, 0), color)
+		box(parent, vec(1.8, 1.2, 1.8) * s, at * cf(1.8 * s, 0.6 * s, -0.8 * s) * rot(0, -25, 0), color:Lerp(WHITE, 0.15))
+		box(parent, vec(1.5, 0.8, 1.4) * s, at * cf(-0.2 * s, 2 * s, 0), color:Lerp(WHITE, 0.25))
+	end
+end
+
+local function bamboo(parent: Instance, at: CFrame, s: number)
+	for index = 0, 3 do
+		local height = (7 + index % 3 * 2) * s
+		local spot = at * cf((index - 1.5) * 1.1 * s, 0, index % 2 * s)
+		box(parent, vec(0.5 * s, height, 0.5 * s), spot * cf(0, height / 2, 0), rgb(110, 200, 60), GHOST)
+		box(parent, vec(2 * s, 0.35 * s, 0.8 * s), spot * cf(0.5 * s, height * 0.8, 0) * rot(0, index * 60, 18), rgb(70, 170, 50), GHOST)
+	end
+end
+
+------------------------------------------------------------------- Laternen, Türen, Tore
+
+function Scenery.Lantern(parent: Instance, at: CFrame, lit: boolean)
+	box(parent, vec(1.2, 0.6, 1.2), at * cf(0, 0.3, 0), BLACK)
+	box(parent, vec(0.7, 6.4, 0.7), at * cf(0, 3.4, 0), WOOD)
+	box(parent, vec(0.6, 0.6, 3), at * cf(0, 6.3, -1), WOOD)
+	local lamp = box(parent, vec(1.1, 1.5, 1.1), at * cf(0, 4.9, -2.1), GLOW, GLOWING)
+	box(parent, vec(1.5, 0.35, 1.5), at * cf(0, 5.8, -2.1), BLACK, GHOST)
+	box(parent, vec(1.4, 0.3, 1.4), at * cf(0, 4.05, -2.1), BLACK, GHOST)
+	if lit then
+		local light = Instance.new("PointLight")
+		light.Color = GLOW
+		light.Range = 15
+		light.Brightness = 1.1
+		light.Parent = lamp
+	end
+end
+
+function Scenery.Door(parent: Instance, at: CFrame, color: Color3)
+	box(parent, vec(4.2, 6.6, 0.5), at * cf(0, 3.3, -0.1), BLACK, GHOST)
+	for _, x in { -2.7, 2.7 } do
+		box(parent, vec(1.5, 3.2, 1.3), at * cf(x, 1.6, -0.3), color)
+		box(parent, vec(1.2, 3, 1.1), at * cf(x, 4.6, -0.3), color:Lerp(WHITE, 0.2))
+	end
+	box(parent, vec(2.2, 1.4, 1.2), at * cf(-1.6, 6.9, -0.3) * rot(0, 0, 24), color:Lerp(WHITE, 0.1))
+	box(parent, vec(2.2, 1.4, 1.2), at * cf(1.6, 6.9, -0.3) * rot(0, 0, -24), color:Lerp(WHITE, 0.1))
+	box(parent, vec(1.6, 1.7, 1.5), at * cf(0, 7.5, -0.3), color:Lerp(WHITE, 0.35))
+end
+
+-- goldener Pfeiler an der Grenze zweier Welten
+function Scenery.GatePillar(parent: Instance, at: CFrame, accent: Color3)
+	box(parent, vec(4, 1.2, 4), at * cf(0, 0.6, 0), GOLD)
+	box(parent, vec(2.8, 11, 2.8), at * cf(0, 6.5, 0), BLACK)
+	for _, y in { 2.4, 6.5, 10.6 } do
+		box(parent, vec(3.2, 0.7, 3.2), at * cf(0, y, 0), GOLD)
+	end
+	local lamp = box(parent, vec(2.4, 2.4, 2.4), at * cf(0, 13.4, 0), accent:Lerp(WHITE, 0.25), { Neon = true })
+	local light = Instance.new("PointLight")
+	light.Color = accent
+	light.Range = 18
+	light.Parent = lamp
+	box(parent, vec(3.6, 0.7, 3.6), at * cf(0, 14.9, 0), GOLD)
+	box(parent, vec(2, 0.8, 2), at * cf(0, 15.6, 0), GOLD)
+end
+
+function Scenery.StreetLamp(parent: Instance, at: CFrame)
+	box(parent, vec(1.8, 0.8, 1.8), at * cf(0, 0.4, 0), BLACK)
+	box(parent, vec(0.6, 9, 0.6), at * cf(0, 4.9, 0), rgb(34, 38, 52))
+	box(parent, vec(5, 0.5, 0.5), at * cf(0, 9, 0), rgb(34, 38, 52))
+	for index, x in { -2.2, 2.2 } do
+		local lamp = box(parent, vec(1.2, 1.6, 1.2), at * cf(x, 7.7, 0), GLOW, GLOWING)
+		box(parent, vec(1.7, 0.4, 1.7), at * cf(x, 8.7, 0), GOLD, GHOST)
+		if index == 1 then
+			local light = Instance.new("PointLight")
+			light.Color = GLOW
+			light.Range = 20
+			light.Parent = lamp
+		end
+	end
+	-- grüne Girlande
+	for index = 0, 3 do
+		box(parent, vec(1, 0.4, 1), at * cf(0, 2 + index * 1.7, 0) * rot(0, index * 45, 16), rgb(44, 150, 60), GHOST)
+	end
+end
+
+function Scenery.Bench(parent: Instance, at: CFrame)
+	for index = 0, 2 do
+		box(parent, vec(5.4, 0.35, 0.6), at * cf(0, 1.7, (index - 1) * 0.75), rgb(184, 118, 62))
+	end
+	box(parent, vec(5.4, 0.7, 0.35), at * cf(0, 2.7, 1.2) * rot(-10, 0, 0), rgb(184, 118, 62))
+	for _, x in { -2.2, 2.2 } do
+		box(parent, vec(0.4, 1.6, 2.2), at * cf(x, 0.8, 0), rgb(40, 44, 58))
+	end
+end
+
+function Scenery.CandyCane(parent: Instance, at: CFrame)
+	for index = 0, 6 do
+		box(parent, vec(1.1, 1.1, 1.1), at * cf(0, 0.55 + index * 1.1, 0), if index % 2 == 0 then rgb(235, 45, 55) else WHITE)
+	end
+	for index, spot in { vec(0.5, 8.1, 0), vec(1.6, 8.6, 0), vec(2.7, 8.1, 0), vec(3, 7, 0) } do
+		box(parent, vec(1.1, 1.1, 1.1), at * cf(spot), if index % 2 == 0 then rgb(235, 45, 55) else WHITE)
+	end
+end
+
+function Scenery.Snowman(parent: Instance, at: CFrame)
+	box(parent, vec(4.4, 3.4, 4.4), at * cf(0, 1.7, 0), WHITE)
+	box(parent, vec(3.4, 2.8, 3.4), at * cf(0, 4.6, 0), WHITE)
+	box(parent, vec(2.8, 2.4, 2.8), at * cf(0, 7.1, 0), WHITE)
+	box(parent, vec(3, 0.7, 3), at * cf(0, 5.9, 0), rgb(225, 50, 60))
+	box(parent, vec(3.6, 0.4, 3.6), at * cf(0, 8.4, 0), BLACK)
+	box(parent, vec(2.3, 1.8, 2.3), at * cf(0, 9.4, 0), BLACK)
+	box(parent, vec(0.4, 0.4, 1.4), at * cf(0, 7, -1.9), rgb(255, 140, 40))
+	for _, x in { -0.6, 0.6 } do
+		box(parent, vec(0.4, 0.5, 0.1), at * cf(x, 7.6, -1.42), BLACK)
+	end
+end
+
+------------------------------------------------------------------- Bewegliche Teile
+
+-- Der Client dreht/schwebt alles mit dem Tag "MapSpin" (Speed in Umdrehungen/s, Bob in Studs)
+local function spinner(parent: Instance, name: string, at: CFrame, axis: string, speed: number, bob: number): Model
+	local model = Instance.new("Model")
+	model.Name = name
+	local pivot = box(model, vec(1, 1, 1), at, WHITE, { Transparency = 1, Ghost = true, Shadow = false })
+	model.PrimaryPart = pivot
+	model:SetAttribute("Axis", axis)
+	model:SetAttribute("Speed", speed)
+	model:SetAttribute("Bob", bob)
+	model.Parent = parent
+	CollectionService:AddTag(model, "MapSpin")
+	return model
+end
+
+-- Ring aus Leuchtsegmenten in der XY- (flat = false) oder XZ-Ebene
+local function ring(parent: Instance, at: CFrame, radius: number, count: number, thickness: number, colors: { Color3 }, flat: boolean, gap: number)
+	local length = 2 * math.pi * radius / count * gap
+	for index = 1, count do
+		local angle = index / count * 360
+		local turn = if flat then rot(0, angle, 0) * cf(0, 0, -radius) else rot(0, 0, angle) * cf(0, radius, 0)
+		box(parent, vec(length, thickness, thickness), at * turn, colors[index % #colors + 1], GLOWING)
+	end
+end
+
+local function voxelBall(parent: Instance, at: CFrame, radius: number, color: Color3)
+	for index = -2, 2 do
+		local width = math.sqrt(1 - (index / 2.75) ^ 2) * radius * 2
+		local shade = color:Lerp(if index > 0 then WHITE else BLACK, math.abs(index) * 0.1)
+		box(parent, vec(width, radius * 0.4, width * 0.62), at * cf(0, index * radius * 0.4, 0), shade, GHOST)
+		box(parent, vec(width * 0.62, radius * 0.4, width), at * cf(0, index * radius * 0.4, 0), shade, GHOST)
+		box(parent, vec(width * 0.84, radius * 0.4, width * 0.84), at * cf(0, index * radius * 0.4, 0), shade, GHOST)
+	end
+end
+
+function Scenery.Planet(parent: Instance, at: CFrame, radius: number, color: Color3, ringColor: Color3)
+	local model = spinner(parent, "Planet", at * rot(18, 0, 14), "Y", 0.03, 1.5)
+	voxelBall(model, at * rot(18, 0, 14), radius, color)
+	ring(model, at * rot(18, 0, 14), radius * 1.7, 18, radius * 0.13, { ringColor, ringColor:Lerp(WHITE, 0.4) }, true, 0.92)
+end
+
+function Scenery.BlackHole(parent: Instance, at: CFrame)
+	box(parent, vec(26, 26, 26), at, rgb(0, 0, 0), { Ghost = true, Shadow = false, Shape = Enum.PartType.Ball })
+	local violet, pink, white = rgb(150, 70, 255), rgb(255, 90, 235), rgb(235, 225, 255)
+	for index, info in { { 15, 20, 1.6, 0.05 }, { 20, 16, 1.3, -0.035 }, { 26, 22, 1, 0.025 }, { 33, 18, 0.8, -0.018 } } do
+		local model = spinner(parent, "HoleRing", at, "Z", info[4], 0)
+		ring(model, at, info[1], info[2], info[3], if index % 2 == 1 then { white, violet } else { pink, violet }, false, if index == 1 then 0.98 else 0.62)
+	end
+	-- spiralförmig einfallende Trümmer
+	local swirl = spinner(parent, "HoleSwirl", at, "Z", 0.04, 0)
+	for index = 0, 35 do
+		local radius = 16 + index * 0.75
+		local spot = at * rot(0, 0, index * 25) * cf(0, radius, math.sin(index) * 3) * rot(index * 40, 0, 35)
+		local size = 0.6 + index % 4 * 0.35
+		box(swirl, vec(size, size, size), spot, if index % 3 == 0 then pink elseif index % 3 == 1 then violet else rgb(110, 230, 255), GLOWING)
+	end
+end
+
+local function jellyfish(parent: Instance, at: CFrame, s: number, random: Random)
+	local color = if random:NextInteger(1, 2) == 1 then rgb(255, 130, 245) else rgb(120, 240, 255)
+	local home = at * cf(0, 9 * s, -4)
+	local model = spinner(parent, "Jellyfish", home, "Y", 0.05, 1.8)
+	box(model, vec(4, 1.8, 4) * s, home, color, GLOWING)
+	box(model, vec(3, 1.2, 3) * s, home * cf(0, 1.3 * s, 0), color:Lerp(WHITE, 0.45), GLOWING)
+	for index = 0, 3 do
+		box(model, vec(0.35, 3 + index % 2, 0.35) * s, home * cf((index % 2 - 0.5) * 2.2 * s, -2.4 * s, (index // 2 - 0.5) * 2.2 * s), color, { Neon = true, Ghost = true, Shadow = false, Transparency = 0.25 })
+	end
+end
+
+local function skyLantern(parent: Instance, at: CFrame, s: number)
+	local home = at * cf(0, 14 * s, -6)
+	local model = spinner(parent, "SkyLantern", home, "Y", 0.02, 2.4)
+	box(model, vec(2.4, 2.8, 2.4) * s, home, rgb(255, 120, 40), GLOWING)
+	box(model, vec(1.8, 0.4, 1.8) * s, home * cf(0, 1.6 * s, 0), rgb(120, 40, 30), GHOST)
+	box(model, vec(1.6, 0.4, 1.6) * s, home * cf(0, -1.6 * s, 0), GOLD, GHOST)
+end
+
+------------------------------------------------------------------- Wahrzeichen (auf der ersten Terrasse)
+
+local function windmill(parent: Instance, at: CFrame)
+	box(parent, vec(8, 1, 8), at * cf(0, 0.5, 0), rgb(150, 150, 160))
+	for index = 0, 3 do
+		local width = 6.8 - index * 0.6
+		box(parent, vec(width, 3, width), at * cf(0, 2.5 + index * 3, 0), if index % 2 == 0 then rgb(246, 238, 222) else rgb(232, 220, 198))
+		box(parent, vec(width + 0.2, 0.4, width + 0.2), at * cf(0, 4 + index * 3, 0), WOOD_DARK)
+	end
+	for index = 0, 2 do
+		box(parent, vec(7 - index * 2.2, 1.5, 7 - index * 2.2), at * cf(0, 14 + index * 1.5, 0), rgb(214, 58, 48))
+	end
+	box(parent, vec(2, 3.6, 0.3), at * cf(0, 2.8, -3.5), WOOD_DARK)
+	local hub = at * cf(0, 11.5, -3.8)
+	local model = spinner(parent, "Windmill", hub, "Z", 0.08, 0)
+	box(model, vec(1.4, 1.4, 1), hub, WOOD_DARK, GHOST)
+	for index = 0, 3 do
+		local blade = hub * rot(0, 0, index * 90 + 45)
+		box(model, vec(0.5, 8, 0.4), blade * cf(0, 4, 0), WOOD_DARK, GHOST)
+		box(model, vec(2, 5.8, 0.2), blade * cf(1.1, 4.9, 0), rgb(250, 246, 236), GHOST)
+	end
+end
+
+local function teaHouse(parent: Instance, at: CFrame)
+	local red, roof = rgb(196, 44, 44), rgb(34, 34, 74)
+	box(parent, vec(12, 1, 9), at * cf(0, 0.5, 0), WOOD_DARK)
+	for level = 0, 1 do
+		local y, k = level * 6.6, 1 - level * 0.34
+		box(parent, vec(9.4 * k, 4.4, 6.8 * k), at * cf(0, 3.2 + y, 0), rgb(250, 214, 140), { Neon = true })
+		for column = -2, 2 do
+			box(parent, vec(0.5, 4.6, 7.1 * k), at * cf(column * 2.3 * k, 3.2 + y, 0), red)
+		end
+		box(parent, vec(9.7 * k, 0.5, 7.2 * k), at * cf(0, 3.2 + y, 0), red)
+		box(parent, vec(13.4 * k, 0.8, 10.4 * k), at * cf(0, 5.8 + y, 0), roof)
+		box(parent, vec(10.6 * k, 0.9, 8 * k), at * cf(0, 6.6 + y, 0), roof:Lerp(WHITE, 0.08))
+		for _, x in { -1, 1 } do
+			box(parent, vec(1.6, 0.6, 10.8 * k), at * cf(x * 6.7 * k, 6.2 + y, 0) * rot(0, 0, x * 24), roof)
+		end
+	end
+	box(parent, vec(1, 2, 1), at * cf(0, 14.4, 0), GOLD)
+end
+
+local function iceCastle(parent: Instance, at: CFrame)
+	local ice, light, blue = rgb(120, 205, 255), rgb(190, 235, 255), rgb(60, 140, 240)
+	box(parent, vec(11, 7, 6), at * cf(0, 3.5, 0), ice)
+	for index = -2, 2 do
+		box(parent, vec(1.2, 1.2, 6.2), at * cf(index * 2.2, 7.6, 0), light)
+	end
+	box(parent, vec(2.8, 4.2, 0.4), at * cf(0, 2.1, -3.1), blue:Lerp(BLACK, 0.4))
+	for _, info in { { -5.4, 10, 0 }, { 5.4, 10, 0 }, { 0, 14, 1.5 } } do
+		local x, h, z = info[1], info[2], info[3]
+		box(parent, vec(3.6, h, 3.6), at * cf(x, h / 2, z), light)
+		box(parent, vec(4.2, 0.8, 4.2), at * cf(x, h, z), WHITE)
+		for index = 0, 2 do
+			box(parent, vec(3.2 - index * 1.1, 1.6, 3.2 - index * 1.1), at * cf(x, h + 1.2 + index * 1.6, z), blue, { Neon = index == 2 })
+		end
+		box(parent, vec(1, 1.6, 0.2), at * cf(x, h * 0.72, z - 1.9), rgb(255, 235, 150), GLOWING)
+	end
+end
+
+local function volcano(parent: Instance, at: CFrame)
+	for index = 0, 5 do
+		local width = 12 - index * 1.7
+		box(parent, vec(width, 2.2, width * 0.92), at * cf(0, 1.1 + index * 2.2, 0), if index % 2 == 0 then rgb(74, 30, 34) else rgb(92, 38, 38))
+	end
+	box(parent, vec(3.2, 0.8, 3.2), at * cf(0, 13.4, 0), rgb(255, 190, 50), { Neon = true })
+	-- Lavabahnen stufenweise nach unten
+	for _, turn in { -24, 24, 160 } do
+		for index = 0, 5 do
+			local width = 12 - index * 1.7
+			box(parent, vec(1.5, 2.3, 0.5), at * rot(0, turn, 0) * cf(index % 2 * 0.7, 1.1 + index * 2.2, -width / 2 - 0.1), rgb(255, 96 + index * 14, 24), GLOWING)
+		end
+	end
+	for index = 0, 3 do
+		box(parent, vec(3, 2.4, 3) * (0.7 + index * 0.2), at * cf(index * 0.8, 16 + index * 2.6, index % 2) * rot(0, index * 30, 0), rgb(90, 74, 84), { Ghost = true, Shadow = false, Transparency = 0.25 + index * 0.12 })
+	end
+end
+
+local function crystalGrove(parent: Instance, at: CFrame, random: Random)
+	crystals({ rgb(80, 215, 255), rgb(120, 235, 255), rgb(70, 160, 255) }, 6)(parent, at, 1.7, random)
+	mushroom(rgb(190, 90, 255), rgb(120, 250, 255), true)(parent, at * cf(-6, 0, -2), 2.4, random)
+	jellyfish(parent, at * cf(4, 0, 0), 1.2, random)
+end
+
+local function observatory(parent: Instance, at: CFrame)
+	box(parent, vec(7, 1.2, 7), at * cf(0, 0.6, 0), GOLD)
+	box(parent, vec(5, 1.6, 5), at * cf(0, 2, 0), rgb(214, 130, 30))
+	box(parent, vec(1.2, 4, 1.2), at * cf(0, 4.6, 0), GOLD)
+	local home = at * cf(0, 11, 0)
+	for index, angle in { 0, 60, 120 } do
+		local model = spinner(parent, "Armillary", home * rot(0, angle, 20), "Y", 0.04 * index, 0)
+		ring(model, home * rot(0, angle, 20), 6 - index * 0.6, 16, 0.5, { GOLD, rgb(255, 226, 130) }, false, 1.02)
+	end
+	voxelBall(parent, home, 2.4, rgb(150, 80, 255))
+end
+
+Scenery.Landmarks = {
+	Meadow = windmill, Sakura = teaHouse, Snow = iceCastle, Volcano = volcano, Crystal = crystalGrove, Cosmos = observatory,
+} :: { [string]: any }
+
+function Scenery.Torii(parent: Instance, at: CFrame)
+	local red = rgb(222, 42, 40)
+	for _, x in { -4, 4 } do
+		box(parent, vec(1.1, 8.6, 1.1), at * cf(x, 4.3, 0), red)
+		box(parent, vec(1.5, 1, 1.5), at * cf(x, 0.5, 0), BLACK)
+	end
+	box(parent, vec(9.6, 0.8, 0.8), at * cf(0, 6.6, 0), red)
+	box(parent, vec(12, 1, 1.4), at * cf(0, 8.8, 0), red)
+	box(parent, vec(13, 0.6, 1.8), at * cf(0, 9.6, 0), BLACK)
+	box(parent, vec(1.2, 1.6, 0.5), at * cf(0, 7.7, -0.2), GOLD)
+end
+
+-- Banner an der Wand
+function Scenery.Banner(parent: Instance, at: CFrame)
+	box(parent, vec(4.4, 0.5, 0.6), at * cf(0, 9.6, -0.6), GOLD, GHOST)
+	box(parent, vec(3.6, 6, 0.3), at * cf(0, 6.4, -0.6), rgb(226, 40, 44), GHOST)
+	box(parent, vec(2.2, 1.2, 0.3), at * cf(0, 2.9, -0.6), rgb(226, 40, 44), GHOST)
+	for index = 0, 1 do
+		box(parent, vec(1.9, 0.75, 0.2), at * cf(0, 6.8, -0.8) * rot(0, 0, index * 90), WHITE, GHOST)
+	end
+	box(parent, vec(0.6, 0.6, 0.2), at * cf(0, 6.8, -0.95), GOLD, GHOST)
+end
+
+------------------------------------------------------------------- Welten
+
+local green = { rgb(48, 168, 40), rgb(76, 200, 52), rgb(120, 226, 74) }
+local lime = { rgb(110, 190, 40), rgb(146, 218, 58), rgb(186, 238, 90) }
+local pinkLeaves = { rgb(236, 100, 176), rgb(252, 142, 204), rgb(255, 190, 226) }
+local lilac = { rgb(206, 170, 226), rgb(228, 200, 240), rgb(250, 232, 255) }
+local violetLeaves = { rgb(112, 52, 214), rgb(146, 80, 240), rgb(188, 128, 255) }
+local goldLeaves = { rgb(206, 150, 40), rgb(234, 184, 64), rgb(255, 222, 120) }
+local fireLeaves = { rgb(206, 52, 18), rgb(240, 90, 24), rgb(255, 150, 44) }
+local oak, birch = rgb(112, 70, 42), rgb(228, 230, 238)
+
+Scenery.Biomes = {
+	Meadow = {
+		Cap = { rgb(78, 206, 44), rgb(94, 222, 54) }, Rock = { rgb(142, 82, 46), rgb(116, 66, 40) },
+		Floor = { rgb(70, 194, 40), rgb(88, 214, 50) }, Water = { rgb(40, 168, 246), rgb(66, 190, 255) },
+		Bricks = false, Door = rgb(176, 180, 190), Vine = rgb(40, 150, 40),
+		Trees = { tree(oak, green), tree(birch, lime), pine(rgb(34, 110, 170), false), pine(rgb(30, 130, 84), false), tree(oak, green) },
+		Small = { mushroom(rgb(226, 42, 42), WHITE, false), log :: any, bush(green, rgb(255, 90, 110)), flowers({ WHITE, rgb(255, 220, 80), rgb(120, 150, 255) }), rocks(rgb(140, 146, 160)) },
+	},
+	Sakura = {
+		Cap = { rgb(70, 186, 48), rgb(86, 204, 58) }, Rock = { rgb(146, 72, 44), rgb(118, 58, 40) },
+		Floor = { rgb(244, 130, 186), rgb(255, 168, 210) }, Water = { rgb(250, 128, 190), rgb(255, 160, 210) },
+		Bricks = false, Door = rgb(190, 192, 204), Vine = rgb(240, 130, 210),
+		Trees = { tree(oak, pinkLeaves), tree(oak, lilac), tree(oak, pinkLeaves), bamboo :: any, skyLantern :: any },
+		Small = { bamboo :: any, bush(pinkLeaves, WHITE), flowers({ rgb(255, 120, 190), WHITE }), tree(oak, lilac) },
+	},
+	Snow = {
+		Cap = { rgb(236, 246, 255), rgb(214, 232, 252) }, Rock = { rgb(58, 82, 150), rgb(44, 64, 126) },
+		Floor = { rgb(196, 222, 250), rgb(224, 240, 255) }, Water = { rgb(110, 214, 255), rgb(150, 230, 255) },
+		Bricks = true, Door = rgb(110, 214, 255),
+		Trees = { pine(rgb(40, 122, 112), true), pine(rgb(44, 104, 178), false), pine(rgb(40, 122, 112), true), crystals({ rgb(90, 200, 255), rgb(150, 230, 255) }, 4) },
+		Small = { rocks(rgb(205, 225, 245)), crystals({ rgb(90, 200, 255), rgb(150, 230, 255) }, 3), pine(rgb(40, 122, 112), true) },
+	},
+	Volcano = {
+		Cap = { rgb(120, 34, 28), rgb(98, 28, 28) }, Rock = { rgb(76, 28, 30), rgb(56, 22, 28) },
+		Floor = { rgb(74, 26, 26), rgb(96, 34, 30) }, Water = { rgb(70, 18, 18), rgb(92, 26, 20) },
+		Bricks = true, Door = rgb(232, 112, 44),
+		Trees = { tree(rgb(60, 30, 30), fireLeaves), crystals({ rgb(255, 96, 24), rgb(90, 30, 44), rgb(255, 150, 40) }, 5), tree(rgb(60, 30, 30), fireLeaves) },
+		Small = { crystals({ rgb(255, 96, 24), rgb(255, 150, 40) }, 3), rocks(rgb(60, 34, 40)), crystals({ rgb(110, 40, 60), rgb(255, 80, 30) }, 3) },
+	},
+	Crystal = {
+		Cap = { rgb(62, 120, 246), rgb(88, 90, 240) }, Rock = { rgb(64, 48, 156), rgb(50, 38, 126) },
+		Floor = { rgb(150, 104, 236), rgb(178, 134, 250) }, Water = { rgb(128, 92, 255), rgb(156, 122, 255) },
+		Bricks = true, Door = rgb(120, 200, 255), Vine = rgb(90, 220, 255),
+		Trees = { tree(rgb(80, 56, 110), violetLeaves), tree(oak, goldLeaves), crystals({ rgb(80, 215, 255), rgb(190, 110, 255), rgb(255, 130, 235) }, 5), jellyfish },
+		Small = { crystals({ rgb(80, 215, 255), rgb(255, 130, 235) }, 4), mushroom(rgb(170, 90, 255), rgb(130, 250, 255), true), bush(violetLeaves, rgb(255, 190, 90)) },
+	},
+	Cosmos = {
+		Cap = { rgb(98, 36, 214), rgb(122, 48, 236) }, Rock = { rgb(38, 22, 84), rgb(28, 16, 66) },
+		Floor = { rgb(44, 26, 150), rgb(58, 36, 184) }, Water = { rgb(40, 20, 160), rgb(56, 32, 200) },
+		Bricks = true, Door = GOLD, Vine = rgb(255, 80, 210),
+		Trees = { crystals({ rgb(190, 70, 255), rgb(255, 90, 220), rgb(80, 220, 255) }, 5), tree(rgb(50, 30, 90), violetLeaves), jellyfish, tree(rgb(50, 30, 90), { rgb(200, 50, 190), rgb(232, 80, 214), rgb(255, 140, 236) }) },
+		Small = { crystals({ rgb(255, 90, 220), rgb(80, 220, 255) }, 4), mushroom(rgb(80, 230, 255), WHITE, true), crystals({ rgb(190, 70, 255) }, 3) },
+	},
+}
+
+return Scenery
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="41">
         <Properties>
           <string name="Name">StoreService</string>
           <string name="Source"><![CDATA[--!strict
@@ -4205,26 +4657,97 @@ return StoreService
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="40">
+  <Item class="SoundService" referent="42">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="41">
+  <Item class="StarterPlayer" referent="43">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <float name="CharacterWalkSpeed">26</float>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="42">
+    <Item class="StarterPlayerScripts" referent="44">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="43">
+      <Item class="Folder" referent="45">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="44">
+        <Item class="ModuleScript" referent="46">
+          <Properties>
+            <string name="Name">Ambience</string>
+            <string name="Source"><![CDATA[--!strict
+-- Stimmung der Map (nur lokal): drehende Bauteile und Nachthimmel in den hinteren Welten.
+local CollectionService = game:GetService("CollectionService")
+local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Ambience = {}
+
+local RANGE = 330 -- weiter weg wird nichts bewegt
+local NIGHT_FROM, NIGHT_TO = 185, 260 -- Z-Bereich, in dem es dunkel wird
+local DAY_CLOCK, NIGHT_CLOCK = 14, 23.5
+local DAY_AMBIENT, NIGHT_AMBIENT = Color3.fromRGB(140, 143, 166), Color3.fromRGB(128, 96, 190)
+
+type Spinner = { Model: Model, Home: CFrame, Axis: string, Speed: number, Bob: number, Phase: number }
+local spinners: { [Instance]: Spinner } = {}
+
+local function add(instance: Instance)
+	task.wait(0.1) -- Modelle kommen in Teilen an
+	local model = instance :: Model
+	if model.Parent and model.PrimaryPart then
+		spinners[instance] = {
+			Model = model, Home = model:GetPivot(), Phase = math.random() * 6,
+			Axis = model:GetAttribute("Axis") :: string? or "Y",
+			Speed = model:GetAttribute("Speed") :: number? or 0,
+			Bob = model:GetAttribute("Bob") :: number? or 0,
+		}
+	end
+end
+
+function Ambience.Start()
+	CollectionService:GetInstanceAddedSignal("MapSpin"):Connect(add)
+	CollectionService:GetInstanceRemovedSignal("MapSpin"):Connect(function(instance)
+		spinners[instance] = nil
+	end)
+	for _, instance in CollectionService:GetTagged("MapSpin") do
+		task.spawn(add, instance)
+	end
+
+	local night, elapsed = 0, 0
+	RunService.RenderStepped:Connect(function(delta: number?)
+		elapsed += delta or 1 / 60
+		if elapsed < 1 / 30 then
+			return -- 30 Bilder pro Sekunde reichen hier
+		end
+		elapsed = 0
+		local eye = (Workspace.CurrentCamera :: Camera).CFrame.Position
+		local time = os.clock()
+		for _, spinner in spinners do
+			if (spinner.Home.Position - eye).Magnitude < RANGE then
+				local angle = time * spinner.Speed * math.pi * 2
+				local turn = if spinner.Axis == "Z" then CFrame.Angles(0, 0, angle) else CFrame.Angles(0, angle, 0)
+				spinner.Model:PivotTo(CFrame.new(0, math.sin(time + spinner.Phase) * spinner.Bob, 0) * spinner.Home * turn)
+			end
+		end
+		local goal = math.clamp((eye.Z - NIGHT_FROM) / (NIGHT_TO - NIGHT_FROM), 0, 1)
+		if math.abs(goal - night) > 0.001 then
+			night += (goal - night) * 0.12
+			Lighting.ClockTime = DAY_CLOCK + (NIGHT_CLOCK - DAY_CLOCK) * night
+			Lighting.OutdoorAmbient = DAY_AMBIENT:Lerp(NIGHT_AMBIENT, night)
+		end
+	end)
+end
+
+return Ambience
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="47">
           <Properties>
             <string name="Name">CastVisuals</string>
             <string name="Source"><![CDATA[--!strict
@@ -4437,7 +4960,7 @@ return CastVisuals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="45">
+        <Item class="ModuleScript" referent="48">
           <Properties>
             <string name="Name">FishingController</string>
             <string name="Source"><![CDATA[--!strict
@@ -4615,7 +5138,7 @@ return FishingController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="46">
+        <Item class="LocalScript" referent="49">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -4634,6 +5157,7 @@ local Panels = require(Client.UI.Panels)
 local Reveal = require(Client.UI.Reveal)
 local FishingController = require(Client.FishingController)
 local WorldAnimator = require(Client.WorldAnimator)
+local Ambience = require(Client.Ambience)
 
 State.Start() -- wartet, bis der Server den Spielstand geladen hat
 
@@ -4641,6 +5165,7 @@ Hud.Start(Panels.Open, FishingController.Action)
 Panels.Start()
 Reveal.Start()
 WorldAnimator.Start()
+Ambience.Start()
 FishingController.Start()
 
 Net.Events.Notify.OnClientEvent:Connect(Hud.Toast)
@@ -4671,7 +5196,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="47">
+        <Item class="ModuleScript" referent="50">
           <Properties>
             <string name="Name">Sfx</string>
             <string name="Source"><![CDATA[--!strict
@@ -4702,7 +5227,7 @@ return Sfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="48">
+        <Item class="ModuleScript" referent="51">
           <Properties>
             <string name="Name">State</string>
             <string name="Source"><![CDATA[--!strict
@@ -4763,11 +5288,11 @@ return State
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="49">
+        <Item class="Folder" referent="52">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="50">
+          <Item class="ModuleScript" referent="53">
             <Properties>
               <string name="Name">Hud</string>
               <string name="Source"><![CDATA[--!strict
@@ -5059,7 +5584,7 @@ return Hud
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="51">
+          <Item class="ModuleScript" referent="54">
             <Properties>
               <string name="Name">Panels</string>
               <string name="Source"><![CDATA[--!strict
@@ -5746,7 +6271,7 @@ return Panels
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="52">
+          <Item class="ModuleScript" referent="55">
             <Properties>
               <string name="Name">PowerBar</string>
               <string name="Source"><![CDATA[--!strict
@@ -5871,7 +6396,7 @@ return PowerBar
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="53">
+          <Item class="ModuleScript" referent="56">
             <Properties>
               <string name="Name">Reveal</string>
               <string name="Source"><![CDATA[--!strict
@@ -6111,7 +6636,7 @@ return Reveal
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="54">
+          <Item class="ModuleScript" referent="57">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--!strict
@@ -6320,7 +6845,7 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="55">
+          <Item class="ModuleScript" referent="58">
             <Properties>
               <string name="Name">Thumb</string>
               <string name="Source"><![CDATA[--!strict
@@ -6411,7 +6936,7 @@ return Thumb
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="56">
+        <Item class="ModuleScript" referent="59">
           <Properties>
             <string name="Name">WorldAnimator</string>
             <string name="Source"><![CDATA[--!strict
@@ -6584,7 +7109,7 @@ return WorldAnimator
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="57">
+  <Item class="Workspace" referent="60">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="FallenPartsDestroyHeight">-45</float>
