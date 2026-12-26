@@ -438,26 +438,35 @@ function PenService.Hatch(profile: Profile, uid: any): (boolean, any?)
 	return true, petId
 end
 
--- x und z: gewünschte Stelle vom Eingang aus gemessen; ohne Angabe der nächste freie Platz.
--- Mit Stelle lässt sich auch ein Pet umsetzen, das schon im Gehege ist.
-local function placePet(profile: Profile, uid: any, x: any, z: any): (boolean, any?)
+-- Stelle direkt vor dem Spieler, falls er in seinem eigenen Gehege steht
+local function spotInFront(profile: Profile, petId: string): { number }?
+	local plot = plots[profile]
+	local character = profile.Player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not plot or not root then
+		return nil
+	end
+	local level = profile.Data.PenLevel
+	local size = Config.Pen[level].Size
+	local here = Config.Map.PlotCFrame(plot.Index):ToObjectSpace(root.CFrame)
+	if math.abs(here.Position.X) > size / 2 or here.Position.Z < 0 or here.Position.Z > size then
+		return nil
+	end
+	local ahead = here * CFrame.new(0, 0, -5)
+	local spot = PetPath.Nearest(level, ahead.Position.X, ahead.Position.Z, PetPath.Radius(petId))
+	return { math.round(spot.X * 100) / 100, math.round(spot.Z * 100) / 100 }
+end
+
+local function placePet(profile: Profile, uid: any): (boolean, any?)
 	local pet = type(uid) == "string" and profile.Data.Pets[uid]
-	local chosen = x ~= nil or z ~= nil
-	if not pet or (pet.Slot and not chosen) then
+	if not pet or pet.Slot then
 		return false, "Dieses Pet kann nicht platziert werden"
 	end
-	if chosen then
-		-- x ~= x fängt NaN ab
-		if type(x) ~= "number" or type(z) ~= "number" or x ~= x or z ~= z or not PetPath.Free(profile.Data.PenLevel, x, z, PetPath.Radius(pet.Id)) then
-			return false, "Hier steht etwas im Weg"
-		end
-	end
-	local slot = pet.Slot or freeIndex(profile.Data.Pets, "Slot", Config.Pen[profile.Data.PenLevel].Slots)
+	local slot = freeIndex(profile.Data.Pets, "Slot", Config.Pen[profile.Data.PenLevel].Slots)
 	if not slot then
-		return false, "Dein Gehege ist voll"
+		return false, "Gehege voll! Packe zuerst ein Pet ein."
 	end
-	pet.Slot = slot
-	pet.Spot = if chosen then { math.round(x * 100) / 100, math.round(z * 100) / 100 } else nil
+	pet.Slot, pet.Spot = slot, spotInFront(profile, pet.Id)
 	DataService.Mark(profile, "Pets")
 	render(profile)
 	return true, slot

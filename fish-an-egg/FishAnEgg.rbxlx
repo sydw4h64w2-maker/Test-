@@ -11053,26 +11053,35 @@ function PenService.Hatch(profile: Profile, uid: any): (boolean, any?)
 	return true, petId
 end
 
--- x und z: gewünschte Stelle vom Eingang aus gemessen; ohne Angabe der nächste freie Platz.
--- Mit Stelle lässt sich auch ein Pet umsetzen, das schon im Gehege ist.
-local function placePet(profile: Profile, uid: any, x: any, z: any): (boolean, any?)
+-- Stelle direkt vor dem Spieler, falls er in seinem eigenen Gehege steht
+local function spotInFront(profile: Profile, petId: string): { number }?
+	local plot = plots[profile]
+	local character = profile.Player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not plot or not root then
+		return nil
+	end
+	local level = profile.Data.PenLevel
+	local size = Config.Pen[level].Size
+	local here = Config.Map.PlotCFrame(plot.Index):ToObjectSpace(root.CFrame)
+	if math.abs(here.Position.X) > size / 2 or here.Position.Z < 0 or here.Position.Z > size then
+		return nil
+	end
+	local ahead = here * CFrame.new(0, 0, -5)
+	local spot = PetPath.Nearest(level, ahead.Position.X, ahead.Position.Z, PetPath.Radius(petId))
+	return { math.round(spot.X * 100) / 100, math.round(spot.Z * 100) / 100 }
+end
+
+local function placePet(profile: Profile, uid: any): (boolean, any?)
 	local pet = type(uid) == "string" and profile.Data.Pets[uid]
-	local chosen = x ~= nil or z ~= nil
-	if not pet or (pet.Slot and not chosen) then
+	if not pet or pet.Slot then
 		return false, "Dieses Pet kann nicht platziert werden"
 	end
-	if chosen then
-		-- x ~= x fängt NaN ab
-		if type(x) ~= "number" or type(z) ~= "number" or x ~= x or z ~= z or not PetPath.Free(profile.Data.PenLevel, x, z, PetPath.Radius(pet.Id)) then
-			return false, "Hier steht etwas im Weg"
-		end
-	end
-	local slot = pet.Slot or freeIndex(profile.Data.Pets, "Slot", Config.Pen[profile.Data.PenLevel].Slots)
+	local slot = freeIndex(profile.Data.Pets, "Slot", Config.Pen[profile.Data.PenLevel].Slots)
 	if not slot then
-		return false, "Dein Gehege ist voll"
+		return false, "Gehege voll! Packe zuerst ein Pet ein."
 	end
-	pet.Slot = slot
-	pet.Spot = if chosen then { math.round(x * 100) / 100, math.round(z * 100) / 100 } else nil
+	pet.Slot, pet.Spot = slot, spotInFront(profile, pet.Id)
 	DataService.Mark(profile, "Pets")
 	render(profile)
 	return true, slot
@@ -12867,7 +12876,6 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Net = require(ReplicatedStorage.Shared.Net)
 local CastVisuals = require(script.Parent.CastVisuals)
-local Placement = require(script.Parent.Placement)
 local Sfx = require(script.Parent.Sfx)
 local UI = script.Parent.UI
 local Hud = require(UI.Hud)
@@ -12892,7 +12900,7 @@ local function atShore(): boolean
 end
 
 local function blocked(): boolean
-	return Reveal.Active or Placement.Active or Panels.IsOpen()
+	return Reveal.Active or Panels.IsOpen()
 end
 
 local function requestRound()
@@ -13048,7 +13056,6 @@ local Sfx = require(Client.Sfx)
 local Hud = require(Client.UI.Hud)
 local Panels = require(Client.UI.Panels)
 local Reveal = require(Client.UI.Reveal)
-local Placement = require(Client.Placement)
 local FishingController = require(Client.FishingController)
 local WorldAnimator = require(Client.WorldAnimator)
 local Ambience = require(Client.Ambience)
@@ -13058,7 +13065,6 @@ State.Start() -- wartet, bis der Server den Spielstand geladen hat
 Hud.Start(Panels.Open, FishingController.Action)
 Panels.Start()
 Reveal.Start()
-Placement.Init()
 WorldAnimator.Start()
 Ambience.Start()
 FishingController.Start()
@@ -13073,7 +13079,6 @@ end)
 
 Net.Events.PetHatched.OnClientEvent:Connect(function(result)
 	Panels.Close()
-	Placement.Cancel()
 	Reveal.Play(result)
 end)
 
@@ -13093,208 +13098,6 @@ end)
           </Properties>
         </Item>
         <Item class="ModuleScript" referent="70">
-          <Properties>
-            <string name="Name">Placement</string>
-            <string name="Source"><![CDATA[--!strict
--- Pet von Hand ins Gehege setzen: Blick von oben, das Pet folgt Maus oder Finger, Klick setzt es ab.
-local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
-local Workspace = game:GetService("Workspace")
-
-local Config = require(ReplicatedStorage.Shared.Config)
-local PetPath = require(ReplicatedStorage.Shared.PetPath)
-local PetBuilder = require(ReplicatedStorage.Shared.Builders.PetBuilder)
-local Sfx = require(script.Parent.Sfx)
-local State = require(script.Parent.State)
-local Hud = require(script.Parent.UI.Hud)
-local Theme = require(script.Parent.UI.Theme)
-
-local Placement = { Active = false }
-
-local GOOD, BAD = Color3.fromRGB(90, 235, 100), Color3.fromRGB(255, 70, 70)
-
-local gui: ScreenGui
-local title: TextLabel
-local hint: TextLabel
-local confirm: TextButton
-local ghost: Model?
-local ring: Part?
-local uid = ""
-local level, radius = 1, 2
-local origin = CFrame.identity
-local spot = Vector3.zero -- Stelle unter dem Zeiger, vom Eingang aus gemessen
-local busy = false
-
-local function ownPlot(): number?
-	local folder = Workspace:FindFirstChild("Plots")
-	for _, plot in if folder then folder:GetChildren() else {} do
-		if plot:GetAttribute("OwnerId") == Players.LocalPlayer.UserId then
-			return plot:GetAttribute("Index") :: number?
-		end
-	end
-	return nil
-end
-
-local function valid(): boolean
-	return PetPath.Free(level, spot.X, spot.Z, radius)
-end
-
-local function point(position: Vector3)
-	local ray = (Workspace.CurrentCamera :: Camera):ScreenPointToRay(position.X, position.Y)
-	if ray.Direction.Y < -0.01 then
-		local hit = ray.Origin + ray.Direction * ((PetPath.Floor - ray.Origin.Y) / ray.Direction.Y)
-		spot = origin:PointToObjectSpace(hit) * Vector3.new(1, 0, 1)
-	end
-end
-
-local function update()
-	if not Placement.Active or not ghost or not ring then
-		return
-	end
-	local camera = Workspace.CurrentCamera :: Camera
-	local size, view = Config.Pen[level].Size, camera.ViewportSize
-	local height = size * 0.95 * math.max(1, 1.3 * view.Y / math.max(view.X, 1))
-	camera.CameraType = Enum.CameraType.Scriptable
-	camera.CFrame = CFrame.lookAt((origin * CFrame.new(0, height, size * 0.12)).Position, (origin * CFrame.new(0, 0, size * 0.48)).Position)
-	local bob = 0.5 + math.sin(os.clock() * 5) * 0.25
-	ghost:PivotTo(origin * CFrame.new(spot.X, PetPath.Floor + bob, spot.Z))
-	ring.CFrame = origin * CFrame.new(spot.X, PetPath.Floor + 0.1, spot.Z) * CFrame.Angles(0, 0, math.pi / 2)
-	local ok = valid()
-	ring.Color = if ok then GOOD else BAD
-	hint.Text = if ok then "Klicke oder tippe auf eine Stelle" else "Hier steht etwas im Weg"
-	hint.TextColor3 = if ok then Theme.White else BAD
-end
-
-function Placement.Cancel()
-	if not Placement.Active then
-		return
-	end
-	Placement.Active = false
-	gui.Enabled = false
-	if ghost then
-		ghost:Destroy()
-	end
-	if ring then
-		ring:Destroy()
-	end
-	ghost, ring = nil, nil
-	;(Workspace.CurrentCamera :: Camera).CameraType = Enum.CameraType.Custom
-	Hud.SetVisible(true)
-end
-
-function Placement.Confirm()
-	if not Placement.Active or busy then
-		return
-	end
-	if not valid() then
-		Sfx.Play("Error")
-		return
-	end
-	busy = true
-	local pet = State.Data.Pets[uid]
-	local ok = Hud.Call("PlacePet", uid, spot.X, spot.Z)
-	busy = false
-	if ok then
-		Placement.Cancel()
-		if pet then
-			Hud.Toast(`🐾 {Config.Pets[pet.Id].Name} läuft jetzt frei herum!`, "Success")
-		end
-	end
-end
-
-function Placement.Start(petUid: string)
-	local pet, plot = State.Data.Pets[petUid], ownPlot()
-	if Placement.Active or not pet then
-		return
-	end
-	if not plot then
-		Hud.Toast("Du hast auf diesem Server kein Gehege", "Error")
-		return
-	end
-	level = State.Data.PenLevel
-	if not pet.Slot then
-		local used = 0
-		for _, other in State.Data.Pets do
-			used += if other.Slot then 1 else 0
-		end
-		if used >= Config.Pen[level].Slots then
-			Hud.Toast("Dein Gehege ist voll", "Error")
-			return
-		end
-	end
-	uid, radius, origin = petUid, PetPath.Radius(pet.Id), Config.Map.PlotCFrame(plot)
-	spot = PetPath.Nearest(level, 0, Config.Pen[level].Size * 0.45, radius)
-	title.Text = `Wohin mit {Config.Pets[pet.Id].Name}?`
-
-	local model = PetBuilder.Build(pet.Id)
-	model.Name = "PlacementGhost"
-	model.Parent = Workspace
-	local disc = Instance.new("Part")
-	disc.Name = "PlacementRing"
-	disc.Shape = Enum.PartType.Cylinder
-	disc.Size = Vector3.new(0.16, radius * 2.4, radius * 2.4)
-	disc.Material = Enum.Material.Neon
-	disc.Transparency = 0.35
-	disc.Anchored = true
-	disc.CanCollide = false
-	disc.CanQuery = false
-	disc.Parent = Workspace
-	ghost, ring = model, disc
-	Hud.SetVisible(false)
-	gui.Enabled = true
-	confirm.Visible = UserInputService.TouchEnabled
-	Placement.Active = true
-	update()
-end
-
-function Placement.Init()
-	gui = Theme.New("ScreenGui", {
-		Name = "Placement", ResetOnSpawn = false, DisplayOrder = 4, Enabled = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
-	})
-	local top = Theme.New("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 14), Size = UDim2.fromOffset(560, 90), BackgroundTransparency = 1, Parent = gui,
-	})
-	Theme.AutoScale(top)
-	title = Theme.Text({ Text = "", Size = UDim2.new(1, 0, 0, 46), Outline = 4, Parent = top })
-	hint = Theme.Text({ Text = "", Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 52), Parent = top })
-	local bottom = Theme.New("Frame", {
-		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -18), Size = UDim2.fromOffset(440, 62), BackgroundTransparency = 1, Parent = gui,
-	}, {
-		Theme.New("UIListLayout", {
-			FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 16),
-			HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
-	})
-	Theme.AutoScale(bottom)
-	Theme.Button({ Text = "Abbrechen", Color = Theme.Red, Size = UDim2.fromOffset(200, 58), LayoutOrder = 1, OnClick = Placement.Cancel, Parent = bottom })
-	confirm = Theme.Button({ Text = "Hier hin!", Color = Theme.Green, Size = UDim2.fromOffset(200, 58), LayoutOrder = 2, OnClick = Placement.Confirm, Parent = bottom })
-
-	local function moved(input: InputObject, processed: boolean)
-		local kind = input.UserInputType
-		if Placement.Active and not busy and not processed and (kind == Enum.UserInputType.MouseMovement or kind == Enum.UserInputType.Touch) then
-			point(input.Position)
-		end
-	end
-	UserInputService.InputChanged:Connect(moved)
-	UserInputService.InputBegan:Connect(function(input, processed)
-		moved(input, processed)
-		-- mit der Maus setzt der Klick sofort ab, mit dem Finger erst der Knopf
-		if Placement.Active and not busy and not processed and input.UserInputType == Enum.UserInputType.MouseButton1 then
-			point(input.Position)
-			Placement.Confirm()
-		end
-	end)
-	RunService.RenderStepped:Connect(update)
-end
-
-return Placement
-]]></string>
-          </Properties>
-        </Item>
-        <Item class="ModuleScript" referent="71">
           <Properties>
             <string name="Name">Sfx</string>
             <string name="Source"><![CDATA[--!strict
@@ -13325,7 +13128,7 @@ return Sfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="72">
+        <Item class="ModuleScript" referent="71">
           <Properties>
             <string name="Name">State</string>
             <string name="Source"><![CDATA[--!strict
@@ -13386,11 +13189,11 @@ return State
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="73">
+        <Item class="Folder" referent="72">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="74">
+          <Item class="ModuleScript" referent="73">
             <Properties>
               <string name="Name">Hud</string>
               <string name="Source"><![CDATA[--!strict
@@ -13682,7 +13485,7 @@ return Hud
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="75">
+          <Item class="ModuleScript" referent="74">
             <Properties>
               <string name="Name">Panels</string>
               <string name="Source"><![CDATA[--!strict
@@ -13695,7 +13498,6 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Hud = require(script.Parent.Hud)
-local Placement = require(script.Parent.Parent.Placement)
 local Sfx = require(script.Parent.Parent.Sfx)
 local State = require(script.Parent.Parent.State)
 local Theme = require(script.Parent.Theme)
@@ -13847,7 +13649,7 @@ end
 local function sortedPets(): { any }
 	return sorted(State.Data.Pets, function(a, b)
 		if (a.Item.Slot ~= nil) ~= (b.Item.Slot ~= nil) then
-			return a.Item.Slot ~= nil
+			return a.Item.Slot == nil -- noch nicht platzierte zuerst
 		end
 		local x, y = Config.Pets[a.Item.Id].Income, Config.Pets[b.Item.Id].Income
 		return if x ~= y then x > y else a.Uid < b.Uid
@@ -14023,28 +13825,24 @@ local function renderPets(parent: ScrollingFrame)
 		note(parent, 3, "Noch keine Pets. Lege ein Ei ins Nest und lass es schlüpfen!", 34)
 		return
 	end
-	local cards = grid(parent, 3, 138, 196)
+	note(parent, 3, "Steh in deinem Gehege, dann landet das Pet direkt vor dir.")
+	local best = Theme.New("Frame", { Size = UDim2.new(1, -16, 0, 50), BackgroundTransparency = 1, LayoutOrder = 4, Parent = parent })
+	button(best, "⭐ Beste Pets platzieren", Theme.Purple, UDim2.new(0.5, 0, 1, -4), UDim2.fromScale(0.25, 0), function()
+		Hud.Call("PlaceBestPets")
+	end)
+	local cards = grid(parent, 5, 138, 196)
 	for index, entry in pets do
 		if index > MAX_CARDS then
-			note(parent, 4, `... und {#pets - MAX_CARDS} weitere`)
+			note(parent, 6, `... und {#pets - MAX_CARDS} weitere`)
 			break
 		end
 		local pet = Config.Pets[entry.Item.Id]
 		local frame = card(cards, "Pet", entry.Item.Id, pet.Name, pet.Rarity, index)
 		Theme.Text({ Text = Format.Money(pet.Income) .. "/s", Size = UDim2.new(1, -10, 0, 20), Position = UDim2.fromOffset(5, 122), TextColor3 = Theme.Money, Outline = 2, Parent = frame })
 		local placed = entry.Item.Slot ~= nil
-		local function place()
-			Panels.Close()
-			Placement.Start(entry.Uid)
-		end
-		if placed then
-			button(frame, "📍", Theme.Blue, UDim2.fromOffset(38, 38), UDim2.new(0, 8, 1, -46), place) -- an eine andere Stelle setzen
-			button(frame, "Einpacken", Theme.Orange, UDim2.new(1, -58, 0, 38), UDim2.new(0, 50, 1, -46), function()
-				Hud.Call("StorePet", entry.Uid)
-			end)
-		else
-			button(frame, "Platzieren", Theme.Green, UDim2.new(1, -16, 0, 38), UDim2.new(0, 8, 1, -46), place)
-		end
+		button(frame, if placed then "Einpacken" else "Platzieren", if placed then Theme.Orange else Theme.Green, UDim2.new(1, -16, 0, 38), UDim2.new(0, 8, 1, -46), function()
+			Hud.Call(if placed then "StorePet" else "PlacePet", entry.Uid)
+		end)
 	end
 end
 
@@ -14385,7 +14183,7 @@ return Panels
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="76">
+          <Item class="ModuleScript" referent="75">
             <Properties>
               <string name="Name">PowerBar</string>
               <string name="Source"><![CDATA[--!strict
@@ -14510,7 +14308,7 @@ return PowerBar
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="77">
+          <Item class="ModuleScript" referent="76">
             <Properties>
               <string name="Name">Reveal</string>
               <string name="Source"><![CDATA[--!strict
@@ -14750,7 +14548,7 @@ return Reveal
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="78">
+          <Item class="ModuleScript" referent="77">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--!strict
@@ -14959,7 +14757,7 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="79">
+          <Item class="ModuleScript" referent="78">
             <Properties>
               <string name="Name">Thumb</string>
               <string name="Source"><![CDATA[--!strict
@@ -15054,7 +14852,7 @@ return Thumb
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="80">
+        <Item class="ModuleScript" referent="79">
           <Properties>
             <string name="Name">WorldAnimator</string>
             <string name="Source"><![CDATA[--!strict
@@ -15326,7 +15124,7 @@ return WorldAnimator
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="81">
+  <Item class="Workspace" referent="80">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="FallenPartsDestroyHeight">-45</float>

@@ -8,7 +8,6 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Hud = require(script.Parent.Hud)
-local Placement = require(script.Parent.Parent.Placement)
 local Sfx = require(script.Parent.Parent.Sfx)
 local State = require(script.Parent.Parent.State)
 local Theme = require(script.Parent.Theme)
@@ -160,7 +159,7 @@ end
 local function sortedPets(): { any }
 	return sorted(State.Data.Pets, function(a, b)
 		if (a.Item.Slot ~= nil) ~= (b.Item.Slot ~= nil) then
-			return a.Item.Slot ~= nil
+			return a.Item.Slot == nil -- noch nicht platzierte zuerst
 		end
 		local x, y = Config.Pets[a.Item.Id].Income, Config.Pets[b.Item.Id].Income
 		return if x ~= y then x > y else a.Uid < b.Uid
@@ -336,28 +335,24 @@ local function renderPets(parent: ScrollingFrame)
 		note(parent, 3, "Noch keine Pets. Lege ein Ei ins Nest und lass es schlüpfen!", 34)
 		return
 	end
-	local cards = grid(parent, 3, 138, 196)
+	note(parent, 3, "Steh in deinem Gehege, dann landet das Pet direkt vor dir.")
+	local best = Theme.New("Frame", { Size = UDim2.new(1, -16, 0, 50), BackgroundTransparency = 1, LayoutOrder = 4, Parent = parent })
+	button(best, "⭐ Beste Pets platzieren", Theme.Purple, UDim2.new(0.5, 0, 1, -4), UDim2.fromScale(0.25, 0), function()
+		Hud.Call("PlaceBestPets")
+	end)
+	local cards = grid(parent, 5, 138, 196)
 	for index, entry in pets do
 		if index > MAX_CARDS then
-			note(parent, 4, `... und {#pets - MAX_CARDS} weitere`)
+			note(parent, 6, `... und {#pets - MAX_CARDS} weitere`)
 			break
 		end
 		local pet = Config.Pets[entry.Item.Id]
 		local frame = card(cards, "Pet", entry.Item.Id, pet.Name, pet.Rarity, index)
 		Theme.Text({ Text = Format.Money(pet.Income) .. "/s", Size = UDim2.new(1, -10, 0, 20), Position = UDim2.fromOffset(5, 122), TextColor3 = Theme.Money, Outline = 2, Parent = frame })
 		local placed = entry.Item.Slot ~= nil
-		local function place()
-			Panels.Close()
-			Placement.Start(entry.Uid)
-		end
-		if placed then
-			button(frame, "📍", Theme.Blue, UDim2.fromOffset(38, 38), UDim2.new(0, 8, 1, -46), place) -- an eine andere Stelle setzen
-			button(frame, "Einpacken", Theme.Orange, UDim2.new(1, -58, 0, 38), UDim2.new(0, 50, 1, -46), function()
-				Hud.Call("StorePet", entry.Uid)
-			end)
-		else
-			button(frame, "Platzieren", Theme.Green, UDim2.new(1, -16, 0, 38), UDim2.new(0, 8, 1, -46), place)
-		end
+		button(frame, if placed then "Einpacken" else "Platzieren", if placed then Theme.Orange else Theme.Green, UDim2.new(1, -16, 0, 38), UDim2.new(0, 8, 1, -46), function()
+			Hud.Call(if placed then "StorePet" else "PlacePet", entry.Uid)
+		end)
 	end
 end
 

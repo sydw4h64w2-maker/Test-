@@ -59,9 +59,8 @@ roblox.implementMethod("Folder", "GetServerTimeNow", function() return serverNow
 -- Startet einen kompletten Server mit eigenem Workspace; `database` ist gemeinsam
 local function boot(player)
 	local added, removing = Harness.signal(), Harness.signal()
-	local world = roblox.Instance.new("Folder")
 	local h = Harness.new({
-		Workspace = world,
+		Workspace = roblox.Instance.new("Folder"),
 		DataStoreService = { GetDataStore = function() return dataStore end },
 		HttpService = { GenerateGUID = function() return "guid" .. math.random() end },
 		RunService = { IsStudio = function() return false end, IsServer = function() return true end },
@@ -81,7 +80,7 @@ local function boot(player)
 	end
 	data.Start()
 	return {
-		World = world, Data = data, Config = h.Require(h.Shared.Config), Events = events, Added = added, Removing = removing,
+		PetPath = h.Require(h.Shared.PetPath), Data = data, Config = h.Require(h.Shared.Config), Events = events, Added = added, Removing = removing,
 		Market = h.Env.game:GetService("MarketplaceService"),
 		Call = function(name, ...) return clientNet.Functions[name]:InvokeServer(...) end,
 	}
@@ -489,31 +488,34 @@ test("Platziertes Pet ist unverkäuflich, eingepacktes nicht", function()
 	task.wait(0.1)
 	assert(game1.Call("PlacePet", uid))
 end)
-test("Pet frei platzieren, umsetzen und ungültige Stellen ablehnen", function()
+test("Pet landet vor dem Spieler im Gehege, sonst auf einem freien Platz", function()
 	local uid, pet = next(profile.Data.Pets)
-	local function model()
-		for _, item in game1.World:GetDescendants() do
-			if item:IsA("Model") and item:GetAttribute("PetId") then return item end
-		end
-	end
-	local function place(...)
+	local PetPath = game1.PetPath
+	local origin, radius = Config.Map.PlotCFrame(1), PetPath.Radius(pet.Id)
+	local function place(at)
+		root.CFrame = at
 		task.wait(0.12)
-		return (game1.Call("PlacePet", uid, ...))
+		if pet.Slot then
+			assert(game1.Call("StorePet", uid))
+			equal(pet.Spot, nil)
+		end
+		assert(game1.Call("PlacePet", uid))
+		equal((game1.Call("PlacePet", uid)), false, "doppelt platziert")
+		equal(pet.Slot, 1)
+		return pet.Spot
 	end
-	for _ = 1, 60 do -- erscheint erst nach der Schlupf-Animation
-		if model() then break end
-		task.wait(0.1)
+	local before = root.CFrame
+	equal(place(roblox.CFrame.new(0, 3, -5)), nil, "Platz am See gemerkt")
+	-- Blick ins Gehege (+Z), fünf Studs weiter
+	local spot = place(origin * roblox.CFrame.new(3, 3, 13) * roblox.CFrame.Angles(0, math.pi, 0))
+	near(spot[1], 3, 0.02)
+	near(spot[2], 18, 0.02)
+	-- vor Zaun und Eingang rutscht das Pet auf die nächste freie Stelle
+	for _, z in { 0.5, 35 } do
+		local moved = place(origin * roblox.CFrame.new(16, 3, z))
+		assert(PetPath.Free(1, moved[1], moved[2], radius), "Pet steckt fest")
 	end
-	equal(place(), false, "doppelt platziert")
-	assert(place(5.254, 15))
-	equal(pet.Spot[1], 5.25)
-	equal(pet.Spot[2], 15)
-	equal(pet.Slot, 1, "verbraucht einen zweiten Platz")
-	near(model():GetAttribute("X"), 5.25, 1e-4)
-	for _, bad in { { 0, 0 }, { 999, 15 }, { 0 / 0, 15 }, { 5, math.huge }, { "5", 15 }, { 5 }, { 17.5, 15 } } do
-		equal(place(bad[1], bad[2]), false, `Stelle {bad[1]}, {bad[2]} angenommen`)
-	end
-	equal(pet.Spot[1], 5.25, "Stelle trotz Ablehnung geändert")
+	root.CFrame = before
 end)
 test("Gehege-Ausbau", function()
 	assert(game1.Call("UpgradePen"))

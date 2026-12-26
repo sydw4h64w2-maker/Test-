@@ -43,7 +43,6 @@ windmill:SetAttribute("Axis", "Z")
 windmill:SetAttribute("Speed", 0.5)
 windmill.Parent = workspaceFolder
 local turned
-local inputBegan = Harness.signal()
 local petModel
 local h = Harness.new({
 	Lighting = lighting,
@@ -52,7 +51,7 @@ local h = Harness.new({
 	TweenService = tween,
 	RunService = { RenderStepped = frame, PreSimulation = frame },
 	SoundService = roblox.Instance.new("Folder"),
-	UserInputService = { InputBegan = inputBegan, InputChanged = Harness.signal(), TouchEnabled = true, TouchTapInWorld = Harness.signal() },
+	UserInputService = { InputBegan = Harness.signal(), TouchTapInWorld = Harness.signal() },
 	ProximityPromptService = { PromptTriggered = Harness.signal() },
 	MarketplaceService = {},
 	CollectionService = {
@@ -197,34 +196,19 @@ test("Pet läuft im Gehege herum", function()
 	end
 	assert(far > 5, `Pet bleibt stehen ({far})`)
 end)
-test("Pet von oben platzieren", function()
-	local Placement = h.Require(client.Placement)
-	local uid
-	for id, pet in data.Pets do uid = if pet.Slot == nil then id else uid end
+test("Ein Tipp auf Platzieren setzt das Pet sofort", function()
 	local sent
 	serverNet.Functions.PlacePet.OnServerInvoke = function(_, ...) sent = { ... } return true, 1 end
-	roblox.implementMethod("Camera", "ScreenPointToRay", function(self, x, y)
-		return { Origin = self.CFrame.Position, Direction = roblox.Vector3.new((x - 640) / 640, -1, (y - 360) / 640) }
-	end)
-	Placement.Start(uid)
-	assert(Placement.Active and gui.Placement.Enabled and not gui.Hud.Enabled, "Ansicht startet nicht")
-	assert(workspaceFolder:FindFirstChild("PlacementGhost"), "Pet fehlt am Zeiger")
-	frame:Fire(1 / 20)
-	snapshot("Placement")
-	local touch = roblox.Enum.UserInputType.Touch
-	inputBegan:Fire({ UserInputType = touch, Position = roblox.Vector3.new(640, 5000, 0) }, false)
-	Placement.Confirm()
-	assert(not sent, "ausserhalb des Geheges platziert")
-	inputBegan:Fire({ UserInputType = touch, Position = roblox.Vector3.new(390, 360, 0) }, false)
-	assert(not sent, "Antippen setzt schon ab")
-	Placement.Confirm()
-	assert(sent and sent[1] == uid, "nicht an den Server geschickt")
-	assert(h.Require(h.Shared.PetPath).Free(3, sent[2], sent[3], 1.6), "Stelle ist nicht frei")
-	assert(not Placement.Active and gui.Hud.Enabled and not workspaceFolder:FindFirstChild("PlacementGhost"), "Ansicht bleibt offen")
-	assert(camera.CameraType ~= roblox.Enum.CameraType.Scriptable, "Kamera hängt")
-	Placement.Start(uid)
-	Placement.Cancel()
-	assert(gui.Hud.Enabled and not gui.Placement.Enabled, "Abbrechen geht nicht")
+	Panels.Open("Rucksack")
+	for _, button in gui:GetDescendants() do
+		if button:IsA("TextButton") and button.Label.Text == "Platzieren" then
+			Harness.SignalOf(button, "Activated"):Fire()
+			break
+		end
+	end
+	assert(sent and data.Pets[sent[1]] and not data.Pets[sent[1]].Slot, "nicht an den Server geschickt")
+	assert(Panels.IsOpen(), "Rucksack schliesst sich")
+	Panels.Close()
 end)
 test("Power-Bar und Wurf-Anzeige", function()
 	local PowerBar = h.Require(client.UI.PowerBar)

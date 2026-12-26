@@ -10,7 +10,6 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Net = require(ReplicatedStorage.Shared.Net)
 local CastVisuals = require(script.Parent.CastVisuals)
-local Placement = require(script.Parent.Placement)
 local Sfx = require(script.Parent.Sfx)
 local UI = script.Parent.UI
 local Hud = require(UI.Hud)
@@ -35,7 +34,7 @@ local function atShore(): boolean
 end
 
 local function blocked(): boolean
-	return Reveal.Active or Placement.Active or Panels.IsOpen()
+	return Reveal.Active or Panels.IsOpen()
 end
 
 local function requestRound()
