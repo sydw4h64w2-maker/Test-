@@ -1,0 +1,59 @@
+# Fish an Egg
+
+Roblox-Simulator: Angel auswerfen, Eier fischen, ausbrüten, Pets sammeln, Gehege ausbauen.
+
+## Starten
+
+**Ohne Zusatzprogramme:** `FishAnEgg.rbxlx` in Roblox Studio öffnen und auf *Play* klicken.
+Die Insel wird beim Start per Skript gebaut, im Bearbeiten-Modus ist die Welt deshalb zunächst leer.
+
+**Mit Rojo:** `rojo serve` in diesem Ordner, in Studio über das Rojo-Plugin verbinden.
+Place-Datei neu erzeugen: `rojo build -o FishAnEgg.rbxlx`
+
+### Vor dem Veröffentlichen
+
+1. *File > Publish to Roblox*, danach *Game Settings > Security > Enable Studio Access to API Services*.
+   Ohne diesen Schalter speichert Studio nichts (steht dann auch im Output). Im veröffentlichten Spiel geht es immer.
+2. Maximale Spielerzahl auf **8** stellen, denn es gibt 8 Gehege.
+3. Robux-Artikel: IDs in `src/shared/Config/Store.luau` eintragen. Mit `Id = 0` steht dort „Bald verfügbar“.
+
+## Aufbau
+
+| Ordner | Inhalt |
+| --- | --- |
+| `src/shared/Config` | Alle Werte zum Balancen: Angeln, Eier, Pets, Zonen, Gehege, Belohnungen, Sounds, Map |
+| `src/shared/Formulas.luau` | Rechenlogik (Wurfweite, Chancen, Preise) |
+| `src/shared/Builders` | Voxel-Modelle für Pets, Eier und Angeln |
+| `src/server` | Spielstände, Angeln, Gehege, Geld, Belohnungen, Robux, Map |
+| `src/client` | UI, Power-Bar, Wurf- und Schlupf-Animation, Pet-Animationen |
+| `tests` | Automatische Tests ohne Studio |
+
+### Was der Server entscheidet
+
+Der Client meldet beim Klick nur einen Zeitstempel. Zeigerposition, Bewertung, Wurfweite, Zone, Ei und Pet
+berechnet der Server; Zeitstempel ausserhalb der Latenz werden begrenzt. Käufe, Verkauf und Belohnungen prüft er ebenso.
+Was sich nicht verhindern lässt: ein Bot, der wirklich im richtigen Moment klickt.
+
+Spielstände sind per Session-Lock geschützt, damit derselbe Stand nie auf zwei Servern gleichzeitig offen ist.
+Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem Stand zu spielen.
+
+## Anpassen
+
+- **Neues Pet:** Zeile in `Config/Pets.luau`, dann in einem Ei in `Config/Eggs.luau` eintragen.
+- **Chancen:** `OneIn = 5000` heisst „1 zu 5.000“; `Weight`-Einträge teilen sich den Rest.
+- **Neue Angel:** Eintrag in `Config/Rods.luau`; eigene Formen stehen in `Builders/RodBuilder.luau` unter `THEMES`.
+- **Map von Hand bearbeiten:** in Studio in der Command Bar
+  `require(game.ServerScriptService.Server.MapBuilder).Build()` ausführen, ändern, speichern.
+  Gibt es `workspace.Map`, wird sie nicht mehr neu erzeugt.
+- **Eigene Sounds:** `Config/Sounds.luau`, z. B. `rbxassetid://123`.
+- **Spielstände zurücksetzen:** `StoreName` in `Config/Game.luau` ändern.
+
+## Tests
+
+Benötigt [Lune](https://github.com/lune-org/lune) (0.10.x):
+
+```
+lune run tests/logic    # Formeln, Chancen, Balancing-Bot
+lune run tests/server   # Server-Ablauf inkl. Speichern, Lock, Käufe
+lune run tests/client   # jedes UI-Fenster und die Schlupf-Animation
+```

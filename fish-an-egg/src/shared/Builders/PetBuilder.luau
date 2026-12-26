@@ -22,9 +22,19 @@ local function rot(x: number, y: number, z: number): CFrame
 	return CFrame.Angles(deg(x), deg(y), deg(z))
 end
 
-local function eyes(v: V, x: number, y: number, z: number, size: number)
-	v:Pair(vec(size, size * 1.3, 0.12), vec(x, y, z), DARK)
-	v:Pair(vec(size * 0.45, size * 0.5, 0.06), vec(x - size * 0.15, y + size * 0.3, z - 0.07), WHITE)
+-- Grosse Augen: Lidrand, farbige Iris, zwei Glanzpunkte
+local function eyes(v: V, x: number, y: number, z: number, size: number, iris: Color3, neon: boolean)
+	v:Pair(vec(size * 1.2, size * 1.6, 0.1), vec(x, y, z + 0.02), DARK)
+	v:Pair(vec(size * 0.8, size * 0.62, 0.06), vec(x, y - size * 0.36, z - 0.05), iris, { Neon = neon })
+	v:Pair(vec(size * 0.5, size * 0.5, 0.06), vec(x - size * 0.18, y + size * 0.4, z - 0.06), WHITE)
+	v:Pair(vec(size * 0.22, size * 0.22, 0.06), vec(x + size * 0.28, y - size * 0.18, z - 0.08), WHITE)
+end
+
+-- Fellbüschel: schräg stehende kleine Voxel, gespiegelt
+local function tufts(v: V, points: { Vector3 }, color: Color3, size: number)
+	for index, point in points do
+		v:Pair(vec(size, size * 1.7, size), point, color, { Rotation = rot(18, 0, -22 - index % 2 * 14) })
+	end
 end
 
 local function wings(v: V, pivot: Vector3, reach: number, membrane: Color3, bone: Color3, tip: Color3, neon: boolean, feathered: boolean)
@@ -64,17 +74,27 @@ local function quad(v: V, pet: Pet, neon: boolean)
 	local bodyY = leg + 0.75
 
 	-- Rumpf
-	v:Box(vec(1.9, 1.5, 2.9), vec(0, bodyY, 0.1), p)
+	v:Soft(vec(2.0, 1.6, 3.0), vec(0, bodyY, 0.1), p, 0.2)
 	v:Box(vec(1.6, 0.2, 2.5), vec(0, bodyY + 0.8, 0.1), shade(p, -0.14))
 	v:Box(vec(1.5, 0.22, 2.4), vec(0, bodyY - 0.8, 0.1), s)
-	v:Box(vec(1.4, 1.15, 0.2), vec(0, bodyY - 0.12, -1.42), s)
+	v:Box(vec(1.4, 1.15, 0.2), vec(0, bodyY - 0.12, -1.44), s)
+	v:Box(vec(1.0, 0.4, 0.2), vec(0, bodyY - 0.5, -1.52), shade(s, 0.35))
+	v:Box(vec(0.6, 0.4, 0.2), vec(0, bodyY + 0.2, -1.52), shade(s, 0.35))
+	tufts(v, { vec(1.0, bodyY - 0.55, -0.5), vec(1.0, bodyY - 0.6, 0.2), vec(1.0, bodyY - 0.55, 0.9) }, shade(p, -0.16), 0.26)
+	for index = 0, 2 do
+		v:Box(vec(0.42, 0.24, 0.42), vec(0, bodyY + 0.9, -0.6 + index * 0.75), shade(p, -0.24), { Rotation = rot(0, 45, 0) })
+	end
 
 	-- Beine
 	for _, info in { { "LegFL", -0.62, -0.95 }, { "LegFR", 0.62, -0.95 }, { "LegBL", -0.62, 1.1 }, { "LegBR", 0.62, 1.1 } } :: { { any } } do
 		local name, x, z = info[1], info[2], info[3]
 		v:Group(name, vec(x, leg, z))
 		v:Box(vec(0.58, leg - 0.2, 0.62), vec(x, 0.2 + (leg - 0.2) / 2, z), shade(p, -0.08))
-		v:Box(vec(0.68, 0.36, 0.8), vec(x, 0.18, z - 0.06), s)
+		v:Box(vec(0.7, 0.36, 0.82), vec(x, 0.18, z - 0.06), s)
+		v:Box(vec(0.66, 0.16, 0.7), vec(x, 0.46, z), shade(s, -0.15))
+		for _, toe in { -0.2, 0, 0.2 } do
+			v:Box(vec(0.13, 0.17, 0.1), vec(x + toe, 0.12, z - 0.48), shade(s, -0.4))
+		end
 	end
 	v:Group()
 
@@ -92,12 +112,18 @@ local function quad(v: V, pet: Pet, neon: boolean)
 		v:Box(vec(0.95, 1.6, 0.95), vec(0, bodyY + 0.8, -1.2), p, { Rotation = rot(-14, 0, 0) })
 	end
 	v:Group("Head", vec(0, headY - 0.5, headZ + 0.6))
-	v:Box(vec(1.9, 1.6, 1.55), vec(0, headY, headZ), p)
+	v:Soft(vec(2.1, 1.75, 1.7), vec(0, headY + 0.03, headZ), p, 0.2)
+	tufts(v, { vec(1.02, headY - 0.45, headZ + 0.1), vec(1.04, headY - 0.1, headZ + 0.35) }, s, 0.28)
+	v:Box(vec(0.3, 0.5, 0.3), vec(0, headY + 1.0, headZ - 0.35), shade(p, -0.2), { Rotation = rot(24, 0, 0) })
 	v:Box(vec(1.5, 0.2, 1.2), vec(0, headY + 0.86, headZ + 0.05), shade(p, -0.14))
 	v:Box(vec(1.0, 0.68, 0.6), vec(0, headY - 0.36, headZ - 0.98), s)
-	v:Box(vec(0.36, 0.24, 0.16), vec(0, headY - 0.12, headZ - 1.3), DARK)
+	v:Box(vec(0.38, 0.24, 0.16), vec(0, headY - 0.1, headZ - 1.3), DARK)
+	v:Box(vec(0.12, 0.08, 0.05), vec(-0.08, headY - 0.05, headZ - 1.39), WHITE)
+	v:Box(vec(0.07, 0.2, 0.06), vec(0, headY - 0.33, headZ - 1.29), DARK)
+	v:Pair(vec(0.28, 0.08, 0.06), vec(0.16, headY - 0.46, headZ - 1.29), DARK)
+	v:Pair(vec(0.36, 0.2, 0.08), vec(0.76, headY - 0.2, headZ - 0.86), Color3.fromRGB(255, 150, 160):Lerp(p, 0.35))
 	v:Pair(vec(0.42, 0.5, 0.16), vec(0.8, headY - 0.38, headZ - 0.76), s)
-	eyes(v, 0.56, headY + 0.2, headZ - 0.8, 0.34)
+	eyes(v, 0.56, headY + 0.24, headZ - 0.87, 0.36, a, neon)
 
 	if f.Ears == "Long" then
 		v:Pair(vec(0.44, 1.7, 0.34), vec(0.45, headY + 1.55, headZ + 0.1), p, { Rotation = rot(8, 0, -7) })
@@ -108,8 +134,8 @@ local function quad(v: V, pet: Pet, neon: boolean)
 		v:Pair(vec(0.3, 0.42, 0.08), vec(0.6, headY + 1.05, headZ - 0.12), if neon then s else a)
 	end
 	if f.Marks then
-		v:Box(vec(0.26, 0.5, 0.1), vec(0, headY + 0.5, headZ - 0.8), a, { Neon = neon })
-		v:Pair(vec(0.34, 0.14, 0.1), vec(0.72, headY - 0.14, headZ - 0.82), a, { Neon = neon })
+		v:Box(vec(0.26, 0.5, 0.1), vec(0, headY + 0.52, headZ - 0.88), a, { Neon = neon })
+		v:Pair(vec(0.34, 0.14, 0.1), vec(0.74, headY + 0.66, headZ - 0.88), a, { Neon = neon })
 	end
 	if f.Horns then
 		v:Pair(vec(0.34, 0.8, 0.34), vec(0.5, headY + 1.3, headZ - 0.35), DARK, { Rotation = rot(20, 0, -18) })
@@ -156,7 +182,7 @@ local function quad(v: V, pet: Pet, neon: boolean)
 	end
 	if f.Marks then
 		for _, z in { -0.55, 0.2, 0.95 } do
-			v:Pair(vec(0.1, 0.72, 0.22), vec(0.97, bodyY + 0.15, z), a, { Neon = neon, Rotation = rot(20, 0, 0) })
+			v:Pair(vec(0.1, 0.72, 0.22), vec(1.02, bodyY + 0.15, z), a, { Neon = neon, Rotation = rot(20, 0, 0) })
 		end
 	end
 end
@@ -167,7 +193,9 @@ local function dragon(v: V, pet: Pet, neon: boolean)
 	local p, s, a = pet.Primary, pet.Secondary, pet.Accent
 	local dark = shade(p, -0.3)
 
-	v:Box(vec(2.3, 2.0, 3.3), vec(0, 2.35, 0.2), p)
+	v:Soft(vec(2.4, 2.1, 3.4), vec(0, 2.35, 0.2), p, 0.24)
+	v:Pair(vec(0.5, 1.1, 1.3), vec(1.12, 2.45, -0.75), shade(p, 0.12))
+	v:Pair(vec(0.12, 0.4, 0.4), vec(1.4, 2.7, -0.75), a, { Neon = neon, Rotation = rot(45, 0, 0) })
 	v:Box(vec(1.7, 0.3, 2.9), vec(0, 1.28, 0.2), s)
 	for index = 0, 3 do
 		v:Box(vec(1.5, 0.34, 0.2), vec(0, 1.55 + index * 0.4, -1.5), if index % 2 == 0 then s else shade(s, -0.12))
@@ -191,13 +219,21 @@ local function dragon(v: V, pet: Pet, neon: boolean)
 	-- Hals und Kopf
 	v:Box(vec(1.3, 1.5, 1.2), vec(0, 3.45, -1.45), p, { Rotation = rot(-25, 0, 0) })
 	v:Group("Head", vec(0, 3.9, -1.7))
-	v:Box(vec(1.8, 1.35, 1.7), vec(0, 4.45, -2.2), p)
+	v:Soft(vec(1.95, 1.5, 1.85), vec(0, 4.45, -2.2), p, 0.2)
+	v:Box(vec(0.7, 0.18, 1.0), vec(0, 5.24, -2.3), dark)
+	v:Box(vec(0.34, 0.34, 0.2), vec(0, 4.95, -3.12), a, { Neon = neon, Rotation = rot(0, 0, 45) })
+	for index = 0, 2 do
+		v:Pair(vec(0.12, 0.2, 0.12), vec(0.5, 4.02, -3.0 - index * 0.32), WHITE)
+		v:Box(vec(0.5 - index * 0.1, 0.3, 0.26), vec(0, 4.65, -3.05 - index * 0.34), if index % 2 == 0 then dark else p)
+	end
 	v:Box(vec(1.3, 0.55, 1.1), vec(0, 4.35, -3.5), p)
 	v:Box(vec(1.2, 0.3, 1.0), vec(0, 3.93, -3.35), s)
 	v:Pair(vec(0.18, 0.14, 0.2), vec(0.32, 4.68, -3.95), DARK)
 	v:Pair(vec(0.14, 0.24, 0.14), vec(0.48, 4.08, -3.95), WHITE)
-	v:Pair(vec(0.12, 0.42, 0.42), vec(0.92, 4.65, -2.65), a, { Neon = true })
-	v:Pair(vec(0.14, 0.36, 0.14), vec(0.93, 4.65, -2.7), DARK)
+	v:Pair(vec(0.1, 0.56, 0.62), vec(0.98, 4.62, -2.62), DARK)
+	v:Pair(vec(0.1, 0.42, 0.44), vec(1.02, 4.62, -2.65), a, { Neon = true })
+	v:Pair(vec(0.1, 0.38, 0.13), vec(1.06, 4.62, -2.7), DARK)
+	v:Pair(vec(0.08, 0.13, 0.13), vec(1.08, 4.74, -2.54), WHITE)
 	v:Pair(vec(0.2, 0.2, 0.8), vec(0.8, 5.0, -2.6), dark)
 	v:Pair(vec(0.4, 0.4, 1.0), vec(0.6, 5.2, -1.4), s, { Rotation = rot(28, 0, 0) })
 	v:Pair(vec(0.28, 0.28, 0.9), vec(0.65, 5.7, -0.65), a, { Neon = neon, Rotation = rot(38, 0, 0) })
@@ -224,6 +260,9 @@ local function dragon(v: V, pet: Pet, neon: boolean)
 		local width = 1.35 - index * 0.27
 		v:Box(vec(width, width, 0.95), vec(0, 2.15 - index * 0.22, 2.2 + index * 0.85), if index % 2 == 0 then p else dark)
 	end
+	for index = 0, 3 do
+		v:Box(vec(0.2, 0.46 - index * 0.06, 0.46 - index * 0.06), vec(0, 2.9 - index * 0.35, 2.2 + index * 0.85), a, { Neon = neon, Rotation = rot(45, 0, 0) })
+	end
 	v:Box(vec(0.95, 0.24, 0.95), vec(0, 1.45, 5.55), a, { Neon = neon, Rotation = rot(0, 45, 0) })
 	v:Group()
 end
@@ -233,20 +272,27 @@ end
 local function bird(v: V, pet: Pet, neon: boolean)
 	local p, s, a = pet.Primary, pet.Secondary, pet.Accent
 
-	v:Box(vec(1.7, 1.9, 2.1), vec(0, 2.5, 0), p)
+	v:Soft(vec(1.85, 2.0, 2.2), vec(0, 2.5, 0), p, 0.24)
+	tufts(v, { vec(0.92, 2.0, -0.6), vec(0.92, 1.9, 0), vec(0.92, 2.0, 0.6) }, s, 0.3)
 	v:Box(vec(1.35, 1.4, 0.3), vec(0, 2.35, -1.1), s)
-	v:Box(vec(1.0, 0.3, 0.12), vec(0, 2.65, -1.28), a, { Neon = neon })
-	v:Box(vec(0.7, 0.3, 0.12), vec(0, 2.2, -1.28), a, { Neon = neon })
+	-- gefiederte Brust
+	for row = 0, 3 do
+		for column = 0, 2 - row % 2 do
+			local x = (column - (2 - row % 2) / 2) * 0.42
+			v:Box(vec(0.34, 0.34, 0.12), vec(x, 1.95 + row * 0.33, -1.28), if row % 2 == 0 then a else shade(s, 0.3), { Neon = neon and row % 2 == 0, Rotation = rot(0, 0, 45) })
+		end
+	end
 	v:Box(vec(1.3, 0.7, 1.3), vec(0, 1.35, 0.15), shade(p, -0.18))
 	v:Pair(vec(0.22, 0.95, 0.22), vec(0.42, 0.6, 0.1), s)
 	v:Pair(vec(0.55, 0.18, 0.75), vec(0.42, 0.09, -0.08), s)
 
 	v:Group("Head", vec(0, 3.4, -0.4))
 	v:Box(vec(1.1, 0.7, 1.0), vec(0, 3.65, -0.45), p)
-	v:Box(vec(1.45, 1.3, 1.4), vec(0, 4.5, -0.65), p)
+	v:Soft(vec(1.6, 1.45, 1.5), vec(0, 4.5, -0.65), p, 0.2)
+	tufts(v, { vec(0.8, 4.05, -0.4), vec(0.84, 4.3, -0.05) }, s, 0.26)
 	v:Box(vec(0.55, 0.42, 0.75), vec(0, 4.35, -1.65), Color3.fromRGB(255, 200, 70))
 	v:Box(vec(0.4, 0.3, 0.3), vec(0, 4.1, -1.88), Color3.fromRGB(235, 160, 40))
-	eyes(v, 0.48, 4.7, -1.38, 0.3)
+	eyes(v, 0.48, 4.68, -1.43, 0.3, a, neon)
 	for index = 0, 3 do
 		local crest = vec(0, 5.35 + index * 0.18, -0.95 + index * 0.45)
 		v:Box(vec(0.28, 0.95 + index * 0.12, 0.34), crest, if index % 2 == 0 then a else s, { Neon = neon and index % 2 == 0, Rotation = rot(24 + index * 9, 0, 0) })
@@ -274,7 +320,7 @@ end
 
 local function owl(v: V, pet: Pet, neon: boolean)
 	local p, s, a = pet.Primary, pet.Secondary, pet.Accent
-	v:Box(vec(2.1, 2.2, 1.8), vec(0, 1.5, 0), p)
+	v:Soft(vec(2.2, 2.3, 1.9), vec(0, 1.5, 0), p, 0.24)
 	for row = 0, 2 do
 		for column = -1, 1 do
 			v:Box(vec(0.42, 0.34, 0.14), vec(column * 0.52, 0.85 + row * 0.5, -0.92), if (row + column) % 2 == 0 then s else shade(s, -0.18))
@@ -282,7 +328,9 @@ local function owl(v: V, pet: Pet, neon: boolean)
 	end
 	v:Pair(vec(0.55, 0.3, 0.7), vec(0.5, 0.15, -0.45), a)
 	v:Group("Head", vec(0, 2.6, 0))
-	v:Box(vec(2.3, 1.7, 1.9), vec(0, 3.35, 0), p)
+	v:Soft(vec(2.4, 1.8, 2.0), vec(0, 3.35, 0), p, 0.24)
+	v:Box(vec(0.3, 0.6, 0.12), vec(0, 3.95, -1.02), shade(s, -0.1), { Rotation = rot(0, 0, 45) })
+	v:Pair(vec(0.9, 0.2, 0.2), vec(0.55, 3.98, -1.05), shade(p, -0.3), { Rotation = rot(0, 0, 14) })
 	v:Pair(vec(0.98, 1.02, 0.16), vec(0.53, 3.4, -0.98), s)
 	v:Pair(vec(0.66, 0.68, 0.1), vec(0.53, 3.4, -1.08), a, { Neon = neon })
 	v:Pair(vec(0.36, 0.4, 0.1), vec(0.5, 3.4, -1.14), DARK)
@@ -305,13 +353,16 @@ end
 local function fish(v: V, pet: Pet, neon: boolean)
 	local p, s, a = pet.Primary, pet.Secondary, pet.Accent
 	local y = 2.3
-	v:Box(vec(1.5, 1.7, 2.4), vec(0, y, 0), p)
-	v:Box(vec(1.2, 1.3, 0.9), vec(0, y, -1.55), p)
+	v:Soft(vec(1.6, 1.8, 2.5), vec(0, y, 0), p, 0.22)
+	v:Soft(vec(1.3, 1.4, 1.0), vec(0, y, -1.55), p, 0.16)
+	for index = 0, 5 do
+		v:Pair(vec(0.08, 0.3, 0.3), vec(0.81, y - 0.45 + index % 2 * 0.4, -0.75 + index * 0.32), shade(p, -0.14), { Rotation = rot(45, 0, 0) })
+	end
 	v:Box(vec(1.1, 1.2, 0.9), vec(0, y, 1.5), p)
 	v:Box(vec(1.56, 0.7, 0.9), vec(0, y + 0.55, -0.3), s)
 	v:Box(vec(1.18, 0.75, 0.7), vec(0, y + 0.3, 1.5), s)
 	v:Box(vec(1.24, 0.6, 0.55), vec(0, y + 0.4, -1.6), s)
-	eyes(v, 0.36, y + 0.12, -2.02, 0.3)
+	eyes(v, 0.36, y + 0.12, -2.06, 0.32, a, neon)
 	v:Box(vec(0.5, 0.16, 0.12), vec(0, y - 0.35, -2.03), shade(s, -0.3))
 	v:Pair(vec(0.12, 0.12, 0.7), vec(0.55, y - 0.5, -2.1), a)
 	v:Box(vec(0.2, 0.9, 1.6), vec(0, y + 1.15, 0.1), a, { Neon = neon, Rotation = rot(-10, 0, 0) })
@@ -333,23 +384,29 @@ local function golem(v: V, pet: Pet, neon: boolean)
 	local p, s, a = pet.Primary, pet.Secondary, pet.Accent
 	local glow = neon or pet.Features.Glow == true
 	local dark = shade(p, -0.25)
-	v:Box(vec(3.0, 2.0, 1.9), vec(0, 3.1, 0), p)
+	v:Soft(vec(3.1, 2.1, 2.0), vec(0, 3.1, 0), p, 0.24)
+	v:Box(vec(1.2, 1.2, 0.12), vec(0, 3.25, -0.97), dark, { Rotation = rot(0, 0, 45) })
+	v:Pair(vec(0.9, 0.3, 1.2), vec(1.35, 4.62, 0), Color3.fromRGB(110, 175, 80):Lerp(s, 0.6))
+	v:Box(vec(1.6, 0.4, 1.7), vec(0, 2.05, 0), s)
 	v:Box(vec(2.0, 0.9, 1.5), vec(0, 1.75, 0), dark)
 	v:Pair(vec(1.0, 0.7, 1.5), vec(1.35, 4.2, 0), s, { Rotation = rot(0, 0, -10) })
-	v:Box(vec(0.8, 0.8, 0.16), vec(0, 3.25, -0.96), a, { Neon = glow, Rotation = rot(0, 0, 45) })
-	v:Pair(vec(0.16, 0.95, 0.12), vec(0.85, 2.9, -0.96), a, { Neon = glow, Rotation = rot(0, 0, 30) })
-	v:Box(vec(0.16, 0.6, 0.12), vec(0.15, 2.45, -0.96), a, { Neon = glow })
+	v:Box(vec(0.8, 0.8, 0.16), vec(0, 3.25, -1.03), a, { Neon = glow, Rotation = rot(0, 0, 45) })
+	v:Pair(vec(0.16, 0.95, 0.12), vec(0.95, 2.9, -1.0), a, { Neon = glow, Rotation = rot(0, 0, 30) })
+	v:Box(vec(0.16, 0.6, 0.12), vec(0.15, 2.4, -1.0), a, { Neon = glow })
 	v:Group("Head", vec(0, 4.1, -0.2))
-	v:Box(vec(1.5, 1.2, 1.4), vec(0, 4.75, -0.35), p)
+	v:Soft(vec(1.6, 1.3, 1.5), vec(0, 4.75, -0.35), p, 0.16)
 	v:Box(vec(1.6, 0.35, 0.5), vec(0, 5.15, -0.95), dark)
-	v:Pair(vec(0.36, 0.26, 0.12), vec(0.36, 4.8, -1.08), a, { Neon = true })
+	v:Pair(vec(0.36, 0.26, 0.12), vec(0.36, 4.8, -1.12), a, { Neon = true })
 	v:Box(vec(1.1, 0.4, 0.4), vec(0, 4.3, -0.95), s)
 	v:Group()
 	for _, side in { -1, 1 } do
 		v:Group(if side == -1 then "ArmL" else "ArmR", vec(1.8 * side, 3.8, 0))
 		v:Box(vec(0.9, 1.5, 1.0), vec(2.0 * side, 3.1, 0), dark)
-		v:Box(vec(1.2, 1.4, 1.3), vec(2.1 * side, 1.7, -0.1), p)
-		v:Box(vec(0.3, 0.7, 1.34), vec(2.1 * side, 1.7, -0.12), a, { Neon = glow })
+		v:Soft(vec(1.3, 1.5, 1.4), vec(2.1 * side, 1.7, -0.1), p, 0.18)
+		for finger = -1, 1 do
+			v:Box(vec(0.3, 0.4, 0.4), vec((2.1 + finger * 0.38) * side, 0.85, -0.4), dark)
+		end
+		v:Box(vec(0.3, 0.7, 1.46), vec(2.1 * side, 1.7, -0.12), a, { Neon = glow })
 	end
 	for _, info in { { "LegFL", -0.7 }, { "LegFR", 0.7 } } :: { { any } } do
 		local name, x = info[1], info[2]
@@ -373,6 +430,28 @@ function PetBuilder.Build(petId: string, scale: number?): Model
 	local rarity = Config.Rarities[pet.Rarity]
 	local v = Voxel.new(petId, (scale or 1) * rarity.Scale * PLAN_SCALE[pet.Plan])
 	PLANS[pet.Plan](v, pet, rarity.Neon)
+	local neonColor = pet.Accent
+	if rarity.Order >= 5 then
+		-- Legendär und höher: kreisende Splitter; ab Mythisch Heiligenschein, Geheim mit Runenring am Boden
+		local unscaled = 1 / PLAN_SCALE[pet.Plan]
+		local function ring(name: string, y: number, radius: number, count: number, size: Vector3, spin: number, tilt: CFrame)
+			v:Group("Orbit" .. name, vec(0, y, 0))
+			v._joint:SetAttribute("Spin", spin)
+			for index = 1, count do
+				local spot = CFrame.new(0, y, 0) * CFrame.Angles(0, index / count * math.pi * 2, 0) * CFrame.new(0, 0, -radius) * tilt
+				v:Box(size, spot.Position, if index % 2 == 0 then neonColor else shade(neonColor, 0.45), { Neon = true, Rotation = spot.Rotation })
+			end
+			v:Group()
+		end
+		ring("Shards", 2.2 * unscaled, 2.6 * unscaled, 2 + rarity.Order, vec(0.24, 0.5, 0.24) * unscaled, 0.18, rot(25, 0, 35))
+		if rarity.Order >= 6 then
+			ring("Halo", (if pet.Plan == "Bird" then 6.6 else 6.9), 1.05, 12, vec(0.56, 0.14, 0.2), 0.3, CFrame.new())
+		end
+		if rarity.Order >= 7 then
+			ring("Rune", 0.12, 3.0 * unscaled, 18, vec(0.7, 0.08, 0.22) * unscaled, -0.1, CFrame.new())
+			ring("RuneInner", 0.12, 2.3 * unscaled, 9, vec(0.36, 0.08, 0.36) * unscaled, 0.2, rot(0, 45, 0))
+		end
+	end
 	if rarity.Particles > 0 then
 		v:Group("Aura", vec(0, 2.6, 0))
 		local aura = v:Box(vec(2.5, 2.5, 2.5), vec(0, 2.6, 0), pet.Accent, { Transparency = 1, Name = "AuraPart" })

@@ -67,6 +67,15 @@ local function setupEgg(entry: Entry)
 	entry.Prompt = entry.Root:FindFirstChild("HatchPrompt") :: ProximityPrompt?
 end
 
+local function spinJoints(entry: Entry, time: number)
+	for _, joint in entry.Joints do
+		if joint.Spin ~= 0 then
+			local angle = time * joint.Spin * 2 * math.pi
+			joint.Weld.C0 = joint.Base * (if joint.Axis == "Z" then CFrame.Angles(0, 0, angle) else CFrame.Angles(0, angle, 0))
+		end
+	end
+end
+
 local function animatePet(entry: Entry, time: number)
 	local t = time + entry.Phase
 	-- alle paar Sekunden ein kleiner Hüpfer, sonst ruhiges Umsehen
@@ -76,6 +85,9 @@ local function animatePet(entry: Entry, time: number)
 	local step = if cycle < 0.9 then 0.6 else 0.06
 	for _, joint in entry.Joints do
 		local name, offset = joint.Name, nil
+		if joint.Spin ~= 0 then
+			offset = CFrame.Angles(0, time * joint.Spin * 2 * math.pi, 0)
+		end
 		if name == "WingL" or name == "WingR" then
 			local side = if name == "WingL" then -1 else 1
 			offset = CFrame.Angles(0, 0, side * (math.sin(t * 5) * 0.35 + 0.1))
@@ -98,6 +110,7 @@ end
 
 local function animateEgg(entry: Entry, time: number)
 	local ready = os.time() >= (entry.Model:GetAttribute("ReadyAt") :: number? or 0)
+	spinJoints(entry, time) -- Ringe goldener Eier
 	if ready then
 		-- fertiges Ei wackelt ungeduldig
 		local pulse = math.max(0, math.sin(time * 2 + entry.Phase))
@@ -115,15 +128,6 @@ local function updateEggText(entry: Entry)
 	end
 	if entry.Prompt then
 		entry.Prompt.Enabled = own and left <= 0
-	end
-end
-
-local function spinRod(entry: Entry, time: number)
-	for _, joint in entry.Joints do
-		if joint.Spin ~= 0 then
-			local angle = time * joint.Spin * 2 * math.pi
-			joint.Weld.C0 = joint.Base * (if joint.Axis == "Z" then CFrame.Angles(0, 0, angle) else CFrame.Angles(0, angle, 0))
-		end
 	end
 end
 
@@ -145,7 +149,7 @@ function WorldAnimator.Start()
 		end
 		each(pets, animatePet)
 		each(eggs, animateEgg)
-		each(rods, spinRod)
+		each(rods, spinJoints)
 	end)
 	task.spawn(function()
 		while true do

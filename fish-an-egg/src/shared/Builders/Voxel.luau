@@ -76,6 +76,15 @@ function Voxel.Box(self: Voxel, size: Vector3, position: Vector3, color: Color3,
 	return part
 end
 
+-- Quader mit gestuften Kanten: wirkt weicher und detaillierter als eine einzelne Box
+function Voxel.Soft(self: Voxel, size: Vector3, position: Vector3, color: Color3, bevel: number?)
+	local cut = (bevel or 0.2) * 2
+	self:Box(Vector3.new(size.X, size.Y - cut, size.Z - cut), position, color)
+	self:Box(Vector3.new(size.X - cut, size.Y, size.Z - cut), position, color:Lerp(Color3.new(1, 1, 1), 0.05))
+	self:Box(Vector3.new(size.X - cut, size.Y - cut, size.Z), position, color)
+	self:Box(Vector3.new(size.X - cut / 2, size.Y - cut / 2, size.Z - cut / 2), position, color)
+end
+
 -- Spiegelt eine Box an der X-Achse (linkes + rechtes Bein, Auge, Ohr ...)
 function Voxel.Pair(self: Voxel, size: Vector3, position: Vector3, color: Color3, options: Options?)
 	local opts: Options = options or {}

@@ -2,6 +2,7 @@
 -- 3D-Vorschaubilder für Eier, Pets und Angeln
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local Builders = ReplicatedStorage.Shared.Builders
 local EggBuilder = require(Builders.EggBuilder)
 local PetBuilder = require(Builders.PetBuilder)
@@ -12,8 +13,9 @@ local Thumb = {}
 -- Abstand und Höhe der Kamera je Körperplan, damit alles ins Bild passt
 local FRAMING = {
 	Egg = { Distance = 5.6, Height = 1.75 },
-	Rod = { Distance = 13.5, Height = 3.4 },
-	Pet = { Distance = 10.5, Height = 2.5 },
+	Rod = { Distance = 9.5, Height = 2.1 },
+	Pet = { Distance = 8.6, Height = 2 },
+	Winged = { Distance = 11, Height = 2.6 },
 }
 
 local cache: { [string]: ViewportFrame } = {}
@@ -49,10 +51,15 @@ local function build(kind: string, id: string, silhouette: boolean?): ViewportFr
 		viewport.ImageTransparency = 0.35
 	end
 
-	local frame = (FRAMING :: any)[kind]
+	local framing = kind
+	if kind == "Pet" then
+		local plan = Config.Pets[id].Plan
+		framing = if plan == "Dragon" or plan == "Bird" then "Winged" else "Pet"
+	end
+	local frame = (FRAMING :: any)[framing]
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 36
-	local target = Vector3.new(if kind == "Rod" then 1.6 else 0, frame.Height, 0)
+	local target = Vector3.new(if kind == "Rod" then 1.0 else 0, frame.Height, 0)
 	local direction = if kind == "Pet" then Vector3.new(-0.62, 0.38, -1) else Vector3.new(-0.3, 0.25, -1)
 	camera.CFrame = CFrame.lookAt(target + direction.Unit * frame.Distance, target)
 	camera.Parent = viewport
