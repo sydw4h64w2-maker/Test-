@@ -252,10 +252,11 @@ definitions.Gehege = {
 		local data = State.Data
 		local level, nextLevel = Config.Pen[data.PenLevel], Config.Pen[data.PenLevel + 1]
 		local top = row(parent, 1, 96, Theme.Green)
-		Theme.Text({ Text = `Stufe {data.PenLevel}  ·  +{Format.Money(State.Income())}/s`, Size = UDim2.new(1, -20, 0, 42), Position = UDim2.fromOffset(10, 10), Outline = 3, Parent = top })
+		Theme.Text({ Text = `{level.Icon} {level.Name} (Stufe {data.PenLevel}/{#Config.Pen})  ·  +{Format.Money(State.Income())}/s`, Size = UDim2.new(1, -20, 0, 42), Position = UDim2.fromOffset(10, 10), Outline = 3, Parent = top })
 		Theme.Text({ Text = `Pets im Gehege: {count(data.Pets, "Slot")} / {level.Slots}`, Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, 58), Outline = 2, Parent = top })
 
 		local lines = {
+			{ "📐 Fläche", `{level.Size} x {level.Size}`, nextLevel and `{nextLevel.Size} x {nextLevel.Size}` },
 			{ "🐾 Pet-Plätze", tostring(level.Slots), nextLevel and tostring(nextLevel.Slots) },
 			{ "🥚 Nester", tostring(level.Nests), nextLevel and tostring(nextLevel.Nests) },
 			{ "💸 Einkommen", "x" .. Format.Short(level.Boost), nextLevel and "x" .. Format.Short(nextLevel.Boost) },
@@ -265,6 +266,11 @@ definitions.Gehege = {
 			Theme.Text({ Text = line[1], Size = UDim2.new(0.5, -20, 0, 28), Position = UDim2.fromOffset(16, 10), TextXAlignment = Enum.TextXAlignment.Left, Parent = frame })
 			Theme.Text({ Text = if line[3] then `{line[2]}  ➜  {line[3]}` else line[2], Size = UDim2.new(0.5, -20, 0, 28), Position = UDim2.new(0.5, 4, 0, 10), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Theme.Yellow, Parent = frame })
 		end
+		-- Bild der nächsten Stufe, auf der letzten das eigene Gehege
+		local shown = math.min(data.PenLevel + 1, #Config.Pen)
+		local preview = row(parent, 8, 210, Theme.Slate)
+		Thumb.New("Pen", tostring(shown), { Size = UDim2.new(1, -20, 1, -44), Position = UDim2.fromOffset(10, 38), Parent = preview })
+		Theme.Text({ Text = (if nextLevel then "Nächste Stufe: " else "") .. `{Config.Pen[shown].Icon} {Config.Pen[shown].Name}`, Size = UDim2.new(1, -20, 0, 28), Position = UDim2.fromOffset(10, 8), Outline = 2, TextColor3 = Theme.Yellow, Parent = preview })
 		local actions = Theme.New("Frame", { Size = UDim2.new(1, -16, 0, 60), BackgroundTransparency = 1, LayoutOrder = 9, Parent = parent })
 		button(actions, "⭐ Beste Pets platzieren", Theme.Purple, UDim2.new(0.5, -8, 1, -4), UDim2.new(), function()
 			Hud.Call("PlaceBestPets")

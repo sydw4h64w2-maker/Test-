@@ -112,7 +112,7 @@ local function canyon(ground: Instance, decor: Instance, random: Random)
 		terraces(ground, decor, cf(side * hub, 0, -Map.HubDepth / 2) * turn, Map.HubDepth, random, true)
 		-- hohe Erdwand links und rechts vom Eingang, davor stehen die Stände
 		local top = Map.TerraceHeight * 2 + 3
-		for index = 0, 4 do
+		for index = 0, math.ceil((hub + Map.TerraceDepth - wall) / 8.4) - 1 do
 			local x = side * (wall + 4.2 + index * 8.4)
 			local rock = Scenery.Biomes.Meadow.Rock[index % 2 + 1]
 			box(ground, vec(8.4, top - BOTTOM, 6), vec(x, (top + BOTTOM) / 2, 3), rock)
@@ -142,7 +142,7 @@ end
 
 local function lawn(parent: Instance)
 	local floor = Scenery.Biomes.Meadow.Floor
-	local columns, rows = 12, 18
+	local columns, rows = 14, 22
 	local start = -32
 	local width, depth = Map.HubHalfWidth * 2 / columns, (Map.HubDepth + start) / rows
 	for column = 0, columns - 1 do
@@ -153,12 +153,12 @@ local function lawn(parent: Instance)
 	end
 	-- kleine Graspixel lockern die Kacheln auf
 	local random = Random.new(9)
-	for _ = 1, 170 do
+	for _ = 1, 230 do
 		local size = random:NextInteger(1, 3) * 0.7
-		box(parent, vec(size, 0.1, size), vec(random:NextNumber(9, 64) * (if random:NextInteger(1, 2) == 1 then 1 else -1), 0.05, random:NextNumber(-228, -34)), floor[1]:Lerp(if random:NextInteger(1, 2) == 1 then WHITE else DARK, 0.16), { Ghost = true, Shadow = false })
+		box(parent, vec(size, 0.1, size), vec(random:NextNumber(9, Map.HubHalfWidth - 2) * (if random:NextInteger(1, 2) == 1 then 1 else -1), 0.05, random:NextNumber(6 - Map.HubDepth, -34)), floor[1]:Lerp(if random:NextInteger(1, 2) == 1 then WHITE else DARK, 0.16), { Ghost = true, Shadow = false })
 	end
 	-- Weg durch die Gehege-Reihen
-	for index = 0, 48 do
+	for index = 0, (Map.HubDepth - 36) // 4 do
 		box(parent, vec(16, 0.3, 4), vec(0, 0.12, -34 - index * 4), if index % 2 == 0 then rgb(196, 134, 74) else rgb(172, 112, 60))
 	end
 end
@@ -184,7 +184,7 @@ local function plaza(parent: Instance, decor: Instance)
 			end
 		end
 	end
-	cobbles(-62, 62, -20.5, -12.5)
+	cobbles(4 - Map.HubHalfWidth, Map.HubHalfWidth - 4, -20.5, -12.5)
 	cobbles(-11, 11, -12.5, -1.4)
 	cobbles(-11, 11, -32, -20.5)
 	-- Schneehaufen, Eisbrocken und Tannen am Rand
@@ -196,8 +196,8 @@ local function plaza(parent: Instance, decor: Instance)
 		box(decor, vec(size * 0.6, 0.9, size * 0.45), spot, rgb(234, 242, 255), GHOST)
 	end
 	for _, side in { -1, 1 } do
-		Scenery.Biomes.Snow.Trees[1](decor, cf(side * 62, 0, -29), 0.62, random)
-		Scenery.Crystals({ rgb(120, 200, 255), rgb(170, 228, 255), rgb(90, 170, 250) }, 4)(decor, cf(side * 53, 0, -29.5), 0.6, random)
+		Scenery.Biomes.Snow.Trees[1](decor, cf(side * (Map.HubHalfWidth - 5), 0, -29), 0.62, random)
+		Scenery.Crystals({ rgb(120, 200, 255), rgb(170, 228, 255), rgb(90, 170, 250) }, 4)(decor, cf(side * 66, 0, -29.5), 0.6, random)
 		-- Blumenkisten
 		box(decor, vec(6, 1.5, 2), vec(side * 38, 0.75, -4), rgb(134, 82, 44))
 		box(decor, vec(5.6, 0.5, 1.6), vec(side * 38, 1.5, -4), WHITE, GHOST)

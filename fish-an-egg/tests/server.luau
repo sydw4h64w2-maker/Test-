@@ -232,6 +232,64 @@ test("Figuren: jede Angel hat eine eigene Bauform, Griff am Ursprung und eine Sp
 	equal(count, #Config.Rods)
 end)
 
+test("Gehege: jede Stufe sieht anders aus, wächst und bietet genug freien Platz", function()
+	local h = Harness.new({})
+	local PenBuilder, Creature = h.Require(h.Shared.Builders.PenBuilder), h.Require(h.Shared.Builders.Creature)
+	local Map, seen, last = Config.Map, {}, nil
+	equal(#Config.Pen, 10)
+	for index, level in Config.Pen do
+		local shape = PenBuilder.Shapes[level.Id]
+		assert(shape and not seen[shape], level.Id .. ": keine eigene Bauform")
+		seen[shape] = true
+		if last then
+			assert(level.Size > last.Size and level.Slots > last.Slots and level.Nests >= last.Nests, level.Id .. ": wächst nicht")
+			assert(level.Price > last.Price and level.Boost > last.Boost, level.Id .. ": Preis oder Bonus steigt nicht")
+		end
+		last = level
+		local figure = PenBuilder.Sculpt(index)
+		for _, section in Creature.Sections(figure) do
+			assert(#section.Pieces < 900, `{level.Id} {section.Name}: {#section.Pieces} Teile sind zu viel für eine Verschmelzung`)
+		end
+		-- Plätze: innerhalb des Zauns, ohne Überschneidung, nichts Festes darauf oder im Eingang
+		local spots = {}
+		for slot = 1, level.Slots do table.insert(spots, { At = Map.SlotOffset(slot, level.Columns).Position, R = 2.7 }) end
+		for nest = 1, level.Nests do table.insert(spots, { At = Map.NestOffset(nest).Position, R = 2.2 }) end
+		for i, a in spots do
+			assert(math.abs(a.At.X) + a.R <= level.Size / 2 - 1.4 and a.At.Z + a.R <= level.Size - 1.4, `{level.Id}: Platz {i} ragt in den Zaun`)
+			for j = i + 1, #spots do
+				assert((a.At - spots[j].At).Magnitude >= a.R + spots[j].R - 0.01, `{level.Id}: Plätze {i} und {j} überlappen`)
+			end
+		end
+		table.insert(spots, { At = roblox.Vector3.new(0, 0, 4), R = 3 })
+		local function blocks(low, high)
+			for i, a in spots do
+				local x, z = math.clamp(a.At.X, low.X, high.X), math.clamp(a.At.Z, low.Z, high.Z)
+				if (roblox.Vector3.new(x - a.At.X, 0, z - a.At.Z)).Magnitude < a.R - 0.3 then return i end
+			end
+			return nil
+		end
+		for _, block in PenBuilder.Info(index).Solids do
+			local low, high = Creature.Bounds({ block })
+			local hit = blocks(low, high)
+			assert(not hit, `{level.Id}: Hindernis bei {block.At.Position} steht auf Platz {hit}`)
+		end
+		for _, group in figure.Groups do
+			for _, piece in group.Pieces do
+				local low, high = Creature.Bounds({ piece })
+				if group.Name ~= "Places" and low.Y < 6 and high.Y > 1.3 and not group.Name:match("^Orbit") then
+					local hit = blocks(low, high)
+					assert(not hit, `{level.Id} {group.Name}: Teil bei {piece.At.Position} steht auf Platz {hit}`)
+				end
+			end
+		end
+	end
+	-- Nachbarn berühren sich nie
+	local one, two = Map.PlotCFrame(1).Position, Map.PlotCFrame(3).Position
+	assert((one - two).Magnitude >= last.Size + 1, "Nachbar-Gehege überlappen")
+	assert(math.abs(one.X) + last.Size < Map.HubHalfWidth, "Gehege steckt in der Wand")
+	assert(math.abs(Map.PlotCFrame(Map.PlotCount).Position.Z) + last.Size / 2 < Map.HubDepth, "letztes Gehege steckt in der Wand")
+end)
+
 test("Figuren: grobe Fassung bleibt klein und skaliert mit", function()
 	local h = Harness.new({})
 	local builders = h.Shared.Builders
@@ -249,7 +307,7 @@ test("Figuren: grobe Fassung bleibt klein und skaliert mit", function()
 	near((highB - lowB).Y, (highA - lowA).Y * 2, 0.01)
 end)
 
-test("Figuren: Server verschmilzt alle Eier, Pets und Angeln, Blender-Teile haben Vorrang", function()
+test("Figuren: Server verschmilzt alle Eier, Pets, Angeln und Gehege, Blender-Teile haben Vorrang", function()
 	local store = roblox.Instance.new("Folder")
 	local shared = { }
 	local h = Harness.new({
@@ -288,10 +346,10 @@ test("Figuren: Server verschmilzt alle Eier, Pets und Angeln, Blender-Teile habe
 	local ready = 0
 	h.Require(h.Tree("src/server", "Server").CreatureBake).Start(function() ready += 1 end)
 	local start = os.clock()
-	while ready < 90 and os.clock() - start < 40 do
+	while ready < 100 and os.clock() - start < 40 do
 		task.wait()
 	end
-	equal(ready, 90)
+	equal(ready, 100)
 	assert(models.RodWood, "Angeln fehlen")
 	local head = models.Fox:FindFirstChild("Head-solid")
 	assert(head:IsA("MeshPart") and head.Size.Y > 1, "Blender-Kopf fehlt")

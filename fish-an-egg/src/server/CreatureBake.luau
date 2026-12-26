@@ -1,7 +1,7 @@
 --!strict
--- Legt für jedes Ei, Pet und jede Angel eine fertige, fein gebaute Vorlage in ReplicatedStorage.Creatures ab.
+-- Legt für jedes Ei, Pet und jede Angel und jedes Gehege eine fertige, fein gebaute Vorlage in ReplicatedStorage.Creatures ab.
 -- Läuft nach dem Serverstart im Hintergrund, die der ersten Welten zuerst.
--- Quelle sind die Blender-Modelle (ServerStorage: EggModels, PetModels1 bis PetModels3, RodModels) oder verschmolzene Teile.
+-- Quelle sind die Blender-Modelle (ServerStorage: EggModels, PetModels1 bis PetModels3, RodModels, PenModels) oder verschmolzene Teile.
 local GeometryService = game:GetService("GeometryService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -11,6 +11,7 @@ local Config = require(Shared.Config)
 local Creature = require(Shared.Builders.Creature)
 local EggBuilder = require(Shared.Builders.EggBuilder)
 local PetBuilder = require(Shared.Builders.PetBuilder)
+local PenBuilder = require(Shared.Builders.PenBuilder)
 local RodBuilder = require(Shared.Builders.RodBuilder)
 local Sculpt = require(Shared.Builders.Sculpt)
 
@@ -23,7 +24,7 @@ local meshes: { [string]: { Part: MeshPart, Turn: CFrame } } = {}
 
 local function findBlenderModels()
 	for _, folder in ServerStorage:GetChildren() do
-		if folder.Name:match("^EggModels") or folder.Name:match("^PetModels") or folder.Name:match("^RodModels") then
+		if folder.Name:match("^EggModels") or folder.Name:match("^PetModels") or folder.Name:match("^RodModels") or folder.Name:match("^PenModels") then
 			local turn = CFrame.Angles(0, math.rad(folder:GetAttribute("Turn") :: number? or 0), 0)
 			for _, item in folder:GetDescendants() do
 				if item:IsA("MeshPart") then
@@ -95,6 +96,11 @@ function CreatureBake.Start(onReady: (id: string) -> ())
 	for index, rod in Config.Rods do
 		table.insert(queue, { Id = RodBuilder.TemplateId(rod.Id), Order = index * 3 - 2.2, Sculpt = function()
 			return RodBuilder.Sculpt(rod.Id)
+		end })
+	end
+	for index in Config.Pen do
+		table.insert(queue, { Id = PenBuilder.TemplateId(index), Order = index * 3 - 2.8, Sculpt = function()
+			return PenBuilder.Sculpt(index)
 		end })
 	end
 	table.sort(queue, function(a, b)

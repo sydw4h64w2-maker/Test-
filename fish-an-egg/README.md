@@ -55,10 +55,13 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
 - **Eier und Pets:** Formen in `Builders/EggBuilder.luau` und `Builders/Pets/<Welt>.luau`, gemeinsame Teile (Augen, Beine,
   Flügel) in `Builders/PetParts.luau`, Baukasten in `Builders/Sculpt.luau`. `src/server/CreatureBake.luau` verschmilzt jede Figur nach dem Start im Hintergrund zu wenigen
   Bauteilen. Bis eine Figur fertig ist, zeigt das Spiel eine gröbere Fassung.
-  - Optional mit Kantenfasen und weichen Schatten: `blender/EggModels.fbx` und `blender/PetModels1.fbx` bis `PetModels3.fbx` sowie `blender/RodModels.fbx`
+  - Optional mit Kantenfasen und weichen Schatten: `blender/EggModels.fbx` und `blender/PetModels1.fbx` bis `PetModels3.fbx` sowie `blender/RodModels.fbx` und `blender/PenModels1.fbx` bis `PenModels4.fbx`
     importieren und nach `ServerStorage` ziehen, Namen nicht ändern. `Turn` funktioniert wie bei der Map.
   - Neu erzeugen: `python blender/build_models.py blender/eggs.json blender/EggModels` und
-    `python blender/build_models.py blender/pets.json blender/PetModels1 1/3` (ebenso `2/3` und `3/3`), Angeln: `blender/rods.json blender/RodModels`.
+    `python blender/build_models.py blender/pets.json blender/PetModels1 1/3` (ebenso `2/3` und `3/3`), Angeln: `blender/rods.json blender/RodModels`,
+    Gehege: `blender/pens.json blender/PenModels1 1/4` (bis `4/4`).
+- **Gehege:** Preis, Plätze, Nester und Größe je Stufe in `Config/Pen.luau`, das Aussehen unter derselben Id in `Builders/PenShapes.luau`.
+  Vorne bleibt das Gehege stehen, es wächst nach hinten und zur Seite (höchstens 60 Studs, sonst berühren sich Nachbarn).
 - **Neue Welt:** Eintrag in `Config/Zones.luau`, `Config/Eggs.luau`, sechs Pets in `Config/Pets.luau` und eine Datei in `Builders/Pets`, Verzierung im
   `EggBuilder` und ein Eintrag in `Scenery.Biomes` samt `Scenery.Landmarks`; `LakeLength` in `Config/Map.luau` anpassen.
 - **Ruckelt es auf dem Handy?** `Detail` in `Config/Map.luau` von `1` auf `0.5` stellen.

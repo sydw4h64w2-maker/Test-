@@ -11,6 +11,7 @@ local Format = require(Shared.Format)
 local Formulas = require(Shared.Formulas)
 local Net = require(Shared.Net)
 local EggBuilder = require(Shared.Builders.EggBuilder)
+local PenBuilder = require(Shared.Builders.PenBuilder)
 local TextFont = require(Shared.TextFont)
 local PetBuilder = require(Shared.Builders.PetBuilder)
 local DataService = require(script.Parent.DataService)
@@ -19,6 +20,7 @@ local Loot = require(script.Parent.Loot)
 local Remotes = require(script.Parent.Remotes)
 
 type Profile = DataService.Profile
+type PenLevel = typeof(Config.Pen[1])
 type Plot = {
 	Index: number,
 	Folder: Folder,
@@ -59,8 +61,6 @@ end
 
 ------------------------------------------------------------------- Bauen
 
-local WOOD, WOOD_DARK, PARCHMENT = Color3.fromRGB(176, 112, 52), Color3.fromRGB(134, 82, 40), Color3.fromRGB(248, 226, 176)
-
 local function text(parent: Instance, name: string, content: string, color: Color3, size: UDim2, position: UDim2)
 	local label = Instance.new("TextLabel")
 	label.Name = name
@@ -88,19 +88,10 @@ local function surface(board: BasePart, face: Enum.NormalId): SurfaceGui
 	return gui
 end
 
--- Holztor mit Pergament-Schild: Name und Einkommen
-local function buildGate(parent: Instance, cframe: CFrame, title: string, accent: Color3)
-	for _, x in { -7, 7 } do
-		part(parent, Vector3.new(1.8, 13.4, 1.8), cframe * CFrame.new(x, 6.7, 0), WOOD)
-		-- Kerben und Kappe
-		for index = 0, 3 do
-			part(parent, Vector3.new(2.1, 0.7, 2.1), cframe * CFrame.new(x, 2 + index * 3, 0), WOOD_DARK)
-		end
-		part(parent, Vector3.new(2.4, 0.8, 2.4), cframe * CFrame.new(x, 13.6, 0), accent)
-	end
-	part(parent, Vector3.new(15.4, 1.1, 1.3), cframe * CFrame.new(0, 12.4, 0), WOOD)
-	part(parent, Vector3.new(15.4, 0.8, 1.1), cframe * CFrame.new(0, 7.6, 0), WOOD_DARK)
-	local board = part(parent, Vector3.new(12, 4.1, 0.7), cframe * CFrame.new(0, 9.9, 0), PARCHMENT)
+-- Schild über dem Tor: Name und Einkommen
+local function buildSign(parent: Instance, cframe: CFrame, title: string, level: PenLevel)
+	part(parent, Vector3.new(12.8, 4.9, 0.54), cframe, level.Wood)
+	local board = part(parent, Vector3.new(12, 4.1, 1), cframe, level.Board)
 	board.Name = "Board"
 	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
 		local gui = surface(board, face)
@@ -113,14 +104,16 @@ end
 local function buildUpgradeBoard(parent: Instance, cframe: CFrame, levelIndex: number)
 	local level, nextLevel = Config.Pen[levelIndex], Config.Pen[levelIndex + 1]
 	for _, x in { -2.8, 2.8 } do
-		part(parent, Vector3.new(0.8, 5.6, 0.8), cframe * CFrame.new(x, 2.8, 0.3), WOOD_DARK)
+		part(parent, Vector3.new(0.8, 5.6, 0.8), cframe * CFrame.new(x, 2.8, 0.3), level.Wood)
 	end
-	local board = part(parent, Vector3.new(7.4, 4, 0.7), cframe * CFrame.new(0, 4.2, 0), WOOD)
+	part(parent, Vector3.new(8, 5.2, 0.6), cframe * CFrame.new(0, 4.8, 0.1), level.Wood)
+	local board = part(parent, Vector3.new(7.4, 4.6, 0.7), cframe * CFrame.new(0, 4.8, 0), level.Board)
 	local gui = surface(board, Enum.NormalId.Front)
-	text(gui, "Slots", if nextLevel then `🐾 {level.Slots} > {nextLevel.Slots}` else `🐾 {level.Slots}`, Color3.new(1, 1, 1), UDim2.fromScale(0.9, 0.42), UDim2.fromScale(0.05, 0.07))
+	text(gui, "Next", if nextLevel then `{nextLevel.Icon} {nextLevel.Name}` else `{level.Icon} {level.Name}`, Color3.fromRGB(255, 232, 110), UDim2.fromScale(0.9, 0.28), UDim2.fromScale(0.05, 0.04))
+	text(gui, "Slots", if nextLevel then `🐾 {level.Slots} > {nextLevel.Slots}` else `🐾 {level.Slots}`, Color3.new(1, 1, 1), UDim2.fromScale(0.9, 0.3), UDim2.fromScale(0.05, 0.32))
 	local price = Instance.new("Frame")
-	price.Size = UDim2.fromScale(0.8, 0.38)
-	price.Position = UDim2.fromScale(0.1, 0.54)
+	price.Size = UDim2.fromScale(0.8, 0.3)
+	price.Position = UDim2.fromScale(0.1, 0.65)
 	price.BackgroundColor3 = if nextLevel then Color3.fromRGB(92, 214, 40) else Color3.fromRGB(112, 118, 142)
 	price.BorderSizePixel = 0
 	price.Parent = gui
@@ -134,67 +127,74 @@ local function buildUpgradeBoard(parent: Instance, cframe: CFrame, levelIndex: n
 	prompt.Parent = board
 end
 
--- Baut Boden, Zaun, Nester und Plätze einer Ausbaustufe
+-- Unsichtbares Bauteil, gegen das man läuft
+local function solid(parent: Instance, size: Vector3, cframe: CFrame)
+	local block = part(parent, size, cframe, Color3.new(1, 1, 1))
+	block.Name = "Solid"
+	block.Transparency = 1
+	block.CastShadow = false
+end
+
+-- Konfetti beim Ausbau
+local function celebrate(plot: Plot, level: PenLevel)
+	local burst = part(plot.Folder, Vector3.new(level.Size, 1, level.Size), Config.Map.PlotCFrame(plot.Index) * CFrame.new(0, 2, level.Size / 2), Color3.new(1, 1, 1))
+	burst.Transparency = 1
+	burst.CanCollide = false
+	burst.CanQuery = false
+	for _, color in { level.Wood, level.Board, Color3.fromRGB(255, 225, 90) } do
+		local sparks = Instance.new("ParticleEmitter")
+		sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		sparks.Color = ColorSequence.new(color)
+		sparks.LightEmission = 0.6
+		sparks.Rate = 130
+		sparks.Lifetime = NumberRange.new(0.8, 1.6)
+		sparks.Speed = NumberRange.new(14, 26)
+		sparks.Acceleration = Vector3.new(0, -14, 0)
+		sparks.SpreadAngle = Vector2.new(25, 25)
+		sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.6), NumberSequenceKeypoint.new(1, 0) })
+		sparks.Parent = burst
+		task.delay(1, function()
+			sparks.Enabled = false
+		end)
+	end
+	task.delay(3, function()
+		burst:Destroy()
+	end)
+end
+
+-- Stellt das Gehege einer Ausbaustufe auf: sichtbares Modell, Hindernisse und Schilder
 local function buildStructure(plot: Plot, title: string, levelIndex: number)
 	local old = plot.Folder:FindFirstChild("Structure")
 	if old then
 		old:Destroy()
 	end
-	plot.Level = levelIndex
 	local level = Config.Pen[levelIndex]
+	if plot.Level > 0 and levelIndex > plot.Level then
+		celebrate(plot, level)
+	end
+	plot.Level = levelIndex
 	local origin = Config.Map.PlotCFrame(plot.Index)
 	local structure = Instance.new("Folder")
 	structure.Name = "Structure"
 
-	local size = Config.Map.PlotSize
-	local half = size / 2
-	-- Schachbrett-Boden
-	local tiles, tile = 4, size / 4
-	for x = 0, tiles - 1 do
-		for z = 0, tiles - 1 do
-			local color = if (x + z) % 2 == 0 then level.Floor else level.Floor:Lerp(Color3.new(1, 1, 1), 0.16)
-			local offset = CFrame.new(-half + tile * (x + 0.5), 0.2, -half + tile * (z + 0.5))
-			part(structure, Vector3.new(tile, 0.8, tile), origin * offset, color)
-			for index = 0, 3 do
-				local stud = part(structure, Vector3.new(tile * 0.27, 0.14, tile * 0.27), origin * offset * CFrame.new((index % 2 - 0.5) * tile / 2, 0.44, (index // 2 - 0.5) * tile / 2), color:Lerp(Color3.new(1, 1, 1), 0.07))
-				stud.CanCollide = false
-				stud.CastShadow = false
-			end
-		end
-	end
-	-- Zaun mit Eingang vorn
-	local function fence(from: Vector3, to: Vector3)
-		local length = (to - from).Magnitude
-		local center = (from + to) / 2
-		local along = origin * CFrame.lookAt(center, to)
-		part(structure, Vector3.new(0.6, 0.9, length), along * CFrame.new(0, 3.2, 0), level.Fence)
-		part(structure, Vector3.new(0.6, 0.9, length), along * CFrame.new(0, 1.7, 0), level.Fence)
-		local posts = math.max(1, math.floor(length / 5.5 + 0.5))
-		for index = 0, posts do
-			local spot = along * CFrame.new(0, 2.3, -length / 2 + length * index / posts)
-			part(structure, Vector3.new(1.3, 4, 1.3), spot, level.Fence:Lerp(Color3.new(0, 0, 0), 0.2))
-			part(structure, Vector3.new(0.9, 0.4, 0.9), spot * CFrame.new(0, 2.2, 0), level.Fence:Lerp(Color3.new(1, 1, 1), 0.4), levelIndex >= 5)
-		end
-	end
-	local edge = half - 0.6
-	fence(Vector3.new(-edge, 0, edge), Vector3.new(edge, 0, edge))
-	fence(Vector3.new(-edge, 0, -edge), Vector3.new(-edge, 0, edge))
-	fence(Vector3.new(edge, 0, -edge), Vector3.new(edge, 0, edge))
-	fence(Vector3.new(-edge, 0, -edge), Vector3.new(-6.5, 0, -edge))
-	fence(Vector3.new(6.5, 0, -edge), Vector3.new(edge, 0, -edge))
-	buildGate(structure, origin * CFrame.new(0, 0, -edge), title, level.Fence)
-	buildUpgradeBoard(structure, origin * CFrame.new(13.5, 0, -edge - 1.6), levelIndex)
+	local model = PenBuilder.Build(levelIndex)
+	model:PivotTo(origin)
+	model.Parent = structure
+	CollectionService:AddTag(model, "PenModel")
 
-	for nest = 1, level.Nests do
-		local spot = origin * Config.Map.NestOffset(nest)
-		part(structure, Vector3.new(3.8, 0.5, 3.8), spot * CFrame.new(0, 0.1, 0), Color3.fromRGB(150, 105, 60))
-		part(structure, Vector3.new(3.3, 0.8, 3.3), spot * CFrame.new(0, 0.2, 0) * CFrame.Angles(0, math.pi / 4, 0), Color3.fromRGB(200, 155, 85))
-		part(structure, Vector3.new(2.2, 0.9, 2.2), spot * CFrame.new(0, 0.2, 0), Color3.fromRGB(235, 200, 120))
+	local size, half = level.Size, level.Size / 2
+	solid(structure, Vector3.new(size, 0.6, size), origin * CFrame.new(0, 0.3, half))
+	solid(structure, Vector3.new(size, 8, 1.4), origin * CFrame.new(0, 4, size - 0.7))
+	for side = -1, 1, 2 do
+		solid(structure, Vector3.new(1.4, 8, size), origin * CFrame.new(side * (half - 0.7), 4, half))
+		solid(structure, Vector3.new(half - 6, 8, 1.4), origin * CFrame.new(side * (half + 6) / 2, 4, 0.7))
 	end
-	for slot = 1, level.Slots do
-		local spot = origin * Config.Map.SlotOffset(slot)
-		part(structure, Vector3.new(4.6, 0.25, 4.6), spot * CFrame.new(0, 0.05, 0), level.Fence:Lerp(Color3.new(1, 1, 1), 0.55))
+	local info = PenBuilder.Info(levelIndex)
+	for _, block in info.Solids do
+		solid(structure, block.Size, origin * block.At)
 	end
+	buildSign(structure, origin * CFrame.new(0, info.SignY, 0.5), title, level)
+	buildUpgradeBoard(structure, origin * CFrame.new(13.8, 0, -2.4), levelIndex)
 	structure.Parent = plot.Folder
 end
 
@@ -221,6 +221,7 @@ local function render(profile: Profile)
 	end
 	local data = profile.Data
 	local origin = Config.Map.PlotCFrame(plot.Index)
+	local columns = Config.Pen[data.PenLevel].Columns
 	if plot.Level ~= data.PenLevel then
 		buildStructure(plot, profile.Player.DisplayName .. "s Gehege", data.PenLevel)
 	end
@@ -242,7 +243,7 @@ local function render(profile: Profile)
 	local now = os.clock()
 	for uid, pet in data.Pets do
 		if pet.Slot and now >= (hiddenUntil[profile.Session .. uid] or 0) then
-			wanted[uid] = "Slot" .. pet.Slot
+			wanted[uid] = `Slot{pet.Slot}/{columns}` -- nach einem Ausbau stehen die Plätze anders
 		end
 	end
 
@@ -283,7 +284,7 @@ local function render(profile: Profile)
 		else
 			local pet = data.Pets[uid]
 			model = PetBuilder.Build(pet.Id)
-			model:PivotTo(origin * Config.Map.SlotOffset(pet.Slot) * CFrame.new(0, 0.2, 0))
+			model:PivotTo(origin * Config.Map.SlotOffset(pet.Slot, columns) * CFrame.new(0, 0.2, 0))
 			petBillboard(pet.Id, Config.Pets[pet.Id].Income).Parent = model.PrimaryPart
 			CollectionService:AddTag(model, "PenPet")
 		end
@@ -298,6 +299,10 @@ end
 function PenService.Refresh(id: string)
 	for profile, plot in plots do
 		local changed = false
+		if plot.Level > 0 and PenBuilder.TemplateId(plot.Level) == id then
+			plot.Level = 0
+			changed = true
+		end
 		for uid, model in plot.Models do
 			if model.Name == id then
 				model:Destroy()
@@ -466,7 +471,7 @@ function PenService.HomeCFrame(profile: Profile): CFrame?
 		return nil
 	end
 	-- direkt hinter dem Eingang, Blick ins Gehege
-	return Config.Map.PlotCFrame(plot.Index) * CFrame.new(0, 4, -18) * CFrame.Angles(0, math.pi, 0)
+	return Config.Map.PlotCFrame(plot.Index) * CFrame.new(0, 4, 4) * CFrame.Angles(0, math.pi, 0)
 end
 
 local function claimPlot(profile: Profile)

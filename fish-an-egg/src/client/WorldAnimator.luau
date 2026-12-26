@@ -19,7 +19,7 @@ type Entry = { Model: Model, Root: BasePart, Home: CFrame, Joints: { Joint }, Ph
 
 local pets: { [Instance]: Entry } = {}
 local eggs: { [Instance]: Entry } = {}
-local rods: { [Instance]: Entry } = {}
+local rods: { [Instance]: Entry } = {} -- Angeln und Gehege: hier drehen sich nur einzelne Teile
 
 local function makeEntry(model: Instance): Entry?
 	local root = (model :: Model).PrimaryPart
@@ -137,6 +137,7 @@ function WorldAnimator.Start()
 	track("PenPet", pets)
 	track("NestEgg", eggs, setupEgg)
 	track("FishingRod", rods)
+	track("PenModel", rods)
 
 	RunService.RenderStepped:Connect(function()
 		local camera = Workspace.CurrentCamera :: Camera
