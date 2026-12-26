@@ -143,7 +143,7 @@ local function quad(v: V, pet: Pet, neon: boolean)
 	if f.Ears == "Long" then
 		v:Pair(vec(0.44, 1.7, 0.34), vec(0.45, headY + 1.55, headZ + 0.1), p, { Rotation = rot(8, 0, -7) })
 		v:Pair(vec(0.22, 1.25, 0.08), vec(0.45, headY + 1.5, headZ - 0.1), a, { Rotation = rot(8, 0, -7) })
-	else
+	elseif f.Ears ~= "None" then
 		v:Pair(vec(0.62, 0.55, 0.36), vec(0.6, headY + 1.05, headZ + 0.1), p)
 		v:Pair(vec(0.36, 0.45, 0.3), vec(0.66, headY + 1.45, headZ + 0.1), shade(p, -0.2))
 		v:Pair(vec(0.3, 0.42, 0.08), vec(0.6, headY + 1.05, headZ - 0.12), if neon then s else a)
@@ -151,6 +151,25 @@ local function quad(v: V, pet: Pet, neon: boolean)
 	if f.Marks then
 		v:Box(vec(0.26, 0.5, 0.1), vec(0, headY + 0.52, headZ - 0.88), a, { Neon = neon })
 		v:Pair(vec(0.34, 0.14, 0.1), vec(0.74, headY + 0.66, headZ - 0.88), a, { Neon = neon })
+	end
+	if f.Horn then
+		-- gedrehtes Einhorn
+		for index = 0, 4 do
+			local size = 0.5 - index * 0.09
+			v:Box(vec(size, 0.36, size), vec(0, headY + 1.05 + index * 0.32, headZ - 0.5 - index * 0.1), if index % 2 == 0 then a else shade(a, 0.6), { Neon = true, Rotation = rot(-16, index * 24, 0) })
+		end
+	end
+	if f.Cap then
+		-- Pilzhut mit Punkten
+		for layer = 0, 3 do
+			local width = 3 - layer * 0.62
+			local color = if layer == 0 then shade(a, -0.2) else shade(a, (layer - 1) * 0.08)
+			v:Box(vec(width, 0.36, width * 0.7), vec(0, headY + 1.05 + layer * 0.34, headZ + 0.1), color)
+			v:Box(vec(width * 0.7, 0.36, width), vec(0, headY + 1.05 + layer * 0.34, headZ + 0.1), color)
+		end
+		for _, spot in { vec(0.6, 1.5, -1.1), vec(-0.75, 1.42, -1.1), vec(1.2, 1.5, 0.2), vec(-1.2, 1.5, 0.4), vec(0, 2.3, 0) } do
+			v:Box(vec(0.42, 0.42, 0.42), vec(spot.X, headY + spot.Y, headZ + 0.1 + spot.Z), WHITE)
+		end
 	end
 	if f.Horns then
 		v:Pair(vec(0.34, 0.8, 0.34), vec(0.5, headY + 1.3, headZ - 0.35), DARK, { Rotation = rot(20, 0, -18) })
@@ -192,6 +211,23 @@ local function quad(v: V, pet: Pet, neon: boolean)
 	end
 	v:Group()
 
+	if f.Hump then
+		for _, z in { -0.45, 0.85 } do
+			v:Soft(vec(1.2, 1, 0.95), vec(0, bodyY + 1.1, z), shade(p, 0.1), 0.2)
+		end
+		v:Box(vec(2.2, 0.3, 0.8), vec(0, bodyY + 0.95, 0.2), a)
+		v:Pair(vec(0.14, 1.1, 0.8), vec(1.08, bodyY + 0.4, 0.2), a)
+		v:Pair(vec(0.16, 0.2, 0.86), vec(1.1, bodyY - 0.1, 0.2), Color3.fromRGB(255, 205, 70))
+	end
+	if f.Shell then
+		for layer = 0, 3 do
+			local width = 2.9 - layer * 0.55
+			v:Box(vec(width, 0.42, width * 1.2), vec(0, bodyY + 0.3 + layer * 0.4, 0.2), if layer % 2 == 0 then a else shade(a, 0.16))
+		end
+		for _, spot in { vec(0, 1.75, 0.2), vec(0.75, 1.35, 0.2), vec(-0.75, 1.35, 0.2), vec(0, 1.35, 1.1), vec(0, 1.35, -0.7) } do
+			v:Box(vec(0.6, 0.24, 0.6), vec(0, bodyY, 0) + spot, shade(a, 0.4), { Rotation = rot(0, 45, 0) })
+		end
+	end
 	if f.Crystals then
 		crystals(v, { vec(0.35, bodyY + 1.15, -0.4), vec(-0.35, bodyY + 1.2, 0.3), vec(0.2, bodyY + 1.05, 1.0) }, a, neon)
 	end

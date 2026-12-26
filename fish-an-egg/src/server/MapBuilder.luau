@@ -45,6 +45,12 @@ local function biomeAt(z: number): (string, Scenery.Biome)
 	return id, Scenery.Biomes[id]
 end
 
+-- Z-Position des Wahrzeichens: Mitte der Welt
+local middle: { [string]: number } = {}
+for _, zone in Config.Zones do
+	middle[zone.Id] = (zone.From + zone.To) / 2 + 2
+end
+
 ------------------------------------------------------------------- Terrassenwände
 
 -- origin: Fusslinie der Wand; +X läuft an der Wand entlang, +Z zeigt von der Schlucht weg
@@ -56,7 +62,7 @@ local function terraces(ground: Instance, decor: Instance, origin: CFrame, lengt
 		local x = -length / 2 + width * (segment + 0.5)
 		local z = (origin * cf(x, 0, 0)).Position.Z
 		local id, biome = biomeAt(z)
-		local landmarkZ = Map.Landmarks[id]
+		local landmarkZ = middle[id]
 		local nearLandmark = not plain and z > 0 and math.abs(z - landmarkZ) < 9
 		for tier = 0, if plain then 1 else 2 do
 			local top = height * (tier + 1)
@@ -124,7 +130,7 @@ local function canyon(ground: Instance, decor: Instance, random: Random)
 		end
 		-- Wahrzeichen jeder Welt auf der ersten Terrasse, Pfeiler an den Grenzen
 		for index, zone in Config.Zones do
-			local spot = cf(side * (wall + Map.TerraceDepth * 0.5), Map.TerraceHeight, Map.Landmarks[zone.Id]) * turn
+			local spot = cf(side * (wall + Map.TerraceDepth * 0.5), Map.TerraceHeight, middle[zone.Id]) * turn
 			Scenery.Landmarks[zone.Id](decor, spot, random)
 			Scenery.GatePillar(decor, cf(side * (wall - 2.4), 0, if index == 1 then -2 else zone.From), Scenery.Biomes[zone.Id].Floor[2])
 		end
@@ -315,7 +321,7 @@ local function lake(ground: Instance, decor: Instance, random: Random)
 				-- Bodenpixel und Trittsteine
 				for _ = 1, 9 do
 					local size = random:NextInteger(1, 4) * 0.5
-					local spot = vec(side * random:NextNumber(half + 1, wall - 1), 0.07, zone.From + length / rows * (row + random:NextNumber()))
+					local spot = vec(side * random:NextNumber(half + 1, wall - 1), 0.06 + random:NextNumber(0, 0.05), zone.From + length / rows * (row + random:NextNumber()))
 					box(ground, vec(size, 0.1, size), spot, biome.Floor[1]:Lerp(if random:NextInteger(1, 2) == 1 then WHITE else DARK, 0.2), { Ghost = true, Shadow = false })
 				end
 				local function spotAt(x: number, along: number): CFrame
@@ -324,7 +330,7 @@ local function lake(ground: Instance, decor: Instance, random: Random)
 				if row % 2 == 0 then
 					for _ = 1, 3 do
 						local size = random:NextNumber(1.3, 2.2)
-						box(ground, vec(0.2, size, size), spotAt(13 + random:NextNumber(-2, 2), random:NextNumber()) * cf(0, 0.1, 0) * CFrame.Angles(0, 0, math.pi / 2), biome.Stone, { Ghost = true, Shadow = false, Shape = Enum.PartType.Cylinder })
+						box(ground, vec(0.2, size, size), spotAt(13 + random:NextNumber(-2, 2), random:NextNumber()) * cf(0, random:NextNumber(0.03, 0.1), 0) * CFrame.Angles(0, 0, math.pi / 2), biome.Stone, { Ghost = true, Shadow = false, Shape = Enum.PartType.Cylinder })
 					end
 				end
 				-- nahe am Wasser ein junger Baum, davor und dahinter Kleines
@@ -349,15 +355,19 @@ local function lake(ground: Instance, decor: Instance, random: Random)
 		end
 		local air = biome.Air
 		Scenery.Air(decor, vec(0, 14, z), vec(wall * 2, 26, length), air.Colors, 14, air.Fall)
-		if zone.Id == "Meadow" or zone.Id == "Sakura" then
+		if biome.Float then
+			for _ = 1, 8 do
+				biome.Float(decor, cf(random:NextNumber(-half + 4, half - 4), Map.WaterY - 0.3, random:NextNumber(zone.From + 6, zone.To - 5)), random:NextNumber(0.7, 1.1), random)
+			end
+		elseif zone.Id == "Meadow" or zone.Id == "Sakura" or zone.Id == "Desert" then
 			for _ = 1, 9 do
-				local at = vec(random:NextNumber(-half + 5, half - 5), Map.WaterY + 0.1, random:NextNumber(zone.From + 8, zone.To - 5))
+				local at = vec(random:NextNumber(-half + 5, half - 5), Map.WaterY + random:NextNumber(0.02, 0.18), random:NextNumber(zone.From + 8, zone.To - 5))
 				box(decor, vec(3, 0.2, 2.2), at, rgb(70, 190, 70), { Ghost = true, Shadow = false })
 				box(decor, vec(1, 0.7, 1), at + vec(0.3, 0.4, 0), if zone.Id == "Meadow" then rgb(255, 160, 205) else WHITE, { Ghost = true, Shadow = false })
 			end
 		elseif zone.Id == "Snow" then
 			for _ = 1, 9 do
-				local at = vec(random:NextNumber(-half + 6, half - 6), Map.WaterY + 0.15, random:NextNumber(zone.From + 6, zone.To - 6))
+				local at = vec(random:NextNumber(-half + 6, half - 6), Map.WaterY + random:NextNumber(0.05, 0.3), random:NextNumber(zone.From + 6, zone.To - 6))
 				box(decor, vec(random:NextNumber(4, 9), 0.5, random:NextNumber(4, 8)), at, rgb(236, 248, 255), { Ghost = true, Shadow = false })
 			end
 		elseif zone.Id == "Volcano" then
@@ -371,8 +381,8 @@ local function lake(ground: Instance, decor: Instance, random: Random)
 				box(decor, vec(0.7, 70, 0.7), vec((if beam % 2 == 0 then -1 else 1) * (half + 6), 35, zone.From + 6 + beam * 8.6), color, { Neon = true, Ghost = true, Shadow = false, Transparency = 0.45 })
 			end
 		elseif last then
-			Scenery.Comet(decor, cf(-22, 58, 296) * CFrame.Angles(0.4, 0.9, 0), rgb(110, 230, 255))
-			Scenery.Comet(decor, cf(26, 66, 318) * CFrame.Angles(0.4, -0.8, 0), rgb(255, 120, 236))
+			Scenery.Comet(decor, cf(-22, 58, zone.From + 26) * CFrame.Angles(0.4, 0.9, 0), rgb(110, 230, 255))
+			Scenery.Comet(decor, cf(26, 66, zone.From + 48) * CFrame.Angles(0.4, -0.8, 0), rgb(255, 120, 236))
 			for _, side in { -1, 1 } do
 				Scenery.Crystals({ rgb(126, 60, 240), rgb(170, 90, 255), rgb(255, 100, 230) }, 7)(decor, cf(side * 37, 0, FAR - 9), 3, random)
 			end
@@ -384,8 +394,8 @@ local function lake(ground: Instance, decor: Instance, random: Random)
 	Scenery.SkyKoi(decor, cf(0, 25, 80), 15)
 	Scenery.Torii(decor, cf(-37, 0, 68))
 	Scenery.Torii(decor, cf(37, 0, 92))
-	for _, info in { { -30, 40, 285, 6, rgb(130, 60, 230), rgb(255, 110, 230) }, { 34, 48, 300, 8, rgb(110, 60, 240), rgb(90, 230, 255) }, { 14, 62, 262, 4, rgb(255, 180, 50), rgb(255, 226, 90) } } :: { { any } } do
-		Scenery.Planet(decor, cf(info[1], info[2], info[3]), info[4], info[5], info[6])
+	for _, info in { { -30, 40, 15, 6, rgb(130, 60, 230), rgb(255, 110, 230) }, { 34, 48, 30, 8, rgb(110, 60, 240), rgb(90, 230, 255) }, { 14, 62, -8, 4, rgb(255, 180, 50), rgb(255, 226, 90) } } :: { { any } } do
+		Scenery.Planet(decor, cf(info[1], info[2], Config.Zones[#Config.Zones].From + info[3]), info[4], info[5], info[6])
 	end
 	-- schwarze Rückwand mit Sternen und dem schwarzen Loch
 	box(ground, vec(wall * 2 + 90, 110, 4), vec(0, 40, FAR + 2), rgb(8, 5, 20))
@@ -531,7 +541,7 @@ function MapBuilder.Build(): Folder
 	-- Wolken
 	for index = 1, 14 do
 		local side = if index % 2 == 0 then -1 else 1
-		local at = vec(side * random:NextNumber(170, 380), random:NextNumber(90, 150), random:NextNumber(-260, 330))
+		local at = vec(side * random:NextNumber(170, 380), random:NextNumber(90, 150), random:NextNumber(-260, 520))
 		local s = random:NextNumber(0.8, 2)
 		for _, piece in { { 34, 8, 18, 0 }, { 20, 8, 14, 6 }, { 14, 6, 24, -3 } } do
 			box(decor, vec(piece[1], piece[2], piece[3]) * s, at + vec(piece[4], piece[4] / 2, piece[4]) * s, WHITE, { Ghost = true, Shadow = false, Transparency = 0.15 })

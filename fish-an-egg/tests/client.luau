@@ -197,7 +197,7 @@ test("Reveal spielt vollständig ab und gibt die Kamera frei", function()
 	assert(gui.Hud.Enabled, "HUD bleibt aus")
 end)
 test("In den hinteren Welten wird es Nacht, vorn wieder Tag", function()
-	camera.CFrame = roblox.CFrame.new(0, 20, 300)
+	camera.CFrame = roblox.CFrame.new(0, 20, 480)
 	for _ = 1, 120 do
 		frame:Fire(1 / 20)
 	end

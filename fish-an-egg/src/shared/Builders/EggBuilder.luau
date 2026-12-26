@@ -75,6 +75,80 @@ function DECOR.Sakura(v, egg)
 	end
 end
 
+function DECOR.Desert(v, egg)
+	-- Zickzackband wie auf alten Tonkrügen, Sonnenscheibe und Skarabäus-Steine
+	for index = 0, 15 do
+		put(v, surface(index * 22.5, 4.4, 0.03) * rot(0, 0, if index % 2 == 0 then 40 else -40), vec(0.62, 0.17, 0.12), egg.Pattern)
+		put(v, surface(index * 22.5, 7, 0.03) * rot(0, 0, if index % 2 == 0 then -40 else 40), vec(0.54, 0.15, 0.12), egg.Accent, true)
+	end
+	for side = 0, 1 do
+		local center = surface(side * 180, 5.7, 0.1)
+		for turn = 0, 3 do
+			put(v, center * rot(0, 0, turn * 45), vec(0.24, 1.1, 0.1), egg.Accent, true)
+		end
+		put(v, center * rot(0, 0, 45), vec(0.55, 0.55, 0.22), Color3.fromRGB(255, 225, 110))
+	end
+	for index = 0, 7 do
+		put(v, surface(index * 45 + 12, 2.2, 0.03) * rot(0, 0, 45), vec(0.3, 0.3, 0.14), if index % 2 == 0 then egg.Pattern else Color3.fromRGB(230, 90, 60))
+	end
+end
+
+function DECOR.Candy(v, egg)
+	-- Zuckerguss läuft von oben herunter, bunte Streusel, Kirsche
+	for index = 0, 11 do
+		local length = 0.4 + index * 5 % 4 * 0.24
+		put(v, surface(index * 30, 8.6, 0.05) * CFrame.new(0, -length / 2 + 0.25, 0), vec(0.5, length + 0.5, 0.22), egg.Pattern)
+	end
+	put(v, CFrame.new(0, 3.42, 0), vec(1.35, 0.28, 1.35), egg.Pattern)
+	put(v, CFrame.new(0, 3.42, 0) * rot(0, 45, 0), vec(1.35, 0.26, 1.35), egg.Pattern)
+	local sprinkles = { Color3.fromRGB(255, 90, 110), Color3.fromRGB(255, 215, 80), Color3.fromRGB(90, 190, 255), egg.Accent }
+	for index = 0, 21 do
+		put(v, surface(index * 67, 1.8 + index * 0.27, 0.04) * rot(0, 0, index * 50), vec(0.34, 0.13, 0.1), sprinkles[index % 4 + 1])
+	end
+	put(v, CFrame.new(0, 3.8, 0), vec(0.55, 0.5, 0.55), Color3.fromRGB(230, 40, 60))
+	put(v, CFrame.new(0.1, 4.2, 0) * rot(0, 0, -20), vec(0.1, 0.5, 0.1), Color3.fromRGB(80, 160, 60))
+end
+
+function DECOR.Reef(v, egg)
+	-- Wellenband, Korallenäste und Seesterne
+	for index = 0, 17 do
+		put(v, surface(index * 20, 5.2 + math.sin(index * 1.05) * 0.7, 0.03), vec(0.46, 0.24, 0.12), Color3.fromRGB(150, 235, 245), true)
+	end
+	for index = 0, 6 do
+		local base = surface(index * 51 + 10, 1.8 + index % 2 * 0.5, 0.05)
+		local color = if index % 2 == 0 then egg.Pattern else Color3.fromRGB(255, 150, 210)
+		put(v, base * CFrame.new(0, 0.3, 0), vec(0.2, 1, 0.2), color)
+		put(v, base * CFrame.new(0.22, 0.45, 0) * rot(0, 0, -40), vec(0.16, 0.55, 0.16), color)
+		put(v, base * CFrame.new(-0.2, 0.25, 0) * rot(0, 0, 40), vec(0.16, 0.5, 0.16), color)
+	end
+	for index = 0, 2 do
+		local center = surface(index * 120 + 30, 7.6, 0.08)
+		for arm = 0, 4 do
+			put(v, center * rot(0, 0, arm * 72) * CFrame.new(0, 0.24, 0), vec(0.2, 0.46, 0.14), egg.Accent)
+		end
+	end
+end
+
+function DECOR.Mushroom(v, egg)
+	-- Pilzhut als Haube, kleine Leuchtpilze an der Schale
+	for layer = 0, 3 do
+		local width = 3 - layer * 0.62
+		local color = Color3.fromRGB(215, 50, 110):Lerp(WHITE, layer * 0.06)
+		for turn = 0, 1 do
+			put(v, CFrame.new(0, 2.95 + layer * 0.3, 0) * rot(0, turn * 45, 0), vec(width, 0.32, width * 0.72), color)
+			put(v, CFrame.new(0, 2.95 + layer * 0.3, 0) * rot(0, turn * 45 + 90, 0), vec(width, 0.32, width * 0.72), color)
+		end
+	end
+	for index = 0, 7 do
+		put(v, CFrame.new(0, 3.15 + index % 2 * 0.4, 0) * rot(0, index * 45, 0) * CFrame.new(0, 0, -1.35 + index % 2 * 0.36), vec(0.36, 0.3, 0.3), egg.Pattern)
+	end
+	for index = 0, 8 do
+		local center = surface(index * 40, 2 + index % 3 * 1.5, 0.12)
+		put(v, center * CFrame.new(0, -0.14, 0), vec(0.14, 0.3, 0.14), egg.Pattern)
+		put(v, center * CFrame.new(0, 0.08, 0), vec(0.46, 0.18, 0.4), egg.Accent, true)
+	end
+end
+
 function DECOR.Snow(v, egg, golden)
 	-- Schneehaube mit Eiszapfen, Schneeflocken auf der Schale
 	if not golden then

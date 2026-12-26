@@ -43,6 +43,7 @@ test("Zonen schliessen lückenlos an", function()
 	equal(Config.Zones[#Config.Zones].To, Config.Map.LakeLength)
 	equal(Formulas.ZoneAt(54.9).Id, "Meadow")
 	equal(Formulas.ZoneAt(55).Id, "Sakura")
+	equal(#Config.Zones, 10)
 end)
 test("Alle Tabellen verweisen auf vorhandene Eier/Pets, Chancen summieren zu 1", function()
 	local seen = {}

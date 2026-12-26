@@ -49,14 +49,22 @@ end
 zoneEggs(1, "Meadow", "Wiesen-Ei", { "Bunny", "Fox", "ForestWolf", "MossDeer", "EmeraldDragon", "GaiaPhoenix" },
 	100_000, 8, { rgb(130, 215, 95), rgb(255, 240, 170), rgb(255, 215, 70) })
 zoneEggs(2, "Sakura", "Blüten-Ei", { "SakuraCat", "Kitsune", "Koi", "TempleGolem", "BlossomDragon", "SakuraPhoenix" },
-	250_000, 20, { rgb(255, 175, 210), rgb(255, 245, 250), rgb(235, 80, 140) })
-zoneEggs(3, "Snow", "Frost-Ei", { "SnowBunny", "SnowOwl", "IceWolf", "FrostGolem", "FrostDragon", "BlizzardPhoenix" },
-	500_000, 45, { rgb(190, 230, 255), rgb(255, 255, 255), rgb(70, 190, 255) })
-zoneEggs(4, "Volcano", "Magma-Ei", { "AshCat", "EmberFox", "MagmaGolem", "HellHound", "MagmaDragon", "InfernoPhoenix" },
-	2_000_000, 90, { rgb(70, 50, 55), rgb(255, 90, 30), rgb(255, 170, 40) })
-zoneEggs(5, "Crystal", "Kristall-Ei", { "CrystalBunny", "PrismKoi", "AmethystWolf", "AuroraDeer", "CrystalDragon", "AuroraPhoenix" },
-	10_000_000, 180, { rgb(165, 110, 255), rgb(120, 240, 255), rgb(255, 130, 240) })
-zoneEggs(6, "Cosmos", "Kosmos-Ei", { "StarCat", "NebulaFox", "MoonOwl", "GalaxyWolf", "SupernovaDragon", "PrimordialDragon" },
+	200_000, 15, { rgb(255, 175, 210), rgb(255, 245, 250), rgb(235, 80, 140) })
+zoneEggs(3, "Desert", "Wüsten-Ei", { "DesertFox", "Camel", "SandOwl", "Sphinx", "DuneDragon", "SunPhoenix" },
+	300_000, 25, { rgb(240, 200, 120), rgb(60, 170, 190), rgb(255, 170, 40) })
+zoneEggs(4, "Candy", "Zucker-Ei", { "GummyBunny", "CottonSheep", "CandyUnicorn", "GingerGolem", "CakeDragon", "SugarPhoenix" },
+	500_000, 40, { rgb(255, 160, 215), rgb(255, 255, 255), rgb(90, 230, 200) })
+zoneEggs(5, "Snow", "Frost-Ei", { "SnowBunny", "SnowOwl", "IceWolf", "FrostGolem", "FrostDragon", "BlizzardPhoenix" },
+	800_000, 60, { rgb(190, 230, 255), rgb(255, 255, 255), rgb(70, 190, 255) })
+zoneEggs(6, "Reef", "Korallen-Ei", { "Clownfish", "SeaTurtle", "Shark", "CoralGolem", "TideDragon", "OceanPhoenix" },
+	1_500_000, 85, { rgb(40, 150, 220), rgb(255, 120, 120), rgb(255, 220, 110) })
+zoneEggs(7, "Volcano", "Magma-Ei", { "AshCat", "EmberFox", "MagmaGolem", "HellHound", "MagmaDragon", "InfernoPhoenix" },
+	3_000_000, 120, { rgb(70, 50, 55), rgb(255, 90, 30), rgb(255, 170, 40) })
+zoneEggs(8, "Mushroom", "Pilz-Ei", { "ShroomBunny", "GlowCat", "SporeOwl", "MycelGolem", "SporeDragon", "SpiritPhoenix" },
+	8_000_000, 160, { rgb(120, 60, 180), rgb(255, 245, 255), rgb(70, 255, 200) })
+zoneEggs(9, "Crystal", "Kristall-Ei", { "CrystalBunny", "PrismKoi", "AmethystWolf", "AuroraDeer", "CrystalDragon", "AuroraPhoenix" },
+	20_000_000, 220, { rgb(165, 110, 255), rgb(120, 240, 255), rgb(255, 130, 240) })
+zoneEggs(10, "Cosmos", "Kosmos-Ei", { "StarCat", "NebulaFox", "MoonOwl", "GalaxyWolf", "SupernovaDragon", "PrimordialDragon" },
 	100_000_000, 300, { rgb(45, 30, 100), rgb(140, 90, 255), rgb(90, 255, 235) })
 
 return Eggs

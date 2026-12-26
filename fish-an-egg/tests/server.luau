@@ -103,11 +103,12 @@ task.wait(0.1)
 local profile = game1.Data.Get(player)
 
 -- Baut die Map mit nachgestelltem GeometryService und zählt die Bauteile
-local function buildMap(union)
+local function buildMap(union, storage)
 	local folder = roblox.Instance.new("Folder")
 	local h = Harness.new({
 		Workspace = folder, RunService = {}, CollectionService = { AddTag = function() end },
 		GeometryService = { UnionAsync = union },
+		ServerStorage = storage or roblox.Instance.new("Folder"),
 	})
 	h.Env.warn = function() end
 	h.Require(h.Tree("src/server", "Server").MapBuilder).Build()
@@ -118,24 +119,44 @@ local function buildMap(union)
 			unions += if part:IsA("UnionOperation") then 1 else 0
 		end
 	end
-	return count, unions
+	return folder, count, unions
 end
 
 test("Map: Vorlagen werden zu einzelnen Teilen verschmolzen", function()
-	local count, unions = buildMap(function()
+	local _, count, unions = buildMap(function()
 		local union = roblox.Instance.new("UnionOperation")
 		union.Size = roblox.Vector3.new(4, 8, 4)
 		return { union }
 	end)
 	print("    Bauteile:", count, "davon verschmolzen:", unions)
 	assert(unions > 500, "zu wenige Vorlagen")
-	assert(count < 9000, "zu viele Bauteile")
+	assert(count < 13000, "zu viele Bauteile")
 end)
 
 test("Map: ohne Verschmelzen entsteht die grobe Fassung", function()
-	local count, unions = buildMap(function() error("nicht verfügbar") end)
+	local _, count, unions = buildMap(function() error("nicht verfügbar") end)
 	print("    Bauteile:", count)
-	assert(unions == 0 and count > 5000 and count < 20000)
+	assert(unions == 0 and count > 5000 and count < 26000)
+end)
+
+test("Map: Modelle aus Blender ersetzen die Vorlagen", function()
+	local storage, models = roblox.Instance.new("Folder"), roblox.Instance.new("Folder")
+	models.Name = "MapModels"
+	models.Parent = storage
+	local mesh = roblox.Instance.new("MeshPart")
+	mesh.Name = "Pyramid"
+	mesh.Size = roblox.Vector3.new(1, 1, 1)
+	mesh.Parent = models
+	local folder = buildMap(function() error("nicht verfügbar") end, storage)
+	local found = 0
+	for _, part in folder:GetDescendants() do
+		if part:IsA("MeshPart") then
+			found += 1
+			assert(part.Size.X > 12 and part.Size.Y > 11, "Import-Massstab nicht ausgeglichen")
+			assert(math.abs(part.CFrame.Position.Y - part.Size.Y / 2 - 10) < 0.5, "steht nicht auf der Terrasse")
+		end
+	end
+	assert(found == 2, "eine Pyramide je Seite erwartet")
 end)
 
 test("Neuer Spieler startet mit Standardwerten", function()

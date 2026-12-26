@@ -5,10 +5,18 @@ local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
+
 local Ambience = {}
 
 local RANGE = 330 -- weiter weg wird nichts bewegt
-local NIGHT_FROM, NIGHT_TO = 185, 260 -- Z-Bereich, in dem es dunkel wird
+-- Z-Bereich, in dem es dunkel wird: beim Übergang vom Vulkan zum Pilzwald
+local NIGHT_FROM, NIGHT_TO = 330, 400
+for _, zone in Config.Zones do
+	if zone.Id == "Mushroom" then
+		NIGHT_FROM, NIGHT_TO = zone.From - 35, zone.From + 20
+	end
+end
 local DAY_CLOCK, NIGHT_CLOCK = 14, 23.5
 local DAY_AMBIENT, NIGHT_AMBIENT = Color3.fromRGB(107, 117, 158), Color3.fromRGB(128, 96, 190)
 

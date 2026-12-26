@@ -1,3 +1,5 @@
 sourcemap.json
 *.rbxl
 *.lock
+blender/*.json
+blender/*.blend1

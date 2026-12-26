@@ -44,6 +44,15 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
 - **Neue Angel:** Eintrag in `Config/Rods.luau`; eigene Formen stehen in `Builders/RodBuilder.luau` unter `THEMES`.
 - **Feine Vorlagen** (Bäume, Wände, Efeu) verschmilzt `src/server/Bake.luau` beim Serverstart zu einzelnen Teilen.
   Steht im Output `[Map] Vorlage ... bleibt grob`, hat das nicht geklappt und die einfache Fassung wird gezeigt.
+- **Modelle aus Blender:** `blender/MapModels.fbx` enthält alle 126 Vorlagen mit gebrochenen Kanten und weichen Schatten.
+  1. In Studio unter *Avatar → 3D Importer* (Import 3D) die Datei wählen und importieren.
+  2. Das importierte Modell nach `ServerStorage` ziehen und in `MapModels` umbenennen. Die Namen der Teile nicht ändern.
+  3. Play drücken: Die Map benutzt diese Modelle automatisch. Stehen Tore und Wände verkehrt herum, am Ordner das
+     Attribut `Turn` (Number) auf `180` setzen. Ohne diesen Import baut das Spiel die Vorlagen selbst.
+  - `blender/MapModels.blend` ist zum Weiterbearbeiten. Neu erzeugen: `lune run tests/export blender`, dann
+    `python blender/build_models.py blender/kits.json blender` (braucht `pip install bpy numpy`).
+- **Neue Welt:** Eintrag in `Config/Zones.luau`, `Config/Eggs.luau`, sechs Pets in `Config/Pets.luau`, Verzierung im
+  `EggBuilder` und ein Eintrag in `Scenery.Biomes` samt `Scenery.Landmarks`; `LakeLength` in `Config/Map.luau` anpassen.
 - **Ruckelt es auf dem Handy?** `Detail` in `Config/Map.luau` von `1` auf `0.5` stellen.
 - **Aussehen der Welten:** Farben, Bäume und Wahrzeichen in `src/server/Scenery.luau` (`Scenery.Biomes`),
   Masse und Positionen in `Config/Map.luau`. Zuckerstangen, Schneemänner und Girlanden stehen in `plaza()` im `MapBuilder`.

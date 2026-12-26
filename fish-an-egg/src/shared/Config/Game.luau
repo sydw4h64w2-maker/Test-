@@ -25,8 +25,8 @@ return {
 
 	-- Wurfweite = (Base + PerDecade * log10(1 + Kraft / StrengthUnit)) * Timing-Faktor
 	Throw = {
-		Base = 20,
-		PerDecade = 29,
+		Base = 14,
+		PerDecade = 51,
 		StrengthUnit = 10,
 		MinFactor = 0.5, -- völlig danebengeklickt
 		MaxFactor = 1.0, -- Rand der goldenen Zone
@@ -38,11 +38,11 @@ return {
 	Cast = {
 		WindupTime = 0.35,
 		FlightBase = 0.7,
-		FlightPerStud = 1 / 260,
+		FlightPerStud = 1 / 400,
 		BiteMin = 0.5,
 		BiteMax = 1.1,
 		ReelBase = 0.8,
-		ReelPerStud = 1 / 400,
+		ReelPerStud = 1 / 620,
 		CameraFollow = true, -- Kamera fliegt beim eigenen Wurf mit
 	},
 

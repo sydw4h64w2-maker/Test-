@@ -56,6 +56,7 @@ export type Biome = {
 	Cap: { Color3 }, Rock: { Color3 }, Floor: { Color3 }, Water: { Color3 },
 	Bricks: boolean, Door: Color3, Tip: Color3, Stone: Color3, Vine: Color3?, Blossom: Color3?, Post: Color3?,
 	Air: { Colors: { Color3 }, Fall: number }, Trees: { Prop }, Small: { Prop },
+	Float: Prop?, -- schwimmt auf dem Wasser
 }
 Scenery.Biomes = {} :: { [string]: Biome }
 
@@ -261,6 +262,172 @@ local function log(parent: Instance, at: CFrame, s: number, random: Random)
 	box(parent, vec(3.4, 0.1, 2.4) * s, at * cf(-1.4 * s, 0.06, 0.8 * s), rgb(178, 92, 44), GHOST)
 	box(parent, vec(1.6, 0.1, 1.6) * s, at * cf(-3 * s, 0.07, -0.4 * s), rgb(196, 108, 52), GHOST)
 	Bake.Place(parent, if random:NextNumber() < 0.6 then "Log" else "Stump", at * rot(0, random:NextNumber(0, 180), 0), s, true)
+end
+
+local BALL, CYLINDER = Enum.PartType.Ball, Enum.PartType.Cylinder
+
+-- Vorlage ohne Varianten als Prop
+local function kit(key: string, build: (add: Bake.Add, random: Random) -> (), collide: number?): Prop
+	Bake.Define(key, build)
+	return function(parent, at, s, random)
+		Bake.Place(parent, key, at * rot(0, random:NextInteger(0, 11) * 30, 0), s, true)
+		if collide and at.Position.Y < 1 then
+			box(parent, vec(collide, 8, collide) * s, at * cf(0, 4 * s, 0), WHITE, { Transparency = 1, Shadow = false })
+		end
+	end
+end
+
+local palm = kit("Palm", function(add, random)
+	local bark = rgb(168, 112, 62)
+	local x, y = 0, 0
+	for index = 0, 8 do
+		local width = 1.9 - index * 0.1
+		add(vec(width, 1.35, width), cf(x, y + 0.6, 0) * rot(0, index * 24, -index * 2.4), mix(bark, random, 0.12), true)
+		add(vec(width + 0.35, 0.35, width + 0.35), cf(x, y + 1.15, 0) * rot(0, index * 24, -index * 2.4), bark:Lerp(BLACK, 0.22))
+		x += index * 0.055
+		y += 1.22
+	end
+	local top = cf(x, y + 0.3, 0)
+	for leaf = 0, 7 do
+		local turn = top * rot(0, leaf * 45, 0)
+		local green1 = if leaf % 2 == 0 then rgb(48, 160, 52) else rgb(96, 200, 56)
+		for part = 0, 4 do
+			local drop = -part * part * 0.28 + part * 0.25
+			local spot = turn * cf(0, drop, -0.9 - part * 1.35) * rot(-8 - part * 13, 0, 0)
+			add(vec(1.9 - part * 0.24, 0.26, 1.7), spot, green1:Lerp(BLACK, part * 0.04), part < 3)
+			for _, side in { -1, 1 } do
+				add(vec(0.9, 0.18, 0.55), spot * cf(side * (1 - part * 0.1), -0.14, 0.2) * rot(0, side * 28, side * -20), mix(green1, random, 0.14))
+			end
+		end
+	end
+	for index = 0, 3 do
+		add(vec(0.95, 0.95, 0.95), top * rot(0, index * 90 + 20, 0) * cf(0, -0.7, -0.9), rgb(112, 64, 34), false, BALL)
+	end
+end, 1.8)
+
+local cactus = kit("Cactus", function(add, random)
+	local body = rgb(52, 158, 74)
+	local function column(base: CFrame, width: number, height: number)
+		for turn = 0, 1 do
+			add(vec(width, height, width * 0.72), base * cf(0, height / 2, 0) * rot(0, turn * 90, 0), body, true)
+		end
+		add(vec(width * 0.7, 0.4, width * 0.7), base * cf(0, height + 0.15, 0), body:Lerp(WHITE, 0.2))
+		for index = 0, math.floor(height * 1.6) do
+			add(vec(0.16, 0.34, 0.16), base * cf(0, 0.5 + index * 0.6, 0) * rot(0, index * 97, 0) * cf(0, 0, -width * 0.52), rgb(250, 246, 210))
+		end
+	end
+	column(cf(), 2.2, 7.4)
+	for _, side in { -1, 1 } do
+		local y = 2.6 + side * 0.5
+		add(vec(2, 1.3, 1.3), cf(side * 1.8, y, 0), body:Lerp(BLACK, 0.08), true)
+		column(cf(side * 2.6, y - 0.4, 0), 1.35, 3 + side * 0.4)
+	end
+	for index = 0, 2 do
+		add(vec(0.7, 0.5, 0.7), cf((index - 1) * 2.6, 7.8 - math.abs(index - 1) * 2.6, 0) * rot(0, 45, 0), mix(rgb(255, 90, 150), random, 0.1))
+	end
+end, 2)
+
+local lollipop = kit("Lollipop", function(add)
+	add(vec(0.6, 8, 0.6), cf(0, 4, 0), WHITE, true)
+	for index = 0, 6 do
+		add(vec(0.66, 0.5, 0.66), cf(0, 0.6 + index * 1.05, 0) * rot(0, 0, 18), rgb(255, 90, 130))
+	end
+	local center = cf(0, 10, 0) * rot(0, 90, 0)
+	add(vec(1.1, 6.4, 6.4), center, rgb(255, 104, 176), true, CYLINDER)
+	add(vec(1.3, 5.6, 5.6), center, rgb(255, 238, 248), true, CYLINDER)
+	-- Spirale
+	for index = 0, 15 do
+		local radius = 0.35 + index * 0.155
+		add(vec(1.5, 0.62, 0.95), center * rot(index * 38, 0, 0) * cf(0, 0, radius), if index % 2 == 0 then rgb(255, 104, 176) else rgb(90, 214, 240))
+	end
+end, 1.2)
+
+local cottonTree = tree(rgb(150, 92, 58), { rgb(120, 200, 255), rgb(172, 224, 255), rgb(232, 248, 255) })
+local gumdrop = kit("Gumdrop", function(add, random)
+	for index, info in { { 0, 0, 1.7, rgb(255, 90, 120) }, { 1.7, 0.6, 1.2, rgb(110, 220, 110) }, { -1.2, 1.1, 1, rgb(255, 196, 60) } } :: { { any } } do
+		local x, z, r, color = info[1], info[2], info[3], info[4]
+		add(vec(r * 2, r * 1.2, r * 2), cf(x, r * 0.55, z), color, index == 1, CYLINDER)
+		add(vec(r * 2, r * 2, r * 2), cf(x, r * 1.05, z), color:Lerp(WHITE, 0.08), true, BALL)
+		for sugar = 1, 9 do
+			add(vec(0.2, 0.2, 0.2), cf(x, r * 1.05, z) * rot(random:NextNumber(10, 70), sugar * 40, 0) * cf(0, 0, -r) * rot(20, 45, 0), WHITE)
+		end
+	end
+end)
+local donut = kit("Donut", function(add, random)
+	for index = 0, 11 do
+		local turn = rot(0, index * 30, 0)
+		add(vec(1.3, 0.9, 1.5), turn * cf(0, 0.45, -1.6), rgb(224, 160, 92), true)
+		add(vec(1.24, 0.5, 1.4), turn * cf(0, 1, -1.6), rgb(255, 120, 186), true)
+		add(vec(0.4, 0.14, 0.16), turn * cf(random:NextNumber(-0.3, 0.3), 1.3, -random:NextNumber(1.2, 2)) * rot(0, index * 50, 0), if index % 3 == 0 then WHITE elseif index % 3 == 1 then rgb(255, 224, 80) else rgb(100, 220, 255))
+	end
+end)
+
+local function coral(key: string, color: Color3): Prop
+	return kit(key, function(add, random)
+		local function branch(at: CFrame, length: number, width: number, depth: number)
+			add(vec(width, length, width), at * cf(0, length / 2, 0), mix(color, random, 0.12), depth > 1)
+			add(vec(width * 1.2, width * 0.8, width * 1.2), at * cf(0, length, 0), color:Lerp(WHITE, 0.3))
+			if depth > 0 then
+				for _, side in { -1, 1 } do
+					branch(at * cf(0, length * 0.8, 0) * rot(random:NextNumber(-22, 22), random:NextNumber(-40, 40), side * random:NextNumber(26, 46)), length * 0.74, width * 0.74, depth - 1)
+				end
+			end
+		end
+		for index = 0, 2 do
+			branch(rot(0, index * 120, 0) * cf(0, 0, -0.6) * rot(-14, 0, 0), 2.8 - index * 0.3, 1.05, 3)
+		end
+		add(vec(3.4, 0.8, 3.4), cf(0, 0.3, 0) * rot(0, 30, 0), rgb(78, 110, 150), true)
+	end)
+end
+local kelp = kit("Kelp", function(add, random)
+	for stalk = 0, 4 do
+		local base = rot(0, stalk * 72, 0) * cf(0, 0, if stalk == 0 then 0 else -1.1)
+		for index = 0, 9 - stalk do
+			local sway = math.sin(index * 0.8 + stalk) * 0.5
+			add(vec(0.4, 1.2, 0.3), base * cf(sway, 0.6 + index * 1.05, 0) * rot(0, 0, math.cos(index * 0.8 + stalk) * -16), rgb(40, 150, 92), index % 3 == 0)
+			add(vec(1.2, 0.5, 0.18), base * cf(sway + (index % 2 - 0.5) * 1.1, 0.9 + index * 1.05, 0) * rot(0, 0, (index % 2 - 0.5) * 60), mix(rgb(84, 200, 110), random, 0.16))
+		end
+	end
+end)
+local shellProp = kit("Shell", function(add)
+	for index = 0, 6 do
+		add(vec(0.62, 2.4 - math.abs(index - 3) * 0.2, 0.5), cf(0, 0.3, 0) * rot(-34, 0, (index - 3) * 19) * cf(0, 1.3, 0), if index % 2 == 0 then rgb(255, 176, 190) else rgb(255, 226, 226), index % 2 == 1)
+	end
+	add(vec(1, 0.6, 0.9), cf(0, 0.3, 0), rgb(255, 150, 170), true)
+	add(vec(0.8, 0.8, 0.8), cf(0.9, 0.4, -0.9), rgb(250, 250, 255), true, BALL)
+end)
+
+-- Pilz so gross wie ein Baum, mit Lamellen und Leuchtpunkten
+local function bigMushroom(key: string, cap: Color3, dot: Color3): Prop
+	return kit(key, function(add, random)
+		local stem = rgb(236, 224, 240)
+		for index = 0, 5 do
+			local width = 2.6 - index * 0.16
+			for turn = 0, 1 do
+				add(vec(width, 1.6, width * 0.6), cf(index * 0.07, 0.7 + index * 1.4, 0) * rot(0, turn * 90 + index * 14, 0), mix(stem, random, 0.07), turn == 0)
+			end
+		end
+		for index = 0, 9 do
+			add(vec(2, 0.5, 1.1), cf(0.4, 7, 0) * rot(0, index * 36, 0) * cf(0, 0, -1.7) * rot(-22, 0, 0), stem:Lerp(WHITE, 0.4))
+		end
+		local profile = { { 11.4, 8.2 }, { 11, 9 }, { 9.8, 9.8 }, { 7.8, 10.6 }, { 5, 11.3 } }
+		for layer, info in profile do
+			for turn = 0, 3 do
+				local shadeColor = if layer == 1 then cap:Lerp(BLACK, 0.25) else cap:Lerp(WHITE, (layer - 2) * 0.07)
+				add(vec(info[1], 0.86, info[1] * 0.42), cf(0.4, info[2], 0) * rot(0, turn * 45, 0), shadeColor, turn % 2 == 0)
+			end
+		end
+		for index = 0, 13 do
+			local turn = cf(0.4, 7.95, 0) * rot(0, index * 360 / 14, 0)
+			add(vec(0.24, 0.7, 4), turn * cf(0, -0.25, -2.9), rgb(255, 214, 240))
+		end
+		for index = 0, 8 do
+			local layer = index % 3 + 2
+			local info = profile[layer]
+			add(vec(1.3, 0.4, 1.1), cf(0.4, info[2] + 0.34, 0) * rot(0, index * 45, 0) * cf(0, 0, -info[1] / 2 + 0.7), dot, index % 3 == 0)
+		end
+		add(vec(1.6, 0.4, 1.6), cf(0.4, 11.8, 0), dot)
+	end, 2.4)
 end
 
 local function rocks(color: Color3): Prop
@@ -676,6 +843,125 @@ local function observatory(parent: Instance, at: CFrame)
 	voxelBall(parent, home, 2.4, rgb(150, 80, 255))
 end
 
+Bake.Define("Pyramid", function(add, random)
+	local sand = rgb(238, 190, 104)
+	for index = 0, 9 do
+		local width = 13 - index * 1.25
+		add(vec(width, 1.1, width), cf(0, 0.55 + index * 1.1, 0), sand:Lerp(if index % 2 == 0 then BLACK else WHITE, 0.07), true)
+		for block = 1, 5 do
+			local side = rot(0, random:NextInteger(0, 3) * 90, 0)
+			add(vec(random:NextNumber(1.2, 2.2), 0.9, 0.3), side * cf(random:NextNumber(-0.4, 0.4) * width, 0.55 + index * 1.1, -width / 2), mix(sand, random, 0.14))
+		end
+	end
+	add(vec(1.4, 1.5, 1.4), cf(0, 11.6, 0), GOLD, true)
+	-- Eingang mit Treppe, Fackelschalen und Obelisken
+	add(vec(3.4, 4.4, 2), cf(0, 2.2, -6), sand:Lerp(BLACK, 0.18), true)
+	add(vec(2, 3.4, 0.4), cf(0, 1.7, -7), BLACK, true)
+	add(vec(4.2, 0.8, 2.6), cf(0, 4.7, -6), rgb(60, 160, 190))
+	for _, x in { -4.8, 4.8 } do
+		add(vec(1.3, 5.4, 1.3), cf(x, 2.7, -6.2), sand:Lerp(WHITE, 0.15), true)
+		add(vec(0.9, 0.9, 0.9), cf(x, 5.7, -6.2) * rot(0, 45, 0), GOLD)
+		for mark = 0, 2 do
+			add(vec(0.6, 0.5, 0.1), cf(x, 1.6 + mark * 1.2, -6.9), rgb(60, 160, 190))
+		end
+	end
+end)
+Bake.Define("CandyCastle", function(add, random)
+	local ginger, icing, pink = rgb(196, 122, 66), rgb(255, 250, 252), rgb(255, 120, 186)
+	add(vec(10, 6, 6.5), cf(0, 3, 0), ginger, true)
+	add(vec(3, 4.2, 0.5), cf(0, 2.1, -3.4), rgb(110, 60, 40), true)
+	add(vec(3.8, 0.7, 0.7), cf(0, 4.5, -3.4), icing)
+	for index = 0, 9 do
+		add(vec(1.02, random:NextNumber(0.7, 1.9), 0.6), cf(-4.5 + index, 5.6, -3.3), icing)
+	end
+	add(vec(10.6, 0.8, 7.1), cf(0, 6.3, 0), icing, true)
+	for side = -1, 1 do
+		local x, height, z = side * 5, if side == 0 then 12 else 8.5, if side == 0 then 1 else -0.8
+		add(vec(height, 4, 4), cf(x, height / 2, z) * rot(0, 0, 90), if side == 0 then rgb(255, 196, 224) else ginger:Lerp(WHITE, 0.12), true, CYLINDER)
+		for stripe = 0, 3 do
+			add(vec(0.6, 4.2, 4.2), cf(x, 1.6 + stripe * height * 0.24, z) * rot(0, 0, 90), if stripe % 2 == 0 then pink else icing, false, CYLINDER)
+		end
+		-- Eistüten-Dach
+		for cone = 0, 4 do
+			local width = 5 - cone
+			add(vec(1, width, width), cf(x, height + 0.4 + cone * 0.95, z) * rot(0, 0, 90), if cone % 2 == 0 then pink else rgb(120, 226, 236), true, CYLINDER)
+		end
+		add(vec(1.2, 1.2, 1.2), cf(x, height + 5.4, z), rgb(236, 40, 64), true, BALL)
+		add(vec(1.1, 1.6, 0.3), cf(x, height * 0.72, z - 2.05), rgb(255, 226, 120))
+	end
+	local drops = { rgb(255, 90, 120), rgb(110, 220, 110), rgb(255, 206, 70), rgb(110, 190, 255) }
+	for index = 0, 5 do
+		add(vec(0.8, 0.8, 0.8), cf(-4 + index * 1.6, 0.4 + index % 2 * 3.1, -3.4), drops[index % 4 + 1], false, BALL)
+	end
+end)
+Bake.Define("Shipwreck", function(add, random)
+	local tilt = cf(0, 1.6, 0) * rot(8, 0, 13)
+	local wood = rgb(126, 78, 48)
+	for plank = 0, 3 do
+		for _, side in { -1, 1 } do
+			for part = -3, 3 do
+				local taper = 1 - (math.abs(part) / 3.6) ^ 2 * 0.6
+				if not (plank == 2 and part == 1 and side == -1) then
+					add(vec(2.3, 1.15, 0.5), tilt * cf(part * 2.1, plank * 1.1, side * (1.3 + plank * 0.55) * taper) * rot(side * 18, -side * part * 5, 0), mix(wood, random, 0.2), plank % 2 == 0)
+				end
+			end
+		end
+	end
+	add(vec(12.6, 0.4, 4.2), tilt * cf(0, 2.7, 0), rgb(168, 112, 66), true)
+	add(vec(3.6, 2.8, 4.8), tilt * cf(-5.4, 4.2, 0), wood:Lerp(BLACK, 0.12), true)
+	add(vec(4.2, 0.5, 5.4), tilt * cf(-5.4, 5.7, 0), rgb(196, 140, 84))
+	for _, z in { -1.2, 1.2 } do
+		add(vec(1, 1, 0.3), tilt * cf(-3.55, 4.4, z) * rot(0, 90, 0), rgb(255, 224, 120))
+	end
+	for index, x in { -1, 3.6 } do
+		add(vec(0.7, 10 - index * 1.4, 0.7), tilt * cf(x, 7.5 - index * 0.7, 0), wood:Lerp(BLACK, 0.2), true)
+		add(vec(0.4, 0.4, 6), tilt * cf(x, 10 - index, 0), wood)
+		for strip = 0, 3 do
+			local long = random:NextNumber(2, 4.6)
+			add(vec(0.18, long, 1.3), tilt * cf(x - 0.3, 9.9 - index - long / 2, -2.2 + strip * 1.45) * rot(0, 0, 6), if strip % 2 == 0 then rgb(240, 236, 220) else rgb(226, 74, 74))
+		end
+	end
+	for index = 0, 6 do
+		add(vec(0.9, random:NextNumber(1, 2.4), 0.9), rot(0, index * 51, 0) * cf(0, 0.7, -random:NextNumber(3, 6)) * rot(14, 0, 10), if index % 2 == 0 then rgb(255, 110, 120) else rgb(255, 196, 80))
+	end
+	add(vec(1.8, 1.2, 1.2), cf(3.6, 0.6, -4.6) * rot(0, 24, 0), rgb(150, 92, 44), true)
+	add(vec(1.6, 0.4, 1), cf(3.6, 1.3, -4.6) * rot(0, 24, 0), GOLD)
+end)
+Bake.Define("ShroomHouse", function(add, random)
+	local wall, cap = rgb(244, 230, 214), rgb(214, 48, 96)
+	for turn = 0, 3 do
+		add(vec(7, 7, 2.9), cf(0, 3.5, 0) * rot(0, turn * 45, 0), mix(wall, random, 0.04), true)
+		add(vec(7.6, 1, 3.1), cf(0, 0.5, 0) * rot(0, turn * 45, 0), rgb(130, 116, 140), true)
+	end
+	for layer, width in { 13, 13.4, 12, 9.6, 6.4, 3 } do
+		for turn = 0, 3 do
+			add(vec(width, 1, width * 0.42), cf(0, 6.6 + layer * 0.9, 0) * rot(0, turn * 45, 0), if layer == 1 then cap:Lerp(BLACK, 0.3) else cap:Lerp(WHITE, (layer - 2) * 0.05), turn % 2 == 0)
+		end
+		if layer > 1 and layer < 6 then
+			for dot = 0, 4 do
+				add(vec(1.5, 0.5, 1.3), cf(0, 7.05 + layer * 0.9, 0) * rot(0, dot * 72 + layer * 31, 0) * cf(0, 0, -width / 2 + 0.9), WHITE)
+			end
+		end
+	end
+	add(vec(2.4, 3.8, 0.6), cf(0, 1.9, -3.5), rgb(112, 64, 44), true)
+	add(vec(1.8, 1, 0.6), cf(0, 4.1, -3.5), rgb(112, 64, 44))
+	add(vec(0.4, 0.4, 0.3), cf(0.7, 2, -3.9), GOLD)
+	for _, x in { -2.3, 2.3 } do
+		add(vec(1.4, 1.5, 0.4), cf(x, 4, -3) * rot(0, -x * 13, 0), rgb(255, 226, 120), true)
+		add(vec(0.2, 1.6, 0.5), cf(x, 4, -3.06) * rot(0, -x * 13, 0), rgb(112, 64, 44))
+	end
+	add(vec(1.4, 3.6, 1.4), cf(3.6, 11.4, 1.4) * rot(0, 0, -8), rgb(150, 130, 150), true)
+	for step = 0, 2 do
+		add(vec(2.8 - step * 0.3, 0.3, 1), cf(0, 0.15 + step * 0.2, -5.4 + step * 0.7), rgb(170, 160, 186))
+	end
+end)
+
+local function placed(key: string): Prop
+	return function(parent, at)
+		Bake.Place(parent, key, at, 1, true)
+	end
+end
+
 -- leuchtender Koi, der über dem Kirschblüten-See seine Kreise zieht
 function Scenery.SkyKoi(parent: Instance, center: CFrame, radius: number)
 	local model = spinner(parent, "SkyKoi", center, "Y", 0.03, 2)
@@ -707,7 +993,8 @@ end
 Scenery.Crystals = crystals
 
 Scenery.Landmarks = {
-	Meadow = windmill, Sakura = teaHouse, Snow = iceCastle, Volcano = volcano, Crystal = crystalGrove, Cosmos = observatory,
+	Meadow = windmill, Sakura = teaHouse, Snow = iceCastle, Volcano = volcano,
+	Desert = placed("Pyramid"), Candy = placed("CandyCastle"), Reef = placed("Shipwreck"), Mushroom = placed("ShroomHouse"), Crystal = crystalGrove, Cosmos = observatory,
 } :: { [string]: any }
 
 function Scenery.Torii(parent: Instance, at: CFrame)
@@ -771,6 +1058,40 @@ Scenery.Biomes = {
 		Bricks = true, Door = rgb(110, 214, 255),
 		Trees = { pine(rgb(40, 122, 112), true), pine(rgb(44, 104, 178), false), pine(rgb(40, 122, 112), true), crystals({ rgb(90, 200, 255), rgb(150, 230, 255) }, 4) },
 		Small = { rocks(rgb(205, 225, 245)), crystals({ rgb(90, 200, 255), rgb(150, 230, 255) }, 3), pine(rgb(40, 122, 112), true) },
+	},
+	Desert = {
+		Tip = rgb(255, 236, 170), Stone = rgb(222, 176, 106), Vine = rgb(116, 168, 62), Blossom = rgb(255, 120, 150),
+		Air = { Colors = { rgb(255, 236, 170), rgb(250, 206, 120) }, Fall = 0 },
+		Cap = { rgb(240, 200, 112), rgb(248, 210, 124) }, Rock = { rgb(214, 142, 74), rgb(188, 118, 62) },
+		Floor = { rgb(242, 202, 118), rgb(250, 214, 136) }, Water = { rgb(40, 190, 206), rgb(74, 212, 222) },
+		Bricks = true, Door = rgb(250, 228, 176),
+		Trees = { palm, cactus, palm, cactus }, Small = { cactus, rocks(rgb(206, 140, 80)), bush({ rgb(120, 150, 50), rgb(156, 184, 66), rgb(200, 214, 100) }, rgb(255, 110, 150)) },
+	},
+	Candy = {
+		Tip = WHITE, Stone = rgb(255, 246, 250), Vine = rgb(255, 120, 186), Blossom = WHITE,
+		Air = { Colors = { rgb(255, 170, 220), rgb(170, 240, 255) }, Fall = -0.1 },
+		Cap = { rgb(255, 156, 208), rgb(255, 170, 216) }, Rock = { rgb(140, 80, 48), rgb(114, 62, 40) },
+		Floor = { rgb(146, 232, 204), rgb(176, 244, 220) }, Water = { rgb(255, 116, 178), rgb(255, 146, 198) },
+		Bricks = false, Door = rgb(255, 232, 242), Post = rgb(214, 54, 84),
+		Trees = { lollipop, cottonTree, lollipop }, Small = { gumdrop, donut, lollipop, gumdrop }, Float = donut,
+	},
+	Reef = {
+		Tip = rgb(150, 250, 220), Stone = rgb(240, 226, 180), Vine = rgb(40, 160, 110), Blossom = rgb(255, 130, 140),
+		Air = { Colors = { rgb(200, 250, 255), WHITE }, Fall = 0.4 },
+		Cap = { rgb(36, 182, 170), rgb(46, 196, 182) }, Rock = { rgb(36, 104, 160), rgb(28, 84, 138) },
+		Floor = { rgb(60, 190, 208), rgb(84, 208, 222) }, Water = { rgb(20, 104, 214), rgb(36, 128, 234) },
+		Bricks = true, Door = rgb(255, 170, 160),
+		Trees = { coral("CoralRed", rgb(255, 92, 104)), kelp, coral("CoralGold", rgb(255, 176, 60)), coral("CoralPink", rgb(255, 120, 200)) },
+		Small = { shellProp, coral("CoralViolet", rgb(166, 100, 240)), kelp, rocks(rgb(90, 130, 170)) },
+	},
+	Mushroom = {
+		Tip = rgb(226, 140, 255), Stone = rgb(150, 220, 210), Vine = rgb(60, 220, 180), Blossom = rgb(210, 255, 240), Post = rgb(56, 40, 84),
+		Air = { Colors = { rgb(120, 255, 210), rgb(220, 140, 255) }, Fall = 0.2 },
+		Cap = { rgb(140, 56, 190), rgb(152, 66, 204) }, Rock = { rgb(74, 48, 116), rgb(58, 38, 98) },
+		Floor = { rgb(32, 92, 104), rgb(42, 108, 118) }, Water = { rgb(36, 206, 170), rgb(66, 230, 194) },
+		Bricks = false, Door = rgb(196, 170, 226),
+		Trees = { bigMushroom("ShroomRed", rgb(214, 44, 84), WHITE), bigMushroom("ShroomTeal", rgb(30, 170, 176), rgb(200, 255, 236)), bigMushroom("ShroomViolet", rgb(142, 66, 220), rgb(255, 210, 250)), jellyfish },
+		Small = { mushroom(rgb(60, 220, 190), WHITE, true), mushroom(rgb(214, 44, 84), WHITE, false), bush({ rgb(24, 96, 92), rgb(36, 140, 122), rgb(90, 210, 170) }, rgb(255, 130, 230)), log :: any },
 	},
 	Volcano = {
 		Tip = rgb(196, 60, 36),

@@ -23,7 +23,7 @@
       "Bloom": { "$className": "BloomEffect", "$properties": { "Intensity": 0.7, "Size": 28, "Threshold": 1.8 } },
       "Color": { "$className": "ColorCorrectionEffect", "$properties": { "Saturation": 0.3, "Contrast": 0.18 } },
       "SunRays": { "$className": "SunRaysEffect", "$properties": { "Intensity": 0.06, "Spread": 0.7 } },
-      "Atmosphere": { "$className": "Atmosphere", "$properties": { "Density": 0.22, "Haze": 0.8, "Color": [0.78, 0.88, 1.0] } }
+      "Atmosphere": { "$className": "Atmosphere", "$properties": { "Density": 0.16, "Haze": 0.5, "Color": [0.78, 0.88, 1.0] } }
     }
   }
 }
