@@ -1,6 +1,6 @@
 # Fish an Egg
 
-Roblox-Simulator: Angel auswerfen, Eier fischen, ausbrüten, Pets sammeln, Gehege ausbauen.
+Roblox-Simulator: Angel auswerfen, Eier fischen, ausbrüten, Pets sammeln, Gehege ausbauen, am eigenen Teich Kraft trainieren.
 
 ## Starten
 
@@ -21,7 +21,7 @@ Place-Datei neu erzeugen: `rojo build -o FishAnEgg.rbxlx`
 
 | Ordner | Inhalt |
 | --- | --- |
-| `src/shared/Config` | Alle Werte zum Balancen: Angeln, Eier, Pets, Zonen, Gehege, Belohnungen, Sounds, Map |
+| `src/shared/Config` | Alle Werte zum Balancen: Angeln, Eier, Pets, Zonen, Gehege, Trainings-Teiche, Belohnungen, Sounds, Map |
 | `src/shared/Formulas.luau` | Rechenlogik (Wurfweite, Chancen, Preise) |
 | `src/shared/Builders` | Modelle für Pets, Eier und Angeln |
 | `src/server` | Spielstände, Angeln, Gehege, Geld, Belohnungen, Robux, Map |
@@ -61,7 +61,10 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
     `python blender/build_models.py blender/pets.json blender/PetModels1 1/3` (ebenso `2/3` und `3/3`), Angeln: `blender/rods.json blender/RodModels`,
     Gehege: `blender/pens.json blender/PenModels1 1/4` (bis `4/4`).
 - **Gehege:** Preis, Plätze, Nester und Größe je Stufe in `Config/Pen.luau`, das Aussehen unter derselben Id in `Builders/PenShapes.luau`.
-  Vorne bleibt das Gehege stehen, es wächst nach hinten und zur Seite (höchstens 60 Studs, sonst berühren sich Nachbarn).
+  Vorne bleibt das Gehege stehen, es wächst nach hinten und zur Seite (höchstens 60 Studs, sonst berührt es den Teich daneben).
+- **Trainings-Teiche:** Kraft gibt es nicht für Geld, sondern pro Fang am Teich neben dem eigenen Gehege. Die 20 Stufen stehen in `Config/Ponds.luau`
+  (`Catches` = nötige Fänge, `Strength` = Kraft pro Fang), das Aussehen unter derselben Id in `Builders/PondShapes.luau`. Wie viel gutes Timing bringt,
+  steht unter `Training` in `Config/Game.luau`. Teich und Fänge bleiben beim Rebirth erhalten.
 - **Laufende Pets:** Gangart je Pet (hüpfen, rennen, fliegen, schweben ...) und Tempo in `Config/Movement.luau`. Die Wege berechnet `PetPath.luau`
   aus der Serverzeit; Hindernisse erkennt es selbst an der Form des Geheges. Neue Pets dort eintragen, sonst laufen sie mit `Walk`.
 - **Platzieren:** Hotbar in `client/Hotbar.luau`: Pet oder Ei auswählen, dann ins Gehege klicken; der Server prüft in `PenService.luau`.

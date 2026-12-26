@@ -40,22 +40,6 @@ function EconomyService.Income(profile: Profile): number
 	return Formulas.Income(profile.Data, profile.Passes)
 end
 
-local function train(profile: Profile, count: any): (boolean, any?)
-	if type(count) ~= "number" or count ~= count or count < 1 then
-		return false, "Ungültige Anzahl"
-	end
-	local data = profile.Data
-	local multiplier = Formulas.StrengthMultiplier(data, profile.Passes)
-	local done, cost, gain = Formulas.TrainBatch(data.TrainLevel, data.Money, math.floor(count), multiplier)
-	if done == 0 or not EconomyService.Spend(profile, cost) then
-		return false, "Nicht genug Geld"
-	end
-	data.TrainLevel += done
-	DataService.Mark(profile, "TrainLevel")
-	EconomyService.AddStrength(profile, gain)
-	return true, gain
-end
-
 local function buyRod(profile: Profile, id: any): (boolean, any?)
 	local rod, index = nil, 0
 	if type(id) == "string" then
@@ -98,11 +82,10 @@ local function rebirth(profile: Profile): (boolean, any?)
 	data.Rebirths += 1
 	data.Money = start.Money
 	data.Strength = start.Strength
-	data.TrainLevel = 0
 	data.Rods = { [start.Rod] = true }
 	data.EquippedRod = start.Rod
-	-- Pets, Eier, Gehege und Index bleiben erhalten
-	DataService.Mark(profile, "Rebirths", "Money", "Strength", "TrainLevel", "Rods", "EquippedRod")
+	-- Pets, Eier, Gehege, Teich und Index bleiben erhalten
+	DataService.Mark(profile, "Rebirths", "Money", "Strength", "Rods", "EquippedRod")
 	return true, data.Rebirths
 end
 
@@ -193,7 +176,6 @@ function EconomyService.Start()
 		payOffline(profile)
 	end)
 
-	Remotes.Handle("Train", 0.08, train)
 	Remotes.Handle("BuyRod", 0.2, buyRod)
 	Remotes.Handle("EquipRod", 0.2, equipRod)
 	Remotes.Handle("Rebirth", 1, rebirth)

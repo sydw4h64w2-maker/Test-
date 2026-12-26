@@ -1,5 +1,6 @@
 --!strict
--- Kernschleife: Power-Bar -> Wurf -> Ei. Alle Ergebnisse entstehen hier auf dem Server.
+-- Kernschleife: Power-Bar -> Wurf -> Ei am See, Fisch und Kraft am Trainings-Teich.
+-- Alle Ergebnisse entstehen hier auf dem Server.
 --
 -- Der Client meldet beim Klick NUR einen Zeitstempel. Zeigerposition, Bewertung,
 -- Wurfweite, Zone und Ei berechnet der Server aus seinen eigenen Rundendaten.
@@ -11,17 +12,19 @@ local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Net = require(ReplicatedStorage.Shared.Net)
 local DataService = require(script.Parent.DataService)
 local Loot = require(script.Parent.Loot)
+local PondService = require(script.Parent.PondService)
 local Remotes = require(script.Parent.Remotes)
 
 type Profile = DataService.Profile
 type Round = { Id: number, Start: number, Period: number, Center: number }
+type Catch = { Egg: string?, Strength: number, Rating: string } -- Egg = nil: Fang am Trainings-Teich
 
 local FishingService = {}
 
 local random = Random.new()
 local rounds: { [Profile]: Round } = {}
 local busyUntil: { [Profile]: number } = {}
-local pending: { [Profile]: string } = {} -- Ei, das gerade eingeholt wird
+local pending: { [Profile]: Catch } = {} -- hängt gerade am Haken
 local nextRound = 0
 
 local function count(map: any): number
@@ -32,13 +35,16 @@ local function count(map: any): number
 	return total
 end
 
-local function shorePosition(profile: Profile): Vector3?
+-- Wo steht der Spieler: am Ufer des Sees, am eigenen Teich oder woanders?
+local function spot(profile: Profile): (string?, Vector3)
 	local character = profile.Player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root and Config.Map.InShore(root.Position) then
-		return root.Position
+		return "Lake", root.Position
+	elseif root and PondService.IsAt(profile, root.Position) then
+		return "Pond", root.Position
 	end
-	return nil
+	return nil, Vector3.zero
 end
 
 function FishingService.GiveEgg(profile: Profile, eggId: string): string
@@ -49,9 +55,18 @@ function FishingService.GiveEgg(profile: Profile, eggId: string): string
 end
 
 local function deliver(profile: Profile)
-	local eggId = pending[profile]
-	if eggId then
-		pending[profile] = nil
+	local catch = pending[profile]
+	if not catch then
+		return
+	end
+	pending[profile] = nil
+	local eggId = catch.Egg
+	if not eggId then
+		local unlocked = PondService.AddCatch(profile, catch.Strength)
+		if not profile.Released then
+			Net.Events.FishCaught:FireClient(profile.Player, catch.Strength, catch.Rating, unlocked)
+		end
+	else
 		local uid = FishingService.GiveEgg(profile, eggId)
 		if not profile.Released then
 			Net.Events.EggCaught:FireClient(profile.Player, eggId, uid)
@@ -63,10 +78,11 @@ local function startBar(profile: Profile): (boolean, any?)
 	if Workspace:GetServerTimeNow() < (busyUntil[profile] or 0) then
 		return false, "Deine Angel ist noch im Wasser"
 	end
-	if not shorePosition(profile) then
-		return false, "Geh näher ans Ufer"
+	local place = spot(profile)
+	if not place then
+		return false, "Geh näher ans Wasser"
 	end
-	if count(profile.Data.Eggs) >= Config.Game.Limits.MaxEggs then
+	if place == "Lake" and count(profile.Data.Eggs) >= Config.Game.Limits.MaxEggs then
 		return false, "Dein Rucksack ist voll! Brüte Eier aus oder verkaufe sie."
 	end
 	nextRound += 1
@@ -81,6 +97,25 @@ local function startBar(profile: Profile): (boolean, any?)
 	return true, round
 end
 
+-- Wurf in den eigenen Teich: kein Ei, dafür Kraft
+local function train(profile: Profile, now: number, pointer: number, rating: string, position: Vector3): any
+	local level = PondService.Level(profile)
+	local strength = Formulas.CatchStrength(level, rating, Formulas.StrengthMultiplier(profile.Data, profile.Passes))
+	local landing = PondService.Landing(profile, random:NextNumber(-2.4, 2.4), random:NextNumber(-3, 1))
+	local distance = (landing - position).Magnitude
+	local bite = random:NextNumber(Config.Game.Training.BiteMin, Config.Game.Training.BiteMax)
+	local times = Formulas.CastTimes(distance, bite)
+	busyUntil[profile] = now + times.Total
+	pending[profile] = { Strength = strength, Rating = rating }
+	task.delay(times.Total, deliver, profile)
+	local result = {
+		UserId = profile.Player.UserId, Pointer = pointer, Rating = rating, Distance = distance,
+		Pond = level, Strength = strength, Bite = bite, Landing = landing,
+	}
+	Net.Events.CastStarted:FireAllClients(result)
+	return result
+end
+
 local function stopBar(profile: Profile, roundId: any, clickTime: any): (boolean, any?)
 	local round = rounds[profile]
 	if not round or round.Id ~= roundId then
@@ -90,9 +125,9 @@ local function stopBar(profile: Profile, roundId: any, clickTime: any): (boolean
 		return false, "Ungültiger Klick"
 	end
 	rounds[profile] = nil
-	local position = shorePosition(profile)
-	if not position then
-		return false, "Geh näher ans Ufer"
+	local place, position = spot(profile)
+	if not place then
+		return false, "Geh näher ans Wasser"
 	end
 
 	-- Klickzeit darf nur im Rahmen der Latenz in der Vergangenheit liegen
@@ -103,6 +138,12 @@ local function stopBar(profile: Profile, roundId: any, clickTime: any): (boolean
 
 	local factor, rating = Formulas.Timing(pointer, round.Center)
 	local data = profile.Data
+	if place == "Pond" then
+		return true, train(profile, now, pointer, rating, position)
+	end
+	if count(data.Eggs) >= Config.Game.Limits.MaxEggs then
+		return false, "Dein Rucksack ist voll!" -- Runde am Teich begonnen, am See geworfen
+	end
 	local distance = Formulas.ThrowDistance(data.Strength, factor)
 	local zone = Formulas.ZoneAt(distance)
 	local eggId, chance = Loot.Roll(zone.Eggs, Formulas.EggLuck(distance, rating))
@@ -110,7 +151,7 @@ local function stopBar(profile: Profile, roundId: any, clickTime: any): (boolean
 	local bite = random:NextNumber(Config.Game.Cast.BiteMin, Config.Game.Cast.BiteMax)
 	local times = Formulas.CastTimes(distance, bite)
 	busyUntil[profile] = now + times.Total
-	pending[profile] = eggId
+	pending[profile] = { Egg = eggId, Strength = 0, Rating = rating }
 	task.delay(times.Total, deliver, profile)
 
 	data.Stats.Casts += 1

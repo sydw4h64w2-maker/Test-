@@ -1,5 +1,5 @@
 --!strict
--- Angel in der Hand und Schnellreisen (Base / Rods / Sell / See).
+-- Angel in der Hand und Schnellreisen (Base / Teich / Rods / Sell / See).
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -7,6 +7,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local RodBuilder = require(ReplicatedStorage.Shared.Builders.RodBuilder)
 local DataService = require(script.Parent.DataService)
 local PenService = require(script.Parent.PenService)
+local PondService = require(script.Parent.PondService)
 local Remotes = require(script.Parent.Remotes)
 
 type Profile = DataService.Profile
@@ -61,6 +62,8 @@ local function teleport(profile: Profile, target: any): (boolean, any?)
 	local destination: CFrame?
 	if target == "Base" then
 		destination = PenService.HomeCFrame(profile)
+	elseif target == "Pond" then
+		destination = PondService.HomeCFrame(profile)
 	elseif target == "Lake" then
 		destination = CFrame.lookAt(Vector3.new(0, 4, -8), Vector3.new(0, 4, 10))
 	elseif target == "Rods" or target == "Sell" then

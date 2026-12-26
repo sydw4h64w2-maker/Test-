@@ -1,6 +1,6 @@
 --!strict
 -- Gehege-Stufen. Slots = Pet-Plätze, Nests = gleichzeitig brütende Eier.
--- Size = Kantenlänge in Studs (höchstens 60, sonst berühren sich Nachbarn), Columns = Pets nebeneinander.
+-- Size = Kantenlänge in Studs (höchstens 60, sonst berührt es den Teich daneben), Columns = Pets nebeneinander.
 -- Das Aussehen steht unter derselben Id in Builders/PenShapes.luau.
 export type Level = {
 	Id: string, Name: string, Icon: string,

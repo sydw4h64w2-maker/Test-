@@ -4,6 +4,7 @@
 -- Frei bleiben müssen: das Tor (X -6 bis 6, unter Y = 7), die Nester (Z 5 bis 11) und die Pet-Plätze.
 local Config = require(script.Parent.Parent.Config)
 local K = require(script.Parent.PetParts)
+local Kit = require(script.Parent.ShapeKit)
 local Sculpt = require(script.Parent.Sculpt)
 
 type S = Sculpt.Sculpt
@@ -29,36 +30,7 @@ local Shapes: { [string]: Shape } = {}
 
 ------------------------------------------------------------------- Bausteine
 
--- Achteckige Säule oder Scheibe, Mitte bei `frame`
-local function drum(v: S, frame: CFrame, radius: number, height: number, color: Color3, neon: boolean?)
-	for turn = 0, 3 do
-		v:Box(vec(radius * 2, height + turn * 0.006, radius * 0.83), frame * rot(0, turn * 45, 0), color, neon)
-	end
-end
-
--- Kegel aus gestapelten Achtecken, Fuss bei `frame`
-local function cone(v: S, frame: CFrame, radius: number, height: number, steps: number, color: (index: number) -> Color3, neon: boolean?)
-	for index = 0, steps - 1 do
-		local h = height / steps
-		drum(v, frame * at(0, h * (index + 0.5), 0), radius * (1 - index / steps) + 0.12, h * 1.02, color(index), neon)
-	end
-end
-
--- Schnur, Seil oder Balken zwischen zwei Punkten
-local function beam(v: S, from: Vector3, to: Vector3, thick: number, color: Color3, neon: boolean?)
-	v:Box(vec(thick, (to - from).Magnitude + thick * 0.5, thick), Sculpt.Along((from + to) / 2, to - from), color, neon)
-end
-
--- durchhängendes Seil
-local function rope(v: S, from: Vector3, to: Vector3, sag: number, count: number, each: (from: Vector3, to: Vector3, index: number) -> ())
-	local last = from
-	for index = 1, count do
-		local t = index / count
-		local spot = from:Lerp(to, t) - vec(0, math.sin(t * math.pi) * sag, 0)
-		each(last, spot, index)
-		last = spot
-	end
-end
+local drum, cone, beam, rope, flower = Kit.Drum, Kit.Cone, Kit.Beam, Kit.Rope, Kit.Flower
 
 -- Boden aus count x count Platten mit Rand
 local function floor(v: S, pen: Pen, count: number, rim: Color3, color: (x: number, z: number) -> Color3)
@@ -118,13 +90,6 @@ local function nest(v: S, frame: CFrame, count: number, size: Vector3, tilt: num
 	for index = 0, count - 1 do
 		v:Box(size, frame * rot(0, index * 360 / count, 0) * at(0, 0.25 + index % 2 * 0.1, -1.7) * rot(tilt, 0, (index % 3 - 1) * 9), color(index), neon)
 	end
-end
-
-local function flower(v: S, x: number, z: number, height: number, color: Color3)
-	v:Put(0.16, height, 0.16, x, 0.6 + height / 2, z, rgb(70, 160, 60))
-	v:Put(0.72, 0.18, 0.28, x, 0.65 + height, z, color)
-	v:Put(0.28, 0.2, 0.72, x, 0.65 + height, z, shade(color, 0.15))
-	v:Put(0.26, 0.3, 0.26, x, 0.7 + height, z, rgb(255, 220, 70))
 end
 
 ------------------------------------------------------------------- 1: Bauernhof

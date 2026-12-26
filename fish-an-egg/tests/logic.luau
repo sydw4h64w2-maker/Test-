@@ -93,17 +93,23 @@ test("Zahlenformat", function()
 	equal(Format.Grouped(1234567), "1.234.567")
 	equal(Format.Time(65), "1:05")
 end)
-test("Training: Sammelkauf kostet dasselbe wie Einzelkäufe", function()
-	local done, cost, gain = Formulas.TrainBatch(3, 1e6, 10, 2)
-	equal(done, 10)
-	local c, g = 0, 0
-	for level = 3, 12 do
-		c += Formulas.TrainCost(level)
-		g += Formulas.TrainGain(level, 2)
+test("Training: 20 Teiche, jeder besser als der vorige", function()
+	equal(#Config.Ponds, 20)
+	equal(Config.Ponds[1].Catches, 0)
+	local seen = {}
+	for index, pond in Config.Ponds do
+		assert(not seen[pond.Id] and not seen[pond.Name], pond.Name .. " gibt es doppelt")
+		seen[pond.Id], seen[pond.Name] = true, true
+		equal(Formulas.PondLevel(pond.Catches), index)
+		if index > 1 then
+			local last = Config.Ponds[index - 1]
+			equal(Formulas.PondLevel(pond.Catches - 1), index - 1)
+			assert(pond.Strength > last.Strength and pond.Catches > last.Catches, pond.Name)
+		end
 	end
-	equal(cost, c)
-	near(gain, g, 1e-6)
-	equal((Formulas.TrainBatch(0, 0, 10, 1)), 0)
+	equal(Formulas.PondLevel(1e9), 20)
+	near(Formulas.CatchStrength(1, "Perfect", 3), Config.Ponds[1].Strength * 6, 1e-9)
+	assert(Formulas.CatchStrength(1, "Weak", 1) < Formulas.CatchStrength(1, "Good", 1))
 end)
 test("Loot-Verteilung entspricht den Chancen", function()
 	local Loot = h.Require(h.Tree("src/server", "Server").Loot)
@@ -120,11 +126,11 @@ end)
 
 ------------------------------------------------------------------- Balancing
 
-print("Balancing (Bot: Ø-Wurf, kauft gierig, 1 Wurf alle 6 s)")
+print("Balancing (Bot: Ø-Wurf, kauft gierig, abwechselnd 6 s am See und 2 Fänge am Teich)")
 do
 	local rng = Harness.Random.new(5)
 	local Loot = h.Require(h.Tree("src/server", "Server").Loot)
-	local data = { Money = 50, Strength = 10, TrainLevel = 0, EquippedRod = "Wood", PenLevel = 1, Rebirths = 0, Pets = {}, Eggs = {} }
+	local data = { Money = 50, Strength = 10, PondCatches = 0, EquippedRod = "Wood", PenLevel = 1, Rebirths = 0, Pets = {}, Eggs = {} }
 	local time, rodIndex, bestZone = 0, 1, 1
 	local queue, log = {}, {}
 	while time < 12 * 3600 do
@@ -138,7 +144,9 @@ do
 		end
 		local eggId = Loot.Roll(zone.Eggs, 1, rng:NextNumber())
 		local level = Config.Pen[data.PenLevel]
-		if #queue < level.Nests then
+		if time % 12 == 0 then
+			-- am Teich gibt es kein Ei
+		elseif #queue < level.Nests then
 			table.insert(queue, { Id = eggId, Ready = time + Config.Eggs[eggId].HatchTime })
 		else
 			data.Money += Formulas.EggValue(eggId) * Formulas.MoneyMultiplier(data, {})
@@ -161,16 +169,15 @@ do
 		elseif pen and data.Money >= pen.Price then
 			data.Money -= pen.Price
 			data.PenLevel += 1
-		else
-			-- ein Teil des Geldes ins Training, der Rest wird gespart
-			local done, cost, gain = Formulas.TrainBatch(data.TrainLevel, data.Money * 0.3, 50, Formulas.StrengthMultiplier(data, {}))
-			data.TrainLevel += done
-			data.Money -= cost
-			data.Strength += gain
+		end
+		-- jede zweite Runde steht der Bot am Teich statt am See
+		for _ = 1, if time % 12 == 0 then 2 else 0 do
+			data.PondCatches += 1
+			data.Strength += Formulas.CatchStrength(Formulas.PondLevel(data.PondCatches), if rng:NextNumber() < 0.2 then "Perfect" else "Good", Formulas.StrengthMultiplier(data, {}))
 		end
 	end
 	print("  Zonen erreicht: " .. table.concat(log, " | "))
-	print(`  nach 12 h: Angel {data.EquippedRod}, Gehege {data.PenLevel}, Kraft {Format.Short(data.Strength)}, {Format.Money(Formulas.Income(data, {}))}/s`)
+	print(`  nach 12 h: Angel {data.EquippedRod}, Gehege {data.PenLevel}, Teich {Formulas.PondLevel(data.PondCatches)}, Kraft {Format.Short(data.Strength)}, {Format.Money(Formulas.Income(data, {}))}/s`)
 	test("Fortschritt ist weder zu schnell noch blockiert", function()
 		assert(#log >= 4, "Bot bleibt stecken")
 	end)

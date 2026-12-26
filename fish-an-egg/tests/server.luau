@@ -75,12 +75,12 @@ local function boot(player)
 	h.Mock(h.Shared.Net, serverNet)
 	local tree = h.Tree("src/server", "Server")
 	local data = h.Require(tree.DataService)
-	for _, name in { "EconomyService", "PenService", "FishingService", "RewardService", "StoreService", "CharacterService" } do
+	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "RewardService", "StoreService", "CharacterService" } do
 		h.Require(tree[name]).Start()
 	end
 	data.Start()
 	return {
-		PetPath = h.Require(h.Shared.PetPath), Data = data, Config = h.Require(h.Shared.Config), Events = events, Added = added, Removing = removing,
+		PetPath = h.Require(h.Shared.PetPath), Data = data, Config = h.Require(h.Shared.Config), Workspace = h.Env.game:GetService("Workspace"), HasRemote = function(name) return rawget(serverNet.Functions, name) ~= nil end, Events = events, Added = added, Removing = removing,
 		Market = h.Env.game:GetService("MarketplaceService"),
 		Call = function(name, ...) return clientNet.Functions[name]:InvokeServer(...) end,
 	}
@@ -288,6 +288,43 @@ test("Gehege: jede Stufe sieht anders aus, wächst und bietet genug freien Platz
 	assert((one - two).Magnitude >= last.Size + 1, "Nachbar-Gehege überlappen")
 	assert(math.abs(one.X) + last.Size < Map.HubHalfWidth, "Gehege steckt in der Wand")
 	assert(math.abs(Map.PlotCFrame(Map.PlotCount).Position.Z) + last.Size / 2 < Map.HubDepth, "letztes Gehege steckt in der Wand")
+	-- jeder Teich liegt neben seinem Gehege, ohne ein anderes zu berühren
+	for plot = 1, Map.PlotCount do
+		local pond = Map.PondCFrame(plot)
+		assert(-pond.Z + 11 < Map.HubDepth and math.abs(pond.X) - 11 >= 8, "Teich steckt in Wand oder Weg")
+		for other = 1, Map.PlotCount do
+			local spot = Map.PlotCFrame(other):PointToObjectSpace(pond.Position)
+			assert(math.abs(spot.X) >= last.Size / 2 + 11 or spot.Z < 0, "Teich steht in einem Gehege")
+			equal(Map.InPond(other, (pond * roblox.CFrame.new(0, 3, -13)).Position), other == plot, "Trainingszone")
+		end
+	end
+end)
+
+test("Teiche: 20 eigene Formen, keine ragt heraus oder versperrt den Wurf", function()
+	local h = Harness.new({})
+	local PondBuilder = h.Require(h.Shared.Builders.PondBuilder)
+	for level, pond in Config.Ponds do
+		local figure, info = PondBuilder.Sculpt(level), PondBuilder.Info(level)
+		local names, count = {}, 0
+		for _, group in figure.Groups do
+			assert(not names[group.Name], `{pond.Id}: Gruppe {group.Name} doppelt`)
+			names[group.Name] = true
+			assert(#group.Pieces <= 260, `{pond.Id} {group.Name}: {#group.Pieces} Teile`)
+			for _, piece in group.Pieces do
+				count += 1
+				local at = piece.At.Position
+				assert(math.abs(at.X) <= 11.6 and at.Z <= 11.6 and at.Z >= -12.8, `{pond.Id} {group.Name}: {at} liegt ausserhalb`)
+				assert(not (at.X > 5.6 and at.Z < -9.4), `{pond.Id} {group.Name}: {at} verdeckt das Schild`)
+				local blocks = group.Spin == 0 and math.abs(at.X) < 2 and at.Z < 1 and at.Z > -12 and at.Y > info.Y + 2.5 and at.Y < 7
+				assert(not blocks or group.Name == "Jet", `{pond.Id} {group.Name}: {at} versperrt den Wurf`)
+			end
+		end
+		assert(count > 150 and count < 700, `{pond.Id}: {count} Teile`)
+		assert(info.Y < 4 and info.Radius <= 10.4, pond.Id)
+		for _, rating in { "Perfect", "Good", "Weak" } do
+			assert(PondBuilder.Catch(level, rating).PrimaryPart, "Fang fehlt")
+		end
+	end
 end)
 
 test("Bewegung: Pets laufen in jedem Gehege überall hin, nie durch Hindernisse und ohne Sprünge", function()
@@ -341,7 +378,7 @@ test("Figuren: grobe Fassung bleibt klein und skaliert mit", function()
 	near((highB - lowB).Y, (highA - lowA).Y * 2, 0.01)
 end)
 
-test("Figuren: Server verschmilzt alle Eier, Pets, Angeln und Gehege, Blender-Teile haben Vorrang", function()
+test("Figuren: Server verschmilzt alle Eier, Pets, Angeln, Gehege und Teiche, Blender-Teile haben Vorrang", function()
 	local store = roblox.Instance.new("Folder")
 	local shared = { }
 	local h = Harness.new({
@@ -380,11 +417,11 @@ test("Figuren: Server verschmilzt alle Eier, Pets, Angeln und Gehege, Blender-Te
 	local ready = 0
 	h.Require(h.Tree("src/server", "Server").CreatureBake).Start(function() ready += 1 end)
 	local start = os.clock()
-	while ready < 100 and os.clock() - start < 40 do
+	while ready < 120 and os.clock() - start < 40 do
 		task.wait()
 	end
-	equal(ready, 100)
-	assert(models.RodWood, "Angeln fehlen")
+	equal(ready, 120)
+	assert(models.RodWood and models.PondPuddle, "Angeln oder Teiche fehlen")
 	local head = models.Fox:FindFirstChild("Head-solid")
 	assert(head:IsA("MeshPart") and head.Size.Y > 1, "Blender-Kopf fehlt")
 	assert(models.Fox:FindFirstChild("Body-solid"):IsA("UnionOperation"))
@@ -448,19 +485,57 @@ test("Käufe: ohne Geld nein, mit Geld ja, Reihenfolge erzwungen", function()
 end)
 test("Ungültige Eingaben werden abgewiesen", function()
 	for _, case in {
-		{ "Train", -5 }, { "Train", "x" }, { "Train", 0 / 0 }, { "BuyRod", {} }, { "PlaceEgg", 7 }, { "HatchEgg", "nope" },
+		{ "BuyRod", {} }, { "PlaceEgg", 7 }, { "HatchEgg", "nope" },
 		{ "SellItem", "Egg", "nope" }, { "SellItem", "Money", "u1" }, { "SellAll", "Egg", "Quatsch" }, { "ClaimPlaytime", 99 }, { "ClaimPlaytime", "1" },
 	} do
 		equal((game1.Call(table.unpack(case))), false, case[1])
 	end
 end)
-test("Training gibt Kraft mit Angel-Multiplikator", function()
-	local before = profile.Data.Strength
-	task.wait(0.1)
-	local good, gain = game1.Call("Train", 1)
-	assert(good, gain)
-	near(gain, Formulas.TrainGain(0, 2), 1e-9)
-	near(profile.Data.Strength, before + gain, 1e-9)
+test("Training: am eigenen Teich angeln gibt Kraft und wertet den Teich auf, ohne Geld", function()
+	local data = profile.Data
+	local cf = game1.Config.Map.PondCFrame(1)
+	local before, back = data.Strength, root.Position
+	local eggs, catches = 0, data.PondCatches
+	for _ in data.Eggs do eggs += 1 end
+	local plots = game1.Workspace.Plots
+	local puddle = plots:FindFirstChild("PondPuddle", true)
+	assert(puddle and (puddle.PrimaryPart.CFrame.Position - cf.Position).Magnitude < 0.01, "Teich fehlt")
+	-- fremder Teich zählt nicht
+	root.Position = (game1.Config.Map.PondCFrame(2) * roblox.CFrame.new(0, 3, -13)).Position
+	equal((game1.Call("StartBar")), false, "fremder Teich")
+	root.Position = (cf * roblox.CFrame.new(0, 3, -13)).Position
+	local money = data.Money
+	data.PondCatches = game1.Config.Ponds[2].Catches - 1
+	serverNow += 100
+	task.wait(0.25)
+	local good, round = game1.Call("StartBar")
+	assert(good, round)
+	serverNow += 0.5
+	task.wait(0.15)
+	local fine, cast = game1.Call("StopBar", round.Id, serverNow)
+	assert(fine, cast)
+	equal(cast.Egg, nil)
+	equal(cast.Pond, 1)
+	near(cast.Strength, Formulas.CatchStrength(1, cast.Rating, Formulas.StrengthMultiplier(data, {})), 1e-9)
+	assert((cast.Landing - cf.Position).Magnitude < 5, "Köder landet neben dem Teich")
+	equal(data.Strength, before, "Kraft gibt es erst mit dem Fang")
+	equal((game1.Call("StartBar")), false, "zweiter Wurf zugleich")
+	task.wait(Formulas.CastTimes(cast.Distance, cast.Bite).Total + 0.1)
+	near(data.Strength, before + cast.Strength, 1e-9)
+	equal(data.PondCatches, game1.Config.Ponds[2].Catches)
+	local event
+	for _, entry in game1.Events do
+		event = if entry[1] == "FishCaught" then entry else event
+	end
+	equal(event[4], 2, "neuer Teich nicht gemeldet")
+	assert(plots:FindFirstChild("PondTub", true) and not plots:FindFirstChild("PondPuddle", true), "Teich nicht gewechselt")
+	local now = 0
+	for _ in data.Eggs do now += 1 end
+	equal(now, eggs, "Training darf keine Eier geben")
+	assert(data.Money >= money, "Training kostet Geld")
+	assert(not game1.HasRemote("Train"), "Kraft ist noch käuflich")
+	root.Position = back
+	serverNow += 100
 end)
 local eggUid
 test("Ei platzieren, warten, schlüpfen -> Pet verdient Geld", function()

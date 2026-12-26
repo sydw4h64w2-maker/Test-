@@ -77,4 +77,12 @@ end
 creatures("pens", pens, function(id)
 	return PenBuilder.Sculpt(pens[id])
 end)
+local PondBuilder = h.Require(builders.PondBuilder)
+local ponds = {}
+for index in Config.Ponds do
+	ponds[PondBuilder.TemplateId(index)] = index
+end
+creatures("ponds", ponds, function(id)
+	return PondBuilder.Sculpt(ponds[id])
+end)
 print(#parts, "Teile,", #placed, "Vorlagen gesetzt")

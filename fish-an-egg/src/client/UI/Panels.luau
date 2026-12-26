@@ -260,29 +260,6 @@ end
 
 ----------------------------------------------------------------- Shop
 
--- Kaufknopf fürs Training. onUpdate bekommt Anzahl und Gewinn, sobald sich etwas ändert
-local function trainButton(parent: Instance, amount: number, size: UDim2, position: UDim2, onUpdate: (number, number) -> ())
-	local limit = if amount == math.huge then Config.Game.Training.MaxPerRequest else amount
-	local action = button(parent, "", Theme.Green, size, position, function()
-		buy("Train", limit)
-	end)
-	local function update()
-		local data = State.Data
-		local multiplier = Formulas.StrengthMultiplier(data, data.Passes)
-		local done, cost, gain = Formulas.TrainBatch(data.TrainLevel, data.Money, limit, multiplier)
-		local affordable = done > 0
-		if not affordable then
-			-- Preis der kompletten Stufe zeigen, auch wenn das Geld nicht reicht
-			done, cost, gain = Formulas.TrainBatch(data.TrainLevel, math.huge, if amount == math.huge then 1 else amount, multiplier)
-		end
-		onUpdate(done, gain)
-		Theme.SetText(action, Format.Money(cost))
-		Theme.Paint(action, if affordable then Theme.Green else Theme.Gray)
-	end
-	table.insert(live, update)
-	update()
-end
-
 -- Knopf einer Angel: ausgerüstet, ausrüsten, gesperrt oder kaufen
 local function rodButton(parent: Instance, index: number, size: UDim2, position: UDim2)
 	local data, rod = State.Data, Config.Rods[index]
@@ -497,26 +474,46 @@ definitions.Shop = {
 ----------------------------------------------------------------- Training
 
 definitions.Training = {
-	Title = "Training", Color = Theme.Orange, Tilt = -1.6, Keys = { "TrainLevel", "Strength", "EquippedRod", "Rebirths", "Passes" }, Fixed = true,
+	Title = "Training", Color = Theme.Orange, Keys = { "PondCatches", "EquippedRod", "Rebirths", "Passes" }, Fixed = true,
 	Render = function(parent)
 		local data = State.Data
 		local multiplier = Formulas.StrengthMultiplier(data, data.Passes)
-		local perfect = Formulas.ThrowDistance(data.Strength, Config.Game.Throw.PerfectFactor)
-		local _, zoneIndex = Formulas.ZoneAt(perfect)
-		local nextZone = Config.Zones[zoneIndex + 1]
-		pill(`Gesamt x{Format.Short(multiplier)}`)
-		pill(`Angel x{Format.Short((Formulas.Rod(data.EquippedRod) :: any).Multiplier)}`, 2)
+		local level = Formulas.PondLevel(data.PondCatches)
+		local pond, nextPond = Config.Ponds[level], Config.Ponds[level + 1]
+		pill(`Teich {level}/{#Config.Ponds}`)
+		pill(`Kraft x{Format.Short(multiplier)}`, 2)
 
-		local top = lineCard(parent, UDim2.fromOffset(708, 98), UDim2.fromOffset(6, 5), Theme.Green, "Rod", data.EquippedRod, `{Format.Short(data.Strength)} Kraft`)
-		progressBar(top, UDim2.fromOffset(580, 34), UDim2.fromOffset(108, 52), if nextZone then math.clamp(perfect / nextZone.From, 0, 1) else 1,
-			if nextZone then `{math.floor(perfect)} / {nextZone.From} m bis {nextZone.Name}` else `{math.floor(perfect)} m, letzte Zone erreicht!`)
-		for index, amount in { 1, 10, math.huge } do
-			local line, title = lineCard(parent, UDim2.fromOffset(708, 98), UDim2.fromOffset(6, 5 + index * 110), ({ Theme.Blue, Theme.Purple, Theme.Pink })[index], "Icon", "Strength", "")
-			local gainText = Theme.Text({ Size = UDim2.fromOffset(330, 26), Position = UDim2.fromOffset(110, 56), TextXAlignment = LEFT, TextColor3 = Theme.Yellow, Parent = line })
-			trainButton(line, amount, UDim2.fromOffset(190, 62), UDim2.fromOffset(502, 18), function(done, gain)
-				title.Text = `{if amount == math.huge then "Max-Training" else "Training"} x{done}`
-				gainText.Text = `+{Format.Short(gain)} Kraft`
-			end)
+		-- links: eigener Teich
+		local side = Theme.Box(DETAIL, { Size = UDim2.fromOffset(286, 430), Position = UDim2.fromOffset(6, 4), Parent = parent }, 20, 3)
+		Theme.Dots(side, 16, Theme.White, 0.85)
+		local box = Theme.Box(Theme.Dark(Theme.Cyan), { Size = UDim2.fromOffset(258, 186), Position = UDim2.fromOffset(14, 14), Parent = side }, 16, 3)
+		Theme.Rays(box, 176, UDim2.fromScale(0.5, 0.5), Theme.Cyan, 0.75)
+		Thumb.New("Pond", tostring(level), { Size = UDim2.fromOffset(254, 182), Position = UDim2.fromOffset(2, 2), ZIndex = 2, Parent = box })
+		Theme.Title({ Text = pond.Name, Size = UDim2.fromOffset(258, 38), Position = UDim2.fromOffset(14, 208), Outline = 4, Parent = side })
+		Theme.Text({ Text = `+{Format.Short(Formulas.CatchStrength(level, "Good", multiplier))} Kraft pro Fang`, TextColor3 = Theme.Yellow, Size = UDim2.fromOffset(258, 26), Position = UDim2.fromOffset(14, 250), Parent = side })
+		progressBar(side, UDim2.fromOffset(258, 32), UDim2.fromOffset(14, 288), if nextPond then (data.PondCatches - pond.Catches) / (nextPond.Catches - pond.Catches) else 1,
+			if nextPond then `{data.PondCatches} / {nextPond.Catches} Fänge` else "Bester Teich!")
+		Theme.Text({ Text = if nextPond then `Danach: {nextPond.Name}` else `{data.PondCatches} Fänge`, Size = UDim2.fromOffset(258, 20), Position = UDim2.fromOffset(14, 326), Parent = side })
+		button(side, "Zum Teich!", Theme.Green, UDim2.fromOffset(258, 60), UDim2.fromOffset(14, 356), function()
+			if Hud.Call("Teleport", "Pond") then
+				closePanel()
+			end
+		end)
+
+		-- rechts: alle Teiche
+		local cells = grid(scroller(parent, UDim2.new(0, 420, 1, -4), UDim2.fromOffset(302, 2)), 1, 122, 146)
+		for index, entry in Config.Ponds do
+			local open = index <= level
+			local color = if index == level then Theme.Green elseif open then Theme.Cyan else Theme.Gray
+			local cell = Theme.Box(color, { LayoutOrder = index, Parent = cells }, 16, if index == level then 4 else 3)
+			Theme.Dots(cell, 6, Theme.White, 0.7)
+			Thumb.New("Pond", tostring(index), { Size = UDim2.new(1, -6, 0, 92), Position = UDim2.fromOffset(3, 3), ZIndex = 2, Parent = cell }, not open)
+			Theme.Text({ Text = entry.Name, Size = UDim2.new(1, -10, 0, 20), Position = UDim2.fromOffset(5, 96), ZIndex = 3, Outline = 2.5, Parent = cell })
+			Theme.Text({ Text = if index == level then "Dein Teich" elseif open then `+{Format.Short(entry.Strength)} Kraft` else `{Format.Short(entry.Catches)} Fänge`, TextColor3 = if open then Theme.Yellow else Theme.White, Size = UDim2.new(1, -10, 0, 18), Position = UDim2.fromOffset(5, 120), ZIndex = 3, Outline = 2.5, Parent = cell })
+			if index < level then
+				local mark = Theme.Box(Theme.Green, { Size = UDim2.fromOffset(28, 28), Position = UDim2.new(1, -24, 0, -5), ZIndex = 5, Parent = cell }, 14, 2.5)
+				Thumb.New("Icon", "Check", { Size = UDim2.fromScale(1, 1), ZIndex = 6, Parent = mark })
+			end
 		end
 	end,
 }
@@ -963,7 +960,7 @@ definitions.Rebirth = {
 		Theme.Text({ Text = "Kosten", Size = UDim2.fromOffset(120, 24), Position = UDim2.fromOffset(60, 266), TextXAlignment = LEFT, Parent = parent })
 		progressBar(parent, UDim2.fromOffset(654, 38), UDim2.fromOffset(58, 294), progress, `{Format.Short(data.Strength)} / {Format.Short(required)} Kraft`)
 		Thumb.New("Icon", "Strength", { Size = UDim2.fromOffset(72, 72), Position = UDim2.fromOffset(0, 274), ZIndex = 4, Parent = parent })
-		note(parent, 1, "Setzt Geld, Kraft und Angeln zurück. Pets, Eier, Gehege und Index bleiben!", 24).Position = UDim2.fromOffset(15, 342)
+		note(parent, 1, "Setzt Geld, Kraft und Angeln zurück. Pets, Eier, Gehege, Teich und Index bleiben!", 24).Position = UDim2.fromOffset(15, 342)
 		button(parent, "Rebirth!", if progress >= 1 then Theme.Green else Theme.Gray, UDim2.fromOffset(300, 58), UDim2.new(0.5, -150, 0, 374), function()
 			if Hud.Call("Rebirth") then
 				Sfx.Play("Reveal")
@@ -1007,7 +1004,7 @@ local function rewardCard(parent: Instance, index: number, title: string, reward
 end
 
 definitions.Rewards = {
-	Title = "Stunden-Belohnung", Color = Theme.Teal, Tilt = -1.6, Keys = {}, Fixed = true,
+	Title = "Belohnung", Color = Theme.Teal, Tilt = -1.6, Keys = {}, Fixed = true,
 	Render = function(parent)
 		pill("Jeden Tag neu")
 		for index, entry in Config.Rewards.Playtime do

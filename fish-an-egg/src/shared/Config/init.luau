@@ -9,6 +9,7 @@ return {
 	Rods = require(script.Rods),
 	Movement = require(script.Movement),
 	Pen = require(script.Pen),
+	Ponds = require(script.Ponds),
 	Rewards = require(script.Rewards),
 	Store = require(script.Store),
 	Sounds = require(script.Sounds),

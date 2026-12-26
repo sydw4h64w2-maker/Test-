@@ -129,27 +129,20 @@ function Formulas.Income(data: any, passes: any): number
 	return sum * Formulas.MoneyMultiplier(data, passes)
 end
 
-function Formulas.TrainCost(level: number): number
-	return math.floor(Game.Training.BaseCost * Game.Training.CostGrowth ^ level)
-end
-
-function Formulas.TrainGain(level: number, multiplier: number): number
-	return Game.Training.BaseGain * Game.Training.GainGrowth ^ level * multiplier
-end
-
--- Wie viele Trainings (höchstens `count`) sind mit `money` drin? -> Anzahl, Kosten, Gewinn
-function Formulas.TrainBatch(level: number, money: number, count: number, multiplier: number): (number, number, number)
-	local done, cost, gain = 0, 0, 0
-	while done < math.min(count, Game.Training.MaxPerRequest) do
-		local nextCost = Formulas.TrainCost(level + done)
-		if cost + nextCost > money then
-			break
+-- Teich-Stufe zu einer Anzahl von Fängen
+function Formulas.PondLevel(catches: number): number
+	local level = 1
+	for index, pond in Config.Ponds do
+		if catches >= pond.Catches then
+			level = index
 		end
-		cost += nextCost
-		gain += Formulas.TrainGain(level + done, multiplier)
-		done += 1
 	end
-	return done, cost, gain
+	return level
+end
+
+-- Kraft für einen Fang am Teich
+function Formulas.CatchStrength(level: number, rating: string, multiplier: number): number
+	return Config.Ponds[level].Strength * (Game.Training.Rating :: any)[rating] * multiplier
 end
 
 function Formulas.RebirthRequirement(rebirths: number): number

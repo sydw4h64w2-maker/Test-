@@ -264,6 +264,11 @@ function Hotbar.NeedsTravel(): boolean
 	return (middle - root.Position).Magnitude > size * 0.8 + 10
 end
 
+-- Nummer des eigenen Geheges
+function Hotbar.OwnPlot(): number?
+	return ownPlot()
+end
+
 function Hotbar.IsHolding(): boolean
 	return selected ~= nil
 end

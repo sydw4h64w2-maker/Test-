@@ -1,5 +1,5 @@
 --!strict
--- Zeigt Würfe aller Spieler: Armbewegung, fliegender Köder, Platschen, Ei am Haken.
+-- Zeigt Würfe aller Spieler: Armbewegung, fliegender Köder, Platschen, Ei oder Fisch am Haken.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local EggBuilder = require(ReplicatedStorage.Shared.Builders.EggBuilder)
+local PondBuilder = require(ReplicatedStorage.Shared.Builders.PondBuilder)
 local Sfx = require(script.Parent.Sfx)
 
 local CastVisuals = {}
@@ -105,7 +106,9 @@ function CastVisuals.Play(cast: any, onFrame: ((Vector3, string) -> ())?)
 		return
 	end
 	local times = Formulas.CastTimes(cast.Distance, cast.Bite)
-	local water = rgb(120, 200, 255)
+	local pond: number? = cast.Pond -- Stufe des Trainings-Teichs, am See nil
+	local water = if pond then Config.Ponds[pond].Water else rgb(120, 200, 255)
+	local high = if pond then 3 else 7 -- im kleinen Teich flachere Würfe
 	for _, zone in Config.Zones do
 		if zone.Id == cast.Zone then
 			water = zone.Water
@@ -170,7 +173,7 @@ function CastVisuals.Play(cast: any, onFrame: ((Vector3, string) -> ())?)
 		local landing: Vector3 = cast.Landing
 		local flightEnd = times.Windup + times.Flight
 		while now() < flightEnd do
-			place(arc(from, landing, 7 + cast.Distance * 0.13, (now() - times.Windup) / times.Flight), "Flight")
+			place(arc(from, landing, high + cast.Distance * 0.13, (now() - times.Windup) / times.Flight), "Flight")
 		end
 		splash(folder, landing, water, 1)
 
@@ -183,12 +186,12 @@ function CastVisuals.Play(cast: any, onFrame: ((Vector3, string) -> ())?)
 		end
 
 		splash(folder, landing, water, 1.5)
-		local egg = EggBuilder.Build(cast.Egg, 1.1)
+		local egg = if pond then PondBuilder.Catch(pond, cast.Rating) else EggBuilder.Build(cast.Egg, 1.1)
 		egg.Parent = folder
 		while now() < times.Total do
 			local alpha = (now() - biteEnd) / times.Reel
 			local target = character:GetPivot().Position + Vector3.new(0, 1, 0)
-			local position = arc(landing, target, 8 + cast.Distance * 0.07, alpha * alpha * (3 - 2 * alpha))
+			local position = arc(landing, target, high + 1 + cast.Distance * 0.07, alpha * alpha * (3 - 2 * alpha))
 			local size = if alpha > 0.9 then (1 - alpha) * 10 else 1
 			egg:PivotTo(CFrame.new(position - Vector3.new(0, 3.2, 0)) * CFrame.Angles(now() * 5, now() * 7, 0) * CFrame.new(0, -1.6 * size, 0))
 			place(position, "Reel")

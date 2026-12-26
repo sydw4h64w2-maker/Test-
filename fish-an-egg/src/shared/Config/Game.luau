@@ -46,8 +46,11 @@ return {
 		CameraFollow = true, -- Kamera fliegt beim eigenen Wurf mit
 	},
 
-	-- Training: kostet Geld, gibt Kraft (mal Angel-Multiplikator mal Rebirth-Bonus)
-	Training = { BaseCost = 10, CostGrowth = 1.11, BaseGain = 4, GainGrowth = 1.055, MaxPerRequest = 1000 },
+	-- Training am Teich neben dem Gehege, kostenlos. Kraft pro Fang steht in Ponds.luau (mal Angel mal Rebirth-Bonus).
+	Training = {
+		Rating = { Perfect = 2, Great = 1.4, Good = 1, Weak = 0.5 }, -- gutes Timing gibt mehr Kraft
+		BiteMin = 0.15, BiteMax = 0.45, -- hier beisst es schneller als im See
+	},
 
 	Rebirth = {
 		BaseStrength = 100_000,

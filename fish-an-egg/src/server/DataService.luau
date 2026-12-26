@@ -36,7 +36,7 @@ local function template(): any
 		Version = 1,
 		Money = start.Money,
 		Strength = start.Strength,
-		TrainLevel = 0,
+		PondCatches = 0, -- Fänge am Trainings-Teich, bestimmt dessen Stufe
 		Rods = { [start.Rod] = true },
 		EquippedRod = start.Rod,
 		PenLevel = 1,

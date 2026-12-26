@@ -12,12 +12,12 @@ local Formulas = require(Shared.Formulas)
 local Net = require(Shared.Net)
 local EggBuilder = require(Shared.Builders.EggBuilder)
 local PenBuilder = require(Shared.Builders.PenBuilder)
-local TextFont = require(Shared.TextFont)
 local PetBuilder = require(Shared.Builders.PetBuilder)
 local PetPath = require(Shared.PetPath)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local Loot = require(script.Parent.Loot)
+local PlotParts = require(script.Parent.PlotParts)
 local Remotes = require(script.Parent.Remotes)
 
 type Profile = DataService.Profile
@@ -40,19 +40,6 @@ local taken: { [number]: boolean } = {}
 local hiddenUntil: { [string]: number } = {} -- Pet erst nach dem Reveal im Gehege zeigen
 local plotsFolder: Folder
 
-local function part(parent: Instance, size: Vector3, cframe: CFrame, color: Color3, neon: boolean?): Part
-	local result = Instance.new("Part")
-	result.Anchored = true
-	result.Size = size
-	result.CFrame = cframe
-	result.Color = color
-	result.Material = if neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
-	result.TopSurface = Enum.SurfaceType.Smooth
-	result.BottomSurface = Enum.SurfaceType.Smooth
-	result.Parent = parent
-	return result
-end
-
 local function count(map: any): number
 	local total = 0
 	for _ in map do
@@ -63,32 +50,7 @@ end
 
 ------------------------------------------------------------------- Bauen
 
-local function text(parent: Instance, name: string, content: string, color: Color3, size: UDim2, position: UDim2)
-	local label = Instance.new("TextLabel")
-	label.Name = name
-	label.Size = size
-	label.Position = position
-	label.BackgroundTransparency = 1
-	label.FontFace = TextFont
-	label.TextScaled = true
-	label.TextColor3 = color
-	label.Text = content
-	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = if parent:IsA("BillboardGui") then 2 else 5
-	stroke.Color = Color3.fromRGB(12, 12, 18)
-	stroke.Parent = label
-	label.Parent = parent
-end
-
-local function surface(board: BasePart, face: Enum.NormalId): SurfaceGui
-	local gui = Instance.new("SurfaceGui")
-	gui.Name = "Sign"
-	gui.Face = face
-	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = 40
-	gui.Parent = board
-	return gui
-end
+local part, text, surface, solid = PlotParts.Part, PlotParts.Text, PlotParts.Surface, PlotParts.Solid
 
 -- Schild über dem Tor: Name und Einkommen
 local function buildSign(parent: Instance, cframe: CFrame, title: string, level: PenLevel)
@@ -129,41 +91,6 @@ local function buildUpgradeBoard(parent: Instance, cframe: CFrame, levelIndex: n
 	prompt.Parent = board
 end
 
--- Unsichtbares Bauteil, gegen das man läuft
-local function solid(parent: Instance, size: Vector3, cframe: CFrame)
-	local block = part(parent, size, cframe, Color3.new(1, 1, 1))
-	block.Name = "Solid"
-	block.Transparency = 1
-	block.CastShadow = false
-end
-
--- Konfetti beim Ausbau
-local function celebrate(plot: Plot, level: PenLevel)
-	local burst = part(plot.Folder, Vector3.new(level.Size, 1, level.Size), Config.Map.PlotCFrame(plot.Index) * CFrame.new(0, 2, level.Size / 2), Color3.new(1, 1, 1))
-	burst.Transparency = 1
-	burst.CanCollide = false
-	burst.CanQuery = false
-	for _, color in { level.Wood, level.Board, Color3.fromRGB(255, 225, 90) } do
-		local sparks = Instance.new("ParticleEmitter")
-		sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-		sparks.Color = ColorSequence.new(color)
-		sparks.LightEmission = 0.6
-		sparks.Rate = 130
-		sparks.Lifetime = NumberRange.new(0.8, 1.6)
-		sparks.Speed = NumberRange.new(14, 26)
-		sparks.Acceleration = Vector3.new(0, -14, 0)
-		sparks.SpreadAngle = Vector2.new(25, 25)
-		sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.6), NumberSequenceKeypoint.new(1, 0) })
-		sparks.Parent = burst
-		task.delay(1, function()
-			sparks.Enabled = false
-		end)
-	end
-	task.delay(3, function()
-		burst:Destroy()
-	end)
-end
-
 -- Stellt das Gehege einer Ausbaustufe auf: sichtbares Modell, Hindernisse und Schilder
 local function buildStructure(plot: Plot, title: string, levelIndex: number)
 	local old = plot.Folder:FindFirstChild("Structure")
@@ -172,7 +99,7 @@ local function buildStructure(plot: Plot, title: string, levelIndex: number)
 	end
 	local level = Config.Pen[levelIndex]
 	if plot.Level > 0 and levelIndex > plot.Level then
-		celebrate(plot, level)
+		PlotParts.Celebrate(plot.Folder, Config.Map.PlotCFrame(plot.Index) * CFrame.new(0, 2, level.Size / 2), level.Size, { level.Wood, level.Board })
 	end
 	plot.Level = levelIndex
 	local origin = Config.Map.PlotCFrame(plot.Index)
@@ -508,6 +435,15 @@ local function placeBest(profile: Profile): (boolean, any?)
 	DataService.Mark(profile, "Pets")
 	render(profile)
 	return true
+end
+
+-- Platz eines Spielers: Nummer und Ordner seiner Modelle
+function PenService.PlotOf(profile: Profile): (number?, Folder?)
+	local plot = plots[profile]
+	if plot then
+		return plot.Index, plot.Folder
+	end
+	return nil, nil
 end
 
 function PenService.HomeCFrame(profile: Profile): CFrame?

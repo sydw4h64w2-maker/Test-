@@ -90,12 +90,12 @@ for id, egg in Config.Eggs do
 	eggs["u" .. n] = { Id = id, Nest = if egg.Order <= 3 then egg.Order else nil, ReadyAt = if egg.Order <= 3 then os.time() + (egg.Order - 1) * 40 else nil }
 end
 local data = {
-	Money = 2_345_678, Strength = 45_300, TrainLevel = 42, Rods = { Wood = true, Bamboo = true, Iron = true, Gold = true }, EquippedRod = "Gold",
+	Money = 2_345_678, Strength = 45_300, PondCatches = 1_040, Rods = { Wood = true, Bamboo = true, Iron = true, Gold = true }, EquippedRod = "Gold",
 	PenLevel = 3, Eggs = eggs, Pets = pets, Index = index, Rebirths = 1, Daily = { Day = os.time() // 86400 - 1, Streak = 2 },
 	Playtime = { Day = os.time() // 86400, Seconds = 640, Claimed = { ["1"] = true } }, Stats = { Casts = 5, Hatched = 3, BestDistance = 120 }, Passes = {},
 }
 serverNet.Functions.GetState.OnServerInvoke = function() return data end
-for _, name in { "StartBar", "StopBar", "Teleport", "Train", "BuyRod", "PlaceEgg" } do
+for _, name in { "StartBar", "StopBar", "Teleport", "BuyRod", "PlaceEgg" } do
 	serverNet.Functions[name].OnServerInvoke = function() return false, "Testmeldung" end
 end
 

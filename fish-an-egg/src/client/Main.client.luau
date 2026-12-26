@@ -35,6 +35,14 @@ Net.Events.EggCaught.OnClientEvent:Connect(function(eggId: string)
 	Hud.Toast(`{egg.Name} geangelt!`, "Success")
 end)
 
+Net.Events.FishCaught.OnClientEvent:Connect(function(_: number, rating: string, unlocked: number?)
+	Sfx.Play(if rating == "Weak" then "Splash" else "Catch")
+	if unlocked then
+		Sfx.Play("Reveal")
+		Hud.Toast(`Neuer Teich: {Config.Ponds[unlocked].Name}!`, "Success")
+	end
+end)
+
 Net.Events.PetHatched.OnClientEvent:Connect(function(result)
 	Panels.Close()
 	if not result.Placed then

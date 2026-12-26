@@ -1,5 +1,5 @@
 --!strict
--- Angeln in Kauf-Reihenfolge. Die Form jeder Angel steht in Builders/RodShapes.luau. Multiplier wirkt auf jeden Trainingsgewinn.
+-- Angeln in Kauf-Reihenfolge. Die Form jeder Angel steht in Builders/RodShapes.luau. Multiplier wirkt auf jeden Fang am Trainings-Teich.
 export type Rod = {
 	Id: string,
 	Name: string,

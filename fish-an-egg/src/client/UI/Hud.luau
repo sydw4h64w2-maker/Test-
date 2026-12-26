@@ -144,7 +144,7 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 	tile("Shop", "Shop", "Icon", "Shop", Theme.Pink, Vector2.new(188, 88), UDim2.new(), left)
 	tile("Rebirth", "Rebirth", "Icon", "Rebirth", Theme.Yellow, small, UDim2.fromOffset(0, 104), left)
 	tile("Index", "Index", "Icon", "Index", Theme.Orange, small, UDim2.fromOffset(100, 104), left)
-	tile("Rewards", "Stunden", "Icon", "Rewards", Theme.Teal, small, UDim2.fromOffset(0, 208), left)
+	tile("Rewards", "Belohnung", "Icon", "Rewards", Theme.Teal, small, UDim2.fromOffset(0, 208), left)
 	tile("Daily", "Täglich", "Icon", "Daily", Theme.Cyan, small, UDim2.fromOffset(100, 208), left)
 
 	-- rechts: Pets und Eier

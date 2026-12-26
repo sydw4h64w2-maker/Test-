@@ -6,7 +6,7 @@ local RunService = game:GetService("RunService")
 local FUNCTIONS = {
 	"GetState",
 	"StartBar", "StopBar",
-	"Train", "BuyRod", "EquipRod", "Rebirth",
+	"BuyRod", "EquipRod", "Rebirth",
 	"UpgradePen", "PlaceEgg", "HatchEgg", "PlacePet", "StorePet", "PlaceBestPets",
 	"SellItem", "SellAll",
 	"ClaimPlaytime", "ClaimDaily",
@@ -16,6 +16,7 @@ local EVENTS = {
 	"StateChanged", -- Server -> Client: geänderte Felder des Spielstands
 	"CastStarted", -- Server -> alle: Wurf-Animation abspielen
 	"EggCaught", -- Server -> Client: Ei ist im Inventar
+	"FishCaught", -- Server -> Client: Fang am Trainings-Teich (Kraft, Bewertung, neue Teich-Stufe)
 	"PetHatched", -- Server -> Client: Reveal-Animation
 	"Notify", -- Server -> Client: Hinweistext
 	"Announce", -- Server -> alle: seltenes Pet geschlüpft

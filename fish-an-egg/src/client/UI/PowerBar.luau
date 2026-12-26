@@ -104,9 +104,10 @@ function PowerBar.SetPointer(position: number)
 	pointer.Position = UDim2.fromScale(0.5, 1 - position)
 end
 
-function PowerBar.ShowResult(rating: string, distance: number)
+-- text: Wurfweite oder gewonnene Kraft
+function PowerBar.ShowResult(rating: string, text: string)
 	local info = (RATINGS :: any)[rating]
-	result.Text = `{info.Text}  {math.floor(distance)} m`
+	result.Text = `{info.Text}  {text}`
 	result.TextColor3 = info.Color
 	result.Visible = true
 	resultScale.Scale = 0.3

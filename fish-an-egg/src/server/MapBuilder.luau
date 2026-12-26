@@ -144,7 +144,7 @@ end
 
 local function lawn(parent: Instance)
 	local floor = Scenery.Biomes.Meadow.Floor
-	local columns, rows = 14, 22
+	local columns, rows = 14, 29
 	local start = -32
 	local width, depth = Map.HubHalfWidth * 2 / columns, (Map.HubDepth + start) / rows
 	for column = 0, columns - 1 do
@@ -155,7 +155,7 @@ local function lawn(parent: Instance)
 	end
 	-- kleine Graspixel lockern die Kacheln auf
 	local random = Random.new(9)
-	for _ = 1, 230 do
+	for _ = 1, 300 do
 		local size = random:NextInteger(1, 3) * 0.7
 		box(parent, vec(size, 0.1, size), vec(random:NextNumber(9, Map.HubHalfWidth - 2) * (if random:NextInteger(1, 2) == 1 then 1 else -1), 0.05, random:NextNumber(6 - Map.HubDepth, -34)), floor[1]:Lerp(if random:NextInteger(1, 2) == 1 then WHITE else DARK, 0.16), { Ghost = true, Shadow = false })
 	end
@@ -207,17 +207,6 @@ local function plaza(parent: Instance, decor: Instance)
 		box(decor, vec(5.6, 0.5, 1.6), vec(side * 38, 1.5, -4), WHITE, GHOST)
 		for index = 0, 5 do
 			box(decor, vec(0.8, 0.8, 0.8), vec(side * 38 - 2.4 + index * 0.95, 2 + index % 2 * 0.3, -4 + (index % 3 - 1) * 0.4), if index % 3 == 0 then rgb(236, 52, 60) elseif index % 3 == 1 then rgb(255, 206, 70) else rgb(70, 180, 70), GHOST)
-		end
-	end
-	-- Trainingsmatten mit Hantel
-	for index, color in { rgb(60, 130, 245), rgb(170, 70, 240), rgb(255, 150, 30) } do
-		local mat = cf(33 + index * 6.2, 0, if index % 2 == 0 then -16.5 else -23.5)
-		for ring, info in { { 3.4, color }, { 2.9, WHITE }, { 2.6, rgb(30, 44, 96) } } :: { { any } } do
-			box(decor, vec(0.2, info[1] * 2, info[1] * 2), mat * cf(0, 0.15 + ring * 0.05, 0) * CFrame.Angles(0, 0, math.pi / 2), info[2], { Ghost = true, Shadow = false, Shape = Enum.PartType.Cylinder })
-		end
-		box(decor, vec(2.6, 0.12, 0.5), mat * cf(0, 0.42, 0), GOLD, GHOST)
-		for _, x in { -1.3, 1.3 } do
-			box(decor, vec(0.6, 0.12, 1.9), mat * cf(x, 0.42, 0), GOLD, GHOST)
 		end
 	end
 	-- Mosaik mit goldenem Ei, eingefasst von zwei Steinkränzen
@@ -558,7 +547,6 @@ function MapBuilder.Build(): Folder
 		showRod(map, id)
 	end
 	stand(map, "Sell", Map.Stands.Sell, rgb(40, 180, 80), "VERKAUF", "Sell")
-	stand(map, "Training", Map.Stands.Training, rgb(60, 130, 245), "TRAINING", "Training")
 	-- Wolken
 	for index = 1, 14 do
 		local side = if index % 2 == 0 then -1 else 1

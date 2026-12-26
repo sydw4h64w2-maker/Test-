@@ -1,5 +1,7 @@
 --!strict
 -- Maße der Insel. Uferlinie liegt bei Z = 0, der See erstreckt sich nach +Z.
+local ROW = 85 -- Abstand der Gehege: grösstes Gehege (60) + Trainings-Teich (22) + Luft
+
 local Map = {
 	WaterY = -0.8,
 	LakeBedY = -4,
@@ -7,7 +9,7 @@ local Map = {
 	WallHalfWidth = 46, -- hier beginnen die Terrassen der Schlucht
 	LakeLength = 540,
 	HubHalfWidth = 80, -- Platz und Gehege
-	HubDepth = 288,
+	HubDepth = 378,
 	SeaY = -5, -- Meer rund um die Insel
 	Detail = 1, -- Deko-Dichte von 0 bis 1; 0.5 spart Bauteile, falls es auf Handys ruckelt
 	TerraceHeight = 10,
@@ -19,7 +21,6 @@ local Map = {
 		-- Tresen zeigt nach +Z des CFrame
 		Rods = CFrame.new(-71, 0, -16.6) * CFrame.Angles(0, math.pi / 2, 0),
 		Sell = CFrame.new(57, 0, -6) * CFrame.Angles(0, math.pi, 0),
-		Training = CFrame.new(60, 0, -23) * CFrame.Angles(0, -math.pi / 2, 0),
 	},
 	-- Optional: Textur für den klassischen Noppen-Look, z. B. "rbxassetid://123". Leer = glatt.
 	StudTexture = "",
@@ -30,10 +31,22 @@ local Map = {
 function Map.PlotCFrame(index: number): CFrame
 	local side = if index % 2 == 1 then -1 else 1
 	local row = (index - 1) // 2
-	return CFrame.new(side * 16, 0, -62 - row * 63) * CFrame.Angles(0, side * math.pi / 2, 0)
+	return CFrame.new(side * 16, 0, -62 - row * ROW) * CFrame.Angles(0, side * math.pi / 2, 0)
 end
 
 Map.PlotCount = 8
+
+-- Mitte des Trainings-Teichs neben dem Gehege, auf der vom See abgewandten Seite. Der Blick (-Z) geht zum Weg.
+function Map.PondCFrame(index: number): CFrame
+	local side = if index % 2 == 1 then -1 else 1
+	return Map.PlotCFrame(index) * CFrame.new(side * 42.5, 0, 11)
+end
+
+-- Bereich rund um den Teich, in dem trainiert wird
+function Map.InPond(index: number, position: Vector3): boolean
+	local at = Map.PondCFrame(index):PointToObjectSpace(position)
+	return math.abs(at.X) <= 12 and at.Z >= -17.5 and at.Z <= 11 and at.Y >= -2 and at.Y <= 20
+end
 
 -- Positionen im Gehege, vom Eingang aus: Nester links und rechts vom Mittelgang, dahinter die Pets
 function Map.NestOffset(nest: number): CFrame
