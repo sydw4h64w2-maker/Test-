@@ -189,7 +189,7 @@ test("Reveal spielt vollständig ab und gibt die Kamera frei", function()
 		end
 	end)
 	task.delay(3, function() snapshot("Reveal") end)
-	serverNet.Events.PetHatched:FireClient(player, { Egg = "CosmosEgg", Pet = "PrimordialDragon", Chance = 1e-8, New = true, Placed = true, Origin = roblox.CFrame.new(20, 1, -50) })
+	serverNet.Events.PetHatched:FireClient(player, { Egg = "CosmosEgg", Pet = "VoidColossus", Chance = 1e-8, New = true, Placed = true, Origin = roblox.CFrame.new(20, 1, -50) })
 	task.wait(5.2)
 	running = false
 	assert(not workspaceFolder:FindFirstChild("RevealStage"), "Bühne blieb stehen")

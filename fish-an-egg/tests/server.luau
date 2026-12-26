@@ -191,6 +191,19 @@ test("Figuren: je Gelenk ein festes Bauteil, Leuchtfarben getrennt, alle Teile h
 	assert(most < 60)
 end)
 
+test("Figuren: jedes Pet hat eine eigene Bauform", function()
+	local h = Harness.new({})
+	local builders, seen = h.Require(h.Shared.Builders.PetBuilder).Builders, {}
+	for id in Config.Pets do
+		local build = builders[id]
+		assert(build and not seen[build], id .. ": keine eigene Bauform")
+		seen[build] = id
+	end
+	for id in builders do
+		assert(Config.Pets[id], id .. ": Bauform ohne Eintrag in Config.Pets")
+	end
+end)
+
 test("Figuren: grobe Fassung bleibt klein und skaliert mit", function()
 	local h = Harness.new({})
 	local builders = h.Shared.Builders

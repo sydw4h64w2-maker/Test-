@@ -1,5 +1,5 @@
 --!strict
--- Alle Pets. Plan = Körperbau im PetBuilder, Features = optionale Körperteile.
+-- Alle Pets. Das Aussehen baut Builders/Pets/<Welt>.luau, dort gibt es je Id eine eigene Funktion.
 local Rarities = require(script.Parent.Rarities)
 local Zones = require(script.Parent.Zones)
 
@@ -7,11 +7,9 @@ export type Pet = {
 	Name: string,
 	Zone: string,
 	Rarity: string,
-	Plan: string, -- Quad | Dragon | Serpent | Bird | Owl | Fish | Golem | Keeper
 	Primary: Color3,
 	Secondary: Color3,
 	Accent: Color3,
-	Features: { [string]: any },
 	Income: number, -- $ pro Sekunde, wird unten berechnet
 	Order: number,
 }
@@ -20,7 +18,7 @@ local rgb = Color3.fromRGB
 local Pets: { [string]: Pet } = {}
 local order = 0
 
-local function add(id: string, name: string, zone: string, rarity: string, plan: string, primary: Color3, secondary: Color3, accent: Color3, features: { [string]: any }?)
+local function add(id: string, name: string, zone: string, rarity: string, primary: Color3, secondary: Color3, accent: Color3)
 	order += 1
 	local base = 1
 	for _, entry in Zones do
@@ -29,83 +27,82 @@ local function add(id: string, name: string, zone: string, rarity: string, plan:
 		end
 	end
 	Pets[id] = {
-		Name = name, Zone = zone, Rarity = rarity, Plan = plan,
+		Name = name, Zone = zone, Rarity = rarity,
 		Primary = primary, Secondary = secondary, Accent = accent,
-		Features = features or {},
 		Income = base * Rarities[rarity].Income,
 		Order = order,
 	}
 end
 
 -- Wiese
-add("Bunny", "Häschen", "Meadow", "Common", "Quad", rgb(222, 196, 160), rgb(255, 245, 230), rgb(255, 150, 170), { Ears = "Long", Tail = "Puff" })
-add("Fox", "Fuchs", "Meadow", "Uncommon", "Quad", rgb(240, 130, 50), rgb(255, 245, 230), rgb(70, 45, 40), { Ears = "Pointy", Tail = "Bushy" })
-add("ForestWolf", "Waldwolf", "Meadow", "Rare", "Quad", rgb(105, 125, 90), rgb(205, 215, 175), rgb(120, 230, 90), { Ears = "Pointy", Tail = "Bushy", Mane = true })
-add("MossDeer", "Mooshirsch", "Meadow", "Epic", "Quad", rgb(150, 105, 65), rgb(110, 185, 80), rgb(170, 255, 90), { Ears = "Pointy", Tail = "Puff", Antlers = true, Tall = true, Marks = true })
-add("EmeraldDragon", "Smaragddrache", "Meadow", "Legendary", "Dragon", rgb(35, 160, 85), rgb(190, 245, 150), rgb(90, 255, 140))
-add("GaiaPhoenix", "Gaia-Phönix", "Meadow", "Mythic", "Bird", rgb(70, 200, 80), rgb(255, 235, 120), rgb(200, 255, 80))
+add("Bunny", "Häschen", "Meadow", "Common", rgb(222, 196, 160), rgb(255, 245, 230), rgb(255, 150, 170))
+add("Fox", "Fuchs", "Meadow", "Uncommon", rgb(240, 130, 50), rgb(255, 245, 230), rgb(80, 48, 45))
+add("StagBeetle", "Hirschkäfer", "Meadow", "Rare", rgb(40, 140, 75), rgb(190, 235, 120), rgb(255, 215, 80))
+add("MossDeer", "Mooshirsch", "Meadow", "Epic", rgb(150, 105, 65), rgb(90, 170, 70), rgb(170, 255, 90))
+add("Treant", "Urwald-Treant", "Meadow", "Legendary", rgb(75, 165, 65), rgb(150, 215, 95), rgb(255, 220, 90))
+add("GaiaButterfly", "Gaia-Falter", "Meadow", "Mythic", rgb(60, 195, 110), rgb(255, 225, 110), rgb(150, 255, 220))
 -- Kirschblüten
-add("SakuraCat", "Sakura-Katze", "Sakura", "Common", "Quad", rgb(255, 190, 215), rgb(255, 250, 252), rgb(235, 90, 145), { Ears = "Pointy", Tail = "Thin" })
-add("Kitsune", "Kitsune", "Sakura", "Uncommon", "Quad", rgb(255, 250, 245), rgb(255, 160, 195), rgb(225, 50, 80), { Ears = "Pointy", Tail = "Multi", Marks = true })
-add("Koi", "Koi-Geist", "Sakura", "Rare", "Fish", rgb(255, 250, 245), rgb(250, 95, 60), rgb(255, 170, 200))
-add("TempleGolem", "Tempelwächter", "Sakura", "Epic", "Keeper", rgb(170, 165, 175), rgb(200, 55, 65), rgb(255, 120, 190))
-add("BlossomDragon", "Blütendrache", "Sakura", "Legendary", "Serpent", rgb(250, 130, 180), rgb(255, 235, 245), rgb(255, 80, 160))
-add("SakuraPhoenix", "Sakura-Phönix", "Sakura", "Mythic", "Bird", rgb(255, 120, 175), rgb(255, 240, 248), rgb(255, 60, 150))
+add("LuckyCat", "Glückskatze", "Sakura", "Common", rgb(255, 252, 248), rgb(255, 255, 255), rgb(230, 65, 85))
+add("Kitsune", "Kitsune", "Sakura", "Uncommon", rgb(255, 250, 248), rgb(255, 175, 205), rgb(225, 50, 90))
+add("Koi", "Koi-Geist", "Sakura", "Rare", rgb(255, 250, 245), rgb(250, 95, 60), rgb(255, 170, 200))
+add("TempleKeeper", "Tempelwächter", "Sakura", "Epic", rgb(150, 45, 70), rgb(235, 225, 220), rgb(255, 120, 190))
+add("BlossomDragon", "Blütendrache", "Sakura", "Legendary", rgb(245, 120, 170), rgb(255, 235, 245), rgb(255, 70, 150))
+add("CelestialCrane", "Himmelskranich", "Sakura", "Mythic", rgb(255, 165, 200), rgb(255, 250, 252), rgb(255, 60, 110))
 -- Wüste
-add("DesertFox", "Fennek", "Desert", "Common", "Quad", rgb(240, 205, 140), rgb(255, 246, 222), rgb(255, 150, 120), { Ears = "Long", Tail = "Bushy" })
-add("Camel", "Kamel", "Desert", "Uncommon", "Quad", rgb(205, 150, 85), rgb(240, 212, 160), rgb(50, 170, 190), { Ears = "Pointy", Tail = "Thin", Tall = true, Hump = true })
-add("SandOwl", "Wüstenkauz", "Desert", "Rare", "Owl", rgb(215, 165, 95), rgb(255, 240, 200), rgb(60, 200, 210))
-add("Sphinx", "Sphinx", "Desert", "Epic", "Quad", rgb(235, 185, 90), rgb(40, 90, 170), rgb(70, 230, 240), { Ears = "Pointy", Tail = "Thin", Mane = true, Marks = true })
-add("DuneDragon", "Dünendrache", "Desert", "Legendary", "Dragon", rgb(225, 165, 75), rgb(255, 238, 185), rgb(50, 215, 220))
-add("SunPhoenix", "Sonnen-Phönix", "Desert", "Mythic", "Bird", rgb(255, 190, 40), rgb(255, 248, 200), rgb(255, 120, 30))
+add("Meerkat", "Erdmännchen", "Desert", "Common", rgb(215, 165, 105), rgb(255, 240, 210), rgb(215, 70, 60))
+add("Camel", "Kamel", "Desert", "Uncommon", rgb(205, 150, 85), rgb(240, 212, 160), rgb(40, 150, 175))
+add("Scorpion", "Skorpion", "Desert", "Rare", rgb(190, 95, 45), rgb(255, 200, 120), rgb(120, 255, 90))
+add("Sphinx", "Sphinx", "Desert", "Epic", rgb(235, 185, 90), rgb(40, 90, 170), rgb(70, 230, 240))
+add("JackalGuardian", "Schakalwächter", "Desert", "Legendary", rgb(48, 42, 62), rgb(250, 195, 70), rgb(60, 235, 225))
+add("SunPhoenix", "Sonnen-Phönix", "Desert", "Mythic", rgb(235, 60, 40), rgb(255, 215, 80), rgb(255, 140, 25))
 -- Süssigkeiten
-add("GummyBunny", "Gummihase", "Candy", "Common", "Quad", rgb(120, 225, 130), rgb(210, 255, 200), rgb(255, 110, 170), { Ears = "Long", Tail = "Puff" })
-add("CottonSheep", "Zuckerwatte-Schaf", "Candy", "Uncommon", "Quad", rgb(255, 185, 225), rgb(190, 225, 255), rgb(255, 110, 180), { Ears = "Pointy", Tail = "Puff", Mane = true })
-add("CandyUnicorn", "Bonbon-Einhorn", "Candy", "Rare", "Quad", rgb(255, 245, 252), rgb(255, 150, 210), rgb(90, 220, 255), { Ears = "Pointy", Tail = "Multi", Tall = true, Horn = true })
-add("GingerGolem", "Lebkuchengolem", "Candy", "Epic", "Golem", rgb(185, 115, 60), rgb(255, 250, 245), rgb(255, 80, 120))
-add("CakeDragon", "Tortendrache", "Candy", "Legendary", "Dragon", rgb(255, 140, 195), rgb(255, 250, 235), rgb(90, 235, 215))
-add("SugarPhoenix", "Zucker-Phönix", "Candy", "Mythic", "Bird", rgb(255, 120, 200), rgb(150, 235, 255), rgb(255, 235, 110))
+add("GummyBear", "Gummibärchen", "Candy", "Common", rgb(60, 205, 95), rgb(165, 245, 140), rgb(255, 100, 160))
+add("CottonSheep", "Zuckerwatte-Schaf", "Candy", "Uncommon", rgb(255, 175, 220), rgb(180, 225, 255), rgb(255, 110, 180))
+add("LollySnail", "Lolli-Schnecke", "Candy", "Rare", rgb(165, 235, 120), rgb(90, 215, 235), rgb(255, 95, 155))
+add("GingerMan", "Lebkuchenmann", "Candy", "Epic", rgb(185, 115, 60), rgb(255, 250, 245), rgb(225, 45, 75))
+add("CandyUnicorn", "Bonbon-Einhorn", "Candy", "Legendary", rgb(255, 245, 252), rgb(255, 150, 210), rgb(90, 220, 255))
+add("CakeKing", "Tortenkönig", "Candy", "Mythic", rgb(255, 130, 185), rgb(140, 225, 215), rgb(255, 60, 110))
 -- Schnee
-add("SnowBunny", "Schneehase", "Snow", "Common", "Quad", rgb(245, 250, 255), rgb(200, 225, 245), rgb(120, 190, 240), { Ears = "Long", Tail = "Puff" })
-add("SnowOwl", "Schnee-Eule", "Snow", "Uncommon", "Owl", rgb(245, 248, 255), rgb(185, 205, 225), rgb(255, 200, 70))
-add("IceWolf", "Eiswolf", "Snow", "Rare", "Quad", rgb(150, 205, 245), rgb(245, 252, 255), rgb(60, 200, 255), { Ears = "Pointy", Tail = "Bushy", Mane = true, Crystals = true, Marks = true })
-add("FrostGolem", "Frostgolem", "Snow", "Epic", "Golem", rgb(150, 210, 245), rgb(245, 252, 255), rgb(40, 190, 255))
-add("FrostDragon", "Frostdrache", "Snow", "Legendary", "Dragon", rgb(90, 170, 240), rgb(235, 250, 255), rgb(100, 235, 255), { Crystals = true })
-add("BlizzardPhoenix", "Blizzard-Phönix", "Snow", "Mythic", "Bird", rgb(170, 225, 255), rgb(255, 255, 255), rgb(40, 180, 255))
+add("Penguin", "Pinguin", "Snow", "Common", rgb(48, 58, 92), rgb(250, 252, 255), rgb(255, 165, 50))
+add("SnowOwl", "Schnee-Eule", "Snow", "Uncommon", rgb(245, 248, 255), rgb(185, 205, 225), rgb(255, 200, 70))
+add("IceWolf", "Eiswolf", "Snow", "Rare", rgb(110, 165, 220), rgb(225, 242, 255), rgb(60, 220, 255))
+add("Yeti", "Yeti", "Snow", "Epic", rgb(238, 245, 252), rgb(190, 215, 240), rgb(95, 140, 205))
+add("Mammoth", "Mammut", "Snow", "Legendary", rgb(125, 82, 62), rgb(215, 170, 130), rgb(90, 210, 255))
+add("FrostGriffin", "Frostgreif", "Snow", "Mythic", rgb(80, 135, 215), rgb(225, 238, 250), rgb(110, 235, 255))
 -- Korallenriff
-add("Clownfish", "Clownfisch", "Reef", "Common", "Fish", rgb(255, 125, 35), rgb(255, 252, 245), rgb(40, 35, 50), { Bands = true })
-add("SeaTurtle", "Schildkröte", "Reef", "Uncommon", "Quad", rgb(90, 190, 120), rgb(225, 245, 180), rgb(50, 130, 95), { Ears = "None", Tail = "Puff", Shell = true })
-add("Shark", "Riffhai", "Reef", "Rare", "Fish", rgb(85, 125, 170), rgb(235, 245, 255), rgb(50, 210, 255), { Shark = true })
-add("CoralGolem", "Korallengolem", "Reef", "Epic", "Golem", rgb(60, 110, 165), rgb(255, 120, 130), rgb(255, 205, 90))
-add("TideDragon", "Gezeitendrache", "Reef", "Legendary", "Serpent", rgb(25, 110, 200), rgb(170, 245, 240), rgb(60, 255, 220))
-add("OceanPhoenix", "Ozean-Phönix", "Reef", "Mythic", "Bird", rgb(30, 150, 230), rgb(190, 250, 255), rgb(255, 120, 130))
+add("Crab", "Riffkrabbe", "Reef", "Common", rgb(240, 75, 60), rgb(255, 205, 160), rgb(255, 190, 70))
+add("SeaTurtle", "Meeresschildkröte", "Reef", "Uncommon", rgb(110, 200, 130), rgb(235, 240, 180), rgb(45, 125, 110))
+add("HammerShark", "Hammerhai", "Reef", "Rare", rgb(70, 110, 165), rgb(235, 245, 255), rgb(60, 225, 255))
+add("Jellyfish", "Mondqualle", "Reef", "Epic", rgb(150, 95, 225), rgb(255, 170, 225), rgb(110, 240, 255))
+add("Kraken", "Krake", "Reef", "Legendary", rgb(165, 45, 85), rgb(255, 175, 150), rgb(255, 215, 80))
+add("Leviathan", "Leviathan", "Reef", "Mythic", rgb(20, 85, 135), rgb(150, 235, 215), rgb(50, 255, 200))
 -- Vulkan
-add("AshCat", "Aschekatze", "Volcano", "Common", "Quad", rgb(85, 78, 85), rgb(140, 130, 135), rgb(255, 120, 40), { Ears = "Pointy", Tail = "Thin" })
-add("EmberFox", "Glutfuchs", "Volcano", "Uncommon", "Quad", rgb(210, 65, 35), rgb(60, 45, 50), rgb(255, 180, 50), { Ears = "Pointy", Tail = "Bushy", Marks = true })
-add("MagmaGolem", "Magmagolem", "Volcano", "Rare", "Golem", rgb(65, 55, 62), rgb(95, 80, 85), rgb(255, 100, 20))
-add("HellHound", "Höllenhund", "Volcano", "Epic", "Quad", rgb(48, 38, 44), rgb(120, 30, 30), rgb(255, 80, 20), { Ears = "Pointy", Tail = "Flame", Mane = true, Horns = true, Marks = true })
-add("MagmaDragon", "Magmadrache", "Volcano", "Legendary", "Dragon", rgb(75, 40, 42), rgb(230, 80, 30), rgb(255, 150, 20))
-add("InfernoPhoenix", "Inferno-Phönix", "Volcano", "Secret", "Bird", rgb(235, 60, 25), rgb(255, 180, 40), rgb(255, 110, 0))
+add("Salamander", "Feuersalamander", "Volcano", "Common", rgb(45, 40, 52), rgb(120, 60, 45), rgb(255, 170, 30))
+add("EmberBoar", "Glut-Keiler", "Volcano", "Uncommon", rgb(100, 58, 50), rgb(185, 95, 65), rgb(255, 140, 40))
+add("MagmaGolem", "Magmagolem", "Volcano", "Rare", rgb(65, 55, 62), rgb(100, 84, 88), rgb(255, 100, 20))
+add("Cerberus", "Zerberus", "Volcano", "Epic", rgb(52, 42, 52), rgb(150, 40, 40), rgb(255, 95, 30))
+add("MagmaDragon", "Magmadrache", "Volcano", "Legendary", rgb(105, 38, 40), rgb(235, 95, 40), rgb(255, 165, 40))
+add("InfernoLord", "Infernofürst", "Volcano", "Secret", rgb(170, 30, 35), rgb(45, 34, 48), rgb(255, 110, 0))
 -- Pilzwald
-add("ShroomBunny", "Pilzhase", "Mushroom", "Common", "Quad", rgb(245, 230, 220), rgb(255, 250, 245), rgb(220, 50, 70), { Ears = "None", Tail = "Puff", Cap = true })
-add("GlowCat", "Leuchtkatze", "Mushroom", "Uncommon", "Quad", rgb(70, 50, 120), rgb(150, 110, 210), rgb(80, 255, 200), { Ears = "Pointy", Tail = "Thin", Marks = true })
-add("SporeOwl", "Sporeneule", "Mushroom", "Rare", "Owl", rgb(125, 65, 175), rgb(240, 225, 255), rgb(90, 255, 190))
-add("MycelGolem", "Myzelhüter", "Mushroom", "Epic", "Keeper", rgb(95, 75, 95), rgb(200, 60, 120), rgb(80, 255, 200), { Cap = true })
-add("SporeDragon", "Sporendrache", "Mushroom", "Legendary", "Serpent", rgb(110, 50, 165), rgb(235, 215, 255), rgb(70, 255, 190))
-add("SpiritPhoenix", "Waldgeist-Phönix", "Mushroom", "Secret", "Bird", rgb(50, 200, 160), rgb(225, 255, 245), rgb(190, 90, 255))
+add("Shroomling", "Pilzling", "Mushroom", "Common", rgb(250, 235, 215), rgb(255, 250, 240), rgb(225, 50, 65))
+add("GlowFrog", "Leuchtfrosch", "Mushroom", "Uncommon", rgb(45, 120, 95), rgb(150, 215, 140), rgb(110, 255, 190))
+add("CapSpider", "Pilzspinne", "Mushroom", "Rare", rgb(70, 45, 100), rgb(175, 70, 200), rgb(90, 255, 210))
+add("SporeWitch", "Sporenhexe", "Mushroom", "Epic", rgb(95, 45, 140), rgb(230, 110, 190), rgb(110, 255, 170))
+add("MyceliumChameleon", "Riesenchamäleon", "Mushroom", "Legendary", rgb(50, 170, 130), rgb(150, 80, 205), rgb(110, 255, 200))
+add("ForestSpirit", "Waldgeist", "Mushroom", "Secret", rgb(45, 105, 85), rgb(185, 95, 225), rgb(120, 255, 205))
 -- Kristall
-add("CrystalBunny", "Kristallhase", "Crystal", "Common", "Quad", rgb(200, 175, 255), rgb(240, 230, 255), rgb(150, 100, 255), { Ears = "Long", Tail = "Puff", Crystals = true })
-add("PrismKoi", "Prisma-Koi", "Crystal", "Uncommon", "Fish", rgb(130, 235, 245), rgb(255, 140, 235), rgb(255, 245, 130))
-add("AmethystWolf", "Amethystwolf", "Crystal", "Rare", "Quad", rgb(125, 75, 200), rgb(220, 200, 255), rgb(210, 120, 255), { Ears = "Pointy", Tail = "Bushy", Mane = true, Crystals = true, Marks = true })
-add("AuroraDeer", "Aurorahirsch", "Crystal", "Epic", "Quad", rgb(60, 90, 160), rgb(170, 240, 230), rgb(90, 255, 190), { Ears = "Pointy", Tail = "Puff", Antlers = true, Tall = true, Marks = true })
-add("CrystalDragon", "Kristalldrache", "Crystal", "Legendary", "Dragon", rgb(150, 95, 235), rgb(190, 250, 255), rgb(255, 120, 250), { Crystals = true })
-add("AuroraPhoenix", "Aurora-Phönix", "Crystal", "Secret", "Bird", rgb(50, 215, 180), rgb(170, 110, 255), rgb(100, 255, 170))
+add("GemHedgehog", "Kristalligel", "Crystal", "Common", rgb(235, 215, 240), rgb(120, 95, 175), rgb(160, 110, 255))
+add("PrismHummingbird", "Prisma-Kolibri", "Crystal", "Uncommon", rgb(50, 200, 210), rgb(255, 110, 215), rgb(255, 235, 110))
+add("AmethystRam", "Amethyst-Widder", "Crystal", "Rare", rgb(125, 75, 200), rgb(225, 205, 255), rgb(215, 110, 255))
+add("AuroraManta", "Aurora-Manta", "Crystal", "Epic", rgb(45, 70, 145), rgb(80, 220, 210), rgb(110, 255, 175))
+add("CrystalKnight", "Kristallritter", "Crystal", "Legendary", rgb(130, 150, 215), rgb(225, 235, 255), rgb(195, 95, 255))
+add("DiamondRex", "Diamant-Rex", "Crystal", "Secret", rgb(75, 165, 225), rgb(205, 245, 255), rgb(255, 110, 230))
 -- Kosmos
-add("StarCat", "Sternenkatze", "Cosmos", "Common", "Quad", rgb(55, 45, 115), rgb(130, 110, 215), rgb(255, 230, 110), { Ears = "Pointy", Tail = "Thin", Marks = true })
-add("NebulaFox", "Nebelfuchs", "Cosmos", "Uncommon", "Quad", rgb(120, 60, 190), rgb(255, 130, 215), rgb(110, 220, 255), { Ears = "Pointy", Tail = "Multi", Marks = true })
-add("MoonOwl", "Mondeule", "Cosmos", "Rare", "Owl", rgb(65, 70, 130), rgb(225, 230, 255), rgb(255, 240, 160))
-add("GalaxyWolf", "Galaxiewolf", "Cosmos", "Epic", "Quad", rgb(35, 25, 80), rgb(110, 70, 210), rgb(90, 230, 255), { Ears = "Pointy", Tail = "Flame", Mane = true, Crystals = true, Marks = true })
-add("SupernovaDragon", "Supernova-Drache", "Cosmos", "Legendary", "Dragon", rgb(60, 30, 120), rgb(255, 120, 200), rgb(255, 215, 80), { Heads = 2 })
-add("PrimordialDragon", "Kosmischer Urdrache", "Cosmos", "Secret", "Dragon", rgb(22, 16, 50), rgb(95, 60, 215), rgb(60, 255, 230), { Crown = true, Heads = 3 })
+add("Alien", "Ausserirdischer", "Cosmos", "Common", rgb(125, 225, 120), rgb(150, 90, 230), rgb(130, 255, 230))
+add("AstroMonkey", "Raumfahrer-Affe", "Cosmos", "Uncommon", rgb(130, 82, 58), rgb(245, 130, 50), rgb(255, 225, 100))
+add("StarRobot", "Sternenroboter", "Cosmos", "Rare", rgb(235, 240, 252), rgb(95, 95, 215), rgb(90, 235, 255))
+add("GalaxyWhale", "Galaxiewal", "Cosmos", "Epic", rgb(45, 40, 115), rgb(170, 120, 250), rgb(255, 235, 150))
+add("NovaLion", "Novalöwe", "Cosmos", "Legendary", rgb(70, 40, 130), rgb(255, 120, 195), rgb(255, 205, 80))
+add("VoidColossus", "Leerenkoloss", "Cosmos", "Secret", rgb(34, 26, 64), rgb(105, 70, 215), rgb(70, 255, 230))
 
 return Pets

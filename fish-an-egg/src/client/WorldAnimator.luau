@@ -86,6 +86,7 @@ local function animatePet(entry: Entry, time: number)
 	local step = if cycle < 0.9 then 0.6 else 0.06
 	for _, joint in entry.Joints do
 		local name, offset = joint.Name, nil
+		local part, leg = name:sub(1, 4), name:sub(1, 5) -- "LegFL2" bewegt sich wie "LegFL"
 		if joint.Spin ~= 0 then
 			offset = CFrame.Angles(0, time * joint.Spin * 2 * math.pi, 0)
 		end
@@ -94,13 +95,13 @@ local function animatePet(entry: Entry, time: number)
 			offset = CFrame.Angles(0, 0, side * (math.sin(t * 5) * 0.35 + 0.1))
 		elseif name == "Tail" then
 			offset = CFrame.Angles(math.sin(t * 2.1) * 0.1, math.sin(t * 4) * 0.3, 0)
-		elseif name:sub(1, 4) == "Head" then -- mehrköpfige Drachen: Head2, Head3
+		elseif part == "Head" then -- Zerberus: Head, Head2, Head3
 			offset = CFrame.Angles(math.sin(t * 1.7) * 0.09, math.sin(t * 0.8 + #name) * 0.25, 0)
-		elseif name == "ArmL" or name == "ArmR" then
-			offset = CFrame.Angles(math.sin(t * 2 + (if name == "ArmL" then 0 else math.pi)) * 0.25, 0, 0)
-		elseif name == "LegFL" or name == "LegBR" then
+		elseif part == "ArmL" or part == "ArmR" then
+			offset = CFrame.Angles(math.sin(t * 2 + (if part == "ArmL" then 0 else math.pi)) * 0.12, 0, 0)
+		elseif leg == "LegFL" or leg == "LegBR" then
 			offset = CFrame.Angles(math.sin(t * 9) * step, 0, 0)
-		elseif name == "LegFR" or name == "LegBL" then
+		elseif leg == "LegFR" or leg == "LegBL" then
 			offset = CFrame.Angles(-math.sin(t * 9) * step, 0, 0)
 		end
 		if offset then

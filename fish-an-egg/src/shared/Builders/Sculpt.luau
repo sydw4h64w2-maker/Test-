@@ -51,7 +51,7 @@ function Sculpt.new(): Sculpt
 	return setmetatable({ Groups = { body }, Current = body, Keep = false } :: Fields, Sculpt)
 end
 
--- Beginnt eine bewegliche Gruppe; ohne Namen geht es am Körper weiter.
+-- Beginnt eine bewegliche Gruppe; ohne Drehpunkt geht es an der Gruppe dieses Namens weiter, ohne Namen am Körper.
 -- Mit Spin dreht sich die Gruppe um die Y-Achse ihres Drehpunkts (Umdrehungen pro Sekunde).
 function Sculpt.Group(self: Sculpt, name: string?, pivot: CFrame?, spin: number?)
 	if name and pivot then
@@ -59,11 +59,26 @@ function Sculpt.Group(self: Sculpt, name: string?, pivot: CFrame?, spin: number?
 		table.insert(self.Groups, self.Current)
 	else
 		self.Current = self.Groups[1]
+		for _, group in self.Groups do
+			if group.Name == name then
+				self.Current = group
+			end
+		end
 	end
 end
 
 function Sculpt.Box(self: Sculpt, size: Vector3, at: CFrame, color: Color3, neon: boolean?)
 	table.insert(self.Current.Pieces, { Size = size, At = at, Color = color, Neon = neon == true, Keep = self.Keep })
+end
+
+-- Kurzform: Grösse, Mitte, Farbe, leuchtend?, Drehung in Grad
+function Sculpt.Put(self: Sculpt, sx: number, sy: number, sz: number, x: number, y: number, z: number, color: Color3, neon: boolean?, rx: number?, ry: number?, rz: number?)
+	self:Box(vec(sx, sy, sz), CFrame.new(x, y, z) * Sculpt.Rot(rx or 0, ry or 0, rz or 0), color, neon)
+end
+
+-- Wie Put, aber links und rechts
+function Sculpt.Two(self: Sculpt, sx: number, sy: number, sz: number, x: number, y: number, z: number, color: Color3, neon: boolean?, rx: number?, ry: number?, rz: number?)
+	self:Both(vec(sx, sy, sz), CFrame.new(x, y, z) * Sculpt.Rot(rx or 0, ry or 0, rz or 0), color, neon)
 end
 
 local function mirrored(at: CFrame): CFrame
@@ -159,13 +174,13 @@ function Sculpt.Dots(self: Sculpt, at: CFrame, radius: number, count: number, si
 	end
 end
 
--- Vergrössert die ganze Figur um den Ursprung
-function Sculpt.Scale(self: Sculpt, factor: number): Sculpt
+-- Verschiebt die ganze Figur um `offset` und vergrössert sie dann um den Ursprung
+function Sculpt.Scale(self: Sculpt, factor: number, offset: Vector3): Sculpt
 	for _, group in self.Groups do
-		group.Pivot = CFrame.new(group.Pivot.Position * factor) * group.Pivot.Rotation
+		group.Pivot = CFrame.new((group.Pivot.Position + offset) * factor) * group.Pivot.Rotation
 		for _, piece in group.Pieces do
 			piece.Size *= factor
-			piece.At = CFrame.new(piece.At.Position * factor) * piece.At.Rotation
+			piece.At = CFrame.new((piece.At.Position + offset) * factor) * piece.At.Rotation
 		end
 	end
 	return self

@@ -72,7 +72,7 @@ test("Alle Tabellen verweisen auf vorhandene Eier/Pets, Chancen summieren zu 1",
 end)
 test("Seltenstes Pet: exakt 1 zu 100.000.000", function()
 	for _, entry in Formulas.Chances(Config.Eggs.CosmosEgg.Pets, 1) do
-		if entry.Id == "PrimordialDragon" then
+		if entry.Id == "VoidColossus" then
 			equal(Format.Odds(entry.Chance), "1 zu 100.000.000")
 		end
 	end

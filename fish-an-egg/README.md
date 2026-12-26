@@ -39,7 +39,8 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
 
 ## Anpassen
 
-- **Neues Pet:** Zeile in `Config/Pets.luau`, dann in einem Ei in `Config/Eggs.luau` eintragen.
+- **Neues Pet:** Zeile in `Config/Pets.luau`, gleichnamige Funktion in `Builders/Pets/<Welt>.luau`, dann in einem Ei in
+  `Config/Eggs.luau` eintragen. Jedes der 60 Pets hat eine eigene Bauform; ein Test prüft das.
 - **Chancen:** `OneIn = 5000` heisst „1 zu 5.000“; `Weight`-Einträge teilen sich den Rest.
 - **Neue Angel:** Eintrag in `Config/Rods.luau`; eigene Formen stehen in `Builders/RodBuilder.luau` unter `THEMES`.
 - **Feine Vorlagen** (Bäume, Wände, Efeu) verschmilzt `src/server/Bake.luau` beim Serverstart zu einzelnen Teilen.
@@ -51,14 +52,14 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
      Attribut `Turn` (Number) auf `180` setzen. Ohne diesen Import baut das Spiel die Vorlagen selbst.
   - `blender/MapModels.blend` ist zum Weiterbearbeiten. Neu erzeugen: `lune run tests/export blender`, dann
     `python blender/build_models.py blender/kits.json blender/MapModels` (braucht `pip install bpy numpy`).
-- **Eier und Pets:** Formen in `Builders/EggBuilder.luau` und `Builders/PetBuilder.luau` (acht Körperbau-Pläne), Baukasten in
-  `Builders/Sculpt.luau`. `src/server/CreatureBake.luau` verschmilzt jede Figur nach dem Start im Hintergrund zu wenigen
+- **Eier und Pets:** Formen in `Builders/EggBuilder.luau` und `Builders/Pets/<Welt>.luau`, gemeinsame Teile (Augen, Beine,
+  Flügel) in `Builders/PetParts.luau`, Baukasten in `Builders/Sculpt.luau`. `src/server/CreatureBake.luau` verschmilzt jede Figur nach dem Start im Hintergrund zu wenigen
   Bauteilen. Bis eine Figur fertig ist, zeigt das Spiel eine gröbere Fassung.
   - Optional mit Kantenfasen und weichen Schatten: `blender/EggModels.fbx` und `blender/PetModels1.fbx` bis `PetModels3.fbx`
     importieren und nach `ServerStorage` ziehen, Namen nicht ändern. `Turn` funktioniert wie bei der Map.
   - Neu erzeugen: `python blender/build_models.py blender/eggs.json blender/EggModels` und
     `python blender/build_models.py blender/pets.json blender/PetModels1 1/3` (ebenso `2/3` und `3/3`).
-- **Neue Welt:** Eintrag in `Config/Zones.luau`, `Config/Eggs.luau`, sechs Pets in `Config/Pets.luau`, Verzierung im
+- **Neue Welt:** Eintrag in `Config/Zones.luau`, `Config/Eggs.luau`, sechs Pets in `Config/Pets.luau` und eine Datei in `Builders/Pets`, Verzierung im
   `EggBuilder` und ein Eintrag in `Scenery.Biomes` samt `Scenery.Landmarks`; `LakeLength` in `Config/Map.luau` anpassen.
 - **Ruckelt es auf dem Handy?** `Detail` in `Config/Map.luau` von `1` auf `0.5` stellen.
 - **Aussehen der Welten:** Farben, Bäume und Wahrzeichen in `src/server/Scenery.luau` (`Scenery.Biomes`),
