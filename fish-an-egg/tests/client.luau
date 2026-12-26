@@ -43,6 +43,8 @@ windmill:SetAttribute("Axis", "Z")
 windmill:SetAttribute("Speed", 0.5)
 windmill.Parent = workspaceFolder
 local turned
+local inputBegan = Harness.signal()
+local petModel
 local h = Harness.new({
 	Lighting = lighting,
 	Workspace = workspaceFolder,
@@ -50,19 +52,31 @@ local h = Harness.new({
 	TweenService = tween,
 	RunService = { RenderStepped = frame, PreSimulation = frame },
 	SoundService = roblox.Instance.new("Folder"),
-	UserInputService = { InputBegan = Harness.signal(), TouchTapInWorld = Harness.signal() },
+	UserInputService = { InputBegan = inputBegan, InputChanged = Harness.signal(), TouchEnabled = true, TouchTapInWorld = Harness.signal() },
 	ProximityPromptService = { PromptTriggered = Harness.signal() },
 	MarketplaceService = {},
 	CollectionService = {
 		GetInstanceAddedSignal = function() return Harness.signal() end,
 		GetInstanceRemovedSignal = function() return Harness.signal() end,
-		GetTagged = function(_, tag) return if tag == "MapSpin" then { windmill } else {} end,
+		GetTagged = function(_, tag) return if tag == "MapSpin" then { windmill } elseif tag == "PenPet" then { petModel } else {} end,
 	},
 }, { TweenInfo = { new = function() return {} end } })
 local serverNet, clientNet = Harness.network(player)
 h.Mock(h.Shared.Net, clientNet)
 
 local Config = h.Require(h.Shared.Config)
+local plots = roblox.Instance.new("Folder")
+plots.Name = "Plots"
+plots.Parent = workspaceFolder
+local plot = roblox.Instance.new("Folder")
+plot.Parent = plots
+plot:SetAttribute("OwnerId", 1)
+plot:SetAttribute("Index", 3)
+petModel = h.Require(h.Shared.Builders.PetBuilder).Build("Fox")
+petModel.Parent = plot
+for name, value in { PetId = "Fox", Plot = 3, Level = 3, X = 4, Z = 20, Since = 100, Seed = 5 } do
+	petModel:SetAttribute(name, value)
+end
 local pets, eggs, index = {}, {}, {}
 local n = 0
 for id, pet in Config.Pets do
@@ -169,6 +183,49 @@ test("Rucksack-Reiter Pets", function()
 	snapshot("RucksackPets")
 	Panels.Close()
 end)
+test("Pet läuft im Gehege herum", function()
+	local origin = Config.Map.PlotCFrame(3)
+	local far, last = 0, nil
+	camera.CFrame = origin * roblox.CFrame.new(0, 20, 20)
+	for _ = 1, 900 do
+		serverNow += 1 / 20
+		frame:Fire(1 / 20)
+		local at = petModel.PrimaryPart.CFrame.Position
+		assert(not last or (at - last).Magnitude < 1.5, "Pet springt")
+		far = math.max(far, (at - (origin * roblox.CFrame.new(4, 0.8, 20)).Position).Magnitude)
+		last = at
+	end
+	assert(far > 5, `Pet bleibt stehen ({far})`)
+end)
+test("Pet von oben platzieren", function()
+	local Placement = h.Require(client.Placement)
+	local uid
+	for id, pet in data.Pets do uid = if pet.Slot == nil then id else uid end
+	local sent
+	serverNet.Functions.PlacePet.OnServerInvoke = function(_, ...) sent = { ... } return true, 1 end
+	roblox.implementMethod("Camera", "ScreenPointToRay", function(self, x, y)
+		return { Origin = self.CFrame.Position, Direction = roblox.Vector3.new((x - 640) / 640, -1, (y - 360) / 640) }
+	end)
+	Placement.Start(uid)
+	assert(Placement.Active and gui.Placement.Enabled and not gui.Hud.Enabled, "Ansicht startet nicht")
+	assert(workspaceFolder:FindFirstChild("PlacementGhost"), "Pet fehlt am Zeiger")
+	frame:Fire(1 / 20)
+	snapshot("Placement")
+	local touch = roblox.Enum.UserInputType.Touch
+	inputBegan:Fire({ UserInputType = touch, Position = roblox.Vector3.new(640, 5000, 0) }, false)
+	Placement.Confirm()
+	assert(not sent, "ausserhalb des Geheges platziert")
+	inputBegan:Fire({ UserInputType = touch, Position = roblox.Vector3.new(390, 360, 0) }, false)
+	assert(not sent, "Antippen setzt schon ab")
+	Placement.Confirm()
+	assert(sent and sent[1] == uid, "nicht an den Server geschickt")
+	assert(h.Require(h.Shared.PetPath).Free(3, sent[2], sent[3], 1.6), "Stelle ist nicht frei")
+	assert(not Placement.Active and gui.Hud.Enabled and not workspaceFolder:FindFirstChild("PlacementGhost"), "Ansicht bleibt offen")
+	assert(camera.CameraType ~= roblox.Enum.CameraType.Scriptable, "Kamera hängt")
+	Placement.Start(uid)
+	Placement.Cancel()
+	assert(gui.Hud.Enabled and not gui.Placement.Enabled, "Abbrechen geht nicht")
+end)
 test("Power-Bar und Wurf-Anzeige", function()
 	local PowerBar = h.Require(client.UI.PowerBar)
 	PowerBar.Show(0.7)
@@ -184,7 +241,7 @@ test("Reveal spielt vollständig ab und gibt die Kamera frei", function()
 	local running = true
 	task.spawn(function()
 		while running do
-			frame:Fire()
+			frame:Fire(1 / 60)
 			task.wait()
 		end
 	end)

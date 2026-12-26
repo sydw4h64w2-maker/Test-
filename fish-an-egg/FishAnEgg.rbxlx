@@ -7512,6 +7512,7 @@ return {
 	Eggs = require(script.Eggs),
 	Pets = require(script.Pets),
 	Rods = require(script.Rods),
+	Movement = require(script.Movement),
 	Pen = require(script.Pen),
 	Rewards = require(script.Rewards),
 	Store = require(script.Store),
@@ -7733,6 +7734,44 @@ return Map
         </Item>
         <Item class="ModuleScript" referent="32">
           <Properties>
+            <string name="Name">Movement</string>
+            <string name="Source"><![CDATA[--!strict
+-- Wie sich die Pets im Gehege bewegen.
+-- Speed = Studs pro Sekunde, Lift = Schwebehöhe, Hop = Sprunghöhe, Sway = Wackeln in Grad, Steps = Schritttempo
+export type Gait = { Speed: number, Lift: number, Hop: number, Sway: number, Steps: number, Sideways: boolean? }
+
+local Gaits: { [string]: Gait } = {
+	Walk = { Speed = 6, Lift = 0, Hop = 0.18, Sway = 2, Steps = 9 },
+	Run = { Speed = 9, Lift = 0, Hop = 0.45, Sway = 2, Steps = 13 },
+	Stomp = { Speed = 4, Lift = 0, Hop = 0.3, Sway = 6, Steps = 6 },
+	Waddle = { Speed = 4.5, Lift = 0, Hop = 0.2, Sway = 11, Steps = 9 },
+	Hop = { Speed = 6.5, Lift = 0, Hop = 1.7, Sway = 0, Steps = 7 },
+	Crawl = { Speed = 6.5, Lift = 0, Hop = 0.06, Sway = 1, Steps = 18 },
+	Sideways = { Speed = 6, Lift = 0, Hop = 0.12, Sway = 3, Steps = 18, Sideways = true },
+	Slide = { Speed = 3.6, Lift = 0, Hop = 0, Sway = 3, Steps = 4 },
+	Fly = { Speed = 8, Lift = 1.6, Hop = 0, Sway = 5, Steps = 4 },
+	Float = { Speed = 5, Lift = 0.9, Hop = 0, Sway = 4, Steps = 2.4 },
+}
+
+local Pets: { [string]: string } = {
+	Bunny = "Hop", Fox = "Run", StagBeetle = "Crawl", MossDeer = "Run", Treant = "Stomp", GaiaButterfly = "Fly",
+	LuckyCat = "Hop", Kitsune = "Hop", Koi = "Float", TempleKeeper = "Stomp", BlossomDragon = "Walk", CelestialCrane = "Walk",
+	Meerkat = "Hop", Camel = "Walk", Scorpion = "Crawl", Sphinx = "Float", JackalGuardian = "Walk", SunPhoenix = "Fly",
+	GummyBear = "Waddle", CottonSheep = "Hop", LollySnail = "Slide", GingerMan = "Run", CandyUnicorn = "Run", CakeKing = "Waddle",
+	Penguin = "Waddle", SnowOwl = "Fly", IceWolf = "Run", Yeti = "Stomp", Mammoth = "Stomp", FrostGriffin = "Walk",
+	Crab = "Sideways", SeaTurtle = "Float", HammerShark = "Float", Jellyfish = "Float", Kraken = "Slide", Leviathan = "Slide",
+	Salamander = "Crawl", EmberBoar = "Run", MagmaGolem = "Stomp", Cerberus = "Run", MagmaDragon = "Walk", InfernoLord = "Fly",
+	Shroomling = "Waddle", GlowFrog = "Hop", CapSpider = "Crawl", SporeWitch = "Fly", MyceliumChameleon = "Walk", ForestSpirit = "Float",
+	GemHedgehog = "Waddle", PrismHummingbird = "Fly", AmethystRam = "Walk", AuroraManta = "Fly", CrystalKnight = "Walk", DiamondRex = "Stomp",
+	Alien = "Float", AstroMonkey = "Waddle", StarRobot = "Slide", GalaxyWhale = "Float", NovaLion = "Hop", VoidColossus = "Float",
+}
+
+return { Gaits = Gaits, Pets = Pets }
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="33">
+          <Properties>
             <string name="Name">Pen</string>
             <string name="Source"><![CDATA[--!strict
 -- Gehege-Stufen. Slots = Pet-Plätze, Nests = gleichzeitig brütende Eier.
@@ -7764,7 +7803,7 @@ return Levels
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="33">
+        <Item class="ModuleScript" referent="34">
           <Properties>
             <string name="Name">Pets</string>
             <string name="Source"><![CDATA[--!strict
@@ -7878,7 +7917,7 @@ return Pets
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="34">
+        <Item class="ModuleScript" referent="35">
           <Properties>
             <string name="Name">Rarities</string>
             <string name="Source"><![CDATA[--!strict
@@ -7906,7 +7945,7 @@ return Rarities
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="35">
+        <Item class="ModuleScript" referent="36">
           <Properties>
             <string name="Name">Rewards</string>
             <string name="Source"><![CDATA[--!strict
@@ -7937,7 +7976,7 @@ return Rewards
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="36">
+        <Item class="ModuleScript" referent="37">
           <Properties>
             <string name="Name">Rods</string>
             <string name="Source"><![CDATA[--!strict
@@ -7979,7 +8018,7 @@ return Rods
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="37">
+        <Item class="ModuleScript" referent="38">
           <Properties>
             <string name="Name">Sounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -8003,7 +8042,7 @@ return Sounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="38">
+        <Item class="ModuleScript" referent="39">
           <Properties>
             <string name="Name">Store</string>
             <string name="Source"><![CDATA[--!strict
@@ -8026,7 +8065,7 @@ return Store
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="39">
+        <Item class="ModuleScript" referent="40">
           <Properties>
             <string name="Name">Zones</string>
             <string name="Source"><![CDATA[--!strict
@@ -8103,7 +8142,7 @@ return Zones
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="40">
+      <Item class="ModuleScript" referent="41">
         <Properties>
           <string name="Name">Format</string>
           <string name="Source"><![CDATA[--!strict
@@ -8170,7 +8209,7 @@ return Format
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="41">
+      <Item class="ModuleScript" referent="42">
         <Properties>
           <string name="Name">Formulas</string>
           <string name="Source"><![CDATA[--!strict
@@ -8359,7 +8398,7 @@ return Formulas
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="42">
+      <Item class="ModuleScript" referent="43">
         <Properties>
           <string name="Name">Net</string>
           <string name="Source"><![CDATA[--!strict
@@ -8417,7 +8456,356 @@ return Net
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="43">
+      <Item class="ModuleScript" referent="44">
+        <Properties>
+          <string name="Name">PetPath</string>
+          <string name="Source"><![CDATA[--!strict
+-- Wege der Pets im Gehege. Alles folgt aus Serverzeit und Startwert: Jeder Spieler sieht ein Pet
+-- an derselben Stelle, ohne dass der Server Positionen verschicken muss.
+-- Koordinaten: X quer zum Eingang, Z in das Gehege hinein (wie Config.Map.PlotCFrame).
+local Config = require(script.Parent.Config)
+local Creature = require(script.Parent.Builders.Creature)
+local PenBuilder = require(script.Parent.Builders.PenBuilder)
+
+local PetPath = {}
+
+PetPath.Floor = 0.8 -- Standhöhe über dem Boden der Insel
+
+local HEADROOM = 5 -- was höher hängt, stört kein Pet
+local NEST_RADIUS = 2
+local ENTRANCE = 3 -- so tief bleibt der Eingang frei
+local SQRT2 = math.sqrt(2)
+
+type Area = { Cells: { number }, Inside: { [number]: boolean } }
+type Grid = { Size: number, Half: number, Room: { number }, Areas: { [number]: Area } }
+export type Walk = { Level: number, Radius: number, Seed: number, X: number, Z: number, Since: number, Speed: number }
+export type Leg = { Index: number, Points: { Vector3 }, Length: number, Duration: number }
+export type State = { Position: Vector3, Direction: Vector3, Pace: number, Rest: number, Leg: number }
+
+local grids: { [number]: Grid } = {}
+
+-- Room[Zelle] = Abstand der Zellmitte zum nächsten Hindernis in Studs
+local function grid(level: number): Grid
+	if grids[level] then
+		return grids[level]
+	end
+	local entry = Config.Pen[level]
+	local size, half = entry.Size, entry.Size / 2
+	local room = table.create(size * size, math.huge)
+	local function block(low: Vector3, high: Vector3)
+		for z = math.max(0, math.floor(low.Z)), math.min(size - 1, math.ceil(high.Z) - 1) do
+			for x = math.max(0, math.floor(low.X + half)), math.min(size - 1, math.ceil(high.X + half) - 1) do
+				room[z * size + x + 1] = 0
+			end
+		end
+	end
+	for _, group in PenBuilder.Sculpt(level).Groups do
+		if group.Name ~= "Places" and not group.Name:match("^Orbit") then
+			for _, piece in group.Pieces do
+				local low, high = Creature.Bounds({ piece })
+				if low.Y < HEADROOM and high.Y > 1.3 then
+					block(low, high)
+				end
+			end
+		end
+	end
+	for _, solid in PenBuilder.Info(level).Solids do
+		block(Creature.Bounds({ solid } :: any))
+	end
+	block(Vector3.new(-half, 0, 0), Vector3.new(half, 0, ENTRANCE))
+	for nest = 1, entry.Nests do
+		local center = Config.Map.NestOffset(nest).Position
+		block(center - Vector3.one * NEST_RADIUS, center + Vector3.one * NEST_RADIUS)
+	end
+	-- Abstände in zwei Durchgängen über das Raster verteilen
+	local function relax(x: number, z: number, dx: number, dz: number, cost: number)
+		local nx, nz, cell = x + dx, z + dz, z * size + x + 1
+		local other = if nx < 0 or nz < 0 or nx >= size or nz >= size then 0 else room[nz * size + nx + 1]
+		room[cell] = math.min(room[cell], other + cost)
+	end
+	for z = 0, size - 1 do
+		for x = 0, size - 1 do
+			relax(x, z, -1, 0, 1)
+			relax(x, z, 0, -1, 1)
+			relax(x, z, -1, -1, SQRT2)
+			relax(x, z, 1, -1, SQRT2)
+		end
+	end
+	for z = size - 1, 0, -1 do
+		for x = size - 1, 0, -1 do
+			relax(x, z, 1, 0, 1)
+			relax(x, z, 0, 1, 1)
+			relax(x, z, 1, 1, SQRT2)
+			relax(x, z, -1, 1, SQRT2)
+		end
+	end
+	grids[level] = { Size = size, Half = half, Room = room, Areas = {} }
+	return grids[level]
+end
+
+local function cellAt(map: Grid, x: number, z: number): number?
+	local cx, cz = math.floor(x + map.Half), math.floor(z)
+	if cx >= 0 and cz >= 0 and cx < map.Size and cz < map.Size then
+		return cz * map.Size + cx + 1
+	end
+	return nil
+end
+
+local function center(map: Grid, cell: number): Vector3
+	return Vector3.new((cell - 1) % map.Size + 0.5 - map.Half, 0, (cell - 1) // map.Size + 0.5)
+end
+
+local function neighbours(map: Grid, cell: number, visit: (cell: number, cost: number) -> ())
+	local x, z = (cell - 1) % map.Size, (cell - 1) // map.Size
+	for dz = -1, 1 do
+		for dx = -1, 1 do
+			local nx, nz = x + dx, z + dz
+			if (dx ~= 0 or dz ~= 0) and nx >= 0 and nz >= 0 and nx < map.Size and nz < map.Size then
+				visit(nz * map.Size + nx + 1, if dx ~= 0 and dz ~= 0 then SQRT2 else 1)
+			end
+		end
+	end
+end
+
+-- Grösste zusammenhängende Fläche, in der ein Pet dieser Breite überall hinkommt
+local function area(map: Grid, radius: number): Area
+	if map.Areas[radius] then
+		return map.Areas[radius]
+	end
+	local best: Area = { Cells = {}, Inside = {} }
+	local seen: { [number]: boolean } = {}
+	for start = 1, #map.Room do
+		if not seen[start] and map.Room[start] > radius then
+			local found: Area = { Cells = { start }, Inside = { [start] = true } }
+			seen[start] = true
+			local index = 1
+			while found.Cells[index] do
+				neighbours(map, found.Cells[index], function(cell)
+					if not seen[cell] and map.Room[cell] > radius then
+						seen[cell] = true
+						found.Inside[cell] = true
+						table.insert(found.Cells, cell)
+					end
+				end)
+				index += 1
+			end
+			if #found.Cells > #best.Cells then
+				best = found
+			end
+		end
+	end
+	map.Areas[radius] = best
+	return best
+end
+
+-- Platzbedarf eines Pets
+function PetPath.Radius(petId: string): number
+	return 1.8 * Config.Rarities[Config.Pets[petId].Rarity].Scale
+end
+
+function PetPath.Free(level: number, x: number, z: number, radius: number): boolean
+	local map = grid(level)
+	local cell = cellAt(map, x, z)
+	return cell ~= nil and area(map, radius).Inside[cell] == true
+end
+
+function PetPath.Nearest(level: number, x: number, z: number, radius: number): Vector3
+	if PetPath.Free(level, x, z, radius) then
+		return Vector3.new(x, 0, z)
+	end
+	local map, wanted = grid(level), Vector3.new(x, 0, z)
+	local best, distance = Vector3.new(0, 0, Config.Pen[level].Size / 2), math.huge
+	for _, cell in area(map, radius).Cells do
+		local point = center(map, cell)
+		if (point - wanted).Magnitude < distance then
+			best, distance = point, (point - wanted).Magnitude
+		end
+	end
+	return best
+end
+
+local function clear(map: Grid, inside: { [number]: boolean }, from: Vector3, to: Vector3): boolean
+	local steps = math.max(1, math.ceil((to - from).Magnitude / 0.4))
+	for step = 1, steps - 1 do
+		local point = from + (to - from) * (step / steps)
+		local cell = cellAt(map, point.X, point.Z)
+		if not cell or not inside[cell] then
+			return false
+		end
+	end
+	return true
+end
+
+-- Kürzester Weg um Hindernisse (A*), danach auf möglichst wenige gerade Stücke gekürzt
+function PetPath.Route(level: number, from: Vector3, to: Vector3, radius: number): { Vector3 }
+	local map = grid(level)
+	local inside = area(map, radius).Inside
+	if clear(map, inside, from, to) then
+		return { from, to }
+	end
+	local start, goal = cellAt(map, from.X, from.Z), cellAt(map, to.X, to.Z)
+	if not start or not goal or not inside[start] or not inside[goal] then
+		return { from, to }
+	end
+	local cost, previous, done = { [start] = 0 }, {} :: { [number]: number }, {} :: { [number]: boolean }
+	local heap: { { number } } = { { 0, start } } -- { Schätzung, Zelle }, kleinste zuerst
+	local function push(item: { number })
+		local index = #heap + 1
+		heap[index] = item
+		while index > 1 and heap[index // 2][1] > item[1] do
+			heap[index], heap[index // 2] = heap[index // 2], item
+			index //= 2
+		end
+	end
+	local function pop(): { number }
+		local top, last = heap[1], table.remove(heap) :: { number }
+		if #heap > 0 then
+			local index = 1
+			heap[1] = last
+			while true do
+				local child = index * 2
+				if child + 1 <= #heap and heap[child + 1][1] < heap[child][1] then
+					child += 1
+				end
+				if child > #heap or heap[child][1] >= last[1] then
+					break
+				end
+				heap[index], heap[child] = heap[child], last
+				index = child
+			end
+		end
+		return top
+	end
+	while #heap > 0 do
+		local cell = pop()[2]
+		if cell == goal then
+			break
+		end
+		if done[cell] then
+			continue
+		end
+		done[cell] = true
+		neighbours(map, cell, function(other, step)
+			local total = cost[cell] + step
+			if inside[other] and total < (cost[other] or math.huge) then
+				cost[other] = total
+				previous[other] = cell
+				push({ total + (center(map, other) - to).Magnitude, other })
+			end
+		end)
+	end
+	local cells = { to }
+	local cell = previous[goal]
+	while cell and cell ~= start do
+		table.insert(cells, 1, center(map, cell))
+		cell = previous[cell]
+	end
+	table.insert(cells, 1, from)
+	local points, index = { from }, 1
+	while index < #cells do
+		local nextIndex = index + 1
+		for candidate = #cells, index + 2, -1 do
+			if clear(map, inside, cells[index], cells[candidate]) then
+				nextIndex = candidate
+				break
+			end
+		end
+		table.insert(points, cells[nextIndex])
+		index = nextIndex
+	end
+	return points
+end
+
+-- Gleichmässig verteilte Zahl von 0 bis 1, auf jedem Gerät dieselbe
+function PetPath.Hash(seed: number, index: number, salt: number): number
+	local value = (seed % 65521 * 31 + index % 65521 * 1009 + salt * 7919 + 12345) % 2147483647
+	for _ = 1, 3 do
+		value = value * 48271 % 2147483647
+	end
+	return value / 2147483647
+end
+
+-- Sekunden je Abschnitt aus Weg und Pause: langsame Pets und grosse Gehege brauchen länger
+local function period(walk: Walk): number
+	return 1.5 + Config.Pen[walk.Level].Size * 0.45 / walk.Speed + PetPath.Hash(walk.Seed, 0, 9) * 2.5
+end
+
+-- Ziel Nummer index: mal quer durchs Gehege, mal nur ein paar Schritte weiter
+local function target(walk: Walk, index: number): Vector3
+	if index <= 0 then
+		return PetPath.Nearest(walk.Level, walk.X, walk.Z, walk.Radius)
+	end
+	if index % 2 == 0 then
+		local near, angle = target(walk, index - 1), PetPath.Hash(walk.Seed, index, 2) * 2 * math.pi
+		local reach = 6 + PetPath.Hash(walk.Seed, index, 3) * 8
+		return PetPath.Nearest(walk.Level, near.X + math.cos(angle) * reach, near.Z + math.sin(angle) * reach, walk.Radius)
+	end
+	local map = grid(walk.Level)
+	local cells = area(map, walk.Radius).Cells
+	return center(map, cells[math.floor(PetPath.Hash(walk.Seed, index, 1) * #cells) + 1])
+end
+
+-- Nummer des Abschnitts und die Zeit darin; Abschnitt 0 = noch am Platz stehen
+local function timing(walk: Walk, now: number): (number, number)
+	local passed = now - walk.Since - 1.5 - PetPath.Hash(walk.Seed, 0, 8) * 4
+	if passed < 0 then
+		return 0, 0
+	end
+	return passed // period(walk) + 1, passed % period(walk)
+end
+
+function PetPath.LegIndex(walk: Walk, now: number): number
+	return (timing(walk, now))
+end
+
+function PetPath.Leg(walk: Walk, index: number): Leg
+	local goal = target(walk, index)
+	local points = if index <= 0 then { goal, goal } else PetPath.Route(walk.Level, target(walk, index - 1), goal, walk.Radius)
+	local length = 0
+	for i = 2, #points do
+		length += (points[i] - points[i - 1]).Magnitude
+	end
+	-- weite Wege geht es etwas schneller, damit danach immer eine Pause bleibt
+	return { Index = index, Points = points, Length = length, Duration = math.clamp(length / walk.Speed, 0.01, period(walk) - 1.2) }
+end
+
+local RAMP = 0.12 -- Anteil des Wegs zum Anlaufen und Abbremsen
+
+function PetPath.At(walk: Walk, leg: Leg, now: number): State
+	local _, time = timing(walk, now)
+	local progress = math.clamp(time / leg.Duration, 0, 1)
+	local travelled, pace = progress, 1
+	local top = 1 / (1 - RAMP)
+	if progress < RAMP then
+		travelled, pace = top * progress * progress / (2 * RAMP), progress / RAMP
+	elseif progress > 1 - RAMP then
+		local left = 1 - progress
+		travelled, pace = 1 - top * left * left / (2 * RAMP), left / RAMP
+	else
+		travelled = top * (progress - RAMP / 2)
+	end
+	local moving = leg.Index > 0 and leg.Length > 0.05 and progress < 1
+	local rest, distance = math.max(0, time - leg.Duration), travelled * leg.Length
+	local points = leg.Points
+	for i = 2, #points do
+		local step = points[i] - points[i - 1]
+		if distance <= step.Magnitude or i == #points then
+			local direction = if step.Magnitude > 0.01 then step.Unit else Vector3.zero
+			return {
+				Position = points[i - 1] + direction * math.min(distance, step.Magnitude), Direction = direction,
+				Pace = if moving then pace else 0, Rest = rest, Leg = leg.Index,
+			}
+		end
+		distance -= step.Magnitude
+	end
+	return { Position = points[1], Direction = Vector3.zero, Pace = 0, Rest = rest, Leg = leg.Index }
+end
+
+return PetPath
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="45">
         <Properties>
           <string name="Name">TextFont</string>
           <string name="Source"><![CDATA[--!strict
@@ -8428,15 +8816,15 @@ return Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Hea
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="44">
+  <Item class="ServerScriptService" referent="46">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="45">
+    <Item class="Folder" referent="47">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="46">
+      <Item class="ModuleScript" referent="48">
         <Properties>
           <string name="Name">Bake</string>
           <string name="Source"><![CDATA[--!strict
@@ -8590,7 +8978,7 @@ return Bake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="47">
+      <Item class="ModuleScript" referent="49">
         <Properties>
           <string name="Name">CharacterService</string>
           <string name="Source"><![CDATA[--!strict
@@ -8696,7 +9084,7 @@ return CharacterService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="48">
+      <Item class="ModuleScript" referent="50">
         <Properties>
           <string name="Name">CreatureBake</string>
           <string name="Source"><![CDATA[--!strict
@@ -8840,7 +9228,7 @@ return CreatureBake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="49">
+      <Item class="ModuleScript" referent="51">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[--!strict
@@ -8886,7 +9274,7 @@ local function template(): any
 		EquippedRod = start.Rod,
 		PenLevel = 1,
 		Eggs = {}, -- [uid] = { Id, Nest?, ReadyAt? }
-		Pets = {}, -- [uid] = { Id, Slot? }
+		Pets = {}, -- [uid] = { Id, Slot?, Spot? = { x, z } }
 		NextUid = 1,
 		Index = {}, -- [petId] = Anzahl geschlüpft
 		Rebirths = 0,
@@ -9173,7 +9561,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="50">
+      <Item class="ModuleScript" referent="52">
         <Properties>
           <string name="Name">EconomyService</string>
           <string name="Source"><![CDATA[--!strict
@@ -9397,7 +9785,7 @@ return EconomyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="51">
+      <Item class="ModuleScript" referent="53">
         <Properties>
           <string name="Name">FishingService</string>
           <string name="Source"><![CDATA[--!strict
@@ -9551,7 +9939,7 @@ return FishingService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="52">
+      <Item class="ModuleScript" referent="54">
         <Properties>
           <string name="Name">Loot</string>
           <string name="Source"><![CDATA[--!strict
@@ -9586,7 +9974,7 @@ return Loot
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="53">
+      <Item class="Script" referent="55">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -9630,7 +10018,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="54">
+      <Item class="ModuleScript" referent="56">
         <Properties>
           <string name="Name">MapBuilder</string>
           <string name="Source"><![CDATA[--!strict
@@ -10222,7 +10610,7 @@ return MapBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="55">
+      <Item class="ModuleScript" referent="57">
         <Properties>
           <string name="Name">PenService</string>
           <string name="Source"><![CDATA[--!strict
@@ -10241,6 +10629,7 @@ local EggBuilder = require(Shared.Builders.EggBuilder)
 local PenBuilder = require(Shared.Builders.PenBuilder)
 local TextFont = require(Shared.TextFont)
 local PetBuilder = require(Shared.Builders.PetBuilder)
+local PetPath = require(Shared.PetPath)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local Loot = require(script.Parent.Loot)
@@ -10254,6 +10643,7 @@ type Plot = {
 	Level: number, -- aktuell gebaute Ausbaustufe
 	Models: { [string]: Model }, -- [uid] = Ei- oder Pet-Modell
 	Keys: { [string]: string }, -- [uid] = Platz, auf dem das Modell steht
+	Since: { [string]: number }, -- [uid] = Serverzeit, seit der das Pet von seiner Stelle aus läuft
 }
 
 local PenService = {}
@@ -10440,6 +10830,24 @@ local function petBillboard(petId: string, income: number): BillboardGui
 	return gui
 end
 
+-- Stelle, an der ein Pet losläuft: selbst gewählt oder der Platz seiner Nummer
+local function petSpot(level: number, pet: any): Vector3
+	local spot = pet.Spot
+	local at = if type(spot) == "table" and type(spot[1]) == "number" and type(spot[2]) == "number"
+		then Vector3.new(spot[1], 0, spot[2])
+		else Config.Map.SlotOffset(pet.Slot, Config.Pen[level].Columns).Position
+	return PetPath.Nearest(level, at.X, at.Z, PetPath.Radius(pet.Id))
+end
+
+-- Startwert für die Wege eines Pets
+local function seedOf(text: string): number
+	local seed = 7
+	for index = 1, #text do
+		seed = (seed * 31 + string.byte(text, index)) % 1000003
+	end
+	return seed
+end
+
 -- Gleicht die 3D-Modelle mit den Spieldaten ab
 local function render(profile: Profile)
 	local plot = plots[profile]
@@ -10448,7 +10856,6 @@ local function render(profile: Profile)
 	end
 	local data = profile.Data
 	local origin = Config.Map.PlotCFrame(plot.Index)
-	local columns = Config.Pen[data.PenLevel].Columns
 	if plot.Level ~= data.PenLevel then
 		buildStructure(plot, profile.Player.DisplayName .. "s Gehege", data.PenLevel)
 	end
@@ -10470,7 +10877,9 @@ local function render(profile: Profile)
 	local now = os.clock()
 	for uid, pet in data.Pets do
 		if pet.Slot and now >= (hiddenUntil[profile.Session .. uid] or 0) then
-			wanted[uid] = `Slot{pet.Slot}/{columns}` -- nach einem Ausbau stehen die Plätze anders
+			-- nach dem Umsetzen und nach einem Ausbau läuft das Pet neu los
+			local spot = pet.Spot
+			wanted[uid] = `Pet{data.PenLevel}/{if type(spot) == "table" then `{spot[1]};{spot[2]}` else pet.Slot}`
 		end
 	end
 
@@ -10479,6 +10888,7 @@ local function render(profile: Profile)
 			model:Destroy()
 			plot.Models[uid] = nil
 			plot.Keys[uid] = nil
+			plot.Since[uid] = nil
 		end
 	end
 
@@ -10511,7 +10921,13 @@ local function render(profile: Profile)
 		else
 			local pet = data.Pets[uid]
 			model = PetBuilder.Build(pet.Id)
-			model:PivotTo(origin * Config.Map.SlotOffset(pet.Slot, columns) * CFrame.new(0, 0.2, 0))
+			local spot = petSpot(data.PenLevel, pet)
+			plot.Since[uid] = plot.Since[uid] or Workspace:GetServerTimeNow()
+			model:PivotTo(origin * CFrame.new(spot.X, PetPath.Floor, spot.Z))
+			-- daraus berechnet jeder Client den Weg selbst (PetPath)
+			for name, value in { PetId = pet.Id, Plot = plot.Index, Level = data.PenLevel, X = spot.X, Z = spot.Z, Since = plot.Since[uid], Seed = seedOf(profile.Player.UserId .. uid) } :: { [string]: any } do
+				model:SetAttribute(name, value)
+			end
 			petBillboard(pet.Id, Config.Pets[pet.Id].Income).Parent = model.PrimaryPart
 			CollectionService:AddTag(model, "PenPet")
 		end
@@ -10637,16 +11053,26 @@ function PenService.Hatch(profile: Profile, uid: any): (boolean, any?)
 	return true, petId
 end
 
-local function placePet(profile: Profile, uid: any): (boolean, any?)
+-- x und z: gewünschte Stelle vom Eingang aus gemessen; ohne Angabe der nächste freie Platz.
+-- Mit Stelle lässt sich auch ein Pet umsetzen, das schon im Gehege ist.
+local function placePet(profile: Profile, uid: any, x: any, z: any): (boolean, any?)
 	local pet = type(uid) == "string" and profile.Data.Pets[uid]
-	if not pet or pet.Slot then
+	local chosen = x ~= nil or z ~= nil
+	if not pet or (pet.Slot and not chosen) then
 		return false, "Dieses Pet kann nicht platziert werden"
 	end
-	local slot = freeIndex(profile.Data.Pets, "Slot", Config.Pen[profile.Data.PenLevel].Slots)
+	if chosen then
+		-- x ~= x fängt NaN ab
+		if type(x) ~= "number" or type(z) ~= "number" or x ~= x or z ~= z or not PetPath.Free(profile.Data.PenLevel, x, z, PetPath.Radius(pet.Id)) then
+			return false, "Hier steht etwas im Weg"
+		end
+	end
+	local slot = pet.Slot or freeIndex(profile.Data.Pets, "Slot", Config.Pen[profile.Data.PenLevel].Slots)
 	if not slot then
 		return false, "Dein Gehege ist voll"
 	end
 	pet.Slot = slot
+	pet.Spot = if chosen then { math.round(x * 100) / 100, math.round(z * 100) / 100 } else nil
 	DataService.Mark(profile, "Pets")
 	render(profile)
 	return true, slot
@@ -10657,7 +11083,7 @@ local function storePet(profile: Profile, uid: any): (boolean, any?)
 	if not pet or not pet.Slot then
 		return false, "Dieses Pet ist nicht im Gehege"
 	end
-	pet.Slot = nil
+	pet.Slot, pet.Spot = nil, nil
 	DataService.Mark(profile, "Pets")
 	render(profile)
 	return true
@@ -10679,7 +11105,7 @@ local function placeBest(profile: Profile): (boolean, any?)
 	local slots = Config.Pen[profile.Data.PenLevel].Slots
 	for index, pet in list do
 		if index > slots then
-			pet.Slot = nil
+			pet.Slot, pet.Spot = nil, nil
 		end
 	end
 	for index = 1, math.min(slots, #list) do
@@ -10708,8 +11134,9 @@ local function claimPlot(profile: Profile)
 			local folder = Instance.new("Folder")
 			folder.Name = "Plot" .. index
 			folder:SetAttribute("OwnerId", profile.Player.UserId)
+			folder:SetAttribute("Index", index)
 			folder.Parent = plotsFolder
-			plots[profile] = { Index = index, Folder = folder, Level = 0, Models = {}, Keys = {} }
+			plots[profile] = { Index = index, Folder = folder, Level = 0, Models = {}, Keys = {}, Since = {} }
 			render(profile)
 			return
 		end
@@ -10746,7 +11173,7 @@ return PenService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="56">
+      <Item class="ModuleScript" referent="58">
         <Properties>
           <string name="Name">Remotes</string>
           <string name="Source"><![CDATA[--!strict
@@ -10800,7 +11227,7 @@ return Remotes
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="57">
+      <Item class="ModuleScript" referent="59">
         <Properties>
           <string name="Name">RewardService</string>
           <string name="Source"><![CDATA[--!strict
@@ -10889,7 +11316,7 @@ return RewardService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="58">
+      <Item class="ModuleScript" referent="60">
         <Properties>
           <string name="Name">Scenery</string>
           <string name="Source"><![CDATA[--!strict
@@ -12025,7 +12452,7 @@ return Scenery
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="59">
+      <Item class="ModuleScript" referent="61">
         <Properties>
           <string name="Name">StoreService</string>
           <string name="Source"><![CDATA[--!strict
@@ -12114,26 +12541,26 @@ return StoreService
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="60">
+  <Item class="SoundService" referent="62">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="61">
+  <Item class="StarterPlayer" referent="63">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <float name="CharacterWalkSpeed">26</float>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="62">
+    <Item class="StarterPlayerScripts" referent="64">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="63">
+      <Item class="Folder" referent="65">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="64">
+        <Item class="ModuleScript" referent="66">
           <Properties>
             <string name="Name">Ambience</string>
             <string name="Source"><![CDATA[--!strict
@@ -12212,7 +12639,7 @@ return Ambience
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="65">
+        <Item class="ModuleScript" referent="67">
           <Properties>
             <string name="Name">CastVisuals</string>
             <string name="Source"><![CDATA[--!strict
@@ -12425,7 +12852,7 @@ return CastVisuals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="66">
+        <Item class="ModuleScript" referent="68">
           <Properties>
             <string name="Name">FishingController</string>
             <string name="Source"><![CDATA[--!strict
@@ -12440,6 +12867,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Net = require(ReplicatedStorage.Shared.Net)
 local CastVisuals = require(script.Parent.CastVisuals)
+local Placement = require(script.Parent.Placement)
 local Sfx = require(script.Parent.Sfx)
 local UI = script.Parent.UI
 local Hud = require(UI.Hud)
@@ -12464,7 +12892,7 @@ local function atShore(): boolean
 end
 
 local function blocked(): boolean
-	return Reveal.Active or Panels.IsOpen()
+	return Reveal.Active or Placement.Active or Panels.IsOpen()
 end
 
 local function requestRound()
@@ -12603,7 +13031,7 @@ return FishingController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="67">
+        <Item class="LocalScript" referent="69">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -12620,6 +13048,7 @@ local Sfx = require(Client.Sfx)
 local Hud = require(Client.UI.Hud)
 local Panels = require(Client.UI.Panels)
 local Reveal = require(Client.UI.Reveal)
+local Placement = require(Client.Placement)
 local FishingController = require(Client.FishingController)
 local WorldAnimator = require(Client.WorldAnimator)
 local Ambience = require(Client.Ambience)
@@ -12629,6 +13058,7 @@ State.Start() -- wartet, bis der Server den Spielstand geladen hat
 Hud.Start(Panels.Open, FishingController.Action)
 Panels.Start()
 Reveal.Start()
+Placement.Init()
 WorldAnimator.Start()
 Ambience.Start()
 FishingController.Start()
@@ -12643,6 +13073,7 @@ end)
 
 Net.Events.PetHatched.OnClientEvent:Connect(function(result)
 	Panels.Close()
+	Placement.Cancel()
 	Reveal.Play(result)
 end)
 
@@ -12661,7 +13092,209 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="68">
+        <Item class="ModuleScript" referent="70">
+          <Properties>
+            <string name="Name">Placement</string>
+            <string name="Source"><![CDATA[--!strict
+-- Pet von Hand ins Gehege setzen: Blick von oben, das Pet folgt Maus oder Finger, Klick setzt es ab.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local PetPath = require(ReplicatedStorage.Shared.PetPath)
+local PetBuilder = require(ReplicatedStorage.Shared.Builders.PetBuilder)
+local Sfx = require(script.Parent.Sfx)
+local State = require(script.Parent.State)
+local Hud = require(script.Parent.UI.Hud)
+local Theme = require(script.Parent.UI.Theme)
+
+local Placement = { Active = false }
+
+local GOOD, BAD = Color3.fromRGB(90, 235, 100), Color3.fromRGB(255, 70, 70)
+
+local gui: ScreenGui
+local title: TextLabel
+local hint: TextLabel
+local confirm: TextButton
+local ghost: Model?
+local ring: Part?
+local uid = ""
+local level, radius = 1, 2
+local origin = CFrame.identity
+local spot = Vector3.zero -- Stelle unter dem Zeiger, vom Eingang aus gemessen
+local busy = false
+
+local function ownPlot(): number?
+	local folder = Workspace:FindFirstChild("Plots")
+	for _, plot in if folder then folder:GetChildren() else {} do
+		if plot:GetAttribute("OwnerId") == Players.LocalPlayer.UserId then
+			return plot:GetAttribute("Index") :: number?
+		end
+	end
+	return nil
+end
+
+local function valid(): boolean
+	return PetPath.Free(level, spot.X, spot.Z, radius)
+end
+
+local function point(position: Vector3)
+	local ray = (Workspace.CurrentCamera :: Camera):ScreenPointToRay(position.X, position.Y)
+	if ray.Direction.Y < -0.01 then
+		local hit = ray.Origin + ray.Direction * ((PetPath.Floor - ray.Origin.Y) / ray.Direction.Y)
+		spot = origin:PointToObjectSpace(hit) * Vector3.new(1, 0, 1)
+	end
+end
+
+local function update()
+	if not Placement.Active or not ghost or not ring then
+		return
+	end
+	local camera = Workspace.CurrentCamera :: Camera
+	local size, view = Config.Pen[level].Size, camera.ViewportSize
+	local height = size * 0.95 * math.max(1, 1.3 * view.Y / math.max(view.X, 1))
+	camera.CameraType = Enum.CameraType.Scriptable
+	camera.CFrame = CFrame.lookAt((origin * CFrame.new(0, height, size * 0.12)).Position, (origin * CFrame.new(0, 0, size * 0.48)).Position)
+	local bob = 0.5 + math.sin(os.clock() * 5) * 0.25
+	ghost:PivotTo(origin * CFrame.new(spot.X, PetPath.Floor + bob, spot.Z))
+	ring.CFrame = origin * CFrame.new(spot.X, PetPath.Floor + 0.1, spot.Z) * CFrame.Angles(0, 0, math.pi / 2)
+	local ok = valid()
+	ring.Color = if ok then GOOD else BAD
+	hint.Text = if ok then "Klicke oder tippe auf eine Stelle" else "Hier steht etwas im Weg"
+	hint.TextColor3 = if ok then Theme.White else BAD
+end
+
+function Placement.Cancel()
+	if not Placement.Active then
+		return
+	end
+	Placement.Active = false
+	gui.Enabled = false
+	if ghost then
+		ghost:Destroy()
+	end
+	if ring then
+		ring:Destroy()
+	end
+	ghost, ring = nil, nil
+	;(Workspace.CurrentCamera :: Camera).CameraType = Enum.CameraType.Custom
+	Hud.SetVisible(true)
+end
+
+function Placement.Confirm()
+	if not Placement.Active or busy then
+		return
+	end
+	if not valid() then
+		Sfx.Play("Error")
+		return
+	end
+	busy = true
+	local pet = State.Data.Pets[uid]
+	local ok = Hud.Call("PlacePet", uid, spot.X, spot.Z)
+	busy = false
+	if ok then
+		Placement.Cancel()
+		if pet then
+			Hud.Toast(`🐾 {Config.Pets[pet.Id].Name} läuft jetzt frei herum!`, "Success")
+		end
+	end
+end
+
+function Placement.Start(petUid: string)
+	local pet, plot = State.Data.Pets[petUid], ownPlot()
+	if Placement.Active or not pet then
+		return
+	end
+	if not plot then
+		Hud.Toast("Du hast auf diesem Server kein Gehege", "Error")
+		return
+	end
+	level = State.Data.PenLevel
+	if not pet.Slot then
+		local used = 0
+		for _, other in State.Data.Pets do
+			used += if other.Slot then 1 else 0
+		end
+		if used >= Config.Pen[level].Slots then
+			Hud.Toast("Dein Gehege ist voll", "Error")
+			return
+		end
+	end
+	uid, radius, origin = petUid, PetPath.Radius(pet.Id), Config.Map.PlotCFrame(plot)
+	spot = PetPath.Nearest(level, 0, Config.Pen[level].Size * 0.45, radius)
+	title.Text = `Wohin mit {Config.Pets[pet.Id].Name}?`
+
+	local model = PetBuilder.Build(pet.Id)
+	model.Name = "PlacementGhost"
+	model.Parent = Workspace
+	local disc = Instance.new("Part")
+	disc.Name = "PlacementRing"
+	disc.Shape = Enum.PartType.Cylinder
+	disc.Size = Vector3.new(0.16, radius * 2.4, radius * 2.4)
+	disc.Material = Enum.Material.Neon
+	disc.Transparency = 0.35
+	disc.Anchored = true
+	disc.CanCollide = false
+	disc.CanQuery = false
+	disc.Parent = Workspace
+	ghost, ring = model, disc
+	Hud.SetVisible(false)
+	gui.Enabled = true
+	confirm.Visible = UserInputService.TouchEnabled
+	Placement.Active = true
+	update()
+end
+
+function Placement.Init()
+	gui = Theme.New("ScreenGui", {
+		Name = "Placement", ResetOnSpawn = false, DisplayOrder = 4, Enabled = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
+	})
+	local top = Theme.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 14), Size = UDim2.fromOffset(560, 90), BackgroundTransparency = 1, Parent = gui,
+	})
+	Theme.AutoScale(top)
+	title = Theme.Text({ Text = "", Size = UDim2.new(1, 0, 0, 46), Outline = 4, Parent = top })
+	hint = Theme.Text({ Text = "", Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 52), Parent = top })
+	local bottom = Theme.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -18), Size = UDim2.fromOffset(440, 62), BackgroundTransparency = 1, Parent = gui,
+	}, {
+		Theme.New("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 16),
+			HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	Theme.AutoScale(bottom)
+	Theme.Button({ Text = "Abbrechen", Color = Theme.Red, Size = UDim2.fromOffset(200, 58), LayoutOrder = 1, OnClick = Placement.Cancel, Parent = bottom })
+	confirm = Theme.Button({ Text = "Hier hin!", Color = Theme.Green, Size = UDim2.fromOffset(200, 58), LayoutOrder = 2, OnClick = Placement.Confirm, Parent = bottom })
+
+	local function moved(input: InputObject, processed: boolean)
+		local kind = input.UserInputType
+		if Placement.Active and not busy and not processed and (kind == Enum.UserInputType.MouseMovement or kind == Enum.UserInputType.Touch) then
+			point(input.Position)
+		end
+	end
+	UserInputService.InputChanged:Connect(moved)
+	UserInputService.InputBegan:Connect(function(input, processed)
+		moved(input, processed)
+		-- mit der Maus setzt der Klick sofort ab, mit dem Finger erst der Knopf
+		if Placement.Active and not busy and not processed and input.UserInputType == Enum.UserInputType.MouseButton1 then
+			point(input.Position)
+			Placement.Confirm()
+		end
+	end)
+	RunService.RenderStepped:Connect(update)
+end
+
+return Placement
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="71">
           <Properties>
             <string name="Name">Sfx</string>
             <string name="Source"><![CDATA[--!strict
@@ -12692,7 +13325,7 @@ return Sfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="69">
+        <Item class="ModuleScript" referent="72">
           <Properties>
             <string name="Name">State</string>
             <string name="Source"><![CDATA[--!strict
@@ -12753,11 +13386,11 @@ return State
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="70">
+        <Item class="Folder" referent="73">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="71">
+          <Item class="ModuleScript" referent="74">
             <Properties>
               <string name="Name">Hud</string>
               <string name="Source"><![CDATA[--!strict
@@ -13049,7 +13682,7 @@ return Hud
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="72">
+          <Item class="ModuleScript" referent="75">
             <Properties>
               <string name="Name">Panels</string>
               <string name="Source"><![CDATA[--!strict
@@ -13062,6 +13695,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Hud = require(script.Parent.Hud)
+local Placement = require(script.Parent.Parent.Placement)
 local Sfx = require(script.Parent.Parent.Sfx)
 local State = require(script.Parent.Parent.State)
 local Theme = require(script.Parent.Theme)
@@ -13399,9 +14033,18 @@ local function renderPets(parent: ScrollingFrame)
 		local frame = card(cards, "Pet", entry.Item.Id, pet.Name, pet.Rarity, index)
 		Theme.Text({ Text = Format.Money(pet.Income) .. "/s", Size = UDim2.new(1, -10, 0, 20), Position = UDim2.fromOffset(5, 122), TextColor3 = Theme.Money, Outline = 2, Parent = frame })
 		local placed = entry.Item.Slot ~= nil
-		button(frame, if placed then "Einpacken" else "Platzieren", if placed then Theme.Orange else Theme.Green, UDim2.new(1, -16, 0, 38), UDim2.new(0, 8, 1, -46), function()
-			Hud.Call(if placed then "StorePet" else "PlacePet", entry.Uid)
-		end)
+		local function place()
+			Panels.Close()
+			Placement.Start(entry.Uid)
+		end
+		if placed then
+			button(frame, "📍", Theme.Blue, UDim2.fromOffset(38, 38), UDim2.new(0, 8, 1, -46), place) -- an eine andere Stelle setzen
+			button(frame, "Einpacken", Theme.Orange, UDim2.new(1, -58, 0, 38), UDim2.new(0, 50, 1, -46), function()
+				Hud.Call("StorePet", entry.Uid)
+			end)
+		else
+			button(frame, "Platzieren", Theme.Green, UDim2.new(1, -16, 0, 38), UDim2.new(0, 8, 1, -46), place)
+		end
 	end
 end
 
@@ -13742,7 +14385,7 @@ return Panels
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="73">
+          <Item class="ModuleScript" referent="76">
             <Properties>
               <string name="Name">PowerBar</string>
               <string name="Source"><![CDATA[--!strict
@@ -13867,7 +14510,7 @@ return PowerBar
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="74">
+          <Item class="ModuleScript" referent="77">
             <Properties>
               <string name="Name">Reveal</string>
               <string name="Source"><![CDATA[--!strict
@@ -14107,7 +14750,7 @@ return Reveal
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="75">
+          <Item class="ModuleScript" referent="78">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--!strict
@@ -14316,7 +14959,7 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="76">
+          <Item class="ModuleScript" referent="79">
             <Properties>
               <string name="Name">Thumb</string>
               <string name="Source"><![CDATA[--!strict
@@ -14411,7 +15054,7 @@ return Thumb
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="77">
+        <Item class="ModuleScript" referent="80">
           <Properties>
             <string name="Name">WorldAnimator</string>
             <string name="Source"><![CDATA[--!strict
@@ -14424,6 +15067,7 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
+local PetPath = require(ReplicatedStorage.Shared.PetPath)
 local Theme = require(script.Parent.UI.Theme)
 
 local WorldAnimator = {}
@@ -14431,7 +15075,12 @@ local WorldAnimator = {}
 local MAX_DISTANCE = 170
 
 type Joint = { Weld: Weld, Base: CFrame, Name: string, Spin: number, Axis: string }
-type Entry = { Model: Model, Root: BasePart, Home: CFrame, Joints: { Joint }, Phase: number, Label: TextLabel?, Prompt: ProximityPrompt? }
+type Pet = {
+	Walk: PetPath.Walk, Leg: PetPath.Leg?, Gait: typeof(Config.Movement.Gaits.Walk), Plot: number, Origin: CFrame,
+	Yaw: number, -- Blickrichtung
+	Spot: Vector3, Push: Vector3, -- aktuelle Stelle und Ausweichen vor anderen Pets
+}
+type Entry = { Model: Model, Root: BasePart, Home: CFrame, Joints: { Joint }, Phase: number, Label: TextLabel?, Prompt: ProximityPrompt?, Pet: Pet? }
 
 local pets: { [Instance]: Entry } = {}
 local eggs: { [Instance]: Entry } = {}
@@ -14484,7 +15133,7 @@ local function setupEgg(entry: Entry)
 	entry.Prompt = entry.Root:FindFirstChild("HatchPrompt") :: ProximityPrompt?
 end
 
-local function spinJoints(entry: Entry, time: number)
+local function spinJoints(entry: Entry, time: number, _: number?)
 	for _, joint in entry.Joints do
 		if joint.Spin ~= 0 then
 			local angle = time * joint.Spin * 2 * math.pi
@@ -14493,32 +15142,122 @@ local function spinJoints(entry: Entry, time: number)
 	end
 end
 
-local function animatePet(entry: Entry, time: number)
-	local t = time + entry.Phase
-	-- alle paar Sekunden ein kleiner Hüpfer, sonst ruhiges Umsehen
-	local cycle = t % 6
-	local hop = if cycle < 0.9 then math.abs(math.sin(cycle / 0.45 * math.pi)) * 0.9 else 0
-	entry.Root.CFrame = entry.Home * CFrame.new(math.sin(t * 0.5) * 0.6, hop, math.cos(t * 0.4) * 0.5) * CFrame.Angles(0, math.sin(t * 0.45) * 0.6, 0)
-	local step = if cycle < 0.9 then 0.6 else 0.06
+-- Liest aus den Attributen des Servers, wo und wie das Pet läuft
+local function setupPet(entry: Entry)
+	local model = entry.Model
+	local function get(name: string): any
+		return model:GetAttribute(name)
+	end
+	if not get("Since") then
+		return
+	end
+	local movement = Config.Movement
+	local gait = movement.Gaits[movement.Pets[get("PetId")] or "Walk"]
+	entry.Pet = {
+		Walk = { Level = get("Level"), Radius = PetPath.Radius(get("PetId")), Seed = get("Seed"), X = get("X"), Z = get("Z"), Since = get("Since"), Speed = gait.Speed },
+		Gait = gait, Plot = get("Plot"), Origin = Config.Map.PlotCFrame(get("Plot")),
+		Yaw = 0, Spot = Vector3.new(get("X"), 0, get("Z")), Push = Vector3.zero,
+	}
+end
+
+-- Pets weichen einander aus, statt durcheinander hindurch zu laufen
+local function separate(entry: Entry, pet: Pet, position: Vector3, delta: number)
+	local push = Vector3.zero
+	for _, otherEntry in pets do
+		local other = otherEntry.Pet
+		if other and other ~= pet and other.Plot == pet.Plot then
+			local away = pet.Spot - other.Spot
+			local room, distance = (pet.Walk.Radius + other.Walk.Radius) * 1.3, away.Magnitude
+			if distance < room then
+				local direction = if distance > 0.05 then away.Unit else Vector3.new(math.cos(entry.Phase), 0, math.sin(entry.Phase))
+				push += direction * (room - distance)
+			end
+		end
+	end
+	local wish = pet.Push * math.exp(-delta * 0.8) + push * math.min(1, delta * 4)
+	if wish.Magnitude > 4 then
+		wish = wish.Unit * 4
+	end
+	-- an Hindernissen nicht weiter ausweichen, sondern sanft auf den Weg zurück
+	local spot = position + wish
+	pet.Push = if PetPath.Free(pet.Walk.Level, spot.X, spot.Z, pet.Walk.Radius) then wish else pet.Push * math.exp(-delta * 6)
+end
+
+local function turn(from: number, to: number, share: number): number
+	return from + ((to - from + math.pi) % (2 * math.pi) - math.pi) * share
+end
+
+local function animatePet(entry: Entry, time: number, delta: number)
+	local pet = entry.Pet
+	if not pet then
+		return
+	end
+	local t, gait = time + entry.Phase, pet.Gait
+	local now = Workspace:GetServerTimeNow()
+	local index = PetPath.LegIndex(pet.Walk, now)
+	local leg = pet.Leg
+	if not leg or leg.Index ~= index then
+		leg = PetPath.Leg(pet.Walk, index)
+		pet.Leg = leg
+	end
+	local state = PetPath.At(pet.Walk, leg :: PetPath.Leg, now)
+	separate(entry, pet, state.Position, delta)
+	pet.Spot = state.Position + pet.Push
+
+	local pace, sway, pitch, spin = state.Pace, 0, 0, 0
+	local lift = gait.Lift + (if gait.Lift > 0 then math.sin(t * 2) * 0.3 else 0)
+	local goal = pet.Yaw
+	if pace > 0 then
+		goal = math.atan2(-state.Direction.X, -state.Direction.Z) + (if gait.Sideways then math.pi / 2 else 0)
+		lift += math.abs(math.sin(t * gait.Steps * 0.5)) * gait.Hop * pace
+		sway = math.sin(t * gait.Steps * 0.5) * math.rad(gait.Sway) * pace
+		pitch = if gait.Lift > 0 then math.rad(-6) * pace else 0
+	else
+		local player = Players.LocalPlayer.Character
+		local root = player and player.PrimaryPart
+		local toPlayer = root and pet.Origin:PointToObjectSpace(root.CFrame.Position) - pet.Spot
+		if toPlayer and toPlayer.Magnitude < 10 and Vector2.new(toPlayer.X, toPlayer.Z).Magnitude > 1 then
+			-- Spieler in der Nähe: hinschauen und sich freuen
+			goal = math.atan2(-toPlayer.X, -toPlayer.Z)
+			lift += math.max(0, math.sin(t * 7)) * 0.5
+		else
+			local mood, rest = PetPath.Hash(pet.Walk.Seed, state.Leg, 5), state.Rest
+			if mood < 0.3 then -- zwei Freudensprünge
+				lift += if rest > 0.8 and rest < 2 then math.abs(math.sin((rest - 0.8) / 0.6 * math.pi)) * 1.1 else 0
+			elseif mood < 0.5 then -- Drehung im Sprung
+				local share = math.clamp((rest - 0.8) / 0.8, 0, 1)
+				spin, lift = share * 2 * math.pi, lift + math.sin(share * math.pi) * 1.2
+			elseif mood < 0.75 then -- am Boden schnuppern
+				pitch = if rest > 0.6 and rest < 4 then math.rad(-7) + math.sin(rest * 6) * 0.05 else 0
+			end
+			spin += math.sin(t * 0.45) * 0.35 * math.min(1, rest)
+		end
+	end
+	pet.Yaw = turn(pet.Yaw, goal, 1 - math.exp(-delta * 7))
+	entry.Root.CFrame = pet.Origin * CFrame.new(pet.Spot.X, PetPath.Floor + lift, pet.Spot.Z) * CFrame.Angles(0, pet.Yaw + spin, 0) * CFrame.Angles(pitch, 0, sway)
+
+	local step = 0.06 + pace * 0.55
+	local swing = t * gait.Steps
+	local flap = if gait.Lift > 1 then 9 else 5
 	for _, joint in entry.Joints do
 		local name, offset = joint.Name, nil
-		local part, leg = name:sub(1, 4), name:sub(1, 5) -- "LegFL2" bewegt sich wie "LegFL"
+		local part, limb = name:sub(1, 4), name:sub(1, 5) -- "LegFL2" bewegt sich wie "LegFL"
 		if joint.Spin ~= 0 then
 			offset = CFrame.Angles(0, time * joint.Spin * 2 * math.pi, 0)
 		end
 		if name == "WingL" or name == "WingR" then
 			local side = if name == "WingL" then -1 else 1
-			offset = CFrame.Angles(0, 0, side * (math.sin(t * 5) * 0.35 + 0.1))
+			offset = CFrame.Angles(0, 0, side * (math.sin(t * flap) * 0.35 + 0.1))
 		elseif name == "Tail" then
 			offset = CFrame.Angles(math.sin(t * 2.1) * 0.1, math.sin(t * 4) * 0.3, 0)
 		elseif part == "Head" then -- Zerberus: Head, Head2, Head3
 			offset = CFrame.Angles(math.sin(t * 1.7) * 0.09, math.sin(t * 0.8 + #name) * 0.25, 0)
 		elseif part == "ArmL" or part == "ArmR" then
-			offset = CFrame.Angles(math.sin(t * 2 + (if part == "ArmL" then 0 else math.pi)) * 0.12, 0, 0)
-		elseif leg == "LegFL" or leg == "LegBR" then
-			offset = CFrame.Angles(math.sin(t * 9) * step, 0, 0)
-		elseif leg == "LegFR" or leg == "LegBL" then
-			offset = CFrame.Angles(-math.sin(t * 9) * step, 0, 0)
+			offset = CFrame.Angles(math.sin(t * 2 + (if part == "ArmL" then 0 else math.pi)) * 0.12 + math.sin(swing + (if part == "ArmL" then math.pi else 0)) * 0.35 * pace, 0, 0)
+		elseif limb == "LegFL" or limb == "LegBR" then
+			offset = CFrame.Angles(math.sin(swing) * step, 0, 0)
+		elseif limb == "LegFR" or limb == "LegBL" then
+			offset = CFrame.Angles(-math.sin(swing) * step, 0, 0)
 		end
 		if offset then
 			joint.Weld.C0 = joint.Base * offset
@@ -14526,7 +15265,7 @@ local function animatePet(entry: Entry, time: number)
 	end
 end
 
-local function animateEgg(entry: Entry, time: number)
+local function animateEgg(entry: Entry, time: number, _: number)
 	local ready = os.time() >= (entry.Model:GetAttribute("ReadyAt") :: number? or 0)
 	spinJoints(entry, time) -- Ringe goldener Eier
 	if ready then
@@ -14550,19 +15289,19 @@ local function updateEggText(entry: Entry)
 end
 
 function WorldAnimator.Start()
-	track("PenPet", pets)
+	track("PenPet", pets, setupPet)
 	track("NestEgg", eggs, setupEgg)
 	track("FishingRod", rods)
 	track("PenModel", rods)
 
-	RunService.RenderStepped:Connect(function()
+	RunService.RenderStepped:Connect(function(delta: number)
 		local camera = Workspace.CurrentCamera :: Camera
 		local eye = camera.CFrame.Position
 		local time = os.clock()
-		local function each(store: { [Instance]: Entry }, animate: (Entry, number) -> ())
+		local function each(store: { [Instance]: Entry }, animate: (Entry, number, number) -> ())
 			for _, entry in store do
-				if (entry.Root.Position - eye).Magnitude < MAX_DISTANCE then
-					animate(entry, time)
+				if (entry.Root.CFrame.Position - eye).Magnitude < MAX_DISTANCE then
+					animate(entry, time, math.min(delta, 0.1))
 				end
 			end
 		end
@@ -14587,7 +15326,7 @@ return WorldAnimator
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="78">
+  <Item class="Workspace" referent="81">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="FallenPartsDestroyHeight">-45</float>

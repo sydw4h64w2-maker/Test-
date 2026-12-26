@@ -8,6 +8,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Hud = require(script.Parent.Hud)
+local Placement = require(script.Parent.Parent.Placement)
 local Sfx = require(script.Parent.Parent.Sfx)
 local State = require(script.Parent.Parent.State)
 local Theme = require(script.Parent.Theme)
@@ -345,9 +346,18 @@ local function renderPets(parent: ScrollingFrame)
 		local frame = card(cards, "Pet", entry.Item.Id, pet.Name, pet.Rarity, index)
 		Theme.Text({ Text = Format.Money(pet.Income) .. "/s", Size = UDim2.new(1, -10, 0, 20), Position = UDim2.fromOffset(5, 122), TextColor3 = Theme.Money, Outline = 2, Parent = frame })
 		local placed = entry.Item.Slot ~= nil
-		button(frame, if placed then "Einpacken" else "Platzieren", if placed then Theme.Orange else Theme.Green, UDim2.new(1, -16, 0, 38), UDim2.new(0, 8, 1, -46), function()
-			Hud.Call(if placed then "StorePet" else "PlacePet", entry.Uid)
-		end)
+		local function place()
+			Panels.Close()
+			Placement.Start(entry.Uid)
+		end
+		if placed then
+			button(frame, "📍", Theme.Blue, UDim2.fromOffset(38, 38), UDim2.new(0, 8, 1, -46), place) -- an eine andere Stelle setzen
+			button(frame, "Einpacken", Theme.Orange, UDim2.new(1, -58, 0, 38), UDim2.new(0, 50, 1, -46), function()
+				Hud.Call("StorePet", entry.Uid)
+			end)
+		else
+			button(frame, "Platzieren", Theme.Green, UDim2.new(1, -16, 0, 38), UDim2.new(0, 8, 1, -46), place)
+		end
 	end
 end
 

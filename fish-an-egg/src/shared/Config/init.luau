@@ -7,6 +7,7 @@ return {
 	Eggs = require(script.Eggs),
 	Pets = require(script.Pets),
 	Rods = require(script.Rods),
+	Movement = require(script.Movement),
 	Pen = require(script.Pen),
 	Rewards = require(script.Rewards),
 	Store = require(script.Store),

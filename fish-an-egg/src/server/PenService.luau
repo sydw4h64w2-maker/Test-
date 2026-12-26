@@ -14,6 +14,7 @@ local EggBuilder = require(Shared.Builders.EggBuilder)
 local PenBuilder = require(Shared.Builders.PenBuilder)
 local TextFont = require(Shared.TextFont)
 local PetBuilder = require(Shared.Builders.PetBuilder)
+local PetPath = require(Shared.PetPath)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local Loot = require(script.Parent.Loot)
@@ -27,6 +28,7 @@ type Plot = {
 	Level: number, -- aktuell gebaute Ausbaustufe
 	Models: { [string]: Model }, -- [uid] = Ei- oder Pet-Modell
 	Keys: { [string]: string }, -- [uid] = Platz, auf dem das Modell steht
+	Since: { [string]: number }, -- [uid] = Serverzeit, seit der das Pet von seiner Stelle aus läuft
 }
 
 local PenService = {}
@@ -213,6 +215,24 @@ local function petBillboard(petId: string, income: number): BillboardGui
 	return gui
 end
 
+-- Stelle, an der ein Pet losläuft: selbst gewählt oder der Platz seiner Nummer
+local function petSpot(level: number, pet: any): Vector3
+	local spot = pet.Spot
+	local at = if type(spot) == "table" and type(spot[1]) == "number" and type(spot[2]) == "number"
+		then Vector3.new(spot[1], 0, spot[2])
+		else Config.Map.SlotOffset(pet.Slot, Config.Pen[level].Columns).Position
+	return PetPath.Nearest(level, at.X, at.Z, PetPath.Radius(pet.Id))
+end
+
+-- Startwert für die Wege eines Pets
+local function seedOf(text: string): number
+	local seed = 7
+	for index = 1, #text do
+		seed = (seed * 31 + string.byte(text, index)) % 1000003
+	end
+	return seed
+end
+
 -- Gleicht die 3D-Modelle mit den Spieldaten ab
 local function render(profile: Profile)
 	local plot = plots[profile]
@@ -221,7 +241,6 @@ local function render(profile: Profile)
 	end
 	local data = profile.Data
 	local origin = Config.Map.PlotCFrame(plot.Index)
-	local columns = Config.Pen[data.PenLevel].Columns
 	if plot.Level ~= data.PenLevel then
 		buildStructure(plot, profile.Player.DisplayName .. "s Gehege", data.PenLevel)
 	end
@@ -243,7 +262,9 @@ local function render(profile: Profile)
 	local now = os.clock()
 	for uid, pet in data.Pets do
 		if pet.Slot and now >= (hiddenUntil[profile.Session .. uid] or 0) then
-			wanted[uid] = `Slot{pet.Slot}/{columns}` -- nach einem Ausbau stehen die Plätze anders
+			-- nach dem Umsetzen und nach einem Ausbau läuft das Pet neu los
+			local spot = pet.Spot
+			wanted[uid] = `Pet{data.PenLevel}/{if type(spot) == "table" then `{spot[1]};{spot[2]}` else pet.Slot}`
 		end
 	end
 
@@ -252,6 +273,7 @@ local function render(profile: Profile)
 			model:Destroy()
 			plot.Models[uid] = nil
 			plot.Keys[uid] = nil
+			plot.Since[uid] = nil
 		end
 	end
 
@@ -284,7 +306,13 @@ local function render(profile: Profile)
 		else
 			local pet = data.Pets[uid]
 			model = PetBuilder.Build(pet.Id)
-			model:PivotTo(origin * Config.Map.SlotOffset(pet.Slot, columns) * CFrame.new(0, 0.2, 0))
+			local spot = petSpot(data.PenLevel, pet)
+			plot.Since[uid] = plot.Since[uid] or Workspace:GetServerTimeNow()
+			model:PivotTo(origin * CFrame.new(spot.X, PetPath.Floor, spot.Z))
+			-- daraus berechnet jeder Client den Weg selbst (PetPath)
+			for name, value in { PetId = pet.Id, Plot = plot.Index, Level = data.PenLevel, X = spot.X, Z = spot.Z, Since = plot.Since[uid], Seed = seedOf(profile.Player.UserId .. uid) } :: { [string]: any } do
+				model:SetAttribute(name, value)
+			end
 			petBillboard(pet.Id, Config.Pets[pet.Id].Income).Parent = model.PrimaryPart
 			CollectionService:AddTag(model, "PenPet")
 		end
@@ -410,16 +438,26 @@ function PenService.Hatch(profile: Profile, uid: any): (boolean, any?)
 	return true, petId
 end
 
-local function placePet(profile: Profile, uid: any): (boolean, any?)
+-- x und z: gewünschte Stelle vom Eingang aus gemessen; ohne Angabe der nächste freie Platz.
+-- Mit Stelle lässt sich auch ein Pet umsetzen, das schon im Gehege ist.
+local function placePet(profile: Profile, uid: any, x: any, z: any): (boolean, any?)
 	local pet = type(uid) == "string" and profile.Data.Pets[uid]
-	if not pet or pet.Slot then
+	local chosen = x ~= nil or z ~= nil
+	if not pet or (pet.Slot and not chosen) then
 		return false, "Dieses Pet kann nicht platziert werden"
 	end
-	local slot = freeIndex(profile.Data.Pets, "Slot", Config.Pen[profile.Data.PenLevel].Slots)
+	if chosen then
+		-- x ~= x fängt NaN ab
+		if type(x) ~= "number" or type(z) ~= "number" or x ~= x or z ~= z or not PetPath.Free(profile.Data.PenLevel, x, z, PetPath.Radius(pet.Id)) then
+			return false, "Hier steht etwas im Weg"
+		end
+	end
+	local slot = pet.Slot or freeIndex(profile.Data.Pets, "Slot", Config.Pen[profile.Data.PenLevel].Slots)
 	if not slot then
 		return false, "Dein Gehege ist voll"
 	end
 	pet.Slot = slot
+	pet.Spot = if chosen then { math.round(x * 100) / 100, math.round(z * 100) / 100 } else nil
 	DataService.Mark(profile, "Pets")
 	render(profile)
 	return true, slot
@@ -430,7 +468,7 @@ local function storePet(profile: Profile, uid: any): (boolean, any?)
 	if not pet or not pet.Slot then
 		return false, "Dieses Pet ist nicht im Gehege"
 	end
-	pet.Slot = nil
+	pet.Slot, pet.Spot = nil, nil
 	DataService.Mark(profile, "Pets")
 	render(profile)
 	return true
@@ -452,7 +490,7 @@ local function placeBest(profile: Profile): (boolean, any?)
 	local slots = Config.Pen[profile.Data.PenLevel].Slots
 	for index, pet in list do
 		if index > slots then
-			pet.Slot = nil
+			pet.Slot, pet.Spot = nil, nil
 		end
 	end
 	for index = 1, math.min(slots, #list) do
@@ -481,8 +519,9 @@ local function claimPlot(profile: Profile)
 			local folder = Instance.new("Folder")
 			folder.Name = "Plot" .. index
 			folder:SetAttribute("OwnerId", profile.Player.UserId)
+			folder:SetAttribute("Index", index)
 			folder.Parent = plotsFolder
-			plots[profile] = { Index = index, Folder = folder, Level = 0, Models = {}, Keys = {} }
+			plots[profile] = { Index = index, Folder = folder, Level = 0, Models = {}, Keys = {}, Since = {} }
 			render(profile)
 			return
 		end

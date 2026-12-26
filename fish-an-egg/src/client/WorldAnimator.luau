@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
+local PetPath = require(ReplicatedStorage.Shared.PetPath)
 local Theme = require(script.Parent.UI.Theme)
 
 local WorldAnimator = {}
@@ -15,7 +16,12 @@ local WorldAnimator = {}
 local MAX_DISTANCE = 170
 
 type Joint = { Weld: Weld, Base: CFrame, Name: string, Spin: number, Axis: string }
-type Entry = { Model: Model, Root: BasePart, Home: CFrame, Joints: { Joint }, Phase: number, Label: TextLabel?, Prompt: ProximityPrompt? }
+type Pet = {
+	Walk: PetPath.Walk, Leg: PetPath.Leg?, Gait: typeof(Config.Movement.Gaits.Walk), Plot: number, Origin: CFrame,
+	Yaw: number, -- Blickrichtung
+	Spot: Vector3, Push: Vector3, -- aktuelle Stelle und Ausweichen vor anderen Pets
+}
+type Entry = { Model: Model, Root: BasePart, Home: CFrame, Joints: { Joint }, Phase: number, Label: TextLabel?, Prompt: ProximityPrompt?, Pet: Pet? }
 
 local pets: { [Instance]: Entry } = {}
 local eggs: { [Instance]: Entry } = {}
@@ -68,7 +74,7 @@ local function setupEgg(entry: Entry)
 	entry.Prompt = entry.Root:FindFirstChild("HatchPrompt") :: ProximityPrompt?
 end
 
-local function spinJoints(entry: Entry, time: number)
+local function spinJoints(entry: Entry, time: number, _: number?)
 	for _, joint in entry.Joints do
 		if joint.Spin ~= 0 then
 			local angle = time * joint.Spin * 2 * math.pi
@@ -77,32 +83,122 @@ local function spinJoints(entry: Entry, time: number)
 	end
 end
 
-local function animatePet(entry: Entry, time: number)
-	local t = time + entry.Phase
-	-- alle paar Sekunden ein kleiner Hüpfer, sonst ruhiges Umsehen
-	local cycle = t % 6
-	local hop = if cycle < 0.9 then math.abs(math.sin(cycle / 0.45 * math.pi)) * 0.9 else 0
-	entry.Root.CFrame = entry.Home * CFrame.new(math.sin(t * 0.5) * 0.6, hop, math.cos(t * 0.4) * 0.5) * CFrame.Angles(0, math.sin(t * 0.45) * 0.6, 0)
-	local step = if cycle < 0.9 then 0.6 else 0.06
+-- Liest aus den Attributen des Servers, wo und wie das Pet läuft
+local function setupPet(entry: Entry)
+	local model = entry.Model
+	local function get(name: string): any
+		return model:GetAttribute(name)
+	end
+	if not get("Since") then
+		return
+	end
+	local movement = Config.Movement
+	local gait = movement.Gaits[movement.Pets[get("PetId")] or "Walk"]
+	entry.Pet = {
+		Walk = { Level = get("Level"), Radius = PetPath.Radius(get("PetId")), Seed = get("Seed"), X = get("X"), Z = get("Z"), Since = get("Since"), Speed = gait.Speed },
+		Gait = gait, Plot = get("Plot"), Origin = Config.Map.PlotCFrame(get("Plot")),
+		Yaw = 0, Spot = Vector3.new(get("X"), 0, get("Z")), Push = Vector3.zero,
+	}
+end
+
+-- Pets weichen einander aus, statt durcheinander hindurch zu laufen
+local function separate(entry: Entry, pet: Pet, position: Vector3, delta: number)
+	local push = Vector3.zero
+	for _, otherEntry in pets do
+		local other = otherEntry.Pet
+		if other and other ~= pet and other.Plot == pet.Plot then
+			local away = pet.Spot - other.Spot
+			local room, distance = (pet.Walk.Radius + other.Walk.Radius) * 1.3, away.Magnitude
+			if distance < room then
+				local direction = if distance > 0.05 then away.Unit else Vector3.new(math.cos(entry.Phase), 0, math.sin(entry.Phase))
+				push += direction * (room - distance)
+			end
+		end
+	end
+	local wish = pet.Push * math.exp(-delta * 0.8) + push * math.min(1, delta * 4)
+	if wish.Magnitude > 4 then
+		wish = wish.Unit * 4
+	end
+	-- an Hindernissen nicht weiter ausweichen, sondern sanft auf den Weg zurück
+	local spot = position + wish
+	pet.Push = if PetPath.Free(pet.Walk.Level, spot.X, spot.Z, pet.Walk.Radius) then wish else pet.Push * math.exp(-delta * 6)
+end
+
+local function turn(from: number, to: number, share: number): number
+	return from + ((to - from + math.pi) % (2 * math.pi) - math.pi) * share
+end
+
+local function animatePet(entry: Entry, time: number, delta: number)
+	local pet = entry.Pet
+	if not pet then
+		return
+	end
+	local t, gait = time + entry.Phase, pet.Gait
+	local now = Workspace:GetServerTimeNow()
+	local index = PetPath.LegIndex(pet.Walk, now)
+	local leg = pet.Leg
+	if not leg or leg.Index ~= index then
+		leg = PetPath.Leg(pet.Walk, index)
+		pet.Leg = leg
+	end
+	local state = PetPath.At(pet.Walk, leg :: PetPath.Leg, now)
+	separate(entry, pet, state.Position, delta)
+	pet.Spot = state.Position + pet.Push
+
+	local pace, sway, pitch, spin = state.Pace, 0, 0, 0
+	local lift = gait.Lift + (if gait.Lift > 0 then math.sin(t * 2) * 0.3 else 0)
+	local goal = pet.Yaw
+	if pace > 0 then
+		goal = math.atan2(-state.Direction.X, -state.Direction.Z) + (if gait.Sideways then math.pi / 2 else 0)
+		lift += math.abs(math.sin(t * gait.Steps * 0.5)) * gait.Hop * pace
+		sway = math.sin(t * gait.Steps * 0.5) * math.rad(gait.Sway) * pace
+		pitch = if gait.Lift > 0 then math.rad(-6) * pace else 0
+	else
+		local player = Players.LocalPlayer.Character
+		local root = player and player.PrimaryPart
+		local toPlayer = root and pet.Origin:PointToObjectSpace(root.CFrame.Position) - pet.Spot
+		if toPlayer and toPlayer.Magnitude < 10 and Vector2.new(toPlayer.X, toPlayer.Z).Magnitude > 1 then
+			-- Spieler in der Nähe: hinschauen und sich freuen
+			goal = math.atan2(-toPlayer.X, -toPlayer.Z)
+			lift += math.max(0, math.sin(t * 7)) * 0.5
+		else
+			local mood, rest = PetPath.Hash(pet.Walk.Seed, state.Leg, 5), state.Rest
+			if mood < 0.3 then -- zwei Freudensprünge
+				lift += if rest > 0.8 and rest < 2 then math.abs(math.sin((rest - 0.8) / 0.6 * math.pi)) * 1.1 else 0
+			elseif mood < 0.5 then -- Drehung im Sprung
+				local share = math.clamp((rest - 0.8) / 0.8, 0, 1)
+				spin, lift = share * 2 * math.pi, lift + math.sin(share * math.pi) * 1.2
+			elseif mood < 0.75 then -- am Boden schnuppern
+				pitch = if rest > 0.6 and rest < 4 then math.rad(-7) + math.sin(rest * 6) * 0.05 else 0
+			end
+			spin += math.sin(t * 0.45) * 0.35 * math.min(1, rest)
+		end
+	end
+	pet.Yaw = turn(pet.Yaw, goal, 1 - math.exp(-delta * 7))
+	entry.Root.CFrame = pet.Origin * CFrame.new(pet.Spot.X, PetPath.Floor + lift, pet.Spot.Z) * CFrame.Angles(0, pet.Yaw + spin, 0) * CFrame.Angles(pitch, 0, sway)
+
+	local step = 0.06 + pace * 0.55
+	local swing = t * gait.Steps
+	local flap = if gait.Lift > 1 then 9 else 5
 	for _, joint in entry.Joints do
 		local name, offset = joint.Name, nil
-		local part, leg = name:sub(1, 4), name:sub(1, 5) -- "LegFL2" bewegt sich wie "LegFL"
+		local part, limb = name:sub(1, 4), name:sub(1, 5) -- "LegFL2" bewegt sich wie "LegFL"
 		if joint.Spin ~= 0 then
 			offset = CFrame.Angles(0, time * joint.Spin * 2 * math.pi, 0)
 		end
 		if name == "WingL" or name == "WingR" then
 			local side = if name == "WingL" then -1 else 1
-			offset = CFrame.Angles(0, 0, side * (math.sin(t * 5) * 0.35 + 0.1))
+			offset = CFrame.Angles(0, 0, side * (math.sin(t * flap) * 0.35 + 0.1))
 		elseif name == "Tail" then
 			offset = CFrame.Angles(math.sin(t * 2.1) * 0.1, math.sin(t * 4) * 0.3, 0)
 		elseif part == "Head" then -- Zerberus: Head, Head2, Head3
 			offset = CFrame.Angles(math.sin(t * 1.7) * 0.09, math.sin(t * 0.8 + #name) * 0.25, 0)
 		elseif part == "ArmL" or part == "ArmR" then
-			offset = CFrame.Angles(math.sin(t * 2 + (if part == "ArmL" then 0 else math.pi)) * 0.12, 0, 0)
-		elseif leg == "LegFL" or leg == "LegBR" then
-			offset = CFrame.Angles(math.sin(t * 9) * step, 0, 0)
-		elseif leg == "LegFR" or leg == "LegBL" then
-			offset = CFrame.Angles(-math.sin(t * 9) * step, 0, 0)
+			offset = CFrame.Angles(math.sin(t * 2 + (if part == "ArmL" then 0 else math.pi)) * 0.12 + math.sin(swing + (if part == "ArmL" then math.pi else 0)) * 0.35 * pace, 0, 0)
+		elseif limb == "LegFL" or limb == "LegBR" then
+			offset = CFrame.Angles(math.sin(swing) * step, 0, 0)
+		elseif limb == "LegFR" or limb == "LegBL" then
+			offset = CFrame.Angles(-math.sin(swing) * step, 0, 0)
 		end
 		if offset then
 			joint.Weld.C0 = joint.Base * offset
@@ -110,7 +206,7 @@ local function animatePet(entry: Entry, time: number)
 	end
 end
 
-local function animateEgg(entry: Entry, time: number)
+local function animateEgg(entry: Entry, time: number, _: number)
 	local ready = os.time() >= (entry.Model:GetAttribute("ReadyAt") :: number? or 0)
 	spinJoints(entry, time) -- Ringe goldener Eier
 	if ready then
@@ -134,19 +230,19 @@ local function updateEggText(entry: Entry)
 end
 
 function WorldAnimator.Start()
-	track("PenPet", pets)
+	track("PenPet", pets, setupPet)
 	track("NestEgg", eggs, setupEgg)
 	track("FishingRod", rods)
 	track("PenModel", rods)
 
-	RunService.RenderStepped:Connect(function()
+	RunService.RenderStepped:Connect(function(delta: number)
 		local camera = Workspace.CurrentCamera :: Camera
 		local eye = camera.CFrame.Position
 		local time = os.clock()
-		local function each(store: { [Instance]: Entry }, animate: (Entry, number) -> ())
+		local function each(store: { [Instance]: Entry }, animate: (Entry, number, number) -> ())
 			for _, entry in store do
-				if (entry.Root.Position - eye).Magnitude < MAX_DISTANCE then
-					animate(entry, time)
+				if (entry.Root.CFrame.Position - eye).Magnitude < MAX_DISTANCE then
+					animate(entry, time, math.min(delta, 0.1))
 				end
 			end
 		end

@@ -41,7 +41,7 @@ local function template(): any
 		EquippedRod = start.Rod,
 		PenLevel = 1,
 		Eggs = {}, -- [uid] = { Id, Nest?, ReadyAt? }
-		Pets = {}, -- [uid] = { Id, Slot? }
+		Pets = {}, -- [uid] = { Id, Slot?, Spot? = { x, z } }
 		NextUid = 1,
 		Index = {}, -- [petId] = Anzahl geschlüpft
 		Rebirths = 0,

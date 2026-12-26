@@ -59,8 +59,9 @@ roblox.implementMethod("Folder", "GetServerTimeNow", function() return serverNow
 -- Startet einen kompletten Server mit eigenem Workspace; `database` ist gemeinsam
 local function boot(player)
 	local added, removing = Harness.signal(), Harness.signal()
+	local world = roblox.Instance.new("Folder")
 	local h = Harness.new({
-		Workspace = roblox.Instance.new("Folder"),
+		Workspace = world,
 		DataStoreService = { GetDataStore = function() return dataStore end },
 		HttpService = { GenerateGUID = function() return "guid" .. math.random() end },
 		RunService = { IsStudio = function() return false end, IsServer = function() return true end },
@@ -80,7 +81,7 @@ local function boot(player)
 	end
 	data.Start()
 	return {
-		Data = data, Config = h.Require(h.Shared.Config), Events = events, Added = added, Removing = removing,
+		World = world, Data = data, Config = h.Require(h.Shared.Config), Events = events, Added = added, Removing = removing,
 		Market = h.Env.game:GetService("MarketplaceService"),
 		Call = function(name, ...) return clientNet.Functions[name]:InvokeServer(...) end,
 	}
@@ -290,6 +291,40 @@ test("Gehege: jede Stufe sieht anders aus, wächst und bietet genug freien Platz
 	assert(math.abs(Map.PlotCFrame(Map.PlotCount).Position.Z) + last.Size / 2 < Map.HubDepth, "letztes Gehege steckt in der Wand")
 end)
 
+test("Bewegung: Pets laufen in jedem Gehege überall hin, nie durch Hindernisse und ohne Sprünge", function()
+	local h = Harness.new({})
+	local PetPath = h.Require(h.Shared.PetPath)
+	for id in Config.Pets do
+		assert(Config.Movement.Gaits[Config.Movement.Pets[id]], id .. ": keine Gangart")
+	end
+	for level, pen in Config.Pen do
+		for _, id in { "Bunny", "VoidColossus" } do
+			local gait = Config.Movement.Gaits[Config.Movement.Pets[id]]
+			local spot = Config.Map.SlotOffset(pen.Slots, pen.Columns).Position
+			local walk = { Level = level, Radius = PetPath.Radius(id), Seed = level * 77, X = spot.X, Z = spot.Z, Since = 1000, Speed = gait.Speed }
+			local low, high, last, moved, rested = roblox.Vector3.one * 999, roblox.Vector3.one * -999, nil, 0, 0
+			local leg
+			for tick = 0, 6000 do -- zehn Minuten
+				local now = 1000 + tick * 0.1
+				local index = PetPath.LegIndex(walk, now)
+				if not leg or leg.Index ~= index then leg = PetPath.Leg(walk, index) end
+				local state = PetPath.At(walk, leg, now)
+				local at = state.Position
+				assert(PetPath.Free(level, at.X, at.Z, walk.Radius - 0.5), `{pen.Id} {id}: läuft bei {at} durch ein Hindernis`)
+				assert(not last or (at - last).Magnitude < 1.7, `{pen.Id} {id}: springt bei {now}`)
+				if state.Pace > 0 then moved += 1 else rested += 1 end
+				last = at
+				low = roblox.Vector3.new(math.min(low.X, at.X), 0, math.min(low.Z, at.Z))
+				high = roblox.Vector3.new(math.max(high.X, at.X), 0, math.max(high.Z, at.Z))
+			end
+			assert(high.X - low.X > pen.Size * 0.5 and high.Z - low.Z > pen.Size * 0.4, `{pen.Id} {id}: bleibt in einer Ecke`)
+			assert(moved > 1200 and rested > 1200, `{pen.Id} {id}: läuft {moved}, ruht {rested}`)
+			local a, b = PetPath.Leg(walk, 40), PetPath.Leg(walk, 40)
+			equal(a.Points[#a.Points], b.Points[#b.Points], "Weg ist nicht bei allen gleich")
+		end
+	end
+end)
+
 test("Figuren: grobe Fassung bleibt klein und skaliert mit", function()
 	local h = Harness.new({})
 	local builders = h.Shared.Builders
@@ -453,6 +488,32 @@ test("Platziertes Pet ist unverkäuflich, eingepacktes nicht", function()
 	assert(game1.Call("StorePet", uid))
 	task.wait(0.1)
 	assert(game1.Call("PlacePet", uid))
+end)
+test("Pet frei platzieren, umsetzen und ungültige Stellen ablehnen", function()
+	local uid, pet = next(profile.Data.Pets)
+	local function model()
+		for _, item in game1.World:GetDescendants() do
+			if item:IsA("Model") and item:GetAttribute("PetId") then return item end
+		end
+	end
+	local function place(...)
+		task.wait(0.12)
+		return (game1.Call("PlacePet", uid, ...))
+	end
+	for _ = 1, 60 do -- erscheint erst nach der Schlupf-Animation
+		if model() then break end
+		task.wait(0.1)
+	end
+	equal(place(), false, "doppelt platziert")
+	assert(place(5.254, 15))
+	equal(pet.Spot[1], 5.25)
+	equal(pet.Spot[2], 15)
+	equal(pet.Slot, 1, "verbraucht einen zweiten Platz")
+	near(model():GetAttribute("X"), 5.25, 1e-4)
+	for _, bad in { { 0, 0 }, { 999, 15 }, { 0 / 0, 15 }, { 5, math.huge }, { "5", 15 }, { 5 }, { 17.5, 15 } } do
+		equal(place(bad[1], bad[2]), false, `Stelle {bad[1]}, {bad[2]} angenommen`)
+	end
+	equal(pet.Spot[1], 5.25, "Stelle trotz Ablehnung geändert")
 end)
 test("Gehege-Ausbau", function()
 	assert(game1.Call("UpgradePen"))

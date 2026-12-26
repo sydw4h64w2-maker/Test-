@@ -62,6 +62,9 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
     Gehege: `blender/pens.json blender/PenModels1 1/4` (bis `4/4`).
 - **Gehege:** Preis, Plätze, Nester und Größe je Stufe in `Config/Pen.luau`, das Aussehen unter derselben Id in `Builders/PenShapes.luau`.
   Vorne bleibt das Gehege stehen, es wächst nach hinten und zur Seite (höchstens 60 Studs, sonst berühren sich Nachbarn).
+- **Laufende Pets:** Gangart je Pet (hüpfen, rennen, fliegen, schweben ...) und Tempo in `Config/Movement.luau`. Die Wege berechnet `PetPath.luau`
+  aus der Serverzeit; Hindernisse erkennt es selbst an der Form des Geheges. Neue Pets dort eintragen, sonst laufen sie mit `Walk`.
+- **Pets platzieren:** Ansicht von oben in `client/Placement.luau`, geprüft wird die Stelle auf dem Server in `PenService.luau`.
 - **Neue Welt:** Eintrag in `Config/Zones.luau`, `Config/Eggs.luau`, sechs Pets in `Config/Pets.luau` und eine Datei in `Builders/Pets`, Verzierung im
   `EggBuilder` und ein Eintrag in `Scenery.Biomes` samt `Scenery.Landmarks`; `LakeLength` in `Config/Map.luau` anpassen.
 - **Ruckelt es auf dem Handy?** `Detail` in `Config/Map.luau` von `1` auf `0.5` stellen.
