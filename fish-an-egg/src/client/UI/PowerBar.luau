@@ -43,7 +43,7 @@ function PowerBar.Start()
 	Theme.AutoScale(holder)
 	track = Theme.New("Frame", {
 		Position = UDim2.fromOffset(45, 0), Size = UDim2.fromOffset(50, HEIGHT), BackgroundColor3 = Theme.White, Parent = holder,
-	}, { Theme.Corner(8), Theme.Stroke(5) })
+	}, { Theme.Corner(18), Theme.Stroke(5) })
 	fill = Theme.New("UIGradient", { Rotation = 90, Parent = track })
 	-- perfekter Bereich: Regenbogen mit weissem Rand
 	perfect = Theme.New("Frame", { AnchorPoint = Vector2.new(0, 0.5), BackgroundColor3 = Theme.White, ZIndex = 4, Parent = track }, {
@@ -57,7 +57,7 @@ function PowerBar.Start()
 	})
 	pointer = Theme.New("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(70, 13), BackgroundColor3 = Theme.White, ZIndex = 8, Parent = track,
-	}, { Theme.Corner(4), Theme.Stroke(4) })
+	}, { Theme.Corner(7), Theme.Stroke(4) })
 	Theme.Text({ Text = "KLICK!", Size = UDim2.fromOffset(140, 32), Position = UDim2.fromOffset(0, HEIGHT + 20), Outline = 4, Parent = holder })
 
 	result = Theme.Text({

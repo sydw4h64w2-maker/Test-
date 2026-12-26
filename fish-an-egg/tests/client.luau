@@ -161,7 +161,7 @@ local Panels = h.Require(client.UI.Panels)
 task.wait(0.1)
 h.Require(client.UI.Hud).SetAction("ANGELN!")
 snapshot("Hud")
-for _, name in { "Shop", "Training", "Gehege", "Eier", "Pets", "Sell", "Index", "Rebirth", "Rewards", "Daily", "Store" } do
+for _, name in { "Shop", "Angeln", "Training", "Gehege", "Eier", "Pets", "Sell", "Index", "Rebirth", "Rewards", "Daily", "Store" } do
 	test("Fenster " .. name, function()
 		Panels.Open(name)
 		assert(Panels.IsOpen())

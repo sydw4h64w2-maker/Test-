@@ -108,7 +108,7 @@ render = function()
 		end
 	end
 	for index = #stacks + 1, SLOTS do -- leere Fächer
-		Theme.Box(Theme.Bark, { Name = "Empty", Size = UDim2.fromOffset(SIZE, SIZE), BackgroundTransparency = 0.25, LayoutOrder = index, Parent = bar })
+		Theme.Box(Theme.Navy, { Name = "Empty", Size = UDim2.fromOffset(SIZE, SIZE), LayoutOrder = index, Parent = bar })
 	end
 	for index, stack in stacks do
 		local info = (Config :: any)[stack.Kind .. "s"][stack.Id]
@@ -276,8 +276,8 @@ function Hotbar.Start()
 	})
 	Theme.AutoScale(holder)
 	hint = Theme.Text({ Text = "", Size = UDim2.new(1, 120, 0, 34), Position = UDim2.fromOffset(-60, -78), Visible = false, Outline = 4, Parent = holder })
-	local tray = Theme.Box(Theme.Wood, { Size = UDim2.new(1, 14, 1, 20), Position = UDim2.fromOffset(-7, -8), Parent = holder }, 5, 4)
-	Theme.Specks(tray, 12, Theme.Ink, 6)
+	local tray = Theme.Box(Theme.Deep, { Size = UDim2.new(1, 14, 1, 20), Position = UDim2.fromOffset(-7, -8), Parent = holder }, 22, 3)
+	Theme.Dots(tray, 14, Theme.White, 0.85)
 	bar = Theme.New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = holder }, {
 		Theme.New("UIListLayout", {
 			FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6),

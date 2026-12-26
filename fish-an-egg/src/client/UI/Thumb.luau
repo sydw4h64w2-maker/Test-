@@ -66,7 +66,7 @@ local function build(kind: string, id: string, silhouette: boolean?): ViewportFr
 	local target = (low + high) / 2
 	local distance = math.max(size.Y * 1.12, size.X * 0.98, size.Z * 0.8) / 2 / math.tan(math.rad(FOV / 2)) + size.Z * 0.35
 	if kind == "Icon" then
-		distance *= 1.24
+		distance *= 1.32
 	elseif kind == "Pen" then
 		distance = size.X * 1.75
 	end

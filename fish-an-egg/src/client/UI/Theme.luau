@@ -1,5 +1,5 @@
 --!strict
--- Baukasten für das UI: Holz, Gras und Blöcke wie auf der Insel, dazu runde weisse Schrift.
+-- Baukasten für das UI: glänzende bunte Flächen, dunkelblaue Umrandung, runde weisse Schrift.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
@@ -11,24 +11,22 @@ local Theme = {}
 
 local rgb = Color3.fromRGB
 
-Theme.Ink = rgb(58, 34, 20) -- Umrandungen: dunkle Rinde
+Theme.Ink = rgb(24, 22, 56) -- Umrandungen: dunkles Nachtblau
 Theme.White = rgb(255, 255, 255)
-Theme.Panel = rgb(255, 240, 208) -- Fensterfläche: helles Papier
-Theme.Wood = rgb(170, 112, 62)
-Theme.Bark = rgb(112, 68, 38)
-Theme.Dirt = rgb(146, 94, 56)
-Theme.Slate = rgb(196, 138, 82) -- ruhige Zeilen im Fenster: Bretter
-Theme.Green = rgb(104, 196, 52)
-Theme.Blue = rgb(58, 156, 232)
-Theme.Red = rgb(232, 74, 58)
-Theme.Yellow = rgb(255, 206, 64)
-Theme.Purple = rgb(158, 98, 226)
-Theme.Orange = rgb(248, 150, 46)
-Theme.Teal = rgb(52, 178, 168)
-Theme.Gray = rgb(160, 146, 128) -- Stein
-Theme.Money = rgb(140, 240, 90)
-
-local GRASS = { rgb(116, 206, 62), rgb(98, 188, 50), rgb(134, 220, 78) }
+Theme.Navy = rgb(28, 30, 70) -- dunkle Leisten und leere Fächer
+Theme.Deep = rgb(18, 84, 108) -- Kopfleiste im Shop
+Theme.Green = rgb(150, 232, 30) -- Limette: alles, was man drücken soll
+Theme.Mint = rgb(44, 214, 110)
+Theme.Blue = rgb(44, 170, 255)
+Theme.Cyan = rgb(48, 214, 240)
+Theme.Red = rgb(250, 60, 84)
+Theme.Pink = rgb(255, 78, 176)
+Theme.Yellow = rgb(255, 214, 40)
+Theme.Purple = rgb(168, 84, 255)
+Theme.Orange = rgb(255, 156, 36)
+Theme.Teal = rgb(34, 204, 184)
+Theme.Gray = rgb(132, 138, 172)
+Theme.Money = rgb(158, 255, 84)
 
 function Theme.New(class: string, props: { [string]: any }, children: { any }?): any
 	local instance: any = Instance.new(class :: any)
@@ -52,7 +50,7 @@ function Theme.New(class: string, props: { [string]: any }, children: { any }?):
 end
 
 function Theme.Corner(radius: number): any
-	return Theme.New("UICorner", { CornerRadius = UDim.new(0, math.min(radius, 5)) })
+	return Theme.New("UICorner", { CornerRadius = UDim.new(0, radius) })
 end
 
 function Theme.Stroke(thickness: number, color: Color3?): any
@@ -60,46 +58,86 @@ function Theme.Stroke(thickness: number, color: Color3?): any
 		Thickness = thickness,
 		Color = color or Theme.Ink,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		LineJoinMode = Enum.LineJoinMode.Miter,
+		LineJoinMode = Enum.LineJoinMode.Round,
 	})
 end
 
--- Harte Stufen statt Verlauf: helle Oberkante, Fläche, dunkle Unterseite wie bei einem Block
+-- Verlauf von hell nach satt, der Farbton wandert mit (Gelb wird Orange, Blau wird Königsblau)
 function Theme.Fill(color: Color3): ColorSequence
-	local light, lip = color:Lerp(Theme.White, 0.38), color:Lerp(Theme.Ink, 0.4)
+	local hue, saturation, value = color:ToHSV()
+	local shift = if hue < 0.18 then -0.045 elseif hue < 0.62 then 0.045 else -0.035
+	local deep = Color3.fromHSV((hue + shift) % 1, math.min(saturation * 1.12, 1), value * 0.86)
 	return ColorSequence.new({
-		ColorSequenceKeypoint.new(0, light),
-		ColorSequenceKeypoint.new(0.07, light),
-		ColorSequenceKeypoint.new(0.075, color),
-		ColorSequenceKeypoint.new(0.87, color),
-		ColorSequenceKeypoint.new(0.875, lip),
-		ColorSequenceKeypoint.new(1, lip),
+		ColorSequenceKeypoint.new(0, color:Lerp(Theme.White, 0.3)),
+		ColorSequenceKeypoint.new(0.45, color),
+		ColorSequenceKeypoint.new(1, deep),
 	})
 end
 
--- Pixel-Muster auf einer Fläche, wie die Flecken auf den Blöcken der Insel
-function Theme.Specks(parent: GuiObject, count: number, color: Color3, size: number?)
+-- Dunkle Innenfläche passend zur Rahmenfarbe eines Fensters
+function Theme.Dark(color: Color3): Color3
+	local hue, saturation = color:ToHSV()
+	return Color3.fromHSV(if hue < 0.18 then hue * 0.6 else hue, math.clamp(saturation, 0.55, 0.85), 0.34)
+end
+
+-- Heller Innenrand und Glanz auf der oberen Hälfte
+function Theme.Gloss(parent: GuiObject, radius: number, strength: number?)
+	Theme.New("Frame", {
+		Name = "Gloss", Position = UDim2.fromOffset(4, 3), Size = UDim2.new(1, -8, 0.42, 0),
+		BackgroundColor3 = Theme.White, BackgroundTransparency = 1 - (strength or 0.26), Parent = parent,
+	}, { Theme.Corner(math.max(radius - 3, 3)) })
+end
+
+-- Feines Muster aus Punkten und Funkelsternen
+function Theme.Dots(parent: GuiObject, count: number, color: Color3?, transparency: number?)
 	for index = 1, count do
-		local x, y = (index * 0.618 + 0.13) % 1, (index * 0.383 + 0.07) % 1
+		local x, y = (index * 0.7549 + 0.13) % 1, (index * 0.5698 + 0.07) % 1
+		local size = 4 + index % 3 * 2
 		Theme.New("Frame", {
-			Position = UDim2.fromScale(0.03 + x * 0.76, 0.12 + y * 0.66), Size = UDim2.fromOffset((size or 7) * (1 + index % 2), size or 7),
-			BackgroundColor3 = color, BackgroundTransparency = 0.72, Parent = parent,
-		})
+			Position = UDim2.fromScale(0.02 + x * 0.94, 0.05 + y * 0.86), Size = UDim2.fromOffset(size, size), Rotation = 45,
+			BackgroundColor3 = color or Theme.White, BackgroundTransparency = transparency or 0.8, Parent = parent,
+		}, { Theme.Corner(if index % 3 == 0 then 1 else 6) })
 	end
 end
 
--- Graskante: hängt in Stufen über die Oberkante
-function Theme.Grass(parent: GuiObject, columns: number, height: number, rise: number)
-	for index = 0, columns - 1 do
-		local drop = height * ({ 0.7, 1, 0.55, 0.85, 0.62, 1.1, 0.5 })[index % 7 + 1]
+-- Langsam drehende Lichtstrahlen hinter einem Bild
+function Theme.Rays(parent: GuiObject, size: number, position: UDim2, color: Color3, transparency: number?)
+	local wheel = Theme.New("Frame", {
+		Name = "Rays", AnchorPoint = Vector2.new(0.5, 0.5), Position = position, Size = UDim2.fromOffset(size, size), BackgroundTransparency = 1, Parent = parent,
+	})
+	for index = 0, 5 do
 		Theme.New("Frame", {
-			Position = UDim2.new(index / columns, 0, 0, -rise), Size = UDim2.new(1 / columns, 1, 0, rise + drop),
-			BackgroundColor3 = GRASS[index * 2 % 3 + 1], ZIndex = 2, Parent = parent,
-		}, {
-			Theme.New("Frame", { Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = rgb(176, 240, 112), ZIndex = 2 }),
-			Theme.New("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = rgb(66, 140, 40), ZIndex = 2 }),
-		})
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.11, 0.98), Rotation = index * 30,
+			BackgroundColor3 = color, BackgroundTransparency = transparency or 0.82, Parent = wheel,
+		}, { Theme.Corner(8) })
 	end
+	TweenService:Create(wheel, TweenInfo.new(24, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1), { Rotation = 360 }):Play()
+end
+
+-- Verlauf über mehrere Farben, z. B. für Banner
+function Theme.Sweep(colors: { Color3 }, rotation: number): any
+	local points = {}
+	for index, color in colors do
+		table.insert(points, ColorSequenceKeypoint.new((index - 1) / (#colors - 1), color))
+	end
+	return Theme.New("UIGradient", { Color = ColorSequence.new(points), Rotation = rotation })
+end
+
+-- Kleines rundes Schild
+function Theme.Pill(text: string, color: Color3, props: { [string]: any }): Frame
+	local pill = Theme.Box(color, props, 30, 2.5)
+	Theme.Text({ Name = "Label", Text = text, Size = UDim2.new(1, -18, 0.66, 0), Position = UDim2.new(0, 9, 0.17, 0), Outline = 2, ZIndex = 3, Parent = pill })
+	return pill
+end
+
+-- Überschrift mit dicker Umrandung und Schatten nach unten
+function Theme.Title(props: { [string]: any })
+	props.Outline = props.Outline or 4
+	local shadow = table.clone(props)
+	shadow.TextColor3 = Theme.Ink
+	shadow.Position = props.Position + UDim2.fromOffset(0, 4)
+	Theme.Text(shadow)
+	Theme.Text(props)
 end
 
 function Theme.Gradient(color: Color3, rotation: number?): any
@@ -135,7 +173,7 @@ end
 -- Fläche mit Verlauf, Umrandung und runden Ecken
 function Theme.Box(color: Color3, props: { [string]: any }, radius: number?, stroke: number?): Frame
 	local frame = Theme.New("Frame", { BackgroundColor3 = Theme.White }, {
-		Theme.Corner(radius or 8),
+		Theme.Corner(radius or 14),
 		Theme.Stroke(stroke or 3),
 		Theme.Gradient(color),
 	})
@@ -163,7 +201,7 @@ function Theme.Button(props: { [string]: any }): TextButton
 		AutoButtonColor = false,
 		Text = "",
 	}, {
-		Theme.Corner(radius or 8),
+		Theme.Corner(radius or 14),
 		Theme.Stroke(3),
 		Theme.New("UIGradient", { Name = "Fill", Rotation = 90 }),
 		scale,
@@ -171,6 +209,7 @@ function Theme.Button(props: { [string]: any }): TextButton
 	for key, value in props do
 		(button :: any)[key] = value
 	end
+	Theme.Gloss(button, radius or 14)
 	local label = Theme.Text({
 		Name = "Label",
 		Size = UDim2.fromScale(0.9, 1 - textSize * 2),
