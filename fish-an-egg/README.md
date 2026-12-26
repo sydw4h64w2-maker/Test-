@@ -62,9 +62,9 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
     Gehege: `blender/pens.json blender/PenModels1 1/4` (bis `4/4`).
 - **Gehege:** Preis, Plätze, Nester und Größe je Stufe in `Config/Pen.luau`, das Aussehen unter derselben Id in `Builders/PenShapes.luau`.
   Vorne bleibt das Gehege stehen, es wächst nach hinten und zur Seite (höchstens 60 Studs, sonst berührt es den Teich daneben).
-- **Trainings-Teiche:** Kraft gibt es nicht für Geld, sondern pro Fang am Teich neben dem eigenen Gehege. Die 20 Stufen stehen in `Config/Ponds.luau`
-  (`Catches` = nötige Fänge, `Strength` = Kraft pro Fang), das Aussehen unter derselben Id in `Builders/PondShapes.luau`. Wie viel gutes Timing bringt,
-  steht unter `Training` in `Config/Game.luau`. Teich und Fänge bleiben beim Rebirth erhalten.
+- **Trainings-Teiche:** Kraft gibt es nicht für Geld, sondern pro Fang am Teich neben dem eigenen Gehege. Mit Geld baut man den Teich aus: ein Klick auf das Schild daneben genügt. Die 20 Stufen stehen in `Config/Ponds.luau`
+  (`Price` = Preis der Stufe, `Strength` = Kraft pro Fang), das Aussehen unter derselben Id in `Builders/PondShapes.luau` (Becken) und `Builders/PondGuardians.luau` (Figur dahinter). Wie viel gutes Timing bringt,
+  steht unter `Training` in `Config/Game.luau`. Der Teich bleibt beim Rebirth erhalten.
 - **Laufende Pets:** Gangart je Pet (hüpfen, rennen, fliegen, schweben ...) und Tempo in `Config/Movement.luau`. Die Wege berechnet `PetPath.luau`
   aus der Serverzeit; Hindernisse erkennt es selbst an der Form des Geheges. Neue Pets dort eintragen, sonst laufen sie mit `Walk`.
 - **Platzieren:** Hotbar in `client/Hotbar.luau`: Pet oder Ei auswählen, dann ins Gehege klicken; der Server prüft in `PenService.luau`.

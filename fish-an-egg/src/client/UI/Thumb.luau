@@ -74,10 +74,10 @@ local function build(kind: string, id: string, silhouette: boolean?): ViewportFr
 	elseif kind == "Pen" then
 		distance = size.X * 1.75
 	elseif kind == "Pond" then
-		distance = 36
-		target = Vector3.new(0, 4, -0.5)
+		distance = 51
+		target = Vector3.new(0, 9, 6)
 	end
-	local direction = if kind == "Icon" and FRONTAL[id] then Vector3.new(-0.16, 0.12, -1) elseif kind == "Pen" or kind == "Pond" then Vector3.new(-0.55, 0.62, -1) elseif kind == "Icon" then Vector3.new(-0.42, 0.34, -1) elseif kind == "Pet" then Vector3.new(-0.62, 0.38, -1) else Vector3.new(-0.3, 0.25, -1)
+	local direction = if kind == "Icon" and FRONTAL[id] then Vector3.new(-0.16, 0.12, -1) elseif kind == "Pen" then Vector3.new(-0.55, 0.62, -1) elseif kind == "Pond" then Vector3.new(-0.32, 0.36, -1) elseif kind == "Icon" then Vector3.new(-0.42, 0.34, -1) elseif kind == "Pet" then Vector3.new(-0.62, 0.38, -1) else Vector3.new(-0.3, 0.25, -1)
 	camera.CFrame = CFrame.lookAt(target + direction.Unit * distance, target)
 	if kind == "Rod" then
 		-- lange Angeln liegen schräg im Bild, halb von der Seite gesehen

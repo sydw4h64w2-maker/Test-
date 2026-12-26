@@ -12,6 +12,7 @@ local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Net = require(ReplicatedStorage.Shared.Net)
 local CastVisuals = require(script.Parent.CastVisuals)
 local Hotbar = require(script.Parent.Hotbar)
+local PondSign = require(script.Parent.PondSign)
 local Sfx = require(script.Parent.Sfx)
 local UI = script.Parent.UI
 local Hud = require(UI.Hud)
@@ -140,6 +141,15 @@ function FishingController.Action()
 	end
 end
 
+-- Klick in die Welt: auf die Upgrade-Tafel oder Wurf
+local function click(ray: Ray)
+	if not blocked() and PondSign.Hits(ray) then
+		PondSign.Upgrade()
+	else
+		throw()
+	end
+end
+
 function FishingController.Start()
 	PowerBar.Start()
 
@@ -147,13 +157,15 @@ function FishingController.Start()
 		if processed then
 			return
 		end
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.ButtonR2 then
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			click((Workspace.CurrentCamera :: Camera):ScreenPointToRay(input.Position.X, input.Position.Y))
+		elseif input.KeyCode == Enum.KeyCode.ButtonR2 then
 			throw()
 		end
 	end)
-	UserInputService.TouchTapInWorld:Connect(function(_, processed)
+	UserInputService.TouchTapInWorld:Connect(function(position, processed)
 		if not processed then
-			throw()
+			click((Workspace.CurrentCamera :: Camera):ViewportPointToRay(position.X, position.Y))
 		end
 	end)
 

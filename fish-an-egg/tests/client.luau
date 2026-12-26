@@ -90,7 +90,7 @@ for id, egg in Config.Eggs do
 	eggs["u" .. n] = { Id = id, Nest = if egg.Order <= 3 then egg.Order else nil, ReadyAt = if egg.Order <= 3 then os.time() + (egg.Order - 1) * 40 else nil }
 end
 local data = {
-	Money = 2_345_678, Strength = 45_300, PondCatches = 1_040, Rods = { Wood = true, Bamboo = true, Iron = true, Gold = true }, EquippedRod = "Gold",
+	Money = 2_345_678, Strength = 45_300, PondLevel = 13, Rods = { Wood = true, Bamboo = true, Iron = true, Gold = true }, EquippedRod = "Gold",
 	PenLevel = 3, Eggs = eggs, Pets = pets, Index = index, Rebirths = 1, Daily = { Day = os.time() // 86400 - 1, Streak = 2 },
 	Playtime = { Day = os.time() // 86400, Seconds = 640, Claimed = { ["1"] = true } }, Stats = { Casts = 5, Hatched = 3, BestDistance = 120 }, Passes = {},
 }
@@ -301,6 +301,34 @@ test("Angeln gibt es am Stand, nicht im Shop", function()
 	local list = gui.Panels:FindFirstChild("Magma", true).Parent
 	assert(list.CanvasPosition.X > 1000, "scrollt nicht zur Angel am Podest")
 	Panels.Close()
+end)
+test("Klick auf das Schild am Teich baut nur den eigenen Teich aus", function()
+	local PondSign = h.Require(client.PondSign)
+	local Vector3, CFrame = roblox.Vector3.new, roblox.CFrame.new
+	local character = roblox.Instance.new("Model")
+	local root = roblox.Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.Parent = character
+	player.Character = character
+	local calls = 0
+	serverNet.Functions.UpgradePond.OnServerInvoke = function()
+		calls += 1
+		return true, 14
+	end
+	local function hits(plotIndex, offset, target)
+		local sign = Config.Map.PondCFrame(plotIndex) * Config.Map.PondSign.Offset
+		root.CFrame = sign * CFrame(-9, -2, -2)
+		local from = (sign * CFrame(offset)).Position
+		return PondSign.Hits(roblox.Ray.new(from, ((sign * CFrame(target)).Position - from).Unit))
+	end
+	assert(hits(3, Vector3(-8, 4, -16), Vector3(0, 0, 0)), "Mitte der Tafel nicht getroffen")
+	assert(hits(3, Vector3(-8, 4, -16), Vector3(3, -3, 0)), "Knopf nicht getroffen")
+	assert(not hits(3, Vector3(-8, 4, -16), Vector3(-9, 0, 0)), "Klick aufs Wasser zählt als Tafel")
+	assert(not hits(3, Vector3(0, 0, 16), Vector3(0, 0, 0)), "von hinten")
+	assert(not hits(5, Vector3(-8, 4, -16), Vector3(0, 0, 0)), "fremde Tafel")
+	PondSign.Upgrade()
+	equal(calls, 1)
+	root:Destroy() -- die Figur ist wieder weg
 end)
 test("Power-Bar und Wurf-Anzeige", function()
 	local PowerBar = h.Require(client.UI.PowerBar)

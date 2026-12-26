@@ -49,4 +49,21 @@ function Kit.Flower(v: S, x: number, z: number, height: number, color: Color3, g
 	v:Put(0.26, 0.3, 0.26, x, y + 0.1 + height, z, rgb(255, 220, 70))
 end
 
+-- Wechselt in eine feste Gruppe; jede wird später zu einem eigenen Bauteil
+function Kit.Group(v: S, name: string)
+	v:Group(name)
+	if v.Current.Name ~= name then
+		v:Group(name, at(0, 0, 0))
+	end
+end
+
+-- Stellen auf einem Kreis; -Z des Rahmens zeigt nach aussen, 0 Grad ist vorne
+function Kit.Ring(count: number, radius: number, y: number, build: (frame: CFrame, index: number) -> (), from: number?, to: number?)
+	local first, last = from or 0, to or 360
+	for index = 0, count - 1 do
+		local share = if to then index / math.max(1, count - 1) else index / count
+		build(rot(0, first + (last - first) * share, 0) * at(0, y, -radius), index)
+	end
+end
+
 return Kit

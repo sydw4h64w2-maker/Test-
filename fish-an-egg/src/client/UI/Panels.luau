@@ -474,11 +474,11 @@ definitions.Shop = {
 ----------------------------------------------------------------- Training
 
 definitions.Training = {
-	Title = "Training", Color = Theme.Orange, Keys = { "PondCatches", "EquippedRod", "Rebirths", "Passes" }, Fixed = true,
+	Title = "Training", Color = Theme.Orange, Keys = { "PondLevel", "EquippedRod", "Rebirths", "Passes" }, Fixed = true,
 	Render = function(parent)
 		local data = State.Data
 		local multiplier = Formulas.StrengthMultiplier(data, data.Passes)
-		local level = Formulas.PondLevel(data.PondCatches)
+		local level = data.PondLevel
 		local pond, nextPond = Config.Ponds[level], Config.Ponds[level + 1]
 		pill(`Teich {level}/{#Config.Ponds}`)
 		pill(`Kraft x{Format.Short(multiplier)}`, 2)
@@ -491,9 +491,9 @@ definitions.Training = {
 		Thumb.New("Pond", tostring(level), { Size = UDim2.fromOffset(254, 182), Position = UDim2.fromOffset(2, 2), ZIndex = 2, Parent = box })
 		Theme.Title({ Text = pond.Name, Size = UDim2.fromOffset(258, 38), Position = UDim2.fromOffset(14, 208), Outline = 4, Parent = side })
 		Theme.Text({ Text = `+{Format.Short(Formulas.CatchStrength(level, "Good", multiplier))} Kraft pro Fang`, TextColor3 = Theme.Yellow, Size = UDim2.fromOffset(258, 26), Position = UDim2.fromOffset(14, 250), Parent = side })
-		progressBar(side, UDim2.fromOffset(258, 32), UDim2.fromOffset(14, 288), if nextPond then (data.PondCatches - pond.Catches) / (nextPond.Catches - pond.Catches) else 1,
-			if nextPond then `{data.PondCatches} / {nextPond.Catches} Fänge` else "Bester Teich!")
-		Theme.Text({ Text = if nextPond then `Danach: {nextPond.Name}` else `{data.PondCatches} Fänge`, Size = UDim2.fromOffset(258, 20), Position = UDim2.fromOffset(14, 326), Parent = side })
+		progressBar(side, UDim2.fromOffset(258, 32), UDim2.fromOffset(14, 288), if nextPond then math.min(1, data.Money / nextPond.Price) else 1,
+			if nextPond then `Upgrade: {Format.Money(nextPond.Price)}` else "Bester Teich!")
+		Theme.Text({ Text = if nextPond then "Klick aufs Schild am Teich!" else "Alle Teiche geschafft!", Size = UDim2.fromOffset(258, 20), Position = UDim2.fromOffset(14, 326), Parent = side })
 		button(side, "Zum Teich!", Theme.Green, UDim2.fromOffset(258, 60), UDim2.fromOffset(14, 356), function()
 			if Hud.Call("Teleport", "Pond") then
 				closePanel()
@@ -509,7 +509,7 @@ definitions.Training = {
 			Theme.Dots(cell, 6, Theme.White, 0.7)
 			Thumb.New("Pond", tostring(index), { Size = UDim2.new(1, -6, 0, 92), Position = UDim2.fromOffset(3, 3), ZIndex = 2, Parent = cell }, not open)
 			Theme.Text({ Text = entry.Name, Size = UDim2.new(1, -10, 0, 20), Position = UDim2.fromOffset(5, 96), ZIndex = 3, Outline = 2.5, Parent = cell })
-			Theme.Text({ Text = if index == level then "Dein Teich" elseif open then `+{Format.Short(entry.Strength)} Kraft` else `{Format.Short(entry.Catches)} Fänge`, TextColor3 = if open then Theme.Yellow else Theme.White, Size = UDim2.new(1, -10, 0, 18), Position = UDim2.fromOffset(5, 120), ZIndex = 3, Outline = 2.5, Parent = cell })
+			Theme.Text({ Text = if index == level then "Dein Teich" elseif open then `+{Format.Short(entry.Strength)} Kraft` else Format.Money(entry.Price), TextColor3 = if open then Theme.Yellow else Theme.White, Size = UDim2.new(1, -10, 0, 18), Position = UDim2.fromOffset(5, 120), ZIndex = 3, Outline = 2.5, Parent = cell })
 			if index < level then
 				local mark = Theme.Box(Theme.Green, { Size = UDim2.fromOffset(28, 28), Position = UDim2.new(1, -24, 0, -5), ZIndex = 5, Parent = cell }, 14, 2.5)
 				Thumb.New("Icon", "Check", { Size = UDim2.fromScale(1, 1), ZIndex = 6, Parent = mark })

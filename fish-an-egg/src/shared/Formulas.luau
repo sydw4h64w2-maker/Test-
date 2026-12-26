@@ -129,17 +129,6 @@ function Formulas.Income(data: any, passes: any): number
 	return sum * Formulas.MoneyMultiplier(data, passes)
 end
 
--- Teich-Stufe zu einer Anzahl von Fängen
-function Formulas.PondLevel(catches: number): number
-	local level = 1
-	for index, pond in Config.Ponds do
-		if catches >= pond.Catches then
-			level = index
-		end
-	end
-	return level
-end
-
 -- Kraft für einen Fang am Teich
 function Formulas.CatchStrength(level: number, rating: string, multiplier: number): number
 	return Config.Ponds[level].Strength * (Game.Training.Rating :: any)[rating] * multiplier

@@ -313,13 +313,13 @@ test("Teiche: 20 eigene Formen, keine ragt heraus oder versperrt den Wurf", func
 			for _, piece in group.Pieces do
 				count += 1
 				local at = piece.At.Position
-				assert(math.abs(at.X) <= 11.6 and at.Z <= 11.6 and at.Z >= -12.8, `{pond.Id} {group.Name}: {at} liegt ausserhalb`)
+				assert(math.abs(at.X) <= 11.6 and at.Z <= 29 and at.Z >= -12.8 or at.Y > 12 and math.abs(at.X) <= 14.5 and at.Z > 10, `{pond.Id} {group.Name}: {at} liegt ausserhalb`)
 				assert(not (at.X > 5.6 and at.Z < -9.4), `{pond.Id} {group.Name}: {at} verdeckt das Schild`)
 				local blocks = group.Spin == 0 and math.abs(at.X) < 2 and at.Z < 1 and at.Z > -12 and at.Y > info.Y + 2.5 and at.Y < 7
 				assert(not blocks or group.Name == "Jet", `{pond.Id} {group.Name}: {at} versperrt den Wurf`)
 			end
 		end
-		assert(count > 150 and count < 700, `{pond.Id}: {count} Teile`)
+		assert(count > 150 and count < 1600, `{pond.Id}: {count} Teile`)
 		assert(info.Y < 4 and info.Radius <= 10.4, pond.Id)
 		for _, rating in { "Perfect", "Good", "Weak" } do
 			assert(PondBuilder.Catch(level, rating).PrimaryPart, "Fang fehlt")
@@ -491,11 +491,11 @@ test("Ungültige Eingaben werden abgewiesen", function()
 		equal((game1.Call(table.unpack(case))), false, case[1])
 	end
 end)
-test("Training: am eigenen Teich angeln gibt Kraft und wertet den Teich auf, ohne Geld", function()
+test("Training: am eigenen Teich angeln gibt Kraft, das Schild baut den Teich gegen Geld aus", function()
 	local data = profile.Data
 	local cf = game1.Config.Map.PondCFrame(1)
 	local before, back = data.Strength, root.Position
-	local eggs, catches = 0, data.PondCatches
+	local eggs = 0
 	for _ in data.Eggs do eggs += 1 end
 	local plots = game1.Workspace.Plots
 	local puddle = plots:FindFirstChild("PondPuddle", true)
@@ -505,7 +505,6 @@ test("Training: am eigenen Teich angeln gibt Kraft und wertet den Teich auf, ohn
 	equal((game1.Call("StartBar")), false, "fremder Teich")
 	root.Position = (cf * roblox.CFrame.new(0, 3, -13)).Position
 	local money = data.Money
-	data.PondCatches = game1.Config.Ponds[2].Catches - 1
 	serverNow += 100
 	task.wait(0.25)
 	local good, round = game1.Call("StartBar")
@@ -522,12 +521,29 @@ test("Training: am eigenen Teich angeln gibt Kraft und wertet den Teich auf, ohn
 	equal((game1.Call("StartBar")), false, "zweiter Wurf zugleich")
 	task.wait(Formulas.CastTimes(cast.Distance, cast.Bite).Total + 0.1)
 	near(data.Strength, before + cast.Strength, 1e-9)
-	equal(data.PondCatches, game1.Config.Ponds[2].Catches)
+	equal(data.PondLevel, 1, "Fänge allein bauen den Teich nicht aus")
 	local event
 	for _, entry in game1.Events do
 		event = if entry[1] == "FishCaught" then entry else event
 	end
-	equal(event[4], 2, "neuer Teich nicht gemeldet")
+	equal(event[2], cast.Rating)
+	-- Ausbau am Schild
+	local price = game1.Config.Ponds[2].Price
+	local sign = plots:FindFirstChild("PondSign", true)
+	assert(sign and sign:FindFirstChildOfClass("ClickDetector") and sign:FindFirstChildOfClass("ProximityPrompt"), "Schild fehlt")
+	local spot = cf:PointToObjectSpace(sign.CFrame.Position)
+	assert(math.abs(spot.X) + game1.Config.Map.PondSign.Width / 2 < 12.6 and spot.Z < -10, "Schild steht falsch")
+	equal(plots:FindFirstChild("Button", true):GetAttribute("PondPrice"), price)
+	money = data.Money
+	data.Money = price - 1
+	equal((game1.Call("UpgradePond")), false, "ohne Geld")
+	equal(data.PondLevel, 1)
+	data.Money = money + price
+	task.wait(0.35)
+	local bought, level = game1.Call("UpgradePond")
+	assert(bought, level)
+	equal(data.PondLevel, 2)
+	assert(data.Money >= money and data.Money < money + price, "Preis nicht abgezogen")
 	assert(plots:FindFirstChild("PondTub", true) and not plots:FindFirstChild("PondPuddle", true), "Teich nicht gewechselt")
 	local now = 0
 	for _ in data.Eggs do now += 1 end

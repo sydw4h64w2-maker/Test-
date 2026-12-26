@@ -36,7 +36,7 @@ local function template(): any
 		Version = 1,
 		Money = start.Money,
 		Strength = start.Strength,
-		PondCatches = 0, -- Fänge am Trainings-Teich, bestimmt dessen Stufe
+		PondLevel = 1, -- Stufe des Trainings-Teichs
 		Rods = { [start.Rod] = true },
 		EquippedRod = start.Rod,
 		PenLevel = 1,
@@ -77,6 +77,7 @@ local function sanitize(data: any)
 		end
 	end
 	data.PenLevel = math.clamp(data.PenLevel, 1, #Config.Pen)
+	data.PondLevel = math.clamp(data.PondLevel, 1, #Config.Ponds)
 	local known = false
 	for _, rod in Config.Rods do
 		known = known or rod.Id == data.EquippedRod

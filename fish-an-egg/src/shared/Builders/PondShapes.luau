@@ -16,29 +16,12 @@ export type Shape = (v: S, pond: Pond) -> ()
 
 local vec, rgb, at = Vector3.new, Color3.fromRGB, CFrame.new
 local rot, shade, noise = Sculpt.Rot, Sculpt.Shade, Sculpt.Noise
-local drum, cone, beam, rope, flower = Kit.Drum, Kit.Cone, Kit.Beam, Kit.Rope, Kit.Flower
+local drum, cone, beam, rope, flower, group, ring = Kit.Drum, Kit.Cone, Kit.Beam, Kit.Rope, Kit.Flower, Kit.Group, Kit.Ring
 local WHITE, INK, GOLD = K.White, K.Ink, K.Gold
 
 local Shapes: { [string]: Shape } = {}
 
 ------------------------------------------------------------------- Bausteine
-
--- Wechselt in eine feste Gruppe; jede wird später zu einem eigenen Bauteil
-local function group(v: S, name: string)
-	v:Group(name)
-	if v.Current.Name ~= name then
-		v:Group(name, at(0, 0, 0))
-	end
-end
-
--- Stellen auf einem Kreis; -Z des Rahmens zeigt nach aussen, 0 Grad ist vorne
-local function ring(count: number, radius: number, y: number, build: (frame: CFrame, index: number) -> (), from: number?, to: number?)
-	local first, last = from or 0, to or 360
-	for index = 0, count - 1 do
-		local share = if to then index / math.max(1, count - 1) else index / count
-		build(rot(0, first + (last - first) * share, 0) * at(0, y, -radius), index)
-	end
-end
 
 -- Wasserfläche mit hellen Wellen und Fischen, die darunter im Kreis schwimmen
 local function water(v: S, pond: Pond, radius: number, fish: number, neon: boolean?)
@@ -345,23 +328,6 @@ function Shapes.Lily(v, pond)
 		v:Put(0.5, 1.2, 0.5, x, tall, z, rgb(124, 74, 40))
 		v:Put(0.26, tall * 0.7, 0.12, x + 0.4, tall * 0.35, z, rgb(110, 186, 74), false, 0, 0, -12)
 	end
-	-- Trauerweide
-	group(v, "Willow")
-	K.Tube(v, { vec(-0.5, 0, 9.4), vec(-1.2, 4, 9.6), vec(0.4, 7.4, 8.6) }, 6, function(t)
-		return 2 - t * 0.7
-	end, function(index)
-		return shade(rgb(122, 86, 56), index % 2 * 0.08)
-	end)
-	K.Ball(v, 0.4, 9.2, 8, 8.4, 3.6, 5.6, rgb(116, 196, 78))
-	K.Ball(v, 0, 10.4, 8.2, 5.4, 2.6, 4, rgb(140, 214, 92))
-	for index = 0, 23 do
-		local angle = index / 24 * math.pi * 2
-		local long = 2.6 + noise(index, 6) * 3
-		local x, z = 0.4 + math.cos(angle) * 4.6, 8 + math.sin(angle) * 2.9
-		if z > 5.2 then
-			v:Put(0.55, long, 0.4, x, 9 - long / 2, z, if index % 2 == 0 then rgb(98, 178, 66) else rgb(130, 206, 84))
-		end
-	end
 end
 
 ------------------------------------------------------------------- 4: Wunschbrunnen
@@ -381,23 +347,14 @@ function Shapes.Well(v, pond)
 		v:Box(vec(2.75, 0.5, 2), frame, if index % 2 == 0 then rgb(170, 176, 190) else rgb(190, 196, 208))
 	end)
 	dock(v, -8.8, rgb(170, 176, 190), rgb(150, 156, 172))
-	-- Dach auf zwei Pfosten
-	group(v, "Roof")
+	-- zwei Pfosten
+	group(v, "Posts")
 	local wood = rgb(124, 78, 46)
 	for _, x in { -7.6, 7.6 } do
-		v:Put(1.1, 11, 1.1, x, 5.5, 3, wood)
-		beam(v, vec(x, 7.6, 3), vec(x * 0.72, 10, 3), 0.6, wood)
+		v:Put(1.1, 9.4, 1.1, x, 4.7, 3, wood)
+		v:Put(1.5, 0.5, 1.5, x, 9.5, 3, GOLD)
+		v:Spike(at(x, 9.7, 3), 1.6, 1, GOLD, rgb(255, 236, 130), true)
 	end
-	v:Put(16.4, 0.8, 0.8, 0, 10.6, 3, shade(wood, 0.1))
-	for side = -1, 1, 2 do
-		for row = 0, 4 do
-			for column = 0, 8 do
-				local tone = shade(rgb(206, 66, 56), noise(column, row, side) * 0.3 - 0.15)
-				v:Box(vec(2, 0.4, 1.7), at(-8 + column * 2 + row % 2 * 0.3, 13.4 - row * 0.82, 3 + side * (0.6 + row * 1.05)) * rot(side * 38, 0, 0), tone)
-			end
-		end
-	end
-	v:Put(18.4, 0.6, 1, 0, 13.9, 3, rgb(150, 40, 40))
 	-- Winde mit Eimer
 	group(v, "Bucket")
 	v:Put(13.8, 0.7, 0.7, 0, 8.6, 3, shade(wood, 0.2))
@@ -701,7 +658,7 @@ function Shapes.Wreck(v, pond)
 	dock(v, -6.6, wood, dark)
 	-- Mast mit zerrissenem Segel
 	group(v, "Mast")
-	local mast = at(1, 0, 5.4) * rot(0, 0, -5)
+	local mast = at(6.4, 0, 6.4) * rot(0, 0, -5)
 	v:Box(vec(1, 14, 1), mast * at(0, 7, 0), dark)
 	v:Box(vec(9.6, 0.6, 0.6), mast * at(0, 11.4, -0.2), wood)
 	for column = 0, 9 do
@@ -951,7 +908,7 @@ function Shapes.Shell(v, pond)
 	group(v, "Fan")
 	for index = -6, 6 do
 		local angle = index * 11.5
-		local long = 11.6 - math.abs(index) * 0.36 - math.abs(index) ^ 2 * 0.03
+		local long = 7 - math.abs(index) * 0.36 - math.abs(index) ^ 2 * 0.03
 		local frame = at(0, 1.4, 7.6) * rot(17, 0, 0) * rot(0, 0, -angle)
 		local color = if index % 2 == 0 then pink else light
 		for step = 0, 4 do
@@ -1080,24 +1037,18 @@ function Shapes.Volcano(v, pond)
 	end)
 	-- Vulkankegel dahinter mit Lavafall
 	group(v, "Peak")
-	for layer = 0, 8 do
+	for layer = 0, 3 do
 		local radius = 6.2 - layer * 0.5
 		drum(v, at(0, 0.7 + layer * 1.25, 8.2 + layer * 0.12) * rot(0, layer * 13, 0), radius * 0.86, 1.3, shade(rock, noise(layer, 3) * 0.16))
 	end
-	drum(v, at(0, 11.9, 9.1), 1.6, 0.5, lava, true)
-	for index = 0, 8 do
+	for index = 5, 8 do
 		local y = 11.4 - index * 1.1
 		v:Put(1.8 + index % 2 * 0.5, 1.2, 0.5, (index % 3 - 1) * 0.25, y, 6.6 - index * 0.42, if index % 2 == 0 then lava else hot, true, -21, 0, 0)
 	end
 	for _, side in { -1, 1 } do
-		for index = 0, 5 do
+		for index = 3, 5 do
 			v:Put(0.6, 1.4, 0.5, side * (1.6 + index * 0.62), 9.6 - index * 1.35, 6.2 - index * 0.35, lava, true, -20, 0, side * 24)
 		end
-	end
-	v:Group("Smoke", at(0, 13, 9), 0.06)
-	for index = 1, 6 do
-		local s = 1.6 + index * 0.3
-		K.Ball(v, math.cos(index * 2) * index * 0.3, 11.8 + index * 0.7, 9 + math.sin(index * 2) * index * 0.3, s, s * 0.8, s, shade(rgb(96, 86, 100), index * 0.05))
 	end
 	-- Obsidianzacken
 	group(v, "Spikes")
@@ -1139,12 +1090,6 @@ function Shapes.Marble(v, pond)
 		end
 		v:Put(2, 0.7, 2, x, 9.6, 9.4, gold)
 	end
-	v:Put(19.6, 1.1, 2.4, 0, 10.5, 9.4, marble)
-	v:Put(20, 0.4, 2.7, 0, 11.2, 9.4, gold)
-	for step = 0, 4 do
-		v:Put(18 - step * 3.7, 0.62, 2.1, 0, 11.7 + step * 0.6, 9.4, if step % 2 == 0 then marble else vein)
-	end
-	drum(v, at(0, 12.4, 8.2) * rot(90, 0, 0), 0.9, 0.4, gold)
 	-- goldener Dreizack im Wasser
 	group(v, "Trident")
 	drum(v, at(0, pond.Y + 0.4, 5), 1.9, 1.4, marble)
@@ -1346,31 +1291,6 @@ function Shapes.Sky(v, pond)
 			K.Ball(v, p.X, 0.7, p.Z, 2.4, 1.6, 2.4, shade(rgb(196, 216, 250), index % 2 * 0.4))
 		end
 	end, 16)
-	-- Regenbogen
-	group(v, "Rainbow")
-	for band, color in { rgb(255, 80, 90), rgb(255, 160, 50), rgb(255, 226, 70), rgb(90, 222, 100), rgb(80, 180, 255), rgb(170, 100, 255) } do
-		local radius = 9.6 - band * 0.72
-		for index = 0, 17 do
-			local angle = math.pi * (index + 0.5) / 18
-			v:Box(vec(0.76, radius * math.pi / 18 * 1.12, 1), at(math.cos(angle) * radius, 1.6 + math.sin(angle) * radius * 1.16, 7.4) * rot(0, 0, math.deg(angle)), color, band % 2 == 1)
-		end
-	end
-	for _, x in { -7.4, 7.4 } do
-		cloud(v, x, 2.6, 7.2, 1.9, WHITE)
-	end
-	-- goldenes Tor auf der Wolke
-	group(v, "Temple")
-	cloud(v, 0, 2.6, 7.6, 1.9, WHITE)
-	for _, x in { -1.5, 1.5 } do
-		drum(v, at(x, 5, 7), 0.42, 3.4, WHITE)
-		v:Put(1.1, 0.4, 1.1, x, 6.8, 7, GOLD)
-	end
-	v:Put(4.6, 0.6, 1.4, 0, 7.2, 7, GOLD)
-	v:Spike(at(0, 7.4, 7), 1.4, 1, GOLD, WHITE, true)
-	-- Wasserfall über die Wolke
-	for index = 0, 5 do
-		v:Put(2 - index % 2 * 0.4, 0.9, 0.5, 0, 4.4 - index * 0.5, 5.8 - index * 0.34, if index % 2 == 0 then pond.Water else WHITE, index % 2 == 1, -30, 0, 0)
-	end
 	v:Group("Stars", at(0, 7, 0), 0.05)
 	for index = 1, 8 do
 		local frame = at(0, 5 + noise(index, 1) * 5.4, 0) * rot(0, index * 45, 0) * at(0, 0, -6.4)

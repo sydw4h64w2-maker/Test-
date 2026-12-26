@@ -42,6 +42,9 @@ function Map.PondCFrame(index: number): CFrame
 	return Map.PlotCFrame(index) * CFrame.new(side * 42.5, 0, 11)
 end
 
+-- Mitte der Upgrade-Tafel vorne neben dem Teich, ihre Vorderseite (-Z) zeigt zum Weg
+Map.PondSign = { Offset = CFrame.new(9, 4.6, -12), Width = 7, Height = 6.6 }
+
 -- Bereich rund um den Teich, in dem trainiert wird
 function Map.InPond(index: number, position: Vector3): boolean
 	local at = Map.PondCFrame(index):PointToObjectSpace(position)

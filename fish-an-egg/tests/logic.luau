@@ -95,19 +95,16 @@ test("Zahlenformat", function()
 end)
 test("Training: 20 Teiche, jeder besser als der vorige", function()
 	equal(#Config.Ponds, 20)
-	equal(Config.Ponds[1].Catches, 0)
+	equal(Config.Ponds[1].Price, 0)
 	local seen = {}
 	for index, pond in Config.Ponds do
 		assert(not seen[pond.Id] and not seen[pond.Name], pond.Name .. " gibt es doppelt")
 		seen[pond.Id], seen[pond.Name] = true, true
-		equal(Formulas.PondLevel(pond.Catches), index)
 		if index > 1 then
 			local last = Config.Ponds[index - 1]
-			equal(Formulas.PondLevel(pond.Catches - 1), index - 1)
-			assert(pond.Strength > last.Strength and pond.Catches > last.Catches, pond.Name)
+			assert(pond.Strength > last.Strength and pond.Price > last.Price, pond.Name)
 		end
 	end
-	equal(Formulas.PondLevel(1e9), 20)
 	near(Formulas.CatchStrength(1, "Perfect", 3), Config.Ponds[1].Strength * 6, 1e-9)
 	assert(Formulas.CatchStrength(1, "Weak", 1) < Formulas.CatchStrength(1, "Good", 1))
 end)
@@ -130,7 +127,7 @@ print("Balancing (Bot: Ø-Wurf, kauft gierig, abwechselnd 6 s am See und 2 Fäng
 do
 	local rng = Harness.Random.new(5)
 	local Loot = h.Require(h.Tree("src/server", "Server").Loot)
-	local data = { Money = 50, Strength = 10, PondCatches = 0, EquippedRod = "Wood", PenLevel = 1, Rebirths = 0, Pets = {}, Eggs = {} }
+	local data = { Money = 50, Strength = 10, PondLevel = 1, EquippedRod = "Wood", PenLevel = 1, Rebirths = 0, Pets = {}, Eggs = {} }
 	local time, rodIndex, bestZone = 0, 1, 1
 	local queue, log = {}, {}
 	while time < 12 * 3600 do
@@ -161,7 +158,7 @@ do
 				end
 			end
 		end
-		local rod, pen = Config.Rods[rodIndex + 1], Config.Pen[data.PenLevel + 1]
+		local rod, pen, pond = Config.Rods[rodIndex + 1], Config.Pen[data.PenLevel + 1], Config.Ponds[data.PondLevel + 1]
 		if rod and data.Money >= rod.Price then
 			data.Money -= rod.Price
 			rodIndex += 1
@@ -169,15 +166,17 @@ do
 		elseif pen and data.Money >= pen.Price then
 			data.Money -= pen.Price
 			data.PenLevel += 1
+		elseif pond and data.Money >= pond.Price then
+			data.Money -= pond.Price
+			data.PondLevel += 1
 		end
 		-- jede zweite Runde steht der Bot am Teich statt am See
 		for _ = 1, if time % 12 == 0 then 2 else 0 do
-			data.PondCatches += 1
-			data.Strength += Formulas.CatchStrength(Formulas.PondLevel(data.PondCatches), if rng:NextNumber() < 0.2 then "Perfect" else "Good", Formulas.StrengthMultiplier(data, {}))
+			data.Strength += Formulas.CatchStrength(data.PondLevel, if rng:NextNumber() < 0.2 then "Perfect" else "Good", Formulas.StrengthMultiplier(data, {}))
 		end
 	end
 	print("  Zonen erreicht: " .. table.concat(log, " | "))
-	print(`  nach 12 h: Angel {data.EquippedRod}, Gehege {data.PenLevel}, Teich {Formulas.PondLevel(data.PondCatches)}, Kraft {Format.Short(data.Strength)}, {Format.Money(Formulas.Income(data, {}))}/s`)
+	print(`  nach 12 h: Angel {data.EquippedRod}, Gehege {data.PenLevel}, Teich {data.PondLevel}, Kraft {Format.Short(data.Strength)}, {Format.Money(Formulas.Income(data, {}))}/s`)
 	test("Fortschritt ist weder zu schnell noch blockiert", function()
 		assert(#log >= 4, "Bot bleibt stecken")
 	end)

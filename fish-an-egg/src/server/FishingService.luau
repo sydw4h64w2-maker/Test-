@@ -12,6 +12,7 @@ local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Net = require(ReplicatedStorage.Shared.Net)
 local DataService = require(script.Parent.DataService)
 local Loot = require(script.Parent.Loot)
+local EconomyService = require(script.Parent.EconomyService)
 local PondService = require(script.Parent.PondService)
 local Remotes = require(script.Parent.Remotes)
 
@@ -62,9 +63,9 @@ local function deliver(profile: Profile)
 	pending[profile] = nil
 	local eggId = catch.Egg
 	if not eggId then
-		local unlocked = PondService.AddCatch(profile, catch.Strength)
+		EconomyService.AddStrength(profile, catch.Strength)
 		if not profile.Released then
-			Net.Events.FishCaught:FireClient(profile.Player, catch.Strength, catch.Rating, unlocked)
+			Net.Events.FishCaught:FireClient(profile.Player, catch.Rating)
 		end
 	else
 		local uid = FishingService.GiveEgg(profile, eggId)

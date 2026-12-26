@@ -1,15 +1,16 @@
 --!strict
--- Baut die Trainings-Teiche (Form aus PondShapes) und den Fang, der dort am Haken hängt.
+-- Baut die Trainings-Teiche (Becken aus PondShapes, Figur dahinter aus PondGuardians) und den Fang, der dort am Haken hängt.
 local Config = require(script.Parent.Parent.Config)
 local Creature = require(script.Parent.Creature)
 local K = require(script.Parent.PetParts)
+local PondGuardians = require(script.Parent.PondGuardians)
 local PondShapes = require(script.Parent.PondShapes)
 local Sculpt = require(script.Parent.Sculpt)
 
 local PondBuilder = {}
 PondBuilder.Shapes = PondShapes
 
-local COARSE_PIECES = 420
+local COARSE_PIECES = 520
 
 export type Info = { Y: number, Radius: number }
 local infos: { [number]: Info } = {}
@@ -24,6 +25,7 @@ function PondBuilder.Sculpt(level: number): Sculpt.Sculpt
 	local figure = Sculpt.new()
 	local pond: PondShapes.Pond = { Water = entry.Water, Y = 1, Radius = 8 }
 	PondShapes[entry.Id](figure, pond)
+	PondGuardians(entry.Id, figure)
 	infos[level] = { Y = pond.Y, Radius = pond.Radius }
 	return figure
 end
