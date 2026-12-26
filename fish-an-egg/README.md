@@ -42,7 +42,7 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
 - **Neues Pet:** Zeile in `Config/Pets.luau`, gleichnamige Funktion in `Builders/Pets/<Welt>.luau`, dann in einem Ei in
   `Config/Eggs.luau` eintragen. Jedes der 60 Pets hat eine eigene Bauform; ein Test prüft das.
 - **Chancen:** `OneIn = 5000` heisst „1 zu 5.000“; `Weight`-Einträge teilen sich den Rest.
-- **Neue Angel:** Eintrag in `Config/Rods.luau`; eigene Formen stehen in `Builders/RodBuilder.luau` unter `THEMES`.
+- **Neue Angel:** Eintrag in `Config/Rods.luau` und eine Funktion mit derselben Id in `Builders/RodShapes.luau`; die Aura steht in `Builders/RodBuilder.luau` unter `AURAS`.
 - **Feine Vorlagen** (Bäume, Wände, Efeu) verschmilzt `src/server/Bake.luau` beim Serverstart zu einzelnen Teilen.
   Steht im Output `[Map] Vorlage ... bleibt grob`, hat das nicht geklappt und die einfache Fassung wird gezeigt.
 - **Modelle aus Blender:** `blender/MapModels.fbx` enthält alle 126 Vorlagen mit gebrochenen Kanten und weichen Schatten.
@@ -55,10 +55,10 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
 - **Eier und Pets:** Formen in `Builders/EggBuilder.luau` und `Builders/Pets/<Welt>.luau`, gemeinsame Teile (Augen, Beine,
   Flügel) in `Builders/PetParts.luau`, Baukasten in `Builders/Sculpt.luau`. `src/server/CreatureBake.luau` verschmilzt jede Figur nach dem Start im Hintergrund zu wenigen
   Bauteilen. Bis eine Figur fertig ist, zeigt das Spiel eine gröbere Fassung.
-  - Optional mit Kantenfasen und weichen Schatten: `blender/EggModels.fbx` und `blender/PetModels1.fbx` bis `PetModels3.fbx`
+  - Optional mit Kantenfasen und weichen Schatten: `blender/EggModels.fbx` und `blender/PetModels1.fbx` bis `PetModels3.fbx` sowie `blender/RodModels.fbx`
     importieren und nach `ServerStorage` ziehen, Namen nicht ändern. `Turn` funktioniert wie bei der Map.
   - Neu erzeugen: `python blender/build_models.py blender/eggs.json blender/EggModels` und
-    `python blender/build_models.py blender/pets.json blender/PetModels1 1/3` (ebenso `2/3` und `3/3`).
+    `python blender/build_models.py blender/pets.json blender/PetModels1 1/3` (ebenso `2/3` und `3/3`), Angeln: `blender/rods.json blender/RodModels`.
 - **Neue Welt:** Eintrag in `Config/Zones.luau`, `Config/Eggs.luau`, sechs Pets in `Config/Pets.luau` und eine Datei in `Builders/Pets`, Verzierung im
   `EggBuilder` und ein Eintrag in `Scenery.Biomes` samt `Scenery.Landmarks`; `LakeLength` in `Config/Map.luau` anpassen.
 - **Ruckelt es auf dem Handy?** `Detail` in `Config/Map.luau` von `1` auf `0.5` stellen.

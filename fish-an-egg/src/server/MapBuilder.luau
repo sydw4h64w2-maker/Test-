@@ -506,6 +506,29 @@ local function dock(parent: Instance)
 	end
 end
 
+-- Ausgestellte Angeln im Shop: Id -> Standpunkt
+local displays: { [string]: Vector3 } = {}
+
+local function showRod(map: Instance, id: string)
+	local rod = RodBuilder.Build(id, 0.9)
+	rod.Name = "Display" .. id
+	rod:PivotTo(cf(displays[id]))
+	rod.Parent = map
+	CollectionService:AddTag(rod, "FishingRod")
+end
+
+-- Tauscht die grobe Angel gegen die feine, sobald ihre Vorlage fertig ist
+function MapBuilder.RefreshRod(templateId: string)
+	local map = Workspace:FindFirstChild("Map")
+	for id in displays do
+		local old = map and map:FindFirstChild("Display" .. id)
+		if old and RodBuilder.TemplateId(id) == templateId then
+			old:Destroy()
+			showRod(map :: Instance, id)
+		end
+	end
+end
+
 function MapBuilder.Build(): Folder
 	local random = Random.new(42)
 	local map = Instance.new("Folder")
@@ -533,10 +556,8 @@ function MapBuilder.Build(): Folder
 		local at = vec(-60, 0, -12.5 - index * 5)
 		box(map, vec(3, 1.4, 3), at + vec(0, 0.7, 0), rgb(245, 240, 230))
 		box(map, vec(3.4, 0.3, 3.4), at + vec(0, 1.5, 0), GOLD)
-		local rod = RodBuilder.Build(id, 0.9)
-		rod:PivotTo(cf(at + vec(0, 3.1, 0)))
-		rod.Parent = map
-		CollectionService:AddTag(rod, "FishingRod")
+		displays[id] = at + vec(0, 3.4, 0)
+		showRod(map, id)
 	end
 	-- Wolken
 	for index = 1, 14 do

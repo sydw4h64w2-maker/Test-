@@ -1,6 +1,6 @@
 --!strict
 -- Macht aus einer Sculpt-Figur ein bewegliches Modell. Drei Quellen, die beste gewinnt:
---   1. Blender-Modelle (ServerStorage.EggModels/PetModels) } fertige Vorlagen legt der Server
+--   1. Blender-Modelle (EggModels, PetModels, RodModels)  } fertige Vorlagen legt der Server
 --   2. auf dem Server verschmolzene Teile                  } in ReplicatedStorage.Creatures ab
 --   3. grobe Fassung aus den grössten Teilen, bis die Vorlage da ist
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

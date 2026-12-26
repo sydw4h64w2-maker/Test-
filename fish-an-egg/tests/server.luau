@@ -204,6 +204,34 @@ test("Figuren: jedes Pet hat eine eigene Bauform", function()
 	end
 end)
 
+test("Figuren: jede Angel hat eine eigene Bauform, Griff am Ursprung und eine Spitze", function()
+	local h = Harness.new({})
+	local RodBuilder, Creature = h.Require(h.Shared.Builders.RodBuilder), h.Require(h.Shared.Builders.Creature)
+	local seen, count = {}, 0
+	for _, rod in Config.Rods do
+		local shape = RodBuilder.Shapes[rod.Id]
+		assert(shape and not seen[shape], rod.Id .. ": keine eigene Bauform")
+		seen[shape] = true
+		assert(#Creature.Sections(RodBuilder.Sculpt(rod.Id)) <= 24, rod.Id .. ": zu viele Bauteile")
+		local model = RodBuilder.Build(rod.Id, 2)
+		local tip = model:FindFirstChild("Tip", true)
+		assert(tip and tip:IsA("Attachment"), rod.Id .. ": keine Spitze")
+		local at = tip.Parent.CFrame.Position
+		assert(at.Y > 14 and at.Y < 19 and at.Z < 0, `{rod.Id}: Spitze falsch bei {at}`)
+		local low, high = Creature.Extents(model)
+		assert(low.Y < -2 and high.Y - low.Y > 18, rod.Id .. ": Griff oder Rute fehlt")
+		local parts = 0
+		for _, part in model:GetDescendants() do
+			parts += if part:IsA("BasePart") then 1 else 0
+		end
+		assert(parts < 340, `{rod.Id}: {parts} Teile`)
+	end
+	for _ in RodBuilder.Shapes do
+		count += 1
+	end
+	equal(count, #Config.Rods)
+end)
+
 test("Figuren: grobe Fassung bleibt klein und skaliert mit", function()
 	local h = Harness.new({})
 	local builders = h.Shared.Builders
@@ -221,7 +249,7 @@ test("Figuren: grobe Fassung bleibt klein und skaliert mit", function()
 	near((highB - lowB).Y, (highA - lowA).Y * 2, 0.01)
 end)
 
-test("Figuren: Server verschmilzt alle Eier und Pets, Blender-Teile haben Vorrang", function()
+test("Figuren: Server verschmilzt alle Eier, Pets und Angeln, Blender-Teile haben Vorrang", function()
 	local store = roblox.Instance.new("Folder")
 	local shared = { }
 	local h = Harness.new({
@@ -260,10 +288,11 @@ test("Figuren: Server verschmilzt alle Eier und Pets, Blender-Teile haben Vorran
 	local ready = 0
 	h.Require(h.Tree("src/server", "Server").CreatureBake).Start(function() ready += 1 end)
 	local start = os.clock()
-	while ready < 80 and os.clock() - start < 40 do
+	while ready < 90 and os.clock() - start < 40 do
 		task.wait()
 	end
-	equal(ready, 80)
+	equal(ready, 90)
+	assert(models.RodWood, "Angeln fehlen")
 	local head = models.Fox:FindFirstChild("Head-solid")
 	assert(head:IsA("MeshPart") and head.Size.Y > 1, "Blender-Kopf fehlt")
 	assert(models.Fox:FindFirstChild("Body-solid"):IsA("UnionOperation"))

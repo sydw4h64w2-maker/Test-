@@ -43,6 +43,15 @@ local function attachRod(profile: Profile)
 	CollectionService:AddTag(model, "FishingRod")
 end
 
+-- Tauscht die grobe Angel gegen die feine, sobald ihre Vorlage fertig ist
+function CharacterService.RefreshRod(templateId: string)
+	for _, profile in DataService.All() do
+		if RodBuilder.TemplateId(profile.Data.EquippedRod) == templateId then
+			attachRod(profile)
+		end
+	end
+end
+
 local function teleport(profile: Profile, target: any): (boolean, any?)
 	local character = profile.Player.Character
 	if not character or not character.PrimaryPart then

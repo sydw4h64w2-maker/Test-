@@ -39,7 +39,7 @@ end
 local target = process.args[1] or "."
 fs.writeFile(target .. "/kits.json", serde.encode("json", kits))
 fs.writeFile(target .. "/scene.json", serde.encode("json", { parts = parts, placed = placed }))
--- Eier und Pets: ein Modell je Gelenk
+-- Eier, Pets und Angeln: ein Modell je Gelenk
 local builders = h.Shared.Builders
 local Config, Creature = h.Require(h.Shared.Config), h.Require(builders.Creature)
 local PetBuilder, EggBuilder = h.Require(builders.PetBuilder), h.Require(builders.EggBuilder)
@@ -61,4 +61,12 @@ local function creatures(file, list, sculpt)
 end
 creatures("eggs", Config.Eggs, EggBuilder.Sculpt)
 creatures("pets", Config.Pets, PetBuilder.Sculpt)
+local RodBuilder = h.Require(builders.RodBuilder)
+local rods = {}
+for _, rod in Config.Rods do
+	rods[RodBuilder.TemplateId(rod.Id)] = rod.Id
+end
+creatures("rods", rods, function(id)
+	return RodBuilder.Sculpt(rods[id])
+end)
 print(#parts, "Teile,", #placed, "Vorlagen gesetzt")

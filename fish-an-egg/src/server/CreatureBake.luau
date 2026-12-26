@@ -1,7 +1,7 @@
 --!strict
--- Legt für jedes Ei und Pet eine fertige, fein gebaute Vorlage in ReplicatedStorage.Creatures ab.
--- Läuft nach dem Serverstart im Hintergrund, die Eier und Pets der ersten Welten zuerst.
--- Quelle sind die Blender-Modelle (ServerStorage: EggModels, PetModels1 bis PetModels3) oder verschmolzene Teile.
+-- Legt für jedes Ei, Pet und jede Angel eine fertige, fein gebaute Vorlage in ReplicatedStorage.Creatures ab.
+-- Läuft nach dem Serverstart im Hintergrund, die der ersten Welten zuerst.
+-- Quelle sind die Blender-Modelle (ServerStorage: EggModels, PetModels1 bis PetModels3, RodModels) oder verschmolzene Teile.
 local GeometryService = game:GetService("GeometryService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -11,6 +11,8 @@ local Config = require(Shared.Config)
 local Creature = require(Shared.Builders.Creature)
 local EggBuilder = require(Shared.Builders.EggBuilder)
 local PetBuilder = require(Shared.Builders.PetBuilder)
+local RodBuilder = require(Shared.Builders.RodBuilder)
+local Sculpt = require(Shared.Builders.Sculpt)
 
 local CreatureBake = {}
 
@@ -21,7 +23,7 @@ local meshes: { [string]: { Part: MeshPart, Turn: CFrame } } = {}
 
 local function findBlenderModels()
 	for _, folder in ServerStorage:GetChildren() do
-		if folder.Name:match("^EggModels") or folder.Name:match("^PetModels") then
+		if folder.Name:match("^EggModels") or folder.Name:match("^PetModels") or folder.Name:match("^RodModels") then
 			local turn = CFrame.Angles(0, math.rad(folder:GetAttribute("Turn") :: number? or 0), 0)
 			for _, item in folder:GetDescendants() do
 				if item:IsA("MeshPart") then
@@ -79,15 +81,24 @@ function CreatureBake.Start(onReady: (id: string) -> ())
 	folder.Name = "Creatures"
 	folder.Parent = ReplicatedStorage
 
-	local queue: { { Id: string, Order: number, Egg: boolean } } = {}
+	local queue: { { Id: string, Order: number, Sculpt: () -> Sculpt.Sculpt } } = {}
 	for id, egg in Config.Eggs do
-		table.insert(queue, { Id = id, Order = egg.Order * 3 - 2, Egg = true })
+		table.insert(queue, { Id = id, Order = egg.Order * 3 - 2.5, Sculpt = function()
+			return EggBuilder.Sculpt(id)
+		end })
 	end
 	for id, pet in Config.Pets do
-		table.insert(queue, { Id = id, Order = pet.Order, Egg = false })
+		table.insert(queue, { Id = id, Order = pet.Order, Sculpt = function()
+			return PetBuilder.Sculpt(id)
+		end })
+	end
+	for index, rod in Config.Rods do
+		table.insert(queue, { Id = RodBuilder.TemplateId(rod.Id), Order = index * 3 - 2.2, Sculpt = function()
+			return RodBuilder.Sculpt(rod.Id)
+		end })
 	end
 	table.sort(queue, function(a, b)
-		return a.Order < b.Order or (a.Order == b.Order and a.Egg)
+		return a.Order < b.Order
 	end)
 
 	local position, failures = 0, 0
@@ -95,9 +106,10 @@ function CreatureBake.Start(onReady: (id: string) -> ())
 		task.spawn(function()
 			while position < #queue and failures < MAX_FAILURES do
 				position += 1
-				local id = queue[position].Id
+				local entry = queue[position]
+				local id = entry.Id
 				local ok, result = pcall(function(): Model
-					local figure = if queue[position].Egg then EggBuilder.Sculpt(id) else PetBuilder.Sculpt(id)
+					local figure = entry.Sculpt()
 					-- erst alle Teile verschmelzen, dann zusammensetzen
 					return Creature.Assemble(id, figure, function(section)
 						return { bakeSection(id, section) }
