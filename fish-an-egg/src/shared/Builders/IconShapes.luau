@@ -217,6 +217,25 @@ function Icons.Chest(v)
 	v:Put(0.3, 0.5, 0.2, 0, 1.6, -1.75, BARK)
 end
 
+-- Geheimnisvolle Kiste mit Fragezeichen
+function Icons.Mystery(v)
+	local violet = rgb(134, 66, 236)
+	v:Put(4.4, 4.4, 4.4, 0, 2.6, 0, violet)
+	for x = -1, 1, 2 do
+		for y = -1, 1, 2 do
+			v:Put(0.8, 0.8, 4.9, x * 2.1, 2.6 + y * 2.1, 0, GOLD)
+			v:Put(0.8, 4.9, 0.8, x * 2.1, 2.6, y * 2.1, GOLD)
+			v:Put(4.9, 0.8, 0.8, 0, 2.6 + x * 2.1, y * 2.1, GOLD)
+		end
+	end
+	for turn = 0, 1 do -- Fragezeichen vorn und an der Seite
+		local face = CFrame.new(0, 2.6, 0) * rot(0, turn * 90, 0)
+		for _, piece in { { 1.7, 0.5, 0, 1.2 }, { 0.5, 0.6, -0.75, 0.8 }, { 0.5, 1, 0.75, 0.6 }, { 1, 0.5, 0.25, 0.05 }, { 0.5, 0.5, 0, -0.4 }, { 0.55, 0.5, 0, -1.25 } } do
+			v:Box(vec(piece[1], piece[2], 0.2), face * CFrame.new(piece[3], piece[4], -2.25), WHITE)
+		end
+	end
+end
+
 function Icons.Check(v)
 	v:Put(1, 2.4, 1, 1.2, 1.3, 0, WHITE, false, 0, 0, -45)
 	v:Put(1, 4.6, 1, -0.8, 2.1, 0, WHITE, false, 0, 0, 40)

@@ -1,5 +1,5 @@
 --!strict
--- Angel in der Hand und Schnellreisen (Base / Shop / Sell / See).
+-- Angel in der Hand und Schnellreisen (Base / Rods / Sell / See).
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -63,7 +63,7 @@ local function teleport(profile: Profile, target: any): (boolean, any?)
 		destination = PenService.HomeCFrame(profile)
 	elseif target == "Lake" then
 		destination = CFrame.lookAt(Vector3.new(0, 4, -8), Vector3.new(0, 4, 10))
-	elseif target == "Shop" or target == "Sell" then
+	elseif target == "Rods" or target == "Sell" then
 		local stand = map.Stands[target]
 		destination = stand * CFrame.new(0, 4, 7.5) -- Blick (-Z) auf den Tresen
 	end

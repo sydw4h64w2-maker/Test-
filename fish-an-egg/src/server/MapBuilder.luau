@@ -9,7 +9,9 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local TextFont = require(ReplicatedStorage.Shared.TextFont)
+local Creature = require(ReplicatedStorage.Shared.Builders.Creature)
 local RodBuilder = require(ReplicatedStorage.Shared.Builders.RodBuilder)
+local RodStand = require(script.Parent.RodStand)
 local Scenery = require(script.Parent.Scenery)
 
 local Map = Config.Map
@@ -196,8 +198,10 @@ local function plaza(parent: Instance, decor: Instance)
 		box(decor, vec(size * 0.6, 0.9, size * 0.45), spot, rgb(234, 242, 255), GHOST)
 	end
 	for _, side in { -1, 1 } do
-		Scenery.Biomes.Snow.Trees[1](decor, cf(side * (Map.HubHalfWidth - 5), 0, -29), 0.62, random)
-		Scenery.Crystals({ rgb(120, 200, 255), rgb(170, 228, 255), rgb(90, 170, 250) }, 4)(decor, cf(side * 66, 0, -29.5), 0.6, random)
+		if side > 0 then -- links steht der Angelstand
+			Scenery.Biomes.Snow.Trees[1](decor, cf(side * (Map.HubHalfWidth - 5), 0, -29), 0.62, random)
+			Scenery.Crystals({ rgb(120, 200, 255), rgb(170, 228, 255), rgb(90, 170, 250) }, 4)(decor, cf(side * 66, 0, -29.5), 0.6, random)
+		end
 		-- Blumenkisten
 		box(decor, vec(6, 1.5, 2), vec(side * 38, 0.75, -4), rgb(134, 82, 44))
 		box(decor, vec(5.6, 0.5, 1.6), vec(side * 38, 1.5, -4), WHITE, GHOST)
@@ -506,13 +510,14 @@ local function dock(parent: Instance)
 	end
 end
 
--- Ausgestellte Angeln im Shop: Id -> Standpunkt
-local displays: { [string]: Vector3 } = {}
+-- Ausgestellte Angeln am Angelstand
+local displays: { [string]: RodStand.Display } = {}
 
 local function showRod(map: Instance, id: string)
-	local rod = RodBuilder.Build(id, 0.9)
+	local rod = RodBuilder.Build(id, displays[id].Scale)
 	rod.Name = "Display" .. id
-	rod:PivotTo(cf(displays[id]))
+	local low = Creature.Extents(rod)
+	rod:PivotTo(displays[id].At * cf(0, rod:GetPivot().Position.Y - low.Y, 0))
 	rod.Parent = map
 	CollectionService:AddTag(rod, "FishingRod")
 end
@@ -548,17 +553,12 @@ function MapBuilder.Build(): Folder
 	sea(ground)
 	dock(decor)
 	Scenery.Air(decor, vec(0, 22, -18), vec(130, 36, 44), { WHITE, rgb(210, 232, 255) }, 26, -0.35)
-	stand(map, "Shop", Map.Stands.Shop, rgb(240, 120, 40), "🎣 ANGEL-SHOP", "Shop")
-	stand(map, "Sell", Map.Stands.Sell, rgb(40, 180, 80), "💰 VERKAUF", "Sell")
-	stand(map, "Training", Map.Stands.Training, rgb(60, 130, 245), "💪 TRAINING", "Training")
-	-- Ausstellungsstücke gegenüber vom Training
-	for index, id in { "Glacier", "Aurora", "Supernova" } do
-		local at = vec(-60, 0, -12.5 - index * 5)
-		box(map, vec(3, 1.4, 3), at + vec(0, 0.7, 0), rgb(245, 240, 230))
-		box(map, vec(3.4, 0.3, 3.4), at + vec(0, 1.5, 0), GOLD)
-		displays[id] = at + vec(0, 3.4, 0)
+	displays = RodStand.Build(map, Map.Stands.Rods)
+	for id in displays do
 		showRod(map, id)
 	end
+	stand(map, "Sell", Map.Stands.Sell, rgb(40, 180, 80), "VERKAUF", "Sell")
+	stand(map, "Training", Map.Stands.Training, rgb(60, 130, 245), "TRAINING", "Training")
 	-- Wolken
 	for index = 1, 14 do
 		local side = if index % 2 == 0 then -1 else 1

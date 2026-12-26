@@ -14,7 +14,7 @@ local State = require(script.Parent.Parent.State)
 local Theme = require(script.Parent.Theme)
 local Thumb = require(script.Parent.Thumb)
 
--- Wide: grosser Shop ohne Rahmen mit Reitern. Fixed: Render teilt die Fläche selbst auf, sonst wird gescrollt
+-- Wide: grosser Shop ohne Rahmen mit eigener Kopfleiste. Fixed: Render teilt die Fläche selbst auf, sonst wird gescrollt
 type PanelInfo = { Title: string, Color: Color3, Keys: { string }, Render: (any) -> (), Wide: boolean?, Fixed: boolean? }
 
 local Panels = {}
@@ -284,151 +284,40 @@ local function ribbon(parent: Instance, text: string, color: Color3, position: U
 end
 
 local LEFT = Enum.TextXAlignment.Left
-local bannerPage = 1
-
--- Grosses Banner mit drei Seiten: nächste Angel und beide Pässe
-local function renderBanner(parent: Frame)
-	parent:ClearAllChildren()
-	local rgb = Color3.fromRGB
-	local target = #Config.Rods
-	for index, rod in Config.Rods do
-		if not State.Data.Rods[rod.Id] then
-			target = index
-			break
-		end
-	end
-	local rod, passes = Config.Rods[target], Config.Store.Passes
-	local pages = {
-		{ Badge = "NÄCHSTE ANGEL", Title = rod.Name .. "!", Text = `x{Format.Short(rod.Multiplier)} Kraft bei jedem Training`, Colors = { rgb(60, 130, 255), rgb(160, 60, 255), rgb(255, 60, 220) } },
-		{ Badge = "FÜR IMMER", Title = passes[1].Name .. "!", Text = passes[1].Text, Colors = { rgb(30, 220, 120), rgb(40, 235, 130), rgb(20, 190, 150) } },
-		{ Badge = "FÜR IMMER", Title = passes[2].Name .. "!", Text = passes[2].Text, Colors = { rgb(150, 60, 255), rgb(90, 40, 255), rgb(40, 60, 220) } },
-	}
-	local page = pages[bannerPage]
-	local banner = Theme.New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Theme.White, Parent = parent }, { Theme.Corner(20), Theme.Stroke(4), Theme.Sweep(page.Colors, 0) })
-	Theme.Dots(banner, 34, Theme.White, 0.55)
-	Theme.Rays(banner, 198, UDim2.new(1, -170, 0.5, 0), Theme.White, 0.84)
-	local function picture(kind: string, id: string, size: number, x: number, y: number, z: number)
-		Thumb.New(kind, id, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(size, size), Position = UDim2.new(1, x, 0.5, y), ZIndex = z, Parent = banner })
-	end
-	if bannerPage == 1 then
-		picture("Rod", rod.Id, 214, -170, -4, 3)
-	else
-		local icon = if bannerPage == 2 then "Money" else "Strength"
-		picture("Icon", icon, 120, -262, 26, 2)
-		picture("Icon", icon, 120, -78, 22, 2)
-		picture("Icon", icon, 214, -170, -8, 3)
-	end
-	Theme.Pill(page.Badge, Theme.Yellow, { Size = UDim2.fromOffset(150, 28), Position = UDim2.fromOffset(20, 14), Parent = banner })
-	Theme.Title({ Text = page.Title, Size = UDim2.fromOffset(330, 56), Position = UDim2.fromOffset(22, 46), TextXAlignment = LEFT, Outline = 5, ZIndex = 4, Parent = banner })
-	Theme.Text({ Text = page.Text, Size = UDim2.fromOffset(330, 24), Position = UDim2.fromOffset(22, 108), TextXAlignment = LEFT, ZIndex = 4, Parent = banner })
-	local size, position = UDim2.fromOffset(196, 54), UDim2.fromOffset(20, 140)
-	if bannerPage == 1 then
-		rodButton(banner, target, size, position)
-	else
-		robuxButton(banner, passes[bannerPage - 1], true, size, position)
-	end
-	-- Blättern
-	local pager = Theme.New("Frame", { Size = UDim2.fromOffset(142, 38), Position = UDim2.new(1, -154, 1, -48), BackgroundColor3 = Theme.Ink, BackgroundTransparency = 0.35, ZIndex = 5, Parent = banner }, { Theme.Corner(19) })
-	for index = 1, #pages do
-		local wide = index == bannerPage
-		Theme.New("Frame", { Size = UDim2.fromOffset(if wide then 20 else 9, 9), Position = UDim2.fromOffset(43 + index * 14 - (if wide then 6 else 0) + (if index > bannerPage then 5 else 0) - 8, 15), BackgroundColor3 = Theme.White, BackgroundTransparency = if wide then 0 else 0.5, ZIndex = 6, Parent = pager }, { Theme.Corner(5) })
-	end
-	for side, text in { "<", ">" } do
-		Theme.Button({ Text = text, Color = Theme.Blue, Radius = 16, TextInset = 0.06, Size = UDim2.fromOffset(32, 32), Position = UDim2.fromOffset(if side == 1 then 3 else 107, 3), ZIndex = 6, Parent = pager, OnClick = function()
-			bannerPage = (bannerPage - 1 + (if side == 1 then -1 else 1)) % #pages + 1
-			task.defer(queueRender)
-		end })
-	end
-end
 
 definitions.Shop = {
-	Title = "Shop", Color = Theme.Teal, Keys = { "Rods", "EquippedRod", "Strength", "TrainLevel", "Passes" }, Wide = true, Fixed = true,
+	Title = "Shop", Color = Theme.Teal, Keys = { "Passes" }, Wide = true, Fixed = true,
 	Render = function(parent)
-		local data = State.Data
-		renderBanner(Theme.New("Frame", { Size = UDim2.fromOffset(664, 208), BackgroundTransparency = 1, Parent = parent }))
-
-		-- rechts oben: zwei Angebote
-		for index, product in Config.Store.Products do
-			local frame = Theme.Box(if index == 1 then Theme.Yellow else Theme.Purple, { Size = UDim2.fromOffset(320, 97), Position = UDim2.fromOffset(680, (index - 1) * 111), Parent = parent }, 18, 4)
-			Theme.Dots(frame, 12, Theme.White, 0.65)
-			Theme.Rays(frame, 88, UDim2.fromOffset(52, 48), Theme.White, 0.8)
-			rewardThumb(product, { Size = UDim2.fromOffset(100, 100), Position = UDim2.fromOffset(2, -4), ZIndex = 2, Parent = frame })
-			Theme.Text({ Text = product.Name, Size = UDim2.new(1, -116, 0, 30), Position = UDim2.fromOffset(104, 6), TextXAlignment = LEFT, Outline = 3.5, Parent = frame })
-			Theme.Text({ Text = product.Text, Size = UDim2.new(1, -116, 0, 18), Position = UDim2.fromOffset(104, 37), TextXAlignment = LEFT, Outline = 2, Parent = frame })
-			robuxButton(frame, product, false, UDim2.fromOffset(124, 32), UDim2.fromOffset(104, 58))
-		end
-
-		-- unten: Angel-Kollektion links, Training rechts
-		local wide = Theme.New("Frame", { Size = UDim2.fromOffset(1000, 256), Position = UDim2.fromOffset(0, 224), BackgroundColor3 = Theme.White, Parent = parent }, {
-			Theme.Corner(20), Theme.Stroke(4), Theme.Sweep({ Color3.fromRGB(255, 226, 48), Color3.fromRGB(255, 214, 36), Color3.fromRGB(255, 122, 20) }, 0),
+		local rgb = Color3.fromRGB
+		-- oben: die eine besondere Angel
+		local special = Config.Store.ShopRod
+		local known = special.Rod ~= ""
+		local banner = Theme.New("Frame", { Size = UDim2.fromOffset(1000, 236), BackgroundColor3 = Theme.White, Parent = parent }, {
+			Theme.Corner(24), Theme.Stroke(5), Theme.Sweep({ rgb(70, 60, 255), rgb(170, 50, 255), rgb(255, 60, 200) }, 0),
 		})
-		Theme.Dots(wide, 40, Theme.White, 0.5)
-		local brown = Color3.fromRGB(110, 56, 18)
-		local equipped = Formulas.Rod(data.EquippedRod) :: any
-		local showcase = Theme.Box(brown, { Size = UDim2.fromOffset(216, 236), Position = UDim2.fromOffset(10, 10), Parent = wide }, 16, 3)
-		Theme.Rays(showcase, 196, UDim2.fromOffset(108, 100), Theme.Yellow, 0.86)
-		Thumb.New("Rod", equipped.Id, { Size = UDim2.fromOffset(196, 196), Position = UDim2.fromOffset(10, 4), ZIndex = 2, Parent = showcase })
-		Theme.Pill(equipped.Name, brown, { Size = UDim2.fromOffset(180, 32), Position = UDim2.fromOffset(18, 196), ZIndex = 3, Parent = showcase })
-		ribbon(wide, "DEINE ANGEL", Theme.Pink, UDim2.fromOffset(2, 8), 126)
-
-		Theme.Title({ Text = "Angeln", Size = UDim2.fromOffset(170, 48), Position = UDim2.fromOffset(246, 10), TextXAlignment = LEFT, Outline = 5, Parent = wide })
-		Theme.Pill(`x{Format.Short(Formulas.StrengthMultiplier(data, data.Passes))} TRAINING`, Theme.Purple, { Size = UDim2.fromOffset(168, 34), Position = UDim2.fromOffset(420, 18), Parent = wide })
-		Theme.Text({ Text = "Bessere Angeln machen jedes Training stärker", Size = UDim2.fromOffset(440, 21), Position = UDim2.fromOffset(246, 62), TextXAlignment = LEFT, Parent = wide })
-		local owned = 0
-		for index, rod in Config.Rods do
-			if data.Rods[rod.Id] then
-				owned = index
-			end
-		end
-		local first = math.clamp(owned, 1, #Config.Rods - 4)
-		for step = 0, 4 do
-			local rod = Config.Rods[first + step]
-			local slot = Theme.Button({ Color = rarityColor(rod.Rarity), Radius = 16, Size = UDim2.fromOffset(90, 150), Position = UDim2.fromOffset(244 + step * 99, 92), Parent = wide, OnClick = function()
-				openPanel("Angeln")
-			end })
-			Theme.New("Frame", { Size = UDim2.new(1, -12, 0, 84), Position = UDim2.fromOffset(6, 6), BackgroundColor3 = Theme.Dark(rarityColor(rod.Rarity)), BackgroundTransparency = 0.45, Parent = slot }, { Theme.Corner(12) })
-			Thumb.New("Rod", rod.Id, { Size = UDim2.fromOffset(88, 88), Position = UDim2.fromOffset(1, 4), ZIndex = 2, Parent = slot })
-			Theme.Text({ Text = rod.Name, Size = UDim2.new(1, -6, 0, 22), Position = UDim2.fromOffset(3, 94), ZIndex = 4, Parent = slot })
-			Theme.Text({ Text = "x" .. Format.Short(rod.Multiplier), Size = UDim2.new(1, -6, 0, 24), Position = UDim2.fromOffset(3, 118), TextColor3 = Theme.Yellow, ZIndex = 4, Parent = slot })
+		Theme.Dots(banner, 46, Theme.White, 0.5)
+		Theme.Rays(banner, 224, UDim2.fromOffset(796, 118), Theme.White, 0.82)
+		local kind, id = if known then "Rod" else "Icon", if known then special.Rod else "Mystery"
+		Thumb.New(kind, id, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(256, 256), Position = UDim2.fromOffset(796, 112), ZIndex = 3, Parent = banner })
+		Theme.Pill("NUR IM SHOP", Theme.Yellow, { Size = UDim2.fromOffset(150, 32), Position = UDim2.fromOffset(28, 20), Parent = banner })
+		Theme.Title({ Text = special.Name, Size = UDim2.fromOffset(520, 70), Position = UDim2.fromOffset(28, 56), TextXAlignment = LEFT, Outline = 6, ZIndex = 4, Parent = banner })
+		Theme.Text({ Text = special.Text, Size = UDim2.fromOffset(520, 28), Position = UDim2.fromOffset(30, 128), TextXAlignment = LEFT, Outline = 3, ZIndex = 4, Parent = banner })
+		robuxButton(banner, special, true, UDim2.fromOffset(220, 56), UDim2.fromOffset(28, 166))
+		if not known then
+			ribbon(banner, "BALD!", Theme.Red, UDim2.fromOffset(888, 22), 96)
 		end
 
-		local x = 748
-		local have = Theme.Box(brown, { Size = UDim2.fromOffset(240, 52), Position = UDim2.fromOffset(x, 12), Parent = wide }, 14, 3)
-		Theme.Text({ Text = Format.Short(data.Strength) .. " Kraft", Size = UDim2.fromOffset(134, 26), Position = UDim2.fromOffset(12, 13), TextXAlignment = LEFT, Parent = have })
-		button(have, "Mehr", Theme.Cyan, UDim2.fromOffset(80, 36), UDim2.fromOffset(152, 8), function()
-			openPanel("Training")
-		end)
-		for index, amount in { 1, 10, math.huge } do
-			local line = Theme.Box(Theme.White, { Size = UDim2.fromOffset(240, 54), Position = UDim2.fromOffset(x, 14 + index * 60), Parent = wide }, 14, 3)
-			local title = Theme.Text({ Size = UDim2.fromOffset(100, 22), Position = UDim2.fromOffset(12, 7), TextXAlignment = LEFT, TextColor3 = Theme.Ink, Outline = false, Parent = line })
-			local bonus = Theme.Text({ Size = UDim2.fromOffset(100, 17), Position = UDim2.fromOffset(12, 30), TextXAlignment = LEFT, TextColor3 = Color3.fromRGB(110, 60, 200), Outline = false, Parent = line })
-			trainButton(line, amount, UDim2.fromOffset(112, 40), UDim2.fromOffset(121, 7), function(done, gain)
-				title.Text = `{if amount == math.huge then "Max" else "Kraft"} x{done}`
-				bonus.Text = "+" .. Format.Short(gain)
-			end)
-		end
-
-		-- Banner blättert von selbst weiter
-		local ticks = 0
-		table.insert(live, function()
-			ticks += 1
-			if ticks == 14 then
-				bannerPage = bannerPage % 3 + 1
-				queueRender()
-			end
-		end)
-	end,
-}
-
-definitions.Angeln = {
-	Title = "Shop", Color = Theme.Blue, Keys = { "Rods", "EquippedRod" }, Wide = true,
-	Render = function(parent)
-		list(parent, 10)
-		local cards = grid(parent, 1, 180, 208)
-		for index, rod in Config.Rods do
-			local frame = card(cards, "Rod", rod.Id, rod.Name, rod.Rarity, index)
-			Theme.Text({ Text = "x" .. Format.Short(rod.Multiplier) .. " Training", Size = UDim2.new(1, -10, 0, 21), Position = UDim2.fromOffset(5, 125), TextColor3 = Theme.Yellow, Parent = frame })
-			rodButton(frame, index, UDim2.new(1, -20, 0, 42), UDim2.new(0, 10, 1, -52))
+		-- unten: vier Angebote
+		local offers = { { Config.Store.Passes[1], Theme.Mint, true }, { Config.Store.Passes[2], Theme.Orange, true }, { Config.Store.Products[1], Theme.Yellow, false }, { Config.Store.Products[2], Theme.Cyan, false } } :: { { any } }
+		for index, offer in offers do
+			local info, color = offer[1], offer[2]
+			local frame = Theme.Box(color, { Size = UDim2.fromOffset(238, 232), Position = UDim2.fromOffset((index - 1) * 254, 252), Parent = parent }, 24, 5)
+			Theme.Dots(frame, 12, Theme.White, 0.6)
+			Theme.Rays(frame, 124, UDim2.fromOffset(119, 66), Theme.White, 0.78)
+			rewardThumb(info, { Size = UDim2.fromOffset(148, 148), Position = UDim2.fromOffset(45, -10), ZIndex = 2, Parent = frame })
+			Theme.Title({ Text = info.Name, Size = UDim2.new(1, -20, 0, 36), Position = UDim2.fromOffset(10, 118), Outline = 4, ZIndex = 3, Parent = frame })
+			Theme.Text({ Text = info.Text, Size = UDim2.new(1, -20, 0, 20), Position = UDim2.fromOffset(10, 157), Outline = 2, ZIndex = 3, Parent = frame })
+			robuxButton(frame, info, offer[3], UDim2.new(1, -32, 0, 42), UDim2.new(0, 16, 1, -52))
 		end
 	end,
 }
@@ -436,7 +325,7 @@ definitions.Angeln = {
 ----------------------------------------------------------------- Training
 
 definitions.Training = {
-	Title = "Shop", Color = Theme.Orange, Wide = true, Keys = { "TrainLevel", "Strength", "EquippedRod", "Rebirths", "Passes" },
+	Title = "Training", Color = Theme.Orange, Keys = { "TrainLevel", "Strength", "EquippedRod", "Rebirths", "Passes" },
 	Render = function(parent)
 		list(parent, 14)
 		local data = State.Data
@@ -512,12 +401,12 @@ definitions.Gehege = {
 local picked: { [string]: string } = {} -- markierter Gegenstand je Fenster
 
 -- Rucksack: Fächer links, markierter Gegenstand gross rechts, Knöpfe darunter
-local function inventory(parent: Frame, kind: string, items: { any }, actions: { { any } }, emptyText: string, detail: (Frame, any) -> ())
+local function inventory(parent: Frame, kind: string, items: { any }, actions: { { any } }, emptyText: string, detail: (Frame, any) -> (), cell: Vector2?, decorate: ((GuiObject, any) -> ())?)
 	for index, action in actions do
 		local width = 720 / #actions
 		button(parent, action[1], action[2], UDim2.fromOffset(width - 12, 54), UDim2.new(0, 6 + (index - 1) * width, 1, -58), action[3])
 	end
-	local cells = grid(scroller(parent, UDim2.new(0, 470, 1, -70), UDim2.new()), 1, 78, 78)
+	local cells = grid(scroller(parent, UDim2.new(0, 470, 1, -70), UDim2.new()), 1, if cell then cell.X else 78, if cell then cell.Y else 78)
 	local side = Theme.Box(Color3.fromRGB(92, 74, 168), { Size = UDim2.new(0, 242, 1, -72), Position = UDim2.fromOffset(478, 2), Parent = parent }, 20, 3)
 	Theme.Dots(side, 16, Theme.White, 0.85)
 	local content = Theme.New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 2, Parent = side })
@@ -542,22 +431,25 @@ local function inventory(parent: Frame, kind: string, items: { any }, actions: {
 		if index > MAX_CARDS then
 			break
 		end
-		local info: any = (Config :: any)[kind .. "s"][entry.Item.Id]
+		local info: any = if kind == "Rod" then Formulas.Rod(entry.Item.Id) else (Config :: any)[kind .. "s"][entry.Item.Id]
 		local used = entry.Item.Slot or entry.Item.Nest
-		local cell = Theme.Button({ Color = rarityColor(info.Rarity), Radius = 16, LayoutOrder = index, Parent = cells, OnClick = function()
+		local box = Theme.Button({ Color = rarityColor(info.Rarity), Radius = 16, LayoutOrder = index, Parent = cells, OnClick = function()
 			show(entry)
 		end })
-		strokes[entry.Uid] = cell:FindFirstChildOfClass("UIStroke") :: UIStroke
-		Thumb.New(kind, entry.Item.Id, { Size = UDim2.new(1, -6, 1, -6), Position = UDim2.fromOffset(3, 2), ZIndex = 2, Parent = cell })
+		strokes[entry.Uid] = box:FindFirstChildOfClass("UIStroke") :: UIStroke
+		Thumb.New(kind, entry.Item.Id, { Size = if cell then UDim2.fromOffset(cell.X - 6, cell.X - 6) else UDim2.new(1, -6, 1, -6), Position = UDim2.fromOffset(3, 2), ZIndex = 2, Parent = box })
+		if decorate then
+			decorate(box, info)
+		end
 		if used then -- grüner Haken: steht im Gehege
-			local mark = Theme.Box(Theme.Green, { Size = UDim2.fromOffset(26, 26), Position = UDim2.new(1, -20, 0, -6), ZIndex = 5, Parent = cell }, 13, 2.5)
+			local mark = Theme.Box(Theme.Green, { Size = UDim2.fromOffset(26, 26), Position = UDim2.new(1, -20, 0, -6), ZIndex = 5, Parent = box }, 13, 2.5)
 			Thumb.New("Icon", "Check", { Size = UDim2.fromScale(1, 1), ZIndex = 6, Parent = mark })
 		end
 		if entry.Uid == picked[kind] or (not selected and not used) then
 			selected = entry
 		end
 	end
-	for index = #items + 1, 20 do -- leere Fächer
+	for index = #items + 1, if cell then 0 else 20 do -- leere Fächer
 		Theme.New("Frame", { LayoutOrder = index, BackgroundColor3 = Color3.new(), BackgroundTransparency = 0.65, Parent = cells }, { Theme.Corner(16) })
 	end
 	selected = selected or items[1]
@@ -673,6 +565,39 @@ definitions.Pets = {
 				end
 			end)
 		end)
+	end,
+}
+
+----------------------------------------------------------------- Angelstand
+
+definitions.Angeln = {
+	Title = "Angelstand", Color = Theme.Cyan, Keys = { "Rods", "EquippedRod" }, Fixed = true,
+	Render = function(parent)
+		local data = State.Data
+		local items, owned = {}, 0
+		for _, rod in Config.Rods do
+			local has = data.Rods[rod.Id] ~= nil
+			owned += if has then 1 else 0
+			table.insert(items, { Uid = rod.Id, Item = { Id = rod.Id, Slot = if has then 1 else nil } })
+		end
+		pill((Formulas.Rod(data.EquippedRod) :: any).Name)
+		inventory(parent, "Rod", items, {}, "", function(side, entry)
+			local index = 1
+			for step, rod in Config.Rods do
+				index = if rod.Id == entry.Uid then step else index
+			end
+			local rod = Config.Rods[index]
+			portrait(side, "Rod", rod.Id, rod, 150)
+			local line = Theme.New("Frame", { Size = UDim2.new(1, -28, 0, 44), Position = UDim2.fromOffset(14, 246), BackgroundColor3 = Theme.Ink, BackgroundTransparency = 0.45, Parent = side }, { Theme.Corner(12) })
+			Thumb.New("Icon", "Strength", { Size = UDim2.fromOffset(46, 46), Position = UDim2.fromOffset(6, -2), Parent = line })
+			Theme.Text({ Text = `x{Format.Short(rod.Multiplier)} Kraft`, Size = UDim2.new(1, -66, 0, 26), Position = UDim2.fromOffset(56, 9), TextColor3 = Theme.Yellow, TextXAlignment = LEFT, Parent = line })
+			rodButton(side, index, UDim2.new(1, -28, 0, 50), UDim2.new(0, 14, 1, -62))
+			Panels.RefreshPrices()
+		end, Vector2.new(78, 168), function(box, rod)
+			Theme.Text({ Text = rod.Name, Size = UDim2.new(1, -6, 0, 32), Position = UDim2.fromOffset(3, 82), ZIndex = 4, Parent = box })
+			Theme.Text({ Text = "x" .. Format.Short(rod.Multiplier), Size = UDim2.new(1, -6, 0, 26), Position = UDim2.fromOffset(3, 124), TextColor3 = Theme.Yellow, Outline = 3, ZIndex = 4, Parent = box })
+		end)
+		progressBar(parent, UDim2.new(1, -12, 0, 44), UDim2.new(0, 6, 1, -50), owned / #Config.Rods, `{owned} / {#Config.Rods} Angeln gesammelt`)
 	end,
 }
 
@@ -895,41 +820,6 @@ definitions.Daily = {
 	end,
 }
 
------------------------------------------------------------------ Robux-Store
-
-definitions.Store = {
-	Title = "Shop", Color = Theme.Yellow, Wide = true, Keys = { "Passes" },
-	Render = function(parent)
-		list(parent, 12)
-		local cards = grid(parent, 1, 470, 160)
-		local player = Players.LocalPlayer
-		local function item(info: any, order: number, color: Color3, owned: boolean, prompt: () -> ())
-			local frame = Theme.Box(color, { LayoutOrder = order, Parent = cards }, 22)
-			Theme.Dots(frame, 14, Theme.White, 0.72)
-			Theme.Rays(frame, 144, UDim2.fromOffset(84, 80), Theme.White, 0.84)
-			rewardThumb(info, { Size = UDim2.fromOffset(144, 144), Position = UDim2.fromOffset(12, 4), Parent = frame })
-			Theme.Text({ Text = info.Name, Size = UDim2.new(1, -184, 0, 44), Position = UDim2.fromOffset(168, 12), Outline = 4, Parent = frame })
-			Theme.Text({ Text = info.Text, Size = UDim2.new(1, -184, 0, 24), Position = UDim2.fromOffset(168, 60), Outline = 2, Parent = frame })
-			local ready = info.Id ~= 0 and not owned
-			button(frame, if owned then "Gekauft" elseif info.Id == 0 then "Bald verfügbar" else "Kaufen", if ready then Theme.Green else Theme.Gray, UDim2.new(1, -200, 0, 50), UDim2.fromOffset(176, 94), function()
-				if ready then
-					prompt()
-				end
-			end)
-		end
-		for index, pass in Config.Store.Passes do
-			item(pass, index, Theme.Purple, State.Data.Passes[pass.Key] == true, function()
-				MarketplaceService:PromptGamePassPurchase(player, pass.Id)
-			end)
-		end
-		for index, product in Config.Store.Products do
-			item(product, 10 + index, Theme.Orange, false, function()
-				MarketplaceService:PromptProductPurchase(player, product.Id)
-			end)
-		end
-	end,
-}
-
 ----------------------------------------------------------------- Fenster
 
 function Panels.IsOpen(): boolean
@@ -949,41 +839,14 @@ local function closeButton(position: UDim2)
 	Theme.Button({ Text = "X", Color = Theme.Red, Radius = 16, Size = UDim2.fromOffset(58, 58), Position = position, TextInset = 0.16, Rotation = 4, ZIndex = 8, OnClick = Panels.Close, Parent = window })
 end
 
--- Shop: kein Rahmen, dafür Reiter und Geld in einer Leiste
-local function buildShop(name: string)
+-- Shop: kein Rahmen, nur Titel und Geld über den Angeboten
+local function buildShop()
 	Theme.Title({ Text = "Shop", Size = UDim2.fromOffset(150, 54), Position = UDim2.fromOffset(2, 0), TextXAlignment = LEFT, Outline = 5, Parent = window })
-	local bar = Theme.Box(Theme.Deep, { Size = UDim2.fromOffset(552, 54), Position = UDim2.fromOffset(158, 2), Parent = window }, 27, 4)
-	for index, entry in { { "Shop", "Deals", "Daily" }, { "Angeln", "Angeln", "Shop" }, { "Training", "Kraft", "Strength" }, { "Store", "Extras", "Store" } } do
-		local active = entry[1] == name
-		local item = Theme.Button({
-			Text = entry[2], Color = if active then Theme.Green else Theme.Deep, Radius = 22, Size = UDim2.fromOffset(130, 44), Position = UDim2.fromOffset(6 + (index - 1) * 136, 5), ZIndex = 2, Parent = bar,
-			OnClick = function()
-				if not active then
-					Panels.Open(entry[1])
-				end
-			end,
-		})
-		if not active then
-			(item:FindFirstChildOfClass("UIStroke") :: UIStroke).Enabled = false
-			item.BackgroundTransparency = 1;
-			(item:FindFirstChild("Gloss") :: Frame):Destroy()
-		end
-		local label = item:FindFirstChild("Label") :: TextLabel
-		label.Size = UDim2.fromOffset(80, 24)
-		label.Position = UDim2.fromOffset(44, 10)
-		label.TextXAlignment = LEFT
-		Thumb.New("Icon", entry[3], { Size = UDim2.fromOffset(42, 42), Position = UDim2.fromOffset(3, 0), ZIndex = 3, Parent = item })
-	end
 	local purse = Theme.Box(Theme.Deep, { Size = UDim2.fromOffset(200, 54), Position = UDim2.fromOffset(724, 2), Parent = window }, 27, 4)
 	Thumb.New("Icon", "Money", { Size = UDim2.fromOffset(60, 60), Position = UDim2.fromOffset(2, -4), ZIndex = 2, Parent = purse })
-	wallet = Theme.Text({ Text = Format.Money(State.Data.Money), Size = UDim2.fromOffset(88, 28), Position = UDim2.fromOffset(62, 13), TextXAlignment = LEFT, ZIndex = 2, Parent = purse })
-	Theme.Button({ Text = "+", Color = Theme.Green, Radius = 20, TextInset = 0, Size = UDim2.fromOffset(40, 40), Position = UDim2.new(1, -47, 0, 7), ZIndex = 2, Parent = purse, OnClick = function()
-		if current ~= "Store" then
-			Panels.Open("Store")
-		end
-	end })
+	wallet = Theme.Text({ Text = Format.Money(State.Data.Money), Size = UDim2.fromOffset(124, 28), Position = UDim2.fromOffset(62, 13), TextXAlignment = LEFT, ZIndex = 2, Parent = purse })
 	closeButton(UDim2.fromOffset(940, 0))
-	stage = Theme.New("Frame", { Position = UDim2.fromOffset(0, 76), Size = UDim2.fromOffset(1000, 480), BackgroundTransparency = 1, Parent = window })
+	stage = Theme.New("Frame", { Position = UDim2.fromOffset(0, 76), Size = UDim2.fromOffset(1000, 486), BackgroundTransparency = 1, Parent = window })
 end
 
 -- Alle anderen Fenster: leuchtender Rahmen, dunkle Innenfläche
@@ -1003,7 +866,8 @@ local function buildWindow(info: PanelInfo)
 	stage = Theme.New("Frame", { Position = UDim2.fromOffset(30, 92), Size = UDim2.new(1, -60, 1, -122), BackgroundTransparency = 1, ZIndex = 3, Parent = window })
 end
 
-function Panels.Open(name: string)
+-- item: gleich markierte Angel, wenn man an ihrem Podest steht
+function Panels.Open(name: string, item: string?)
 	local info = definitions[name]
 	if not info then
 		return
@@ -1012,26 +876,26 @@ function Panels.Open(name: string)
 		Panels.Close()
 		return
 	end
-	local switching = current ~= nil and info.Wide and definitions[current :: string].Wide
+	if item then
+		picked.Rod = item
+	end
 	current = name
 	header, wallet, scroll = nil, nil, nil
 	window:Destroy()
 	window = Theme.New("Frame", {
 		Name = "Window", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-		Size = if info.Wide then UDim2.fromOffset(1000, 556) else UDim2.fromOffset(780, 560), BackgroundTransparency = 1, Active = true, Parent = holder,
+		Size = if info.Wide then UDim2.fromOffset(1000, 562) else UDim2.fromOffset(780, 560), BackgroundTransparency = 1, Active = true, Parent = holder,
 	})
 	if info.Wide then
-		buildShop(name)
+		buildShop()
 	else
 		buildWindow(info)
 	end
 	dim.Visible = true
 	Hud.Cover(true)
 	render()
-	if not switching then
-		local scale = Theme.New("UIScale", { Scale = 0.7, Parent = window })
-		Theme.Tween(scale, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
-	end
+	local scale = Theme.New("UIScale", { Scale = 0.7, Parent = window })
+	Theme.Tween(scale, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
 end
 
 openPanel = Panels.Open

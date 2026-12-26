@@ -161,7 +161,7 @@ local Panels = h.Require(client.UI.Panels)
 task.wait(0.1)
 h.Require(client.UI.Hud).SetAction("ANGELN!")
 snapshot("Hud")
-for _, name in { "Shop", "Angeln", "Training", "Gehege", "Eier", "Pets", "Sell", "Index", "Rebirth", "Rewards", "Daily", "Store" } do
+for _, name in { "Shop", "Angeln", "Training", "Gehege", "Eier", "Pets", "Sell", "Index", "Rebirth", "Rewards", "Daily" } do
 	test("Fenster " .. name, function()
 		Panels.Open(name)
 		assert(Panels.IsOpen())
@@ -269,6 +269,26 @@ test("HUD: oben leer, links das Menü, rechts Pets und Eier", function()
 		end
 	end
 	assert(best, "Best Pets tut nichts")
+	Panels.Close()
+end)
+test("Angeln gibt es am Stand, nicht im Shop", function()
+	local function has(text)
+		for _, item in gui.Panels:GetDescendants() do
+			if item:IsA("TextLabel") and item.Text == text then return true end
+		end
+		return false
+	end
+	Panels.Open("Shop")
+	for _, rod in Config.Rods do
+		assert(not has(rod.Name), rod.Name .. " steht im Shop")
+	end
+	assert(has(Config.Store.ShopRod.Name), "besondere Angel fehlt")
+	Panels.Close()
+	Panels.Open("Angeln", "Magma")
+	for _, rod in Config.Rods do
+		assert(has(rod.Name), rod.Name .. " fehlt am Stand")
+	end
+	assert(has("x80 Kraft"), "Angel vom Podest nicht markiert")
 	Panels.Close()
 end)
 test("Power-Bar und Wurf-Anzeige", function()

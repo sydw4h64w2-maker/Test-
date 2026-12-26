@@ -17,7 +17,7 @@ local Map = {
 	Shore = { HalfWidth = 44, ZMin = -14, ZMax = 3, YMin = -2, YMax = 20 },
 	Stands = {
 		-- Tresen zeigt nach +Z des CFrame
-		Shop = CFrame.new(-57, 0, -6) * CFrame.Angles(0, math.pi, 0),
+		Rods = CFrame.new(-71, 0, -16.6) * CFrame.Angles(0, math.pi / 2, 0),
 		Sell = CFrame.new(57, 0, -6) * CFrame.Angles(0, math.pi, 0),
 		Training = CFrame.new(60, 0, -23) * CFrame.Angles(0, -math.pi / 2, 0),
 	},

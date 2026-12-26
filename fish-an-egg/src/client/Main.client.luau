@@ -52,6 +52,6 @@ end)
 ProximityPromptService.PromptTriggered:Connect(function(prompt)
 	local panel = prompt:GetAttribute("Panel")
 	if type(panel) == "string" and not Panels.IsOpen() then
-		Panels.Open(panel)
+		Panels.Open(panel, prompt:GetAttribute("Item") :: any)
 	end
 end)

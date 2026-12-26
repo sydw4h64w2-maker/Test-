@@ -183,7 +183,7 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 		openPanel("Training")
 	end)
 	local money, income = statRow(stats, "Money", Theme.Money, 2, function()
-		openPanel("Store")
+		openPanel("Shop")
 	end)
 
 	-- eigene Ebene über den Fenstern, damit Meldungen immer sichtbar sind
