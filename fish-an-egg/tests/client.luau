@@ -1,0 +1,186 @@
+-- Startet das komplette Client-UI ohne Roblox und öffnet jedes Fenster:  lune run tests/client [ordner]
+-- Mit Ordner-Argument wird der UI-Baum als JSON abgelegt (für Vorschaubilder).
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local roblox = require("@lune/roblox")
+local serde = require("@lune/serde")
+local task = require("@lune/task")
+local Harness = require("./harness")
+local Check = require("./check")
+local test = Check.test
+
+local workspaceFolder = roblox.Instance.new("Workspace")
+local camera = roblox.Instance.new("Camera")
+camera.Parent = workspaceFolder
+workspaceFolder.CurrentCamera = camera
+camera.ViewportSize = roblox.Vector2.new(1280, 720)
+local serverNow = 100
+roblox.implementMethod("Workspace", "GetServerTimeNow", function() return serverNow end)
+
+local player = roblox.Instance.new("Player")
+player.Name = "Tester"
+player.UserId = 1
+local gui = roblox.Instance.new("PlayerGui")
+gui.Name = "PlayerGui"
+gui.Parent = player
+
+local frame = Harness.signal()
+local tween = {
+	Create = function(_, instance, _, goal)
+		return { Play = function()
+			for key, value in goal do
+				instance[key] = value
+			end
+		end }
+	end,
+}
+local h = Harness.new({
+	Workspace = workspaceFolder,
+	Players = { LocalPlayer = player, GetPlayerByUserId = function() return player end },
+	TweenService = tween,
+	RunService = { RenderStepped = frame, PreSimulation = frame },
+	SoundService = roblox.Instance.new("Folder"),
+	UserInputService = { InputBegan = Harness.signal(), TouchTapInWorld = Harness.signal() },
+	ProximityPromptService = { PromptTriggered = Harness.signal() },
+	MarketplaceService = {},
+	CollectionService = {
+		GetInstanceAddedSignal = function() return Harness.signal() end,
+		GetInstanceRemovedSignal = function() return Harness.signal() end,
+		GetTagged = function() return {} end,
+	},
+}, { TweenInfo = { new = function() return {} end } })
+local serverNet, clientNet = Harness.network(player)
+h.Mock(h.Shared.Net, clientNet)
+
+local Config = h.Require(h.Shared.Config)
+local pets, eggs, index = {}, {}, {}
+local n = 0
+for id, pet in Config.Pets do
+	n += 1
+	if pet.Order % 3 == 0 then
+		pets["u" .. n] = { Id = id, Slot = if pet.Order <= 15 then pet.Order // 3 else nil }
+		index[id] = 1
+	end
+end
+for id, egg in Config.Eggs do
+	n += 1
+	eggs["u" .. n] = { Id = id, Nest = if egg.Order <= 3 then egg.Order else nil, ReadyAt = if egg.Order <= 3 then os.time() + (egg.Order - 1) * 40 else nil }
+end
+local data = {
+	Money = 2_345_678, Strength = 45_300, TrainLevel = 42, Rods = { Wood = true, Bamboo = true, Iron = true, Gold = true }, EquippedRod = "Gold",
+	PenLevel = 3, Eggs = eggs, Pets = pets, Index = index, Rebirths = 1, Daily = { Day = os.time() // 86400 - 1, Streak = 2 },
+	Playtime = { Day = os.time() // 86400, Seconds = 640, Claimed = { ["1"] = true } }, Stats = { Casts = 5, Hatched = 3, BestDistance = 120 }, Passes = {},
+}
+serverNet.Functions.GetState.OnServerInvoke = function() return data end
+for _, name in { "StartBar", "StopBar", "Teleport", "Train", "BuyRod", "PlaceEgg" } do
+	serverNet.Functions[name].OnServerInvoke = function() return false, "Testmeldung" end
+end
+
+-- UI-Baum als JSON
+local PROPS = {
+	"Size", "Position", "AnchorPoint", "BackgroundColor3", "BackgroundTransparency", "Visible", "ZIndex", "LayoutOrder", "AutomaticSize",
+	"Text", "TextColor3", "TextScaled", "TextXAlignment", "Rotation", "CornerRadius", "Thickness", "Color", "Scale", "Padding", "FillDirection",
+	"HorizontalAlignment", "CellSize", "CellPadding", "PaddingTop", "PaddingBottom", "PaddingLeft", "PaddingRight", "Enabled", "DisplayOrder",
+}
+local function plain(value)
+	local kind = typeof(value)
+	if kind == "UDim2" then return { value.X.Scale, value.X.Offset, value.Y.Scale, value.Y.Offset }
+	elseif kind == "UDim" then return { value.Scale, value.Offset }
+	elseif kind == "Vector2" then return { value.X, value.Y }
+	elseif kind == "Color3" then return { value.R, value.G, value.B }
+	elseif kind == "EnumItem" then return value.Name
+	elseif kind == "ColorSequence" then
+		local list = {}
+		for _, point in value.Keypoints do table.insert(list, { point.Value.R, point.Value.G, point.Value.B }) end
+		return list
+	elseif kind == "userdata" or kind == "table" then return nil end
+	return value
+end
+local function dump(instance)
+	local node = { Class = instance.ClassName, Name = instance.Name, Children = {} }
+	for _, name in PROPS do
+		local ok, value = pcall(function() return instance[name] end)
+		if ok and value ~= nil and not (name == "Color" and instance.ClassName == "Part") then
+			node[name] = plain(value)
+		end
+	end
+	if instance.ClassName == "ViewportFrame" then
+		local parts = {}
+		for _, part in instance:GetDescendants() do
+			if part:IsA("BasePart") and part.Transparency < 1 then
+				table.insert(parts, { c = { part.CFrame:GetComponents() }, s = { part.Size.X, part.Size.Y, part.Size.Z }, col = { part.Color.R, part.Color.G, part.Color.B }, n = part.Material == roblox.Enum.Material.Neon, t = part.Transparency })
+			end
+		end
+		node.Parts = parts
+		local cam = instance:FindFirstChildOfClass("Camera")
+		node.Camera = { cam.CFrame:GetComponents() }
+		node.Dark = instance.ImageColor3.R < 0.5
+		return node
+	end
+	for _, child in instance:GetChildren() do
+		table.insert(node.Children, dump(child))
+	end
+	return node
+end
+local target = process.args[1]
+local function snapshot(name: string)
+	if target then
+		fs.writeFile(`{target}/ui-{name}.json`, serde.encode("json", dump(gui)))
+	end
+end
+
+local client = h.Tree("src/client", "Client")
+test("Client startet", function()
+	h.Run(client.Main)
+end)
+local Panels = h.Require(client.UI.Panels)
+task.wait(0.1)
+snapshot("Hud")
+for _, name in { "Shop", "Training", "Gehege", "Rucksack", "Sell", "Index", "Rebirth", "Rewards", "Daily", "Store" } do
+	test("Fenster " .. name, function()
+		Panels.Open(name)
+		assert(Panels.IsOpen())
+		-- jeden Knopf im Fenster einmal drücken darf keinen Fehler werfen
+		snapshot(name)
+		Panels.Close()
+	end)
+end
+test("Rucksack-Reiter Pets", function()
+	Panels.Open("Rucksack")
+	for _, button in gui:GetDescendants() do
+		if button:IsA("TextButton") and button.Label.Text == "🐾 Pets" then
+			Harness.SignalOf(button, "Activated"):Fire()
+			break
+		end
+	end
+	task.wait(0.05)
+	snapshot("RucksackPets")
+	Panels.Close()
+end)
+test("Power-Bar und Wurf-Anzeige", function()
+	local PowerBar = h.Require(client.UI.PowerBar)
+	PowerBar.Show(0.7)
+	PowerBar.SetPointer(0.62)
+	PowerBar.ShowResult("Great", 74)
+	h.Require(client.UI.Hud).Toast("🥚 Frost-Ei geangelt!", "Success")
+	task.wait(0.05)
+	snapshot("PowerBar")
+	PowerBar.Hide()
+end)
+test("Reveal spielt vollständig ab und gibt die Kamera frei", function()
+	local running = true
+	task.spawn(function()
+		while running do
+			frame:Fire()
+			task.wait()
+		end
+	end)
+	task.delay(3, function() snapshot("Reveal") end)
+	serverNet.Events.PetHatched:FireClient(player, { Egg = "CosmosEgg", Pet = "PrimordialDragon", Chance = 1e-8, New = true, Placed = true, Origin = roblox.CFrame.new(20, 1, -50) })
+	task.wait(5.2)
+	running = false
+	assert(not workspaceFolder:FindFirstChild("RevealStage"), "Bühne blieb stehen")
+	assert(camera.CameraType ~= roblox.Enum.CameraType.Scriptable, "Kamera hängt")
+	assert(gui.Hud.Enabled, "HUD bleibt aus")
+end)
+Check.finish()

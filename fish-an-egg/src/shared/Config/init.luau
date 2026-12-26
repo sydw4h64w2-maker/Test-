@@ -1,0 +1,15 @@
+--!strict
+-- Sammelpunkt: require(ReplicatedStorage.Shared.Config).Pets usw.
+return {
+	Game = require(script.Game),
+	Rarities = require(script.Rarities),
+	Zones = require(script.Zones),
+	Eggs = require(script.Eggs),
+	Pets = require(script.Pets),
+	Rods = require(script.Rods),
+	Pen = require(script.Pen),
+	Rewards = require(script.Rewards),
+	Store = require(script.Store),
+	Sounds = require(script.Sounds),
+	Map = require(script.Map),
+}

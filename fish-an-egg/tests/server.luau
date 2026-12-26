@@ -1,0 +1,271 @@
+-- Kompletter Server-Ablauf mit nachgebautem DataStore:  lune run tests/server
+local process = require("@lune/process")
+local roblox = require("@lune/roblox")
+local serde = require("@lune/serde")
+local task = require("@lune/task")
+local Harness = require("./harness")
+local Check = require("./check")
+local test, equal, near = Check.test, Check.equal, Check.near
+
+local h = Harness.new({ RunService = {} })
+local Config = h.Require(h.Shared.Config)
+local Formulas = h.Require(h.Shared.Formulas)
+
+------------------------------------------------------------------- Server aufbauen
+
+local clock = 1_700_000_000 -- simulierte Zeit
+local fakeOs = setmetatable({ time = function() return clock end }, { __index = os })
+
+local database = {} -- überlebt Server-Neustarts
+local dataStoreFails = false
+local dataStore = {
+	GetAsync = function(_, key) return database[key] end,
+	UpdateAsync = function(_, key, transform)
+		if dataStoreFails then
+			error("DataStore offline")
+		end
+		-- wie im echten DataStore: nur JSON-fähige Daten überleben
+		local old = database[key] and serde.decode("json", database[key])
+		local result = transform(old)
+		if result ~= nil then
+			database[key] = serde.encode("json", result)
+		end
+		return result
+	end,
+}
+
+local function newPlayer(id: number)
+	local player = roblox.Instance.new("Player")
+	player.Name = "Tester" .. id
+	player.DisplayName = player.Name
+	player.UserId = id
+	local root = roblox.Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	local character = roblox.Instance.new("Model")
+	root.Parent = character
+	character.PrimaryPart = root
+	player.Character = character
+	player.Parent = roblox.Instance.new("Folder")
+	return player, character, root
+end
+
+local kicked = {}
+roblox.implementMethod("Player", "GetNetworkPing", function() return 0.05 end)
+roblox.implementMethod("Player", "Kick", function(player, reason) kicked[player.Name] = reason end)
+
+local serverNow = 1000
+roblox.implementMethod("Folder", "GetServerTimeNow", function() return serverNow end)
+
+-- Startet einen kompletten Server mit eigenem Workspace; `database` ist gemeinsam
+local function boot(player)
+	local added, removing = Harness.signal(), Harness.signal()
+	local h = Harness.new({
+		Workspace = roblox.Instance.new("Folder"),
+		DataStoreService = { GetDataStore = function() return dataStore end },
+		HttpService = { GenerateGUID = function() return "guid" .. math.random() end },
+		RunService = { IsStudio = function() return false end, IsServer = function() return true end },
+		CollectionService = { AddTag = function() end },
+		MarketplaceService = { PromptGamePassPurchaseFinished = Harness.signal() },
+		Players = {
+			PlayerAdded = added, PlayerRemoving = removing, GetPlayers = function() return {} end,
+			GetPlayerByUserId = function(_, id) return if id == player.UserId then player else nil end,
+		},
+	}, { os = fakeOs })
+	local serverNet, clientNet, events = Harness.network(player)
+	h.Mock(h.Shared.Net, serverNet)
+	local tree = h.Tree("src/server", "Server")
+	local data = h.Require(tree.DataService)
+	for _, name in { "EconomyService", "PenService", "FishingService", "RewardService", "StoreService", "CharacterService" } do
+		h.Require(tree[name]).Start()
+	end
+	data.Start()
+	return {
+		Data = data, Config = h.Require(h.Shared.Config), Events = events, Added = added, Removing = removing,
+		Market = h.Env.game:GetService("MarketplaceService"),
+		Call = function(name, ...) return clientNet.Functions[name]:InvokeServer(...) end,
+	}
+end
+
+------------------------------------------------------------------- Server-Ablauf
+
+print("Server")
+local player, _, root = newPlayer(1)
+root.Position = roblox.Vector3.new(0, 3, -5)
+
+local ok, first = pcall(boot, player)
+if not ok then
+	print("Server startet nicht: " .. tostring(first))
+	process.exit(1)
+end
+local game1 = first
+game1.Added:Fire(player)
+task.wait(0.1)
+local profile = game1.Data.Get(player)
+
+test("Neuer Spieler startet mit Standardwerten", function()
+	assert(profile, "kein Spielstand")
+	equal(profile.Data.Money, Config.Game.Start.Money)
+	equal(profile.Data.EquippedRod, "Wood")
+end)
+test("Wurf: Server berechnet Weite selbst, Ei kommt erst nach dem Einholen", function()
+	local good, round = game1.Call("StartBar")
+	assert(good, round)
+	-- Zeitpunkt, an dem der Zeiger genau die Mitte trifft
+	local t = math.acos(1 - 2 * round.Center) / (2 * math.pi) * round.Period
+	serverNow += t
+	local hit, result = game1.Call("StopBar", round.Id, serverNow)
+	assert(hit, result)
+	equal(result.Rating, "Perfect")
+	near(result.Distance, Formulas.ThrowDistance(10, 1.15), 1e-6)
+	equal(next(profile.Data.Eggs), nil, "Ei zu früh")
+	local again = game1.Call("StopBar", round.Id, serverNow)
+	equal(again, false, "Runde doppelt gewertet")
+	task.wait(0.25)
+	equal((game1.Call("StartBar")), false, "neuer Wurf während des Einholens")
+	task.wait(4)
+	assert(next(profile.Data.Eggs), "Ei fehlt")
+	serverNow += 10
+end)
+test("Gefälschte Klickzeit wird auf das Latenzfenster begrenzt", function()
+	local good, round = game1.Call("StartBar")
+	assert(good, round)
+	serverNow += 5
+	local perfect = round.Start + math.acos(1 - 2 * round.Center) / (2 * math.pi) * round.Period
+	local hit, result = game1.Call("StopBar", round.Id, perfect)
+	assert(hit, result)
+	local earliest = Formulas.BarPosition(5 - 0.25, round.Period)
+	near(result.Pointer, earliest, 1e-6)
+	serverNow += 10
+	task.wait(0.25)
+	local good2, round2 = game1.Call("StartBar")
+	assert(good2, round2)
+	equal((game1.Call("StopBar", round2.Id, 0 / 0)), false, "NaN akzeptiert")
+end)
+test("Kein Wurf abseits des Ufers", function()
+	root.Position = roblox.Vector3.new(0, 3, -120)
+	task.wait(0.25)
+	equal((game1.Call("StartBar")), false)
+	root.Position = roblox.Vector3.new(0, 3, -5)
+end)
+test("Käufe: ohne Geld nein, mit Geld ja, Reihenfolge erzwungen", function()
+	equal((game1.Call("BuyRod", "Bamboo")), false)
+	profile.Data.Money = 1e6
+	task.wait(0.25)
+	equal((game1.Call("BuyRod", "Iron")), false, "Angel übersprungen")
+	task.wait(0.25)
+	equal((game1.Call("BuyRod", "Bamboo")), true)
+	near(profile.Data.Money, 1e6 - 750, 5)
+	equal(profile.Data.EquippedRod, "Bamboo")
+end)
+test("Ungültige Eingaben werden abgewiesen", function()
+	for _, case in {
+		{ "Train", -5 }, { "Train", "x" }, { "Train", 0 / 0 }, { "BuyRod", {} }, { "PlaceEgg", 7 }, { "HatchEgg", "nope" },
+		{ "SellItem", "Egg", "nope" }, { "SellItem", "Money", "u1" }, { "SellAll", "Egg", "Quatsch" }, { "ClaimPlaytime", 99 }, { "ClaimPlaytime", "1" },
+	} do
+		equal((game1.Call(table.unpack(case))), false, case[1])
+	end
+end)
+test("Training gibt Kraft mit Angel-Multiplikator", function()
+	local before = profile.Data.Strength
+	task.wait(0.1)
+	local good, gain = game1.Call("Train", 1)
+	assert(good, gain)
+	near(gain, Formulas.TrainGain(0, 2), 1e-9)
+	near(profile.Data.Strength, before + gain, 1e-9)
+end)
+local eggUid
+test("Ei platzieren, warten, schlüpfen -> Pet verdient Geld", function()
+	eggUid = next(profile.Data.Eggs)
+	assert(game1.Call("PlaceEgg", eggUid))
+	equal((game1.Call("HatchEgg", eggUid)), false, "zu früh geschlüpft")
+	clock += 600
+	task.wait(0.35)
+	local good, petId = game1.Call("HatchEgg", eggUid)
+	assert(good, petId)
+	equal(profile.Data.Eggs[eggUid], nil)
+	local _, pet = next(profile.Data.Pets)
+	equal(pet.Id, petId)
+	equal(pet.Slot, 1)
+	task.wait(0.35)
+	equal((game1.Call("HatchEgg", eggUid)), false, "doppelt geschlüpft")
+	local money = profile.Data.Money
+	task.wait(1.2)
+	assert(profile.Data.Money > money, "kein Einkommen")
+end)
+test("Platziertes Pet ist unverkäuflich, eingepacktes nicht", function()
+	local uid = next(profile.Data.Pets)
+	equal((game1.Call("SellItem", "Pet", uid)), false)
+	assert(game1.Call("StorePet", uid))
+	task.wait(0.1)
+	assert(game1.Call("PlacePet", uid))
+end)
+test("Gehege-Ausbau", function()
+	assert(game1.Call("UpgradePen"))
+	equal(profile.Data.PenLevel, 2)
+end)
+test("Tägliche Belohnung nur einmal, Serie zählt weiter", function()
+	assert(game1.Call("ClaimDaily"))
+	task.wait(0.55)
+	equal((game1.Call("ClaimDaily")), false)
+	clock += 86400
+	task.wait(0.55)
+	assert(game1.Call("ClaimDaily"))
+	equal(profile.Data.Daily.Streak, 2)
+	clock += 3 * 86400
+	task.wait(0.55)
+	assert(game1.Call("ClaimDaily"))
+	equal(profile.Data.Daily.Streak, 1, "Serie reisst")
+end)
+test("Robux-Kauf wird genau einmal gutgeschrieben und erst nach dem Speichern bestätigt", function()
+	local product = game1.Config.Store.Products[1]
+	product.Id = 555
+	local receipt = { PlayerId = 1, PurchaseId = "p1", ProductId = 555 }
+	local decision = roblox.Enum.ProductPurchaseDecision
+	profile.Data.Money = 0
+	dataStoreFails = true
+	equal(game1.Market.ProcessReceipt(receipt), decision.NotProcessedYet)
+	dataStoreFails = false
+	equal(game1.Market.ProcessReceipt(receipt), decision.PurchaseGranted)
+	equal(game1.Market.ProcessReceipt(receipt), decision.PurchaseGranted)
+	local expected = math.max(product.Min, Formulas.Income(profile.Data, profile.Passes) * product.Seconds)
+	near(profile.Data.Money, expected, expected * 0.01, "Gutschrift")
+end)
+test("Rebirth setzt zurück, behält Pets", function()
+	equal((game1.Call("Rebirth")), false)
+	profile.Data.Strength = 200_000
+	task.wait(1.05)
+	assert(game1.Call("Rebirth"))
+	equal(profile.Data.Strength, Config.Game.Start.Strength)
+	equal(profile.Data.EquippedRod, "Wood")
+	assert(next(profile.Data.Pets))
+	equal(profile.Data.PenLevel, 2)
+end)
+test("Speichern beim Verlassen, Laden auf neuem Server", function()
+	profile.Data.Money = 4321
+	game1.Removing:Fire(player)
+	task.wait(0.05)
+	equal(game1.Data.Get(player), nil)
+	local game2 = boot(player)
+	game2.Added:Fire(player)
+	task.wait(0.05)
+	local loaded = game2.Data.Get(player)
+	assert(loaded, "nicht geladen")
+	assert(loaded.Data.Money >= 4321)
+	equal(loaded.Data.Rebirths, 1)
+	assert(loaded.Data.Pets[next(profile.Data.Pets)], "Pet fehlt")
+
+	-- dritter Server darf den gesperrten Stand nicht öffnen
+	local game3 = boot(player)
+	game3.Added:Fire(player)
+	task.wait(0.05)
+	equal(game3.Data.Get(player), nil, "Session-Lock greift nicht")
+	-- nach Ablauf des Locks (Server 2 abgestürzt) übernimmt er
+	clock += Config.Game.Data.LockTimeoutSeconds + 1
+	task.wait(Config.Game.Data.LoadRetrySeconds + 0.2)
+	assert(game3.Data.Get(player), "Lock läuft nicht ab")
+	-- der alte Server darf jetzt nicht mehr überschreiben
+	loaded.Data.Money = 1
+	equal(game2.Data.SaveNow(loaded), false)
+end)
+
+Check.finish()

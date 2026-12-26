@@ -1,0 +1,31 @@
+--!strict
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Net = require(ReplicatedStorage.Shared.Net)
+local MapBuilder = require(script.Parent.MapBuilder)
+local DataService = require(script.Parent.DataService)
+local EconomyService = require(script.Parent.EconomyService)
+local PenService = require(script.Parent.PenService)
+local FishingService = require(script.Parent.FishingService)
+local RewardService = require(script.Parent.RewardService)
+local StoreService = require(script.Parent.StoreService)
+local CharacterService = require(script.Parent.CharacterService)
+
+if not Workspace:FindFirstChild("Map") then
+	MapBuilder.Build()
+end
+
+-- Kompletter Spielstand beim Beitritt; danach nur noch Änderungen über StateChanged
+Net.Functions.GetState.OnServerInvoke = function(player: Player): any
+	local profile = DataService.Get(player)
+	return if profile then DataService.Snapshot(profile) else nil
+end
+
+EconomyService.Start()
+PenService.Start()
+FishingService.Start()
+RewardService.Start()
+StoreService.Start()
+CharacterService.Start()
+DataService.Start() -- zuletzt: ab hier werden Spieler geladen
