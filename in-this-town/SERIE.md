@@ -23,3 +23,17 @@ Nicht verwenden (zu häufig): verschwundenes Lachen, ansteckendes Gähnen, Lüge
 
 ## Nennung in der Videobeschreibung
 Style: Block People Story by Artem Novitckii (https://github.com/artemnovitckii), MIT.
+
+## Nilo im Stil „Blocky Game Short“ (ab Folge 2)
+
+Gleiche Merkmale wie in Folge 1. Für `makeCharacter()`:
+
+```ts
+{ id: "nilo", role: "Nilo (hero of the series)", age: "kid", skin: "tan", hair: "boy-curly-afro", hairColor: "dark-brown",
+  top: "hoodie", topColor: "#ffc928", bottom: "jeans", bottomColor: "#3d6fb5", shoes: "#ff5040",
+  backpack: "#2aa7a0", face: ["blush"] }
+```
+
+- Keine andere Figur mit Namen trägt Gelb. Bild: `folge-02-the-bridge-that-counts/nilo.jpg`.
+- Das Stil-Paket selbst gehört nicht ins Repo (Contelis-Lizenz): mit `get_style_pack` neu holen.
+- Credit: Style: Blocky Game Short by Contelis (https://contelis.com), LicenseRef-Contelis-Style-Pack.
