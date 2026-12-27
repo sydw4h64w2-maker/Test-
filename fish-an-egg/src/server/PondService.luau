@@ -85,6 +85,8 @@ local function render(profile: Profile)
 	structure.Parent = folder
 end
 
+PondService.Render = render
+
 -- Steht die Figur an ihrem eigenen Teich?
 function PondService.IsAt(profile: Profile, position: Vector3): boolean
 	local index = PenService.PlotOf(profile)

@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
+local AdminPanel = require(script.Parent.AdminPanel)
 local Hud = require(script.Parent.Hud)
 local Hotbar = require(script.Parent.Parent.Hotbar)
 local Sfx = require(script.Parent.Parent.Sfx)
@@ -557,7 +558,7 @@ definitions.Eier = {
 			portrait(side, "Egg", entry.Item.Id, egg, 126)
 			-- was drin sein kann
 			local index = 0
-			local chances = table.clone(Formulas.Chances(egg.Pets, Formulas.PetLuck(data.Rebirths)))
+			local chances = table.clone(Formulas.Chances(egg.Pets, Formulas.PetLuck(data.Rebirths, data.Passes)))
 			table.sort(chances, function(a, b)
 				return a.Chance > b.Chance
 			end)
@@ -797,7 +798,7 @@ definitions.Index = {
 			found += if data.Index[id] then 1 else 0
 		end
 		pill(`{found} / {total}`)
-		pill(`Glück x{Format.Short(Formulas.PetLuck(data.Rebirths))}`, 2)
+		pill(`Glück x{Format.Short(Formulas.PetLuck(data.Rebirths, data.Passes))}`, 2)
 		local selector = grid(parent, 2, 116, 36)
 		for index, zone in Config.Zones do
 			Theme.Button({
@@ -815,7 +816,7 @@ definitions.Index = {
 			end
 		end
 		-- Chancen aus dem normalen und dem goldenen Ei der Zone, inklusive eigenem Glück
-		local luck = Formulas.PetLuck(data.Rebirths)
+		local luck = Formulas.PetLuck(data.Rebirths, data.Passes)
 		local odds: { [string]: { string } } = {}
 		for index, eggId in { zoneId .. "Egg", zoneId .. "RareEgg" } do
 			for _, entry in Formulas.Chances(Config.Eggs[eggId].Pets, luck) do
@@ -958,6 +959,27 @@ definitions.Daily = {
 				end
 			end)
 		end
+	end,
+}
+
+----------------------------------------------------------------- Admin
+
+tab.Admin = "Spieler"
+definitions.Admin = {
+	Title = "Admin", Color = Theme.Red, Keys = { "Passes" }, Fixed = true, Size = Vector2.new(1000, 580),
+	Render = function(parent)
+		if not State.Data.Passes.Admin then
+			return -- der Server lehnt Fremde ohnehin ab
+		end
+		pill("Taste " .. Config.Admin.Key.Name)
+		capsule(parent, "Admin", { { "Spieler", "Icon", "Crown" }, { "Eier", "Icon", "Eggs" }, { "Pets", "Pet", "Penguin" }, { "Events", "Icon", "Star" }, { "Welt", "Icon", "Rewards" } }, 724, { Position = UDim2.fromOffset(214, 0) })
+		AdminPanel.Render(parent, tab.Admin, {
+			Scroller = scroller,
+			Refresh = queueRender,
+			Live = function(update: () -> ())
+				table.insert(live, update)
+			end,
+		})
 	end,
 }
 

@@ -10,6 +10,7 @@ return {
 	Movement = require(script.Movement),
 	Hatchery = require(script.Hatchery),
 	Sizes = require(script.Sizes),
+	Admin = require(script.Admin),
 	Pen = require(script.Pen),
 	Ponds = require(script.Ponds),
 	Rewards = require(script.Rewards),

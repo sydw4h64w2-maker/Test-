@@ -62,7 +62,16 @@ function Ambience.Start()
 			end
 		end
 		local goal = math.clamp((eye.Z - NIGHT_FROM) / (NIGHT_TO - NIGHT_FROM), 0, 1)
-		if math.abs(goal - night) > 0.001 then
+		local forced = Workspace:GetAttribute("DayTime") :: number? -- vom Admin-Panel festgelegt
+		if forced then
+			night = -1 -- danach blendet die normale Tageszeit neu ein
+			Lighting.ClockTime = forced
+			Lighting.OutdoorAmbient = if forced < 6 or forced > 18 then NIGHT_AMBIENT else DAY_AMBIENT
+		elseif night < 0 then
+			night = goal
+			Lighting.ClockTime = DAY_CLOCK + (NIGHT_CLOCK - DAY_CLOCK) * night
+			Lighting.OutdoorAmbient = DAY_AMBIENT:Lerp(NIGHT_AMBIENT, night)
+		elseif math.abs(goal - night) > 0.001 then
 			night += (goal - night) * 0.12
 			Lighting.ClockTime = DAY_CLOCK + (NIGHT_CLOCK - DAY_CLOCK) * night
 			Lighting.OutdoorAmbient = DAY_AMBIENT:Lerp(NIGHT_AMBIENT, night)

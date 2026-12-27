@@ -30,6 +30,24 @@ function Format.Short(value: number): string
 	return (text:gsub("%.", ",")) .. SUFFIXES[tier + 1]
 end
 
+-- "1,5M" -> 1500000, "1.000" -> 1000; nil bei Unsinn
+function Format.Parse(text: string): number?
+	local digits, suffix = text:gsub("[%s$]", ""):match("^([%d.,]+)(%a*)$")
+	if not digits then
+		return nil
+	end
+	if digits:find(",") or digits:find("^%d+%.%d%d%d$") or digits:find("%..*%.") then
+		digits = digits:gsub("%.", ""):gsub(",", ".") -- deutsche Schreibweise
+	end
+	local value = tonumber(digits)
+	for index, known in SUFFIXES do
+		if value and known:lower() == (suffix or ""):lower() then
+			return value * 1000 ^ (index - 1)
+		end
+	end
+	return nil
+end
+
 function Format.Money(value: number): string
 	return "$" .. Format.Short(value)
 end

@@ -11,6 +11,7 @@ local FUNCTIONS = {
 	"SellItem", "SellAll",
 	"ClaimPlaytime", "ClaimDaily",
 	"Teleport",
+	"Admin", -- (Aktion, UserId oder "All", ...), siehe AdminService
 }
 local EVENTS = {
 	"StateChanged", -- Server -> Client: geänderte Felder des Spielstands
@@ -19,6 +20,7 @@ local EVENTS = {
 	"Trained", -- Server -> Client: Kraft dieses Durchgangs am Trainings-Teich
 	"PetHatched", -- Server -> Client: Reveal-Animation
 	"Notify", -- Server -> Client: Hinweistext
+	"Banner", -- Server -> alle: grosse Meldung (Titel, Zusatz, Farbe)
 	"Announce", -- Server -> alle: seltenes Pet geschlüpft
 }
 

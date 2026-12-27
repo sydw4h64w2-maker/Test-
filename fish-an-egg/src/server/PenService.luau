@@ -375,7 +375,7 @@ local function placeEgg(profile: Profile, uid: any, wish: any): (boolean, any?)
 		nest = if used then nest else wish
 	end
 	egg.Nest = nest
-	egg.ReadyAt = os.time() + Formulas.HatchTime(egg.Id, profile.Data.HatchLevel)
+	egg.ReadyAt = os.time() + Formulas.HatchTime(egg.Id, profile.Data.HatchLevel, profile.Passes)
 	DataService.Mark(profile, "Eggs")
 	render(profile)
 	return true, nest
@@ -394,7 +394,7 @@ function PenService.Hatch(profile: Profile, uid: any): (boolean, any?)
 		return false, "Zu viele Pets! Verkaufe zuerst welche."
 	end
 
-	local luck = Formulas.PetLuck(data.Rebirths)
+	local luck = Formulas.PetLuck(data.Rebirths, profile.Passes)
 	local petId, petChance, roll = Loot.Roll(Config.Eggs[egg.Id].Pets, luck)
 	local sizeId, sizeChance = Loot.Roll(Config.Sizes.List, luck)
 	local chance = petChance * sizeChance -- genau dieses Pet in genau dieser Grösse
@@ -494,6 +494,19 @@ local function placeBest(profile: Profile): (boolean, any?)
 	DataService.Mark(profile, "Pets")
 	render(profile)
 	return true
+end
+
+-- Bringt Gehege und Brutplatz auf den Stand des Spielstands
+PenService.Render = render
+
+-- Überträgt geänderte Brutzeiten auf die Eier in den Nestern
+function PenService.RefreshEggs(profile: Profile)
+	local plot = plots[profile]
+	for uid, egg in profile.Data.Eggs do
+		if plot and egg.Nest and plot.Models[uid] then
+			plot.Models[uid]:SetAttribute("ReadyAt", egg.ReadyAt)
+		end
+	end
 end
 
 -- Platz eines Spielers: Nummer und Ordner seiner Modelle

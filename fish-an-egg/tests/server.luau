@@ -57,17 +57,19 @@ roblox.implementMethod("Player", "GetNetworkPing", function() return 0.05 end)
 roblox.implementMethod("Player", "Kick", function(player, reason) kicked[player.Name] = reason end)
 
 local serverNow = 1000
-roblox.implementMethod("Folder", "GetServerTimeNow", function() return serverNow end)
+roblox.implementMethod("Workspace", "GetServerTimeNow", function() return serverNow end)
 
 -- Startet einen kompletten Server mit eigenem Workspace; `database` ist gemeinsam
 local function boot(player)
 	local added, removing = Harness.signal(), Harness.signal()
 	local h = Harness.new({
-		Workspace = roblox.Instance.new("Folder"),
+		Workspace = roblox.Instance.new("Workspace"),
 		DataStoreService = { GetDataStore = function() return dataStore end },
 		HttpService = { GenerateGUID = function() return "guid" .. math.random() end },
 		RunService = { IsStudio = function() return false end, IsServer = function() return true end },
 		CollectionService = { AddTag = function() end },
+		CreatorId = 1, CreatorType = roblox.Enum.CreatorType.User, GroupService = {},
+		TextService = { FilterStringAsync = function(_, text) return { GetNonChatStringForBroadcastAsync = function() return (text:gsub("Mist", "####")) end } end },
 		MarketplaceService = { PromptGamePassPurchaseFinished = Harness.signal() },
 		Players = {
 			PlayerAdded = added, PlayerRemoving = removing, GetPlayers = function() return {} end,
@@ -78,7 +80,7 @@ local function boot(player)
 	h.Mock(h.Shared.Net, serverNet)
 	local tree = h.Tree("src/server", "Server")
 	local data = h.Require(tree.DataService)
-	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "RewardService", "StoreService", "CharacterService" } do
+	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "RewardService", "StoreService", "CharacterService", "AdminService" } do
 		h.Require(tree[name]).Start()
 	end
 	data.Start()
@@ -743,6 +745,104 @@ test("Rebirth setzt zurück, behält Pets", function()
 	equal(profile.Data.EquippedRod, "Wood")
 	assert(next(profile.Data.Pets))
 	equal(profile.Data.PenLevel, 2)
+end)
+test("Admin: Fremde werden abgewiesen, der Besitzer darf alles", function()
+	local data = profile.Data
+	local function admin(...)
+		task.wait(0.12)
+		return game1.Call("Admin", ...)
+	end
+	local function count(map) local n = 0 for _ in map do n += 1 end return n end
+	equal(profile.Passes.Admin, true, "Besitzer ist Admin")
+	profile.Passes.Admin = nil
+	local money = data.Money
+	for _, call in { { "Value", 1, "Money", 1e9, "Add" }, { "GivePet", 1, "Fox", "Titan", 1 }, { "Event", 1, "Money", 100, 5 }, { "Kick", 1 }, { "Reset", 1 }, { "Rain", 1 } } do
+		equal((admin(table.unpack(call))), false, call[1] .. " ohne Rechte")
+	end
+	assert(data.Money - money < 1e9 and count(data.Pets) > 0)
+	profile.Passes.Admin = true
+
+	-- Zahlen
+	assert(admin("Value", 1, "Money", 5e6, "Set"))
+	assert(data.Money >= 5e6 and data.Money < 1e9)
+	for _, bad in { 0 / 0, -5, "9", {} } do
+		equal((admin("Value", 1, "Money", bad, "Set")), false)
+	end
+	equal((admin("Value", 1, "Receipts", 1, "Set")), false, "fremdes Feld")
+	equal((admin("Value", 99, "Money", 1, "Set")), false, "Spieler weg")
+	equal((admin("Quatsch", 1)), false)
+	equal((admin("Value", 1, "Rebirths", 1e6, "Add")), false, "zu viele Rebirths")
+	equal((admin("Reset", "All")), false, "nie alle auf einmal")
+	equal((admin("Kick", 1)), false, "sich selbst")
+
+	-- Geschenke halten die Grenzen ein
+	local eggs = count(data.Eggs)
+	assert(admin("GiveEgg", 1, "CosmosEgg", 5))
+	equal(count(data.Eggs), eggs + 5)
+	assert(admin("GiveEgg", "All", "CosmosEgg", 1e9))
+	assert(admin("GiveEgg", 1, "CosmosEgg", 50))
+	assert(count(data.Eggs) <= Config.Game.Limits.MaxEggs, "Rucksack überfüllt")
+	equal((admin("GiveEgg", 1, "Quatsch", 1)), false)
+	local pets = count(data.Pets)
+	assert(admin("GivePet", 1, "VoidColossus", "Titan", 10, true))
+	equal(count(data.Pets), pets + 1, "mit Animation genau eins")
+	task.wait()
+	local shown
+	for _, entry in game1.Events do if entry[1] == "PetHatched" then shown = entry[2] end end
+	equal(shown.Pet .. shown.Size, "VoidColossusTitan")
+	assert(Config.Eggs[shown.Egg] and shown.Chance > 0 and shown.Chance < 1e-6 and shown.Lucky >= 0 and shown.Lucky <= 1e9)
+
+	-- Events wirken und hören auf
+	local before = Formulas.MoneyMultiplier(data, profile.Passes)
+	assert(admin("Event", 1, "Money", 10, 5))
+	near(Formulas.MoneyMultiplier(data, profile.Passes), before * 10, 1e-6)
+	assert(admin("Event", 1, "Luck", 5, 5))
+	near(Formulas.PetLuck(data.Rebirths, profile.Passes), Formulas.PetLuck(data.Rebirths) * 5, 1e-9)
+	equal((admin("Event", 1, "Money", 1e9, 5)), false, "erfundener Faktor")
+	assert(admin("Event", 1, "Luck", 0))
+	near(Formulas.PetLuck(data.Rebirths, profile.Passes), Formulas.PetLuck(data.Rebirths), 1e-9)
+	clock += 301
+	task.wait(0.3)
+	near(Formulas.MoneyMultiplier(data, profile.Passes), before, 1e-6, "Event endet nicht")
+
+	-- Nachricht wird gefiltert
+	assert(admin("Say", 1, "So ein Mist"))
+	local said
+	for _, entry in game1.Events do if entry[1] == "Banner" then said = entry[2] end end
+	equal(said, "So ein ####")
+	equal((admin("Say", 1, "  ")), false)
+
+	-- Eier-Regen: einsammeln
+	data.Eggs = {}
+	assert(admin("Rain", 1))
+	equal((admin("Rain", 1)), false, "regnet doppelt")
+	local drop
+	for _, item in game1.Workspace:GetChildren() do if item:GetAttribute("Falls") then drop = item end end
+	root.Position = drop.PrimaryPart.CFrame.Position - roblox.Vector3.new(0, Config.Admin.Rain.Height, 0)
+	task.wait(0.4)
+	equal(count(data.Eggs), 0, "schon in der Luft gefangen")
+	task.wait(7.2)
+	assert(count(data.Eggs) >= 1 and not drop.Parent, "nicht eingesammelt")
+
+	-- Ausbau, fertig brüten, Welt
+	assert(admin("Max", 1, "All"))
+	equal(`{data.PenLevel} {data.HatchLevel} {data.PondLevel}`, `{#Config.Pen} {#Config.Hatchery} {#Config.Ponds}`)
+	data.Eggs = { late = { Id = "CosmosEgg", Nest = 1, ReadyAt = clock + 999 } }
+	assert(admin("FinishEggs", 1))
+	equal(data.Eggs.late.ReadyAt, clock)
+	assert(admin("Time", 1, 0) and admin("Moon", 1, true))
+	equal(game1.Workspace:GetAttribute("DayTime"), 0)
+	equal(game1.Workspace.Gravity, Config.Admin.MoonGravity)
+	assert(admin("Time", 1, -1) and admin("Moon", 1, false))
+	equal(game1.Workspace:GetAttribute("DayTime"), nil)
+
+	-- Zurücksetzen lässt Kaufbelege stehen; danach alter Stand für die nächsten Prüfungen
+	local copy = table.clone(data)
+	data.Receipts.beleg = clock
+	assert(admin("Reset", 1))
+	equal(`{data.PenLevel} {data.Rebirths} {count(data.Pets)}`, "1 0 0")
+	equal(data.Receipts.beleg, clock, "Kaufbeleg weg")
+	for key, value in copy do data[key] = value end
 end)
 test("Speichern beim Verlassen, Laden auf neuem Server", function()
 	profile.Data.Money = 4321

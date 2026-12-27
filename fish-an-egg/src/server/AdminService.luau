@@ -1,0 +1,475 @@
+--!strict
+-- Admin-Panel, Server-Seite: prüft bei JEDER Aktion, ob der Absender Admin ist, und führt sie aus.
+-- Der Client schickt nur Wünsche; wer kein Admin ist, bekommt immer eine Absage.
+local CollectionService = game:GetService("CollectionService")
+local GroupService = game:GetService("GroupService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TextService = game:GetService("TextService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage.Shared
+local Config = require(Shared.Config)
+local Format = require(Shared.Format)
+local Formulas = require(Shared.Formulas)
+local Net = require(Shared.Net)
+local EggBuilder = require(Shared.Builders.EggBuilder)
+local DataService = require(script.Parent.DataService)
+local FishingService = require(script.Parent.FishingService)
+local Loot = require(script.Parent.Loot)
+local PenService = require(script.Parent.PenService)
+local PondService = require(script.Parent.PondService)
+local Remotes = require(script.Parent.Remotes)
+
+type Profile = DataService.Profile
+type Action = (admin: Profile, target: Profile, ...any) -> (boolean, any?)
+
+local AdminService = {}
+
+local MAX_VALUE = 1e300
+local random = Random.new()
+local events: { [string]: { Factor: number, Ends: number } } = {}
+local rain: { { Model: Model, Egg: string, Position: Vector3, From: number, Until: number } } = {}
+
+local function checkAdmin(player: Player): boolean
+	if RunService:IsStudio() or table.find(Config.Admin.UserIds, player.UserId) then
+		return true
+	end
+	if game.CreatorType == Enum.CreatorType.Group then
+		local ok, group: any = pcall(function()
+			return GroupService:GetGroupInfoAsync(game.CreatorId)
+		end)
+		return ok and group.Owner ~= nil and group.Owner.Id == player.UserId
+	end
+	return player.UserId == game.CreatorId
+end
+
+local function count(map: any): number
+	local total = 0
+	for _ in map do
+		total += 1
+	end
+	return total
+end
+
+local function amountOf(value: any): number?
+	return if type(value) == "number" and value == value and value >= 0 then math.min(value, MAX_VALUE) else nil
+end
+
+-- Ganze Zahl von 1 bis MaxGift
+local function giftOf(value: any): number
+	return math.clamp(math.floor(amountOf(value) or 1), 1, Config.Admin.MaxGift)
+end
+
+local function rootOf(profile: Profile): BasePart?
+	local character = profile.Player.Character
+	return character and character.PrimaryPart
+end
+
+local function refresh(profile: Profile)
+	PenService.Render(profile)
+	PondService.Render(profile)
+end
+
+----------------------------------------------------------------- Aktionen für einen Spieler oder alle
+
+local actions: { [string]: Action } = {}
+
+local LIMITS = { Money = MAX_VALUE, Strength = MAX_VALUE, Rebirths = 200 }
+
+-- mode "Set" ersetzt den Wert, sonst kommt er dazu
+function actions.Value(_, target, field: any, value: any, mode: any)
+	local limit = if type(field) == "string" then (LIMITS :: any)[field] else nil
+	local amount = amountOf(value)
+	if not limit or not amount then
+		return false, "Ungültige Zahl"
+	end
+	if field == "Rebirths" then
+		amount = math.floor(amount)
+		if amount > limit then
+			return false, `Höchstens {limit} Rebirths, schreibe links eine kleinere Zahl`
+		end
+	end
+	local data = target.Data
+	data[field] = math.min(if mode == "Set" then amount else data[field] + amount, limit)
+	DataService.Mark(target, field)
+	refresh(target)
+	return true, (if mode == "Set" then "Gesetzt: " else "+") .. Format.Short(amount)
+end
+
+local LEVELS = { PenLevel = Config.Pen :: any, HatchLevel = Config.Hatchery :: any, PondLevel = Config.Ponds :: any }
+
+local function maxLevel(target: Profile, field: string)
+	target.Data[field] = #LEVELS[field]
+	DataService.Mark(target, field)
+end
+
+local function allRods(target: Profile)
+	local data = target.Data
+	for _, rod in Config.Rods do
+		data.Rods[rod.Id] = true
+	end
+	data.EquippedRod = Config.Rods[#Config.Rods].Id
+	DataService.Mark(target, "Rods", "EquippedRod")
+end
+
+function actions.Max(_, target, what: any)
+	if what == "Rods" then
+		allRods(target)
+	elseif what == "All" then
+		allRods(target)
+		for field in LEVELS do
+			maxLevel(target, field :: any)
+		end
+	elseif type(what) == "string" and LEVELS[what] then
+		maxLevel(target, what)
+	else
+		return false, "Unbekannt"
+	end
+	refresh(target)
+	return true, "Fertig ausgebaut"
+end
+
+function actions.FinishEggs(_, target)
+	local changed = false
+	for _, egg in target.Data.Eggs do
+		if egg.Nest and egg.ReadyAt > os.time() then
+			egg.ReadyAt = os.time()
+			changed = true
+		end
+	end
+	if not changed then
+		return false, "Dort brütet gerade kein Ei"
+	end
+	DataService.Mark(target, "Eggs")
+	PenService.RefreshEggs(target)
+	return true, "Eier sind fertig"
+end
+
+function actions.GiveEgg(_, target, eggId: any, amount: any)
+	if type(eggId) ~= "string" or not Config.Eggs[eggId] then
+		return false, "Unbekanntes Ei"
+	end
+	local free = Config.Game.Limits.MaxEggs - count(target.Data.Eggs)
+	if free <= 0 then
+		return false, "Eier-Rucksack ist voll"
+	end
+	local total = math.min(giftOf(amount), free)
+	for _ = 1, total do
+		FishingService.GiveEgg(target, eggId)
+	end
+	return true, `{total}x {Config.Eggs[eggId].Name}`
+end
+
+-- Ei, aus dem dieses Pet am ehesten schlüpft, und seine Chance darin
+local function sourceOf(petId: string): (string, number)
+	local bestEgg, best = "", 0
+	for eggId, egg in Config.Eggs do
+		for _, entry in Formulas.Chances(egg.Pets, 1) do
+			if entry.Id == petId and entry.Chance > best then
+				bestEgg, best = eggId, entry.Chance
+			end
+		end
+	end
+	return bestEgg, best
+end
+
+-- show: mit Schlupf-Animation (dann genau ein Pet)
+function actions.GivePet(_, target, petId: any, sizeId: any, amount: any, show: any)
+	local size = if type(sizeId) == "string" then Config.Sizes.ById[sizeId] else nil
+	if type(petId) ~= "string" or not Config.Pets[petId] or not size then
+		return false, "Unbekanntes Pet"
+	end
+	local data = target.Data
+	local free = Config.Game.Limits.MaxPets - count(data.Pets)
+	if free <= 0 then
+		return false, "Zu viele Pets"
+	end
+	local total = if show == true then 1 else math.min(giftOf(amount), free)
+	local isNew = not data.Index[petId]
+	for _ = 1, total do
+		data.Pets[DataService.NewUid(target)] = { Id = petId, Size = if size.Order > 1 then size.Id else nil }
+	end
+	data.Index[petId] = (data.Index[petId] or 0) + total
+	DataService.Mark(target, "Pets", "Index")
+	if show == true then
+		local eggId, petChance = sourceOf(petId)
+		local sizeChance = 1
+		for _, entry in Formulas.Chances(Config.Sizes.List :: any, 1) do
+			sizeChance = if entry.Id == size.Id then entry.Chance else sizeChance
+		end
+		local luckyMax = Config.Game.Reveal.LuckyMax
+		Net.Events.PetHatched:FireClient(target.Player, {
+			Egg = eggId, Pet = petId, Size = size.Id, New = isNew, Placed = false, Chance = petChance * sizeChance,
+			Lucky = luckyMax - math.floor(random:NextNumber() * math.min(petChance, 1) * luckyMax),
+		})
+	end
+	return true, `{total}x {Formulas.PetName({ Id = petId, Size = size.Id })}`
+end
+
+function actions.Save(_, target)
+	if not DataService.SaveNow(target) then
+		return false, "Speichern hat nicht geklappt"
+	end
+	return true, "Gespeichert"
+end
+
+----------------------------------------------------------------- Aktionen nur für einen einzelnen Spieler
+
+local single: { [string]: Action } = {}
+
+local function moveTo(who: Profile, goal: Profile): (boolean, any?)
+	local character, root = who.Player.Character, rootOf(goal)
+	if who == goal then
+		return false, "Wähle links einen anderen Spieler"
+	end
+	if not character or not rootOf(who) or not root then
+		return false, "Gerade keine Figur da"
+	end
+	character:PivotTo(root.CFrame * CFrame.new(0, 1, 5))
+	return true, "Teleportiert"
+end
+
+function single.Goto(admin, target)
+	return moveTo(admin, target)
+end
+
+function single.Bring(admin, target)
+	return moveTo(target, admin)
+end
+
+function single.Kick(admin, target)
+	if admin == target then
+		return false, "Dich selbst kannst du nicht rauswerfen"
+	end
+	target.Player:Kick("Ein Admin hat dich von diesem Server entfernt.")
+	return true, "Rausgeworfen"
+end
+
+function single.Reset(_, target)
+	DataService.Reset(target)
+	refresh(target)
+	return true, "Spielstand zurückgesetzt"
+end
+
+-- Blendet die Figur für alle aus oder wieder ein
+function single.Invisible(admin, _, on: any)
+	local character = admin.Player.Character
+	if not character then
+		return false, "Gerade keine Figur da"
+	end
+	for _, item: any in character:GetDescendants() do
+		if item:IsA("BasePart") or item:IsA("Decal") then
+			if on == true and item:GetAttribute("Shown") == nil then
+				item:SetAttribute("Shown", item.Transparency)
+				item.Transparency = 1
+			elseif on ~= true and item:GetAttribute("Shown") ~= nil then
+				item.Transparency = item:GetAttribute("Shown")
+				item:SetAttribute("Shown", nil)
+			end
+		elseif item:IsA("ParticleEmitter") or item:IsA("Light") or item:IsA("Trail") then
+			item.Enabled = on ~= true
+		end
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.DisplayDistanceType = if on == true then Enum.HumanoidDisplayDistanceType.None else Enum.HumanoidDisplayDistanceType.Viewer
+	end
+	return true, if on == true then "Du bist unsichtbar" else "Du bist wieder sichtbar"
+end
+
+----------------------------------------------------------------- Aktionen für den ganzen Server
+
+local global: { [string]: (admin: Profile, ...any) -> (boolean, any?) } = {}
+
+local function shareEvents()
+	for _, profile in DataService.All() do
+		profile.Passes.Events = events
+		DataService.Mark(profile, "Passes")
+		PenService.Render(profile) -- Einkommen auf dem Tor-Schild
+	end
+end
+
+-- factor 0 beendet das Event
+function global.Event(_, id: any, factor: any, minutes: any)
+	local info = nil
+	for _, entry in Config.Admin.Events do
+		info = if entry.Id == id then entry else info
+	end
+	if not info then
+		return false, "Unbekanntes Event"
+	end
+	if factor == 0 then
+		events[info.Id] = nil
+		shareEvents()
+		return true, `{info.Name}-Event beendet`
+	end
+	if not table.find(Config.Admin.Factors, factor) or not table.find(Config.Admin.Minutes, minutes) then
+		return false, "Ungültiges Event"
+	end
+	events[info.Id] = { Factor = factor, Ends = os.time() + minutes * 60 }
+	shareEvents()
+	Net.Events.Banner:FireAllClients(`{factor}x {info.Name}!`, `{minutes} Minuten lang für alle`, info.Color)
+	return true, `{factor}x {info.Name} läuft`
+end
+
+-- Text von Spielern darf nur gefiltert an andere gehen
+function global.Say(admin, text: any)
+	if type(text) ~= "string" or not text:find("%S") or #text > 200 then
+		return false, "Schreibe zuerst einen Text (höchstens 200 Zeichen)"
+	end
+	local ok, clean = pcall(function()
+		return TextService:FilterStringAsync(text, admin.Player.UserId):GetNonChatStringForBroadcastAsync()
+	end)
+	if not ok then
+		return false, "Roblox konnte den Text nicht prüfen, versuche es nochmal"
+	end
+	Net.Events.Banner:FireAllClients(clean, `Nachricht von {admin.Player.DisplayName}`, Color3.fromRGB(44, 170, 255))
+	return true, "Gesendet"
+end
+
+function global.Rain()
+	local info = Config.Admin.Rain
+	if #rain > 0 then
+		return false, "Es regnet schon Eier"
+	end
+	-- nur Welten, die der stärkste Spieler schon erreicht
+	local reach = 1
+	for _, profile in DataService.All() do
+		local _, zone = Formulas.ZoneAt(Formulas.ThrowDistance(profile.Data.Strength, Config.Game.Throw.PerfectFactor))
+		reach = math.max(reach, zone)
+	end
+	local now = os.clock()
+	for index = 1, info.Eggs do
+		local egg = Loot.Roll(Config.Zones[random:NextInteger(1, reach)].Eggs, 1)
+		local position = Vector3.new(random:NextNumber(-13, 13), 0.6, -16 - 150 * (index - random:NextNumber()) / info.Eggs)
+		local wait = random:NextNumber(0, 5)
+		local model = EggBuilder.Build(egg, 0.9)
+		-- der Server stellt es in den Himmel, fallen lässt es jeder Client selbst (client/EventFx.luau)
+		model:PivotTo(CFrame.new(position + Vector3.new(0, info.Height, 0)))
+		model:SetAttribute("Falls", Workspace:GetServerTimeNow() + wait)
+		model.Parent = Workspace
+		CollectionService:AddTag(model, "RainEgg")
+		table.insert(rain, { Model = model, Egg = egg, Position = position, From = now + wait + info.Fall, Until = now + wait + info.Seconds })
+	end
+	Net.Events.Banner:FireAllClients("EIER-REGEN!", "Lauf zum Weg und sammle sie ein", Color3.fromRGB(255, 78, 176))
+	return true, "Es regnet Eier"
+end
+
+function global.Time(_, clock: any)
+	for _, entry in Config.Admin.Times do
+		if entry.Clock == clock then
+			Workspace:SetAttribute("DayTime", clock)
+			return true, entry.Name
+		end
+	end
+	Workspace:SetAttribute("DayTime", nil)
+	return true, "Tageszeit normal"
+end
+
+local normalGravity = 196.2
+function global.Moon(_, on: any)
+	Workspace.Gravity = if on == true then Config.Admin.MoonGravity else normalGravity
+	return true, if on == true then "Mond-Schwerkraft" else "Schwerkraft normal"
+end
+
+-- Wer nah genug an einem gelandeten Ei steht, bekommt es
+local function collectRain()
+	local now = os.clock()
+	for index = #rain, 1, -1 do
+		local drop = rain[index]
+		local taken = now > drop.Until
+		if not taken and now > drop.From then
+			for _, profile in DataService.All() do
+				local root = rootOf(profile)
+				if root and (root.Position - drop.Position).Magnitude < Config.Admin.Rain.Reach and count(profile.Data.Eggs) < Config.Game.Limits.MaxEggs then
+					FishingService.GiveEgg(profile, drop.Egg)
+					Remotes.Notify(profile.Player, `{Config.Eggs[drop.Egg].Name} gefangen!`, "Success")
+					taken = true
+					break
+				end
+			end
+		end
+		if taken then
+			drop.Model:Destroy()
+			table.remove(rain, index)
+		end
+	end
+end
+
+local function endEvents()
+	local changed = false
+	for id, event in events do
+		if os.time() >= event.Ends then
+			events[id] = nil
+			changed = true
+		end
+	end
+	if changed then
+		shareEvents()
+	end
+end
+
+----------------------------------------------------------------- Verteiler
+
+-- target: UserId oder "All"
+local function handle(admin: Profile, name: any, target: any, ...: any): (boolean, any?)
+	if admin.Passes.Admin ~= true then
+		return false, "Das dürfen nur Admins"
+	end
+	if type(name) ~= "string" then
+		return false, "Unbekannte Aktion"
+	end
+	print(`[Admin] {admin.Player.Name}: {name} -> {target}`, ...)
+	if global[name] then
+		return global[name](admin, ...)
+	end
+	local action = actions[name]
+	if target == "All" then
+		if not action then
+			return false, "Wähle dafür links einen einzelnen Spieler"
+		end
+		local done, lastText: any = 0, "Niemand da"
+		for _, profile in table.clone(DataService.All()) :: any do
+			local ok, text = action(admin, profile, ...)
+			done += if ok then 1 else 0
+			lastText = text
+		end
+		return done > 0, if done > 0 then `{lastText} (für {done} Spieler)` else lastText
+	end
+	action = action or single[name]
+	if not action then
+		return false, "Unbekannte Aktion"
+	end
+	for _, profile in DataService.All() do
+		if profile.Player.UserId == target then
+			return action(admin, profile, ...)
+		end
+	end
+	return false, "Dieser Spieler ist nicht mehr da"
+end
+
+function AdminService.Start()
+	normalGravity = Workspace.Gravity
+	Remotes.Handle("Admin", 0.1, handle)
+	DataService.OnLoaded(function(profile)
+		profile.Passes.Events = events
+		profile.Passes.Admin = checkAdmin(profile.Player) or nil
+		DataService.Mark(profile, "Passes") -- damit erscheint der Admin-Knopf
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(0.2)
+			collectRain()
+			endEvents()
+		end
+	end)
+end
+
+-- Spieler, deren Admin-Rechte schon feststehen, z. B. für eigene Erweiterungen
+function AdminService.IsAdmin(player: Player): boolean
+	local profile = DataService.Get(player)
+	return profile ~= nil and profile.Passes.Admin == true
+end
+
+return AdminService

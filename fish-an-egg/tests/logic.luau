@@ -216,4 +216,14 @@ do
 	end)
 end
 
+test("Zahlen eintippen", function()
+	local Parse = h.Require(h.Shared.Format).Parse
+	for text, value in { ["500"] = 500, ["5K"] = 5000, ["1,5m"] = 1.5e6, ["1.5M"] = 1.5e6, ["1.000"] = 1000, ["1.000.000"] = 1e6, ["2qa"] = 2e15, [" $ 3 B "] = 3e9 } do
+		equal(Parse(text), value, text)
+	end
+	for _, text in { "", "abc", "5X", "-5", "1e5", "," } do
+		equal(Parse(text), nil, text)
+	end
+end)
+
 Check.finish()

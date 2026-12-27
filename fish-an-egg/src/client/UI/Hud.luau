@@ -17,6 +17,7 @@ local Hud = {}
 local gui: ScreenGui
 local toastGui: ScreenGui
 local toasts: Frame
+local events: Frame -- laufende Events unter den Knöpfen rechts
 local badges: { [string]: Frame } = {}
 local openPanel: (string) -> ()
 
@@ -68,6 +69,46 @@ end
 function Hud.Cover(cover: boolean)
 	covered = cover
 	gui.Enabled = shown and not covered
+end
+
+local banner: Frame? = nil
+
+-- Grosse Meldung für alle: Titel mit Zusatz, verschwindet von selbst
+function Hud.Banner(title: string, text: string, color: Color3)
+	if banner then
+		banner:Destroy()
+	end
+	local frame = Theme.Box(color, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 96), Size = UDim2.fromOffset(620, 118), ZIndex = 2, Parent = toastGui }, 26, 5)
+	banner = frame
+	Theme.AutoScale(frame)
+	Theme.Dots(frame, 22, Theme.White, 0.6)
+	Theme.Text({ Text = title, Size = UDim2.new(1, -40, 0, 60), Position = UDim2.fromOffset(20, 12), Outline = 5, ZIndex = 3, Parent = frame })
+	Theme.Text({ Text = text, Size = UDim2.new(1, -40, 0, 24), Position = UDim2.fromOffset(20, 80), Outline = 3, ZIndex = 3, Parent = frame })
+	local scale = frame:FindFirstChild("ScreenScale") :: UIScale
+	local goal = scale.Scale
+	scale.Scale = goal * 0.3
+	Theme.Tween(scale, 0.45, { Scale = goal }, Enum.EasingStyle.Back)
+	Sfx.Play("Reveal", 1.1)
+	task.delay(6, function()
+		if banner == frame then
+			banner = nil
+			Theme.Tween(scale, 0.25, { Scale = 0 })
+			task.wait(0.25)
+			frame:Destroy()
+		end
+	end)
+end
+
+local function showEvents()
+	events:ClearAllChildren()
+	Theme.New("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = events })
+	for order, info in Config.Admin.Events do
+		local event = State.Data.Passes.Events and State.Data.Passes.Events[info.Id]
+		local left = if event then event.Ends - os.time() else 0
+		if left > 0 then
+			Theme.Pill(`{event.Factor}x {info.Name} {Format.Time(left)}`, info.Color, { Size = UDim2.fromOffset(148, 30), LayoutOrder = order, Parent = events })
+		end
+	end
 end
 
 local TOAST_COLORS = { Info = Theme.Blue, Success = Theme.Green, Error = Theme.Red }
@@ -156,6 +197,14 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 	tile("Pets", "Pets", "Pet", "Penguin", Theme.Orange, Vector2.new(116, 116), UDim2.new(), right)
 	tile("Eier", "Eier", "Icon", "Eggs", Theme.Purple, Vector2.new(116, 116), UDim2.fromOffset(0, 138), right)
 
+	events = Theme.New("Frame", { Name = "Events", Position = UDim2.fromOffset(-32, 274), Size = UDim2.fromOffset(148, 150), BackgroundTransparency = 1, Parent = right })
+	local function addAdmin()
+		if State.Data.Passes.Admin and not right:FindFirstChild("Admin") then
+			tile("Admin", "Admin", "Icon", "Crown", Theme.Red, Vector2.new(116, 80), UDim2.fromOffset(0, 274), right)
+			events.Position = UDim2.fromOffset(-32, 368)
+		end
+	end
+
 	-- unten Mitte: grosser Angel-Knopf mit Ei
 	local action = Theme.New("Frame", {
 		Name = "Action", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -104),
@@ -206,6 +255,10 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 		if changes.Pets or changes.PenLevel or changes.Rebirths or changes.Passes then
 			income.Text = "+" .. Format.Money(State.Income()) .. "/s"
 		end
+		if changes.Passes then
+			addAdmin()
+			showEvents()
+		end
 		if changes.Strength then
 			strength.Text = Format.Short(data.Strength)
 			local best = Formulas.ThrowDistance(data.Strength, Config.Game.Throw.PerfectFactor)
@@ -219,6 +272,9 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 		while true do
 			local data = State.Data
 			local now = os.time()
+			if next(data.Passes.Events or {}) then
+				showEvents() -- Restzeit
+			end
 			Hud.Badge("Daily", data.Daily.Day < Formulas.Day(now))
 			local reward = false
 			for index, entry in Config.Rewards.Playtime do

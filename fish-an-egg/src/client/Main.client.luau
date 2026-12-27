@@ -19,6 +19,8 @@ local UpgradeSigns = require(Client.UpgradeSigns)
 local Training = require(Client.Training)
 local FishingController = require(Client.FishingController)
 local WorldAnimator = require(Client.WorldAnimator)
+local AdminTools = require(Client.AdminTools)
+local EventFx = require(Client.EventFx)
 local Ambience = require(Client.Ambience)
 
 State.Start() -- wartet, bis der Server den Spielstand geladen hat
@@ -33,8 +35,11 @@ Ambience.Start()
 FishingController.Start()
 UpgradeSigns.Start()
 Training.Start()
+AdminTools.Start(Panels.Open)
+EventFx.Start()
 
 Net.Events.Notify.OnClientEvent:Connect(Hud.Toast)
+Net.Events.Banner.OnClientEvent:Connect(Hud.Banner)
 
 Net.Events.EggCaught.OnClientEvent:Connect(function(eggId: string)
 	local egg = Config.Eggs[eggId]

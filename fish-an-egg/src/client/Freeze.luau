@@ -45,6 +45,12 @@ function Freeze.Set(reason: string, on: boolean)
 	end
 end
 
+-- Laufrichtung aus Tastatur, Handy-Stick oder Gamepad: X = rechts, Z = zurück
+function Freeze.MoveVector(): Vector3
+	local current = getControls()
+	return if current and not next(reasons) then current:GetMoveVector() else Vector3.zero
+end
+
 function Freeze.IsOn(): boolean
 	return next(reasons) ~= nil
 end

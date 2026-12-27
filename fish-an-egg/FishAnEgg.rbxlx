@@ -1459,6 +1459,26 @@ function Icons.Star(v)
 	end
 end
 
+-- Goldene Krone mit Edelsteinen
+function Icons.Crown(v)
+	for side = -1, 1, 2 do
+		v:Put(4.6, 1.5, 0.8, 0, 0.9, side * 1.7, GOLD)
+		v:Put(4.9, 0.45, 0.9, 0, 0.3, side * 1.75, shade(GOLD, -0.25))
+		v:Put(0.8, 1.5, 3.4, side * 2.1, 0.9, 0, GOLD)
+		v:Put(0.9, 0.45, 3.7, side * 2.15, 0.3, 0, shade(GOLD, -0.25))
+		for index = -1, 1 do
+			local height = if index == 0 then 2.1 else 1.5
+			v:Put(0.95, height, 0.7, index * 1.75, 1.6 + height / 2, side * 1.7, shade(GOLD, 0.12))
+			v:Put(0.75, 0.75, 0.75, index * 1.75, 1.85 + height, side * 1.7, if index == 0 then RED else rgb(70, 190, 255), true, 0, 0, 45)
+		end
+	end
+	v:Put(3.6, 1.6, 2.8, 0, 1.2, 0, rgb(150, 40, 90))
+	v:Put(0.9, 0.9, 0.4, 0, 0.95, -2.15, RED, true, 0, 0, 45)
+	for side = -1, 1, 2 do
+		v:Put(0.6, 0.6, 0.4, side * 1.4, 0.95, -2.15, rgb(120, 235, 90), true, 0, 0, 45)
+	end
+end
+
 return Icons
 ]]></string>
           </Properties>
@@ -10730,6 +10750,7 @@ return {
 	Movement = require(script.Movement),
 	Hatchery = require(script.Hatchery),
 	Sizes = require(script.Sizes),
+	Admin = require(script.Admin),
 	Pen = require(script.Pen),
 	Ponds = require(script.Ponds),
 	Rewards = require(script.Rewards),
@@ -10740,6 +10761,33 @@ return {
 ]]></string>
         </Properties>
         <Item class="ModuleScript" referent="35">
+          <Properties>
+            <string name="Name">Admin</string>
+            <string name="Source"><![CDATA[--!strict
+-- Admin-Panel. Admin ist automatisch, wem das Spiel gehört (bei Gruppen: wem die Gruppe gehört), und in Studio jeder Tester.
+-- Weitere Admins hier mit ihrer UserId eintragen, zum Beispiel: UserIds = { 1234567, 7654321 }.
+return {
+	UserIds = {} :: { number },
+	Key = Enum.KeyCode.P, -- öffnet das Panel am PC
+
+	MaxGift = 50, -- so viele Eier oder Pets auf einmal
+	Factors = { 2, 5, 10, 100 },
+	Minutes = { 5, 15, 60 },
+	-- Gelten für alle auf diesem Server. Die Werte rechnet Formulas.Event ein.
+	Events = {
+		{ Id = "Money", Name = "Geld", Icon = "Money", Color = Color3.fromRGB(110, 214, 60) },
+		{ Id = "Strength", Name = "Kraft", Icon = "Strength", Color = Color3.fromRGB(255, 170, 40) },
+		{ Id = "Luck", Name = "Glück", Icon = "Star", Color = Color3.fromRGB(168, 84, 255) },
+		{ Id = "Hatch", Name = "Brüten", Icon = "Eggs", Color = Color3.fromRGB(255, 78, 176) },
+	},
+	Rain = { Eggs = 30, Seconds = 60, Fall = 2.2, Height = 90, Reach = 6 }, -- Eier-Regen auf dem Weg
+	Times = { { Name = "Morgen", Clock = 7 }, { Name = "Mittag", Clock = 14 }, { Name = "Abend", Clock = 17.8 }, { Name = "Nacht", Clock = 0 } },
+	MoonGravity = 45,
+}
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="36">
           <Properties>
             <string name="Name">Eggs</string>
             <string name="Source"><![CDATA[--!strict
@@ -10815,7 +10863,7 @@ return Eggs
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="36">
+        <Item class="ModuleScript" referent="37">
           <Properties>
             <string name="Name">Game</string>
             <string name="Source"><![CDATA[--!strict
@@ -10898,7 +10946,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="37">
+        <Item class="ModuleScript" referent="38">
           <Properties>
             <string name="Name">Hatchery</string>
             <string name="Source"><![CDATA[--!strict
@@ -10930,7 +10978,7 @@ return Hatchery
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="38">
+        <Item class="ModuleScript" referent="39">
           <Properties>
             <string name="Name">Map</string>
             <string name="Source"><![CDATA[--!strict
@@ -11030,7 +11078,7 @@ return Map
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="39">
+        <Item class="ModuleScript" referent="40">
           <Properties>
             <string name="Name">Movement</string>
             <string name="Source"><![CDATA[--!strict
@@ -11068,7 +11116,7 @@ return { Gaits = Gaits, Pets = Pets }
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="40">
+        <Item class="ModuleScript" referent="41">
           <Properties>
             <string name="Name">Pen</string>
             <string name="Source"><![CDATA[--!strict
@@ -11101,7 +11149,7 @@ return Levels
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="41">
+        <Item class="ModuleScript" referent="42">
           <Properties>
             <string name="Name">Pets</string>
             <string name="Source"><![CDATA[--!strict
@@ -11215,7 +11263,7 @@ return Pets
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="42">
+        <Item class="ModuleScript" referent="43">
           <Properties>
             <string name="Name">Ponds</string>
             <string name="Source"><![CDATA[--!strict
@@ -11258,7 +11306,7 @@ return Ponds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="43">
+        <Item class="ModuleScript" referent="44">
           <Properties>
             <string name="Name">Rarities</string>
             <string name="Source"><![CDATA[--!strict
@@ -11286,7 +11334,7 @@ return Rarities
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="44">
+        <Item class="ModuleScript" referent="45">
           <Properties>
             <string name="Name">Rewards</string>
             <string name="Source"><![CDATA[--!strict
@@ -11317,7 +11365,7 @@ return Rewards
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="45">
+        <Item class="ModuleScript" referent="46">
           <Properties>
             <string name="Name">Rods</string>
             <string name="Source"><![CDATA[--!strict
@@ -11359,7 +11407,7 @@ return Rods
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="46">
+        <Item class="ModuleScript" referent="47">
           <Properties>
             <string name="Name">Sizes</string>
             <string name="Source"><![CDATA[--!strict
@@ -11387,7 +11435,7 @@ return { List = List, ById = ById }
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="47">
+        <Item class="ModuleScript" referent="48">
           <Properties>
             <string name="Name">Sounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -11411,7 +11459,7 @@ return Sounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="48">
+        <Item class="ModuleScript" referent="49">
           <Properties>
             <string name="Name">Store</string>
             <string name="Source"><![CDATA[--!strict
@@ -11477,7 +11525,7 @@ return { ShopRod = Store.ShopRod, Passes = Store.Passes, Products = Store.Produc
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="49">
+        <Item class="ModuleScript" referent="50">
           <Properties>
             <string name="Name">Zones</string>
             <string name="Source"><![CDATA[--!strict
@@ -11554,7 +11602,7 @@ return Zones
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="50">
+      <Item class="ModuleScript" referent="51">
         <Properties>
           <string name="Name">Format</string>
           <string name="Source"><![CDATA[--!strict
@@ -11587,6 +11635,24 @@ function Format.Short(value: number): string
 	local scaled = math.floor(value / 1000 ^ tier * 100 + 1e-6) / 100
 	local text = string.format("%.2f", scaled):gsub("0+$", ""):gsub("%.$", "")
 	return (text:gsub("%.", ",")) .. SUFFIXES[tier + 1]
+end
+
+-- "1,5M" -> 1500000, "1.000" -> 1000; nil bei Unsinn
+function Format.Parse(text: string): number?
+	local digits, suffix = text:gsub("[%s$]", ""):match("^([%d.,]+)(%a*)$")
+	if not digits then
+		return nil
+	end
+	if digits:find(",") or digits:find("^%d+%.%d%d%d$") or digits:find("%..*%.") then
+		digits = digits:gsub("%.", ""):gsub(",", ".") -- deutsche Schreibweise
+	end
+	local value = tonumber(digits)
+	for index, known in SUFFIXES do
+		if value and known:lower() == (suffix or ""):lower() then
+			return value * 1000 ^ (index - 1)
+		end
+	end
+	return nil
 end
 
 function Format.Money(value: number): string
@@ -11623,7 +11689,7 @@ return Format
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="51">
+      <Item class="ModuleScript" referent="52">
         <Properties>
           <string name="Name">Formulas</string>
           <string name="Source"><![CDATA[--!strict
@@ -11733,9 +11799,15 @@ function Formulas.Rod(id: string): (typeof(Config.Rods[1])?, number)
 	return nil, 0
 end
 
+-- Faktor eines laufenden Events (Admin-Panel), sonst 1. Die Events reisen mit den Pässen zum Client.
+function Formulas.Event(passes: any, kind: string): number
+	local event = passes and passes.Events and passes.Events[kind]
+	return if event then event.Factor else 1
+end
+
 function Formulas.MoneyMultiplier(data: any, passes: any): number
 	local level = Config.Pen[data.PenLevel]
-	return level.Boost * (1 + Game.Rebirth.MoneyBonus * data.Rebirths) * (if passes.DoubleMoney then 2 else 1)
+	return level.Boost * (1 + Game.Rebirth.MoneyBonus * data.Rebirths) * (if passes.DoubleMoney then 2 else 1) * Formulas.Event(passes, "Money")
 end
 
 function Formulas.StrengthMultiplier(data: any, passes: any): number
@@ -11743,6 +11815,7 @@ function Formulas.StrengthMultiplier(data: any, passes: any): number
 	return (if rod then rod.Multiplier else 1)
 		* (1 + Game.Rebirth.StrengthBonus * data.Rebirths)
 		* (if passes.DoubleStrength then 2 else 1)
+		* Formulas.Event(passes, "Strength")
 end
 
 -- Grösse eines Pets aus dem Spielstand; ohne Eintrag ist es normal gross
@@ -11782,13 +11855,13 @@ function Formulas.RebirthRequirement(rebirths: number): number
 	return Game.Rebirth.BaseStrength * Game.Rebirth.StrengthGrowth ^ rebirths
 end
 
-function Formulas.PetLuck(rebirths: number): number
-	return math.min(1 + Game.Rebirth.LuckBonus * rebirths, Game.Rebirth.MaxLuck)
+function Formulas.PetLuck(rebirths: number, passes: any?): number
+	return math.min(1 + Game.Rebirth.LuckBonus * rebirths, Game.Rebirth.MaxLuck) * Formulas.Event(passes, "Luck")
 end
 
 -- Sekunden, die ein Ei in diesem Brutplatz braucht
-function Formulas.HatchTime(eggId: string, hatchLevel: number): number
-	return math.ceil(Config.Eggs[eggId].HatchTime / Config.Hatchery[hatchLevel].Speed)
+function Formulas.HatchTime(eggId: string, hatchLevel: number, passes: any?): number
+	return math.ceil(Config.Eggs[eggId].HatchTime / Config.Hatchery[hatchLevel].Speed / Formulas.Event(passes, "Hatch"))
 end
 
 -- Dauer der Schlupf-Animation: Klettern der Zahl, Wachsen auf die Endgrösse und alles zusammen
@@ -11823,7 +11896,7 @@ return Formulas
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="52">
+      <Item class="ModuleScript" referent="53">
         <Properties>
           <string name="Name">Net</string>
           <string name="Source"><![CDATA[--!strict
@@ -11839,6 +11912,7 @@ local FUNCTIONS = {
 	"SellItem", "SellAll",
 	"ClaimPlaytime", "ClaimDaily",
 	"Teleport",
+	"Admin", -- (Aktion, UserId oder "All", ...), siehe AdminService
 }
 local EVENTS = {
 	"StateChanged", -- Server -> Client: geänderte Felder des Spielstands
@@ -11847,6 +11921,7 @@ local EVENTS = {
 	"Trained", -- Server -> Client: Kraft dieses Durchgangs am Trainings-Teich
 	"PetHatched", -- Server -> Client: Reveal-Animation
 	"Notify", -- Server -> Client: Hinweistext
+	"Banner", -- Server -> alle: grosse Meldung (Titel, Zusatz, Farbe)
 	"Announce", -- Server -> alle: seltenes Pet geschlüpft
 }
 
@@ -11882,7 +11957,7 @@ return Net
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="53">
+      <Item class="ModuleScript" referent="54">
         <Properties>
           <string name="Name">PetPath</string>
           <string name="Source"><![CDATA[--!strict
@@ -12229,7 +12304,7 @@ return PetPath
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="54">
+      <Item class="ModuleScript" referent="55">
         <Properties>
           <string name="Name">TextFont</string>
           <string name="Source"><![CDATA[--!strict
@@ -12240,15 +12315,496 @@ return Font.new("rbxasset://fonts/families/FredokaOne.json")
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="55">
+  <Item class="ServerScriptService" referent="56">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="56">
+    <Item class="Folder" referent="57">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="57">
+      <Item class="ModuleScript" referent="58">
+        <Properties>
+          <string name="Name">AdminService</string>
+          <string name="Source"><![CDATA[--!strict
+-- Admin-Panel, Server-Seite: prüft bei JEDER Aktion, ob der Absender Admin ist, und führt sie aus.
+-- Der Client schickt nur Wünsche; wer kein Admin ist, bekommt immer eine Absage.
+local CollectionService = game:GetService("CollectionService")
+local GroupService = game:GetService("GroupService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TextService = game:GetService("TextService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage.Shared
+local Config = require(Shared.Config)
+local Format = require(Shared.Format)
+local Formulas = require(Shared.Formulas)
+local Net = require(Shared.Net)
+local EggBuilder = require(Shared.Builders.EggBuilder)
+local DataService = require(script.Parent.DataService)
+local FishingService = require(script.Parent.FishingService)
+local Loot = require(script.Parent.Loot)
+local PenService = require(script.Parent.PenService)
+local PondService = require(script.Parent.PondService)
+local Remotes = require(script.Parent.Remotes)
+
+type Profile = DataService.Profile
+type Action = (admin: Profile, target: Profile, ...any) -> (boolean, any?)
+
+local AdminService = {}
+
+local MAX_VALUE = 1e300
+local random = Random.new()
+local events: { [string]: { Factor: number, Ends: number } } = {}
+local rain: { { Model: Model, Egg: string, Position: Vector3, From: number, Until: number } } = {}
+
+local function checkAdmin(player: Player): boolean
+	if RunService:IsStudio() or table.find(Config.Admin.UserIds, player.UserId) then
+		return true
+	end
+	if game.CreatorType == Enum.CreatorType.Group then
+		local ok, group: any = pcall(function()
+			return GroupService:GetGroupInfoAsync(game.CreatorId)
+		end)
+		return ok and group.Owner ~= nil and group.Owner.Id == player.UserId
+	end
+	return player.UserId == game.CreatorId
+end
+
+local function count(map: any): number
+	local total = 0
+	for _ in map do
+		total += 1
+	end
+	return total
+end
+
+local function amountOf(value: any): number?
+	return if type(value) == "number" and value == value and value >= 0 then math.min(value, MAX_VALUE) else nil
+end
+
+-- Ganze Zahl von 1 bis MaxGift
+local function giftOf(value: any): number
+	return math.clamp(math.floor(amountOf(value) or 1), 1, Config.Admin.MaxGift)
+end
+
+local function rootOf(profile: Profile): BasePart?
+	local character = profile.Player.Character
+	return character and character.PrimaryPart
+end
+
+local function refresh(profile: Profile)
+	PenService.Render(profile)
+	PondService.Render(profile)
+end
+
+----------------------------------------------------------------- Aktionen für einen Spieler oder alle
+
+local actions: { [string]: Action } = {}
+
+local LIMITS = { Money = MAX_VALUE, Strength = MAX_VALUE, Rebirths = 200 }
+
+-- mode "Set" ersetzt den Wert, sonst kommt er dazu
+function actions.Value(_, target, field: any, value: any, mode: any)
+	local limit = if type(field) == "string" then (LIMITS :: any)[field] else nil
+	local amount = amountOf(value)
+	if not limit or not amount then
+		return false, "Ungültige Zahl"
+	end
+	if field == "Rebirths" then
+		amount = math.floor(amount)
+		if amount > limit then
+			return false, `Höchstens {limit} Rebirths, schreibe links eine kleinere Zahl`
+		end
+	end
+	local data = target.Data
+	data[field] = math.min(if mode == "Set" then amount else data[field] + amount, limit)
+	DataService.Mark(target, field)
+	refresh(target)
+	return true, (if mode == "Set" then "Gesetzt: " else "+") .. Format.Short(amount)
+end
+
+local LEVELS = { PenLevel = Config.Pen :: any, HatchLevel = Config.Hatchery :: any, PondLevel = Config.Ponds :: any }
+
+local function maxLevel(target: Profile, field: string)
+	target.Data[field] = #LEVELS[field]
+	DataService.Mark(target, field)
+end
+
+local function allRods(target: Profile)
+	local data = target.Data
+	for _, rod in Config.Rods do
+		data.Rods[rod.Id] = true
+	end
+	data.EquippedRod = Config.Rods[#Config.Rods].Id
+	DataService.Mark(target, "Rods", "EquippedRod")
+end
+
+function actions.Max(_, target, what: any)
+	if what == "Rods" then
+		allRods(target)
+	elseif what == "All" then
+		allRods(target)
+		for field in LEVELS do
+			maxLevel(target, field :: any)
+		end
+	elseif type(what) == "string" and LEVELS[what] then
+		maxLevel(target, what)
+	else
+		return false, "Unbekannt"
+	end
+	refresh(target)
+	return true, "Fertig ausgebaut"
+end
+
+function actions.FinishEggs(_, target)
+	local changed = false
+	for _, egg in target.Data.Eggs do
+		if egg.Nest and egg.ReadyAt > os.time() then
+			egg.ReadyAt = os.time()
+			changed = true
+		end
+	end
+	if not changed then
+		return false, "Dort brütet gerade kein Ei"
+	end
+	DataService.Mark(target, "Eggs")
+	PenService.RefreshEggs(target)
+	return true, "Eier sind fertig"
+end
+
+function actions.GiveEgg(_, target, eggId: any, amount: any)
+	if type(eggId) ~= "string" or not Config.Eggs[eggId] then
+		return false, "Unbekanntes Ei"
+	end
+	local free = Config.Game.Limits.MaxEggs - count(target.Data.Eggs)
+	if free <= 0 then
+		return false, "Eier-Rucksack ist voll"
+	end
+	local total = math.min(giftOf(amount), free)
+	for _ = 1, total do
+		FishingService.GiveEgg(target, eggId)
+	end
+	return true, `{total}x {Config.Eggs[eggId].Name}`
+end
+
+-- Ei, aus dem dieses Pet am ehesten schlüpft, und seine Chance darin
+local function sourceOf(petId: string): (string, number)
+	local bestEgg, best = "", 0
+	for eggId, egg in Config.Eggs do
+		for _, entry in Formulas.Chances(egg.Pets, 1) do
+			if entry.Id == petId and entry.Chance > best then
+				bestEgg, best = eggId, entry.Chance
+			end
+		end
+	end
+	return bestEgg, best
+end
+
+-- show: mit Schlupf-Animation (dann genau ein Pet)
+function actions.GivePet(_, target, petId: any, sizeId: any, amount: any, show: any)
+	local size = if type(sizeId) == "string" then Config.Sizes.ById[sizeId] else nil
+	if type(petId) ~= "string" or not Config.Pets[petId] or not size then
+		return false, "Unbekanntes Pet"
+	end
+	local data = target.Data
+	local free = Config.Game.Limits.MaxPets - count(data.Pets)
+	if free <= 0 then
+		return false, "Zu viele Pets"
+	end
+	local total = if show == true then 1 else math.min(giftOf(amount), free)
+	local isNew = not data.Index[petId]
+	for _ = 1, total do
+		data.Pets[DataService.NewUid(target)] = { Id = petId, Size = if size.Order > 1 then size.Id else nil }
+	end
+	data.Index[petId] = (data.Index[petId] or 0) + total
+	DataService.Mark(target, "Pets", "Index")
+	if show == true then
+		local eggId, petChance = sourceOf(petId)
+		local sizeChance = 1
+		for _, entry in Formulas.Chances(Config.Sizes.List :: any, 1) do
+			sizeChance = if entry.Id == size.Id then entry.Chance else sizeChance
+		end
+		local luckyMax = Config.Game.Reveal.LuckyMax
+		Net.Events.PetHatched:FireClient(target.Player, {
+			Egg = eggId, Pet = petId, Size = size.Id, New = isNew, Placed = false, Chance = petChance * sizeChance,
+			Lucky = luckyMax - math.floor(random:NextNumber() * math.min(petChance, 1) * luckyMax),
+		})
+	end
+	return true, `{total}x {Formulas.PetName({ Id = petId, Size = size.Id })}`
+end
+
+function actions.Save(_, target)
+	if not DataService.SaveNow(target) then
+		return false, "Speichern hat nicht geklappt"
+	end
+	return true, "Gespeichert"
+end
+
+----------------------------------------------------------------- Aktionen nur für einen einzelnen Spieler
+
+local single: { [string]: Action } = {}
+
+local function moveTo(who: Profile, goal: Profile): (boolean, any?)
+	local character, root = who.Player.Character, rootOf(goal)
+	if who == goal then
+		return false, "Wähle links einen anderen Spieler"
+	end
+	if not character or not rootOf(who) or not root then
+		return false, "Gerade keine Figur da"
+	end
+	character:PivotTo(root.CFrame * CFrame.new(0, 1, 5))
+	return true, "Teleportiert"
+end
+
+function single.Goto(admin, target)
+	return moveTo(admin, target)
+end
+
+function single.Bring(admin, target)
+	return moveTo(target, admin)
+end
+
+function single.Kick(admin, target)
+	if admin == target then
+		return false, "Dich selbst kannst du nicht rauswerfen"
+	end
+	target.Player:Kick("Ein Admin hat dich von diesem Server entfernt.")
+	return true, "Rausgeworfen"
+end
+
+function single.Reset(_, target)
+	DataService.Reset(target)
+	refresh(target)
+	return true, "Spielstand zurückgesetzt"
+end
+
+-- Blendet die Figur für alle aus oder wieder ein
+function single.Invisible(admin, _, on: any)
+	local character = admin.Player.Character
+	if not character then
+		return false, "Gerade keine Figur da"
+	end
+	for _, item: any in character:GetDescendants() do
+		if item:IsA("BasePart") or item:IsA("Decal") then
+			if on == true and item:GetAttribute("Shown") == nil then
+				item:SetAttribute("Shown", item.Transparency)
+				item.Transparency = 1
+			elseif on ~= true and item:GetAttribute("Shown") ~= nil then
+				item.Transparency = item:GetAttribute("Shown")
+				item:SetAttribute("Shown", nil)
+			end
+		elseif item:IsA("ParticleEmitter") or item:IsA("Light") or item:IsA("Trail") then
+			item.Enabled = on ~= true
+		end
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.DisplayDistanceType = if on == true then Enum.HumanoidDisplayDistanceType.None else Enum.HumanoidDisplayDistanceType.Viewer
+	end
+	return true, if on == true then "Du bist unsichtbar" else "Du bist wieder sichtbar"
+end
+
+----------------------------------------------------------------- Aktionen für den ganzen Server
+
+local global: { [string]: (admin: Profile, ...any) -> (boolean, any?) } = {}
+
+local function shareEvents()
+	for _, profile in DataService.All() do
+		profile.Passes.Events = events
+		DataService.Mark(profile, "Passes")
+		PenService.Render(profile) -- Einkommen auf dem Tor-Schild
+	end
+end
+
+-- factor 0 beendet das Event
+function global.Event(_, id: any, factor: any, minutes: any)
+	local info = nil
+	for _, entry in Config.Admin.Events do
+		info = if entry.Id == id then entry else info
+	end
+	if not info then
+		return false, "Unbekanntes Event"
+	end
+	if factor == 0 then
+		events[info.Id] = nil
+		shareEvents()
+		return true, `{info.Name}-Event beendet`
+	end
+	if not table.find(Config.Admin.Factors, factor) or not table.find(Config.Admin.Minutes, minutes) then
+		return false, "Ungültiges Event"
+	end
+	events[info.Id] = { Factor = factor, Ends = os.time() + minutes * 60 }
+	shareEvents()
+	Net.Events.Banner:FireAllClients(`{factor}x {info.Name}!`, `{minutes} Minuten lang für alle`, info.Color)
+	return true, `{factor}x {info.Name} läuft`
+end
+
+-- Text von Spielern darf nur gefiltert an andere gehen
+function global.Say(admin, text: any)
+	if type(text) ~= "string" or not text:find("%S") or #text > 200 then
+		return false, "Schreibe zuerst einen Text (höchstens 200 Zeichen)"
+	end
+	local ok, clean = pcall(function()
+		return TextService:FilterStringAsync(text, admin.Player.UserId):GetNonChatStringForBroadcastAsync()
+	end)
+	if not ok then
+		return false, "Roblox konnte den Text nicht prüfen, versuche es nochmal"
+	end
+	Net.Events.Banner:FireAllClients(clean, `Nachricht von {admin.Player.DisplayName}`, Color3.fromRGB(44, 170, 255))
+	return true, "Gesendet"
+end
+
+function global.Rain()
+	local info = Config.Admin.Rain
+	if #rain > 0 then
+		return false, "Es regnet schon Eier"
+	end
+	-- nur Welten, die der stärkste Spieler schon erreicht
+	local reach = 1
+	for _, profile in DataService.All() do
+		local _, zone = Formulas.ZoneAt(Formulas.ThrowDistance(profile.Data.Strength, Config.Game.Throw.PerfectFactor))
+		reach = math.max(reach, zone)
+	end
+	local now = os.clock()
+	for index = 1, info.Eggs do
+		local egg = Loot.Roll(Config.Zones[random:NextInteger(1, reach)].Eggs, 1)
+		local position = Vector3.new(random:NextNumber(-13, 13), 0.6, -16 - 150 * (index - random:NextNumber()) / info.Eggs)
+		local wait = random:NextNumber(0, 5)
+		local model = EggBuilder.Build(egg, 0.9)
+		-- der Server stellt es in den Himmel, fallen lässt es jeder Client selbst (client/EventFx.luau)
+		model:PivotTo(CFrame.new(position + Vector3.new(0, info.Height, 0)))
+		model:SetAttribute("Falls", Workspace:GetServerTimeNow() + wait)
+		model.Parent = Workspace
+		CollectionService:AddTag(model, "RainEgg")
+		table.insert(rain, { Model = model, Egg = egg, Position = position, From = now + wait + info.Fall, Until = now + wait + info.Seconds })
+	end
+	Net.Events.Banner:FireAllClients("EIER-REGEN!", "Lauf zum Weg und sammle sie ein", Color3.fromRGB(255, 78, 176))
+	return true, "Es regnet Eier"
+end
+
+function global.Time(_, clock: any)
+	for _, entry in Config.Admin.Times do
+		if entry.Clock == clock then
+			Workspace:SetAttribute("DayTime", clock)
+			return true, entry.Name
+		end
+	end
+	Workspace:SetAttribute("DayTime", nil)
+	return true, "Tageszeit normal"
+end
+
+local normalGravity = 196.2
+function global.Moon(_, on: any)
+	Workspace.Gravity = if on == true then Config.Admin.MoonGravity else normalGravity
+	return true, if on == true then "Mond-Schwerkraft" else "Schwerkraft normal"
+end
+
+-- Wer nah genug an einem gelandeten Ei steht, bekommt es
+local function collectRain()
+	local now = os.clock()
+	for index = #rain, 1, -1 do
+		local drop = rain[index]
+		local taken = now > drop.Until
+		if not taken and now > drop.From then
+			for _, profile in DataService.All() do
+				local root = rootOf(profile)
+				if root and (root.Position - drop.Position).Magnitude < Config.Admin.Rain.Reach and count(profile.Data.Eggs) < Config.Game.Limits.MaxEggs then
+					FishingService.GiveEgg(profile, drop.Egg)
+					Remotes.Notify(profile.Player, `{Config.Eggs[drop.Egg].Name} gefangen!`, "Success")
+					taken = true
+					break
+				end
+			end
+		end
+		if taken then
+			drop.Model:Destroy()
+			table.remove(rain, index)
+		end
+	end
+end
+
+local function endEvents()
+	local changed = false
+	for id, event in events do
+		if os.time() >= event.Ends then
+			events[id] = nil
+			changed = true
+		end
+	end
+	if changed then
+		shareEvents()
+	end
+end
+
+----------------------------------------------------------------- Verteiler
+
+-- target: UserId oder "All"
+local function handle(admin: Profile, name: any, target: any, ...: any): (boolean, any?)
+	if admin.Passes.Admin ~= true then
+		return false, "Das dürfen nur Admins"
+	end
+	if type(name) ~= "string" then
+		return false, "Unbekannte Aktion"
+	end
+	print(`[Admin] {admin.Player.Name}: {name} -> {target}`, ...)
+	if global[name] then
+		return global[name](admin, ...)
+	end
+	local action = actions[name]
+	if target == "All" then
+		if not action then
+			return false, "Wähle dafür links einen einzelnen Spieler"
+		end
+		local done, lastText: any = 0, "Niemand da"
+		for _, profile in table.clone(DataService.All()) :: any do
+			local ok, text = action(admin, profile, ...)
+			done += if ok then 1 else 0
+			lastText = text
+		end
+		return done > 0, if done > 0 then `{lastText} (für {done} Spieler)` else lastText
+	end
+	action = action or single[name]
+	if not action then
+		return false, "Unbekannte Aktion"
+	end
+	for _, profile in DataService.All() do
+		if profile.Player.UserId == target then
+			return action(admin, profile, ...)
+		end
+	end
+	return false, "Dieser Spieler ist nicht mehr da"
+end
+
+function AdminService.Start()
+	normalGravity = Workspace.Gravity
+	Remotes.Handle("Admin", 0.1, handle)
+	DataService.OnLoaded(function(profile)
+		profile.Passes.Events = events
+		profile.Passes.Admin = checkAdmin(profile.Player) or nil
+		DataService.Mark(profile, "Passes") -- damit erscheint der Admin-Knopf
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(0.2)
+			collectRain()
+			endEvents()
+		end
+	end)
+end
+
+-- Spieler, deren Admin-Rechte schon feststehen, z. B. für eigene Erweiterungen
+function AdminService.IsAdmin(player: Player): boolean
+	local profile = DataService.Get(player)
+	return profile ~= nil and profile.Passes.Admin == true
+end
+
+return AdminService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="59">
         <Properties>
           <string name="Name">Bake</string>
           <string name="Source"><![CDATA[--!strict
@@ -12402,7 +12958,7 @@ return Bake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="58">
+      <Item class="ModuleScript" referent="60">
         <Properties>
           <string name="Name">CharacterService</string>
           <string name="Source"><![CDATA[--!strict
@@ -12513,7 +13069,7 @@ return CharacterService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="59">
+      <Item class="ModuleScript" referent="61">
         <Properties>
           <string name="Name">CreatureBake</string>
           <string name="Source"><![CDATA[--!strict
@@ -12669,7 +13225,7 @@ return CreatureBake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="60">
+      <Item class="ModuleScript" referent="62">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[--!strict
@@ -12690,7 +13246,7 @@ export type Profile = {
 	Player: Player,
 	Data: any,
 	Session: string, -- eindeutig pro Besuch, dient als Schlüssel des Locks
-	Passes: { [string]: boolean },
+	Passes: { [string]: any }, -- Game Passes, dazu Admin = true und Events vom Admin-Panel
 	Dirty: { [string]: boolean }, -- Felder, die der Client noch nicht kennt
 	Released: boolean,
 	OnRelease: { () -> () },
@@ -12902,6 +13458,19 @@ function DataService.NewUid(profile: Profile): string
 	return "u" .. id
 end
 
+-- Setzt den Spielstand auf Anfang. Quittungen bleiben, damit kein Robux-Kauf doppelt gutgeschrieben wird.
+function DataService.Reset(profile: Profile)
+	local fresh = template()
+	fresh.Receipts = profile.Data.Receipts
+	fresh.NextUid = profile.Data.NextUid
+	for field, value in fresh do
+		profile.Data[field] = value
+		if field ~= "Receipts" then
+			DataService.Mark(profile, field)
+		end
+	end
+end
+
 -- Sofort speichern (nach Robux-Käufen). true nur, wenn der Stand sicher im DataStore liegt.
 function DataService.SaveNow(profile: Profile): boolean
 	return not profile.Released and save(profile, false) == true
@@ -13005,7 +13574,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="61">
+      <Item class="ModuleScript" referent="63">
         <Properties>
           <string name="Name">EconomyService</string>
           <string name="Source"><![CDATA[--!strict
@@ -13211,7 +13780,7 @@ return EconomyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="62">
+      <Item class="ModuleScript" referent="64">
         <Properties>
           <string name="Name">FishingService</string>
           <string name="Source"><![CDATA[--!strict
@@ -13321,7 +13890,7 @@ local function stopBar(profile: Profile, roundId: any, clickTime: any): (boolean
 	local data = profile.Data
 	local distance = Formulas.ThrowDistance(data.Strength, factor)
 	local zone = Formulas.ZoneAt(distance)
-	local eggId, chance = Loot.Roll(zone.Eggs, Formulas.EggLuck(distance, rating))
+	local eggId, chance = Loot.Roll(zone.Eggs, Formulas.EggLuck(distance, rating) * Formulas.Event(profile.Passes, "Luck"))
 
 	local bite = random:NextNumber(Config.Game.Cast.BiteMin, Config.Game.Cast.BiteMax)
 	local times = Formulas.CastTimes(distance, bite)
@@ -13365,7 +13934,7 @@ return FishingService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="63">
+      <Item class="ModuleScript" referent="65">
         <Properties>
           <string name="Name">Loot</string>
           <string name="Source"><![CDATA[--!strict
@@ -13400,7 +13969,7 @@ return Loot
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="64">
+      <Item class="Script" referent="66">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -13417,6 +13986,7 @@ local PondService = require(script.Parent.PondService)
 local FishingService = require(script.Parent.FishingService)
 local RewardService = require(script.Parent.RewardService)
 local StoreService = require(script.Parent.StoreService)
+local AdminService = require(script.Parent.AdminService)
 local CreatureBake = require(script.Parent.CreatureBake)
 local CharacterService = require(script.Parent.CharacterService)
 
@@ -13437,6 +14007,7 @@ FishingService.Start()
 RewardService.Start()
 StoreService.Start()
 CharacterService.Start()
+AdminService.Start()
 DataService.Start() -- zuletzt: ab hier werden Spieler geladen
 CreatureBake.Start(function(id)
 	PenService.Refresh(id)
@@ -13447,7 +14018,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="65">
+      <Item class="ModuleScript" referent="67">
         <Properties>
           <string name="Name">MapBuilder</string>
           <string name="Source"><![CDATA[--!strict
@@ -14037,7 +14608,7 @@ return MapBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="66">
+      <Item class="ModuleScript" referent="68">
         <Properties>
           <string name="Name">PenService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14417,7 +14988,7 @@ local function placeEgg(profile: Profile, uid: any, wish: any): (boolean, any?)
 		nest = if used then nest else wish
 	end
 	egg.Nest = nest
-	egg.ReadyAt = os.time() + Formulas.HatchTime(egg.Id, profile.Data.HatchLevel)
+	egg.ReadyAt = os.time() + Formulas.HatchTime(egg.Id, profile.Data.HatchLevel, profile.Passes)
 	DataService.Mark(profile, "Eggs")
 	render(profile)
 	return true, nest
@@ -14436,7 +15007,7 @@ function PenService.Hatch(profile: Profile, uid: any): (boolean, any?)
 		return false, "Zu viele Pets! Verkaufe zuerst welche."
 	end
 
-	local luck = Formulas.PetLuck(data.Rebirths)
+	local luck = Formulas.PetLuck(data.Rebirths, profile.Passes)
 	local petId, petChance, roll = Loot.Roll(Config.Eggs[egg.Id].Pets, luck)
 	local sizeId, sizeChance = Loot.Roll(Config.Sizes.List, luck)
 	local chance = petChance * sizeChance -- genau dieses Pet in genau dieser Grösse
@@ -14538,6 +15109,19 @@ local function placeBest(profile: Profile): (boolean, any?)
 	return true
 end
 
+-- Bringt Gehege und Brutplatz auf den Stand des Spielstands
+PenService.Render = render
+
+-- Überträgt geänderte Brutzeiten auf die Eier in den Nestern
+function PenService.RefreshEggs(profile: Profile)
+	local plot = plots[profile]
+	for uid, egg in profile.Data.Eggs do
+		if plot and egg.Nest and plot.Models[uid] then
+			plot.Models[uid]:SetAttribute("ReadyAt", egg.ReadyAt)
+		end
+	end
+end
+
 -- Platz eines Spielers: Nummer und Ordner seiner Modelle
 function PenService.PlotOf(profile: Profile): (number?, Folder?)
 	local plot = plots[profile]
@@ -14609,7 +15193,7 @@ return PenService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="67">
+      <Item class="ModuleScript" referent="69">
         <Properties>
           <string name="Name">PlotParts</string>
           <string name="Source"><![CDATA[--!strict
@@ -14699,7 +15283,7 @@ return PlotParts
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="68">
+      <Item class="ModuleScript" referent="70">
         <Properties>
           <string name="Name">PondService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14788,6 +15372,8 @@ local function render(profile: Profile)
 	prompt.Parent = spot
 	structure.Parent = folder
 end
+
+PondService.Render = render
 
 -- Steht die Figur an ihrem eigenen Teich?
 function PondService.IsAt(profile: Profile, position: Vector3): boolean
@@ -14902,7 +15488,7 @@ return PondService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="69">
+      <Item class="ModuleScript" referent="71">
         <Properties>
           <string name="Name">Remotes</string>
           <string name="Source"><![CDATA[--!strict
@@ -14956,7 +15542,7 @@ return Remotes
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="70">
+      <Item class="ModuleScript" referent="72">
         <Properties>
           <string name="Name">RewardService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15045,7 +15631,7 @@ return RewardService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="71">
+      <Item class="ModuleScript" referent="73">
         <Properties>
           <string name="Name">RodStand</string>
           <string name="Source"><![CDATA[--!strict
@@ -15269,7 +15855,7 @@ return RodStand
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="72">
+      <Item class="ModuleScript" referent="74">
         <Properties>
           <string name="Name">Scenery</string>
           <string name="Source"><![CDATA[--!strict
@@ -16405,7 +16991,7 @@ return Scenery
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="73">
+      <Item class="ModuleScript" referent="75">
         <Properties>
           <string name="Name">StoreService</string>
           <string name="Source"><![CDATA[--!strict
@@ -16492,7 +17078,7 @@ return StoreService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="74">
+      <Item class="ModuleScript" referent="76">
         <Properties>
           <string name="Name">UpgradeSign</string>
           <string name="Source"><![CDATA[--!strict
@@ -16573,26 +17159,157 @@ end
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="75">
+  <Item class="SoundService" referent="77">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="76">
+  <Item class="StarterPlayer" referent="78">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <float name="CharacterWalkSpeed">26</float>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="77">
+    <Item class="StarterPlayerScripts" referent="79">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="78">
+      <Item class="Folder" referent="80">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="79">
+        <Item class="ModuleScript" referent="81">
+          <Properties>
+            <string name="Name">AdminTools</string>
+            <string name="Source"><![CDATA[--!strict
+-- Werkzeuge für die eigene Figur des Admins: Tempo, Sprung, Fliegen und durch Wände gehen. Dazu die Taste fürs Panel.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Freeze = require(script.Parent.Freeze)
+local State = require(script.Parent.State)
+
+local FLY_SPEED = 60
+
+local AdminTools = {
+	Speed = 1, -- Faktor auf das normale Tempo
+	Jump = 1,
+	Fly = false,
+	Ghost = false,
+	Invisible = false, -- macht der Server
+}
+
+local character: Model? = nil
+local base = { Walk = 16, Jump = 50, Height = 7.2 }
+local touched = false -- Tempo oder Sprung dieser Figur verändert
+local flight: { any }? = nil
+local solid: { [BasePart]: boolean } = {} -- Teile, die der Geist durchlässig gemacht hat
+
+local function stopFlying(humanoid: Humanoid?)
+	if flight then
+		for _, item in flight do
+			item:Destroy()
+		end
+		flight = nil
+		if humanoid then
+			humanoid.PlatformStand = false
+		end
+	end
+end
+
+local function fly(root: BasePart, humanoid: Humanoid)
+	if not flight then
+		local attachment = Instance.new("Attachment")
+		attachment.Parent = root
+		local velocity = Instance.new("LinearVelocity")
+		velocity.Attachment0 = attachment
+		velocity.MaxForce = math.huge
+		velocity.RelativeTo = Enum.ActuatorRelativeTo.World
+		velocity.Parent = root
+		local turn = Instance.new("AlignOrientation")
+		turn.Mode = Enum.OrientationAlignmentMode.OneAttachment
+		turn.Attachment0 = attachment
+		turn.MaxTorque = math.huge
+		turn.Responsiveness = 40
+		turn.Parent = root
+		flight = { velocity :: any, turn, attachment }
+	end
+	humanoid.PlatformStand = true
+	local view = (Workspace.CurrentCamera :: Camera).CFrame
+	local move = Freeze.MoveVector()
+	local direction = view.LookVector * -move.Z + view.RightVector * move.X
+	if UserInputService:IsKeyDown(Enum.KeyCode.Space) and not Freeze.IsOn() then
+		direction += Vector3.yAxis
+	end
+	local parts = flight :: { any }
+	parts[1].VectorVelocity = direction * FLY_SPEED * AdminTools.Speed
+	local flat = Vector3.new(view.LookVector.X, 0, view.LookVector.Z)
+	if flat.Magnitude > 0.05 then
+		parts[2].CFrame = CFrame.lookAt(Vector3.zero, flat)
+	end
+end
+
+local function step()
+	local current = Players.LocalPlayer.Character
+	local humanoid = current and current:FindFirstChildOfClass("Humanoid")
+	local root = current and current:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not current or not humanoid or not root then
+		return
+	end
+	if current ~= character then -- neue Figur: normale Werte merken, Sichtbarkeit beginnt von vorn
+		character = current
+		base = { Walk = humanoid.WalkSpeed, Jump = humanoid.JumpPower, Height = humanoid.JumpHeight }
+		touched, flight, solid = false, nil, {}
+		AdminTools.Invisible = false
+	end
+	if touched or AdminTools.Speed ~= 1 or AdminTools.Jump ~= 1 then
+		touched = AdminTools.Speed ~= 1 or AdminTools.Jump ~= 1
+		humanoid.WalkSpeed = base.Walk * AdminTools.Speed
+		humanoid.JumpPower = base.Jump * math.sqrt(AdminTools.Jump)
+		humanoid.JumpHeight = base.Height * AdminTools.Jump
+	end
+	if AdminTools.Fly and humanoid.Health > 0 then
+		fly(root, humanoid)
+	else
+		stopFlying(humanoid)
+	end
+	if AdminTools.Ghost then
+		for _, part in current:GetDescendants() do
+			if part:IsA("BasePart") and part.CanCollide then
+				solid[part] = true
+				part.CanCollide = false
+			end
+		end
+	elseif next(solid) then
+		for part in solid do
+			part.CanCollide = true
+		end
+		solid = {}
+	end
+end
+
+function AdminTools.Start(open: (string) -> ())
+	RunService.PreSimulation:Connect(function()
+		if State.Data.Passes.Admin then
+			step()
+		end
+	end)
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if not processed and input.KeyCode == Config.Admin.Key and State.Data.Passes.Admin and not UserInputService:GetFocusedTextBox() then
+			open("Admin")
+		end
+	end)
+end
+
+return AdminTools
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="82">
           <Properties>
             <string name="Name">Ambience</string>
             <string name="Source"><![CDATA[--!strict
@@ -16659,7 +17376,16 @@ function Ambience.Start()
 			end
 		end
 		local goal = math.clamp((eye.Z - NIGHT_FROM) / (NIGHT_TO - NIGHT_FROM), 0, 1)
-		if math.abs(goal - night) > 0.001 then
+		local forced = Workspace:GetAttribute("DayTime") :: number? -- vom Admin-Panel festgelegt
+		if forced then
+			night = -1 -- danach blendet die normale Tageszeit neu ein
+			Lighting.ClockTime = forced
+			Lighting.OutdoorAmbient = if forced < 6 or forced > 18 then NIGHT_AMBIENT else DAY_AMBIENT
+		elseif night < 0 then
+			night = goal
+			Lighting.ClockTime = DAY_CLOCK + (NIGHT_CLOCK - DAY_CLOCK) * night
+			Lighting.OutdoorAmbient = DAY_AMBIENT:Lerp(NIGHT_AMBIENT, night)
+		elseif math.abs(goal - night) > 0.001 then
 			night += (goal - night) * 0.12
 			Lighting.ClockTime = DAY_CLOCK + (NIGHT_CLOCK - DAY_CLOCK) * night
 			Lighting.OutdoorAmbient = DAY_AMBIENT:Lerp(NIGHT_AMBIENT, night)
@@ -16671,7 +17397,7 @@ return Ambience
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="80">
+        <Item class="ModuleScript" referent="83">
           <Properties>
             <string name="Name">CastVisuals</string>
             <string name="Source"><![CDATA[--!strict
@@ -16890,7 +17616,63 @@ return CastVisuals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="81">
+        <Item class="ModuleScript" referent="84">
+          <Properties>
+            <string name="Name">EventFx</string>
+            <string name="Source"><![CDATA[--!strict
+-- Eier-Regen: Der Server hängt die Eier in den Himmel, hier fallen sie zur festgelegten Zeit herunter und hüpfen am Boden.
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local EventFx = {}
+
+local eggs: { [Model]: { Root: BasePart, Home: CFrame } } = {}
+
+-- Höhe über dem Boden, `time` Sekunden nach dem Start
+function EventFx.Height(time: number): number
+	local info = Config.Admin.Rain
+	if time <= 0 then
+		return info.Height
+	elseif time < info.Fall then
+		return info.Height * (1 - (time / info.Fall) ^ 2)
+	end
+	local after = time - info.Fall
+	return math.abs(math.sin(after * 5)) * (0.5 + 5 * math.exp(-after * 2.5))
+end
+
+function EventFx.Start()
+	local function add(instance: Instance)
+		task.wait(0.1) -- Modelle kommen in Teilen an
+		local root = (instance :: Model).PrimaryPart
+		if root then
+			eggs[instance :: Model] = { Root = root, Home = root.CFrame - Vector3.new(0, Config.Admin.Rain.Height, 0) }
+		end
+	end
+	CollectionService:GetInstanceAddedSignal("RainEgg"):Connect(add)
+	CollectionService:GetInstanceRemovedSignal("RainEgg"):Connect(function(instance)
+		eggs[instance :: Model] = nil
+	end)
+	for _, instance in CollectionService:GetTagged("RainEgg") do
+		task.spawn(add, instance)
+	end
+	RunService.RenderStepped:Connect(function()
+		local now = Workspace:GetServerTimeNow()
+		for model, egg in eggs do
+			local time = now - (model:GetAttribute("Falls") :: number? or 0)
+			egg.Root.CFrame = egg.Home * CFrame.new(0, EventFx.Height(time), 0) * CFrame.Angles(0, time * 2, 0)
+		end
+	end)
+end
+
+return EventFx
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="85">
           <Properties>
             <string name="Name">FishingController</string>
             <string name="Source"><![CDATA[--!strict
@@ -17102,7 +17884,7 @@ return FishingController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="82">
+        <Item class="ModuleScript" referent="86">
           <Properties>
             <string name="Name">Freeze</string>
             <string name="Source"><![CDATA[--!strict
@@ -17152,6 +17934,12 @@ function Freeze.Set(reason: string, on: boolean)
 	end
 end
 
+-- Laufrichtung aus Tastatur, Handy-Stick oder Gamepad: X = rechts, Z = zurück
+function Freeze.MoveVector(): Vector3
+	local current = getControls()
+	return if current and not next(reasons) then current:GetMoveVector() else Vector3.zero
+end
+
 function Freeze.IsOn(): boolean
 	return next(reasons) ~= nil
 end
@@ -17169,7 +17957,7 @@ return Freeze
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="83">
+        <Item class="ModuleScript" referent="87">
           <Properties>
             <string name="Name">Hotbar</string>
             <string name="Source"><![CDATA[--!strict
@@ -17509,7 +18297,7 @@ return Hotbar
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="84">
+        <Item class="LocalScript" referent="88">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -17533,6 +18321,8 @@ local UpgradeSigns = require(Client.UpgradeSigns)
 local Training = require(Client.Training)
 local FishingController = require(Client.FishingController)
 local WorldAnimator = require(Client.WorldAnimator)
+local AdminTools = require(Client.AdminTools)
+local EventFx = require(Client.EventFx)
 local Ambience = require(Client.Ambience)
 
 State.Start() -- wartet, bis der Server den Spielstand geladen hat
@@ -17547,8 +18337,11 @@ Ambience.Start()
 FishingController.Start()
 UpgradeSigns.Start()
 Training.Start()
+AdminTools.Start(Panels.Open)
+EventFx.Start()
 
 Net.Events.Notify.OnClientEvent:Connect(Hud.Toast)
+Net.Events.Banner.OnClientEvent:Connect(Hud.Banner)
 
 Net.Events.EggCaught.OnClientEvent:Connect(function(eggId: string)
 	local egg = Config.Eggs[eggId]
@@ -17596,7 +18389,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="85">
+        <Item class="ModuleScript" referent="89">
           <Properties>
             <string name="Name">Sfx</string>
             <string name="Source"><![CDATA[--!strict
@@ -17627,7 +18420,7 @@ return Sfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="86">
+        <Item class="ModuleScript" referent="90">
           <Properties>
             <string name="Name">State</string>
             <string name="Source"><![CDATA[--!strict
@@ -17688,7 +18481,7 @@ return State
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="87">
+        <Item class="ModuleScript" referent="91">
           <Properties>
             <string name="Name">Training</string>
             <string name="Source"><![CDATA[--!strict
@@ -17925,11 +18718,370 @@ return Training
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="88">
+        <Item class="Folder" referent="92">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="89">
+          <Item class="ModuleScript" referent="93">
+            <Properties>
+              <string name="Name">AdminPanel</string>
+              <string name="Source"><![CDATA[--!strict
+-- Inhalt des Admin-Fensters. Links die Spieler, rechts je Reiter die Aktionen.
+-- Hier wird nur gefragt: Ob jemand Admin ist, entscheidet bei jeder Aktion der Server (server/AdminService.luau).
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Format = require(ReplicatedStorage.Shared.Format)
+local AdminTools = require(script.Parent.Parent.AdminTools)
+local Hud = require(script.Parent.Hud)
+local State = require(script.Parent.Parent.State)
+local Theme = require(script.Parent.Theme)
+local Thumb = require(script.Parent.Thumb)
+
+type Kit = { Scroller: (Instance, UDim2, UDim2) -> ScrollingFrame, Refresh: () -> (), Live: (() -> ()) -> () }
+
+local AdminPanel = {}
+
+local LEFT = Enum.TextXAlignment.Left
+local WIDTH = 724 -- rechte Seite
+
+-- Auswahl bleibt beim Umschalten und Schliessen erhalten
+local chosen: any = nil -- UserId oder "All"
+local amountText, sayText = "1M", ""
+local mode = "Add"
+local gift, sizeId, show = 1, "Normal", false
+local minutes = 15
+
+local function send(name: string, ...: any)
+	local ok, text = Hud.Call("Admin", name, chosen, ...)
+	if ok then
+		Hud.Toast(tostring(text), "Success")
+	end
+	return ok
+end
+
+local function button(parent: Instance, text: string, color: Color3, x: number, y: number, width: number, height: number, onClick: () -> ()): TextButton
+	return Theme.Button({ Text = text, Color = color, Size = UDim2.fromOffset(width, height), Position = UDim2.fromOffset(x, y), Parent = parent, OnClick = onClick })
+end
+
+-- Fragt nach: erst der zweite Klick innerhalb von 3 Sekunden zählt
+local function sureButton(parent: Instance, text: string, x: number, y: number, width: number, height: number, onClick: () -> ())
+	local armed = 0
+	local item: TextButton
+	item = button(parent, text, Theme.Red, x, y, width, height, function()
+		if os.clock() < armed then
+			armed = 0
+			Theme.SetText(item, text)
+			onClick()
+			return
+		end
+		armed = os.clock() + 3
+		Theme.SetText(item, "Wirklich?")
+		task.delay(3, function()
+			if item.Parent and os.clock() >= armed then
+				Theme.SetText(item, text)
+			end
+		end)
+	end)
+end
+
+local function heading(parent: Instance, text: string, x: number, y: number, width: number)
+	Theme.Text({ Text = text, Size = UDim2.fromOffset(width, 24), Position = UDim2.fromOffset(x, y), TextXAlignment = LEFT, Outline = 3, Parent = parent })
+end
+
+local function input(parent: Instance, text: string, hint: string, x: number, y: number, width: number, height: number, onChange: (string) -> ())
+	local frame = Theme.Box(Theme.Navy, { Size = UDim2.fromOffset(width, height), Position = UDim2.fromOffset(x, y), Parent = parent }, 14, 3)
+	local box: TextBox = Theme.New("TextBox", {
+		Text = text, PlaceholderText = hint, ClearTextOnFocus = false, BackgroundTransparency = 1, TextColor3 = Theme.White, PlaceholderColor3 = Theme.Gray,
+		FontFace = require(ReplicatedStorage.Shared.TextFont), TextSize = 24, TextTruncate = Enum.TextTruncate.AtEnd, TextXAlignment = LEFT, ZIndex = 3,
+		Size = UDim2.new(1, -28, 1, 0), Position = UDim2.fromOffset(14, 0), Parent = frame,
+	})
+	box:GetPropertyChangedSignal("Text"):Connect(function()
+		onChange(box.Text)
+	end)
+end
+
+-- Reihe zum Auswählen: der gewählte Eintrag leuchtet grün
+local function choices(kit: Kit, parent: Instance, entries: { { any } }, current: any, x: number, y: number, width: number, height: number, onPick: (any) -> ())
+	local step = (width + 8) / #entries
+	for index, entry in entries do
+		button(parent, entry[1], if entry[2] == current then Theme.Green else Theme.Blue, x + (index - 1) * step, y, step - 8, height, function()
+			onPick(entry[2])
+			kit.Refresh()
+		end)
+	end
+end
+
+----------------------------------------------------------------- Spielerliste
+
+local function playerList(parent: Instance, kit: Kit)
+	local frame = Theme.Box(Theme.Navy, { Size = UDim2.fromOffset(200, 456), Parent = parent }, 18, 3)
+	local area = kit.Scroller(frame, UDim2.new(1, -8, 1, -12), UDim2.fromOffset(4, 6))
+	Theme.New("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder, Parent = area })
+	local rows = Players:GetPlayers()
+	table.sort(rows, function(a, b)
+		return a == Players.LocalPlayer or b ~= Players.LocalPlayer and a.Name:lower() < b.Name:lower()
+	end)
+	local present = chosen == "All"
+	for _, player in rows do
+		present = present or player.UserId == chosen
+	end
+	if not present then
+		chosen = Players.LocalPlayer.UserId
+	end
+	local function row(order: number, id: any, title: string, live: (() -> string)?)
+		local item = Theme.Button({
+			Text = title, Color = if chosen == id then Theme.Green else Theme.Purple, Size = UDim2.fromOffset(166, 58), LayoutOrder = order, Parent = area,
+			OnClick = function()
+				chosen = id
+				kit.Refresh()
+			end,
+		})
+		item.Name = "Player" .. tostring(id)
+		if live then
+			local label = item:FindFirstChild("Label") :: TextLabel
+			label.Size, label.Position = UDim2.fromScale(0.9, 0.42), UDim2.fromScale(0.05, 0.1)
+			local info = Theme.Text({ Text = live(), Size = UDim2.fromScale(0.9, 0.3), Position = UDim2.fromScale(0.05, 0.58), Outline = 2, ZIndex = 4, Parent = item })
+			kit.Live(function()
+				info.Text = live()
+			end)
+		end
+	end
+	row(1, "All", "Alle Spieler")
+	for index, player in rows do
+		row(index + 1, player.UserId, if player == Players.LocalPlayer then "Ich" else player.DisplayName, function()
+			local stats: any = player:FindFirstChild("leaderstats")
+			return if stats then `{stats.Geld.Value}  ·  {stats.Kraft.Value}` else "lädt ..."
+		end)
+	end
+end
+
+----------------------------------------------------------------- Reiter
+
+local tabs: { [string]: (Frame, Kit) -> () } = {}
+
+function tabs.Spieler(page, kit)
+	-- Werte ändern
+	input(page, amountText, "z. B. 5M", 0, 0, 200, 46, function(text)
+		amountText = text
+	end)
+	choices(kit, page, { { "Dazu", "Add" }, { "Setzen", "Set" } }, mode, 212, 0, 200, 46, function(value)
+		mode = value
+	end)
+	for index, text in { "1K", "1M", "1B", "1T", "1Qa" } do
+		button(page, text, Theme.Purple, 424 + (index - 1) * 60, 0, 54, 46, function()
+			amountText = text
+			kit.Refresh()
+		end)
+	end
+	for index, entry in { { "Geld", "Money", "Money" }, { "Kraft", "Strength", "Strength" }, { "Rebirths", "Rebirths", "Rebirth" } } do
+		local item = button(page, entry[1], Theme.Orange, (index - 1) * 244, 60, 236, 62, function()
+			local amount = Format.Parse(amountText)
+			if amount then
+				send("Value", entry[2], amount, mode)
+			else
+				Hud.Toast("Schreibe eine Zahl, zum Beispiel 500, 5K oder 1,5M", "Error")
+			end
+		end)
+		Thumb.New("Icon", entry[3], { Size = UDim2.fromOffset(64, 64), Position = UDim2.fromOffset(6, -4), ZIndex = 3, Parent = item })
+		local label = item:FindFirstChild("Label") :: TextLabel
+		label.Size, label.Position = UDim2.fromOffset(146, 36), UDim2.fromOffset(78, 12)
+	end
+
+	heading(page, "Ausbauen", 0, 140, 300)
+	for index, entry in { { "ALLES MAX", "All" }, { "Alle Angeln", "Rods" }, { "Gehege", "PenLevel" }, { "Brutplatz", "HatchLevel" }, { "Teich", "PondLevel" } } do
+		button(page, entry[1], if index == 1 then Theme.Pink else Theme.Teal, (index - 1) * 146, 170, 138, 50, function()
+			send("Max", entry[2])
+		end)
+	end
+
+	heading(page, "Aktionen", 0, 240, 300)
+	button(page, "Eier fertig brüten", Theme.Green, 0, 270, 236, 50, function()
+		send("FinishEggs")
+	end)
+	button(page, "Hingehen", Theme.Blue, 244, 270, 236, 50, function()
+		send("Goto")
+	end)
+	button(page, "Herholen", Theme.Blue, 488, 270, 236, 50, function()
+		send("Bring")
+	end)
+	button(page, "Jetzt speichern", Theme.Green, 0, 332, 236, 50, function()
+		send("Save")
+	end)
+	sureButton(page, "Rauswerfen", 244, 332, 236, 50, function()
+		send("Kick")
+	end)
+	sureButton(page, "Spielstand auf null", 488, 332, 236, 50, function()
+		send("Reset")
+	end)
+end
+
+-- Fächer mit allen Eiern oder Pets
+local function gallery(page: Frame, kit: Kit, kind: string, items: any, y: number, onPick: (string) -> ())
+	local area = kit.Scroller(page, UDim2.fromOffset(WIDTH, 386 - y), UDim2.fromOffset(0, y))
+	Theme.New("UIGridLayout", { CellSize = UDim2.fromOffset(106, 116), CellPadding = UDim2.fromOffset(10, 12), SortOrder = Enum.SortOrder.LayoutOrder, Parent = area })
+	for id, info in items do
+		local rarity = Config.Rarities[info.Rarity]
+		local item = Theme.Button({
+			Text = info.Name, Color = if info.Rarity == "Common" then Theme.Gray else rarity.Color, LayoutOrder = info.Order, Parent = area,
+			OnClick = function()
+				onPick(id)
+			end,
+		})
+		item.Name = id
+		Thumb.New(kind, id, { Size = UDim2.fromOffset(88, 88), Position = UDim2.fromOffset(9, 2), ZIndex = 3, Parent = item })
+		local label = item:FindFirstChild("Label") :: TextLabel
+		label.Size, label.Position = UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 1, -27)
+	end
+end
+
+local AMOUNTS: { { any } } = { { "1x", 1 }, { "5x", 5 }, { "10x", 10 }, { "50x", 50 } }
+
+function tabs.Eier(page, kit)
+	heading(page, "Ei anklicken und verschenken", 0, 9, 380)
+	choices(kit, page, AMOUNTS, gift, 404, 0, 320, 42, function(value)
+		gift = value
+	end)
+	gallery(page, kit, "Egg", Config.Eggs, 54, function(id)
+		send("GiveEgg", id, gift)
+	end)
+end
+
+function tabs.Pets(page, kit)
+	local sizes = {}
+	for _, size in Config.Sizes.List do
+		table.insert(sizes, { if size.Name == "" then "Normal" else size.Name, size.Id })
+	end
+	choices(kit, page, sizes, sizeId, 0, 0, WIDTH, 40, function(value)
+		sizeId = value
+	end)
+	button(page, if show then "Mit Schlupf-Animation: AN" else "Mit Schlupf-Animation: AUS", if show then Theme.Green else Theme.Gray, 0, 50, 392, 40, function()
+		show = not show
+		kit.Refresh()
+	end)
+	if show then
+		heading(page, "Immer genau 1 Pet", 412, 58, 300)
+	else
+		choices(kit, page, AMOUNTS, gift, 404, 50, 320, 40, function(value)
+			gift = value
+		end)
+	end
+	gallery(page, kit, "Pet", Config.Pets, 102, function(id)
+		send("GivePet", id, sizeId, gift, show)
+	end)
+end
+
+function tabs.Events(page, kit)
+	heading(page, "Dauer", 0, 8, 90)
+	local lengths: { { any } } = {}
+	for _, value in Config.Admin.Minutes do
+		table.insert(lengths, { `{value} Min.` :: any, value })
+	end
+	choices(kit, page, lengths, minutes, 100, 0, 360, 40, function(value)
+		minutes = value
+	end)
+	button(page, "EIER-REGEN!", Theme.Pink, 488, 0, 236, 40, function()
+		send("Rain")
+	end)
+	for index, info in Config.Admin.Events do
+		local row = Theme.Box(info.Color, { Size = UDim2.fromOffset(WIDTH, 58), Position = UDim2.fromOffset(0, 54 + (index - 1) * 68), Parent = page }, 18, 3)
+		Thumb.New("Icon", info.Icon, { Size = UDim2.fromOffset(62, 62), Position = UDim2.fromOffset(8, -3), ZIndex = 3, Parent = row })
+		Theme.Text({ Text = info.Name, Size = UDim2.fromOffset(110, 32), Position = UDim2.fromOffset(78, 13), TextXAlignment = LEFT, Outline = 3, ZIndex = 3, Parent = row })
+		local function event(): any
+			local running = State.Data.Passes.Events
+			return running and running[info.Id]
+		end
+		for spot, factor in Config.Admin.Factors do
+			local running = event()
+			local item = button(row, factor .. "x", if running and running.Factor == factor then Theme.Green else Theme.Blue, 196 + (spot - 1) * 82, 8, 74, 42, function()
+				send("Event", info.Id, factor, minutes)
+			end)
+			item.ZIndex = 3
+		end
+		if event() then
+			local stop = button(row, "Stopp", Theme.Red, 532, 8, 180, 42, function()
+				send("Event", info.Id, 0)
+			end)
+			stop.ZIndex = 3
+			local function update()
+				local running = event()
+				if running then
+					Theme.SetText(stop, `Stopp ({Format.Time(running.Ends - os.time())})`)
+				end
+			end
+			update()
+			kit.Live(update)
+		end
+	end
+	input(page, sayText, "Nachricht an alle Spieler", 0, 334, 536, 50, function(text)
+		sayText = text
+	end)
+	button(page, "Senden", Theme.Green, 548, 334, 176, 50, function()
+		if send("Say", sayText) then
+			sayText = ""
+			kit.Refresh()
+		end
+	end)
+end
+
+function tabs.Welt(page, kit)
+	heading(page, "Tempo", 0, 9, 110)
+	choices(kit, page, { { "Normal", 1 :: any }, { "2x", 2 }, { "4x", 4 }, { "8x", 8 } }, AdminTools.Speed, 124, 0, 600, 42, function(value)
+		AdminTools.Speed = value
+	end)
+	heading(page, "Sprung", 0, 63, 110)
+	choices(kit, page, { { "Normal", 1 :: any }, { "2x", 2 }, { "5x", 5 }, { "12x", 12 } }, AdminTools.Jump, 124, 54, 600, 42, function(value)
+		AdminTools.Jump = value
+	end)
+	local function toggle(text: string, on: boolean, x: number, onClick: () -> ())
+		button(page, text .. (if on then ": AN" else ": AUS"), if on then Theme.Green else Theme.Gray, x, 114, 236, 54, function()
+			onClick()
+			kit.Refresh()
+		end)
+	end
+	toggle("Fliegen", AdminTools.Fly, 0, function()
+		AdminTools.Fly = not AdminTools.Fly
+	end)
+	toggle("Durch Wände", AdminTools.Ghost, 244, function()
+		AdminTools.Ghost = not AdminTools.Ghost
+	end)
+	toggle("Unsichtbar", AdminTools.Invisible, 488, function()
+		local ok, text = Hud.Call("Admin", "Invisible", Players.LocalPlayer.UserId, not AdminTools.Invisible)
+		if ok then
+			AdminTools.Invisible = not AdminTools.Invisible
+			Hud.Toast(tostring(text), "Success")
+		end
+	end)
+
+	heading(page, "Tageszeit für alle", 0, 190, 300)
+	local times: { { any } } = { { "Normal" :: any, -1 } }
+	for _, entry in Config.Admin.Times do
+		table.insert(times, { entry.Name :: any, entry.Clock })
+	end
+	choices(kit, page, times, Workspace:GetAttribute("DayTime") or -1, 0, 220, WIDTH, 48, function(value)
+		send("Time", value)
+		task.wait(0.15) -- der neue Wert kommt einen Moment später an
+	end)
+	heading(page, "Schwerkraft für alle", 0, 290, 300)
+	choices(kit, page, { { "Normal", false :: any }, { "Mond", true } }, Workspace.Gravity == Config.Admin.MoonGravity, 0, 320, 480, 48, function(value)
+		send("Moon", value)
+		task.wait(0.15)
+	end)
+end
+
+function AdminPanel.Render(parent: Instance, tab: string, kit: Kit)
+	playerList(parent, kit)
+	local page = Theme.New("Frame", { Name = "Page", Size = UDim2.fromOffset(WIDTH, 386), Position = UDim2.fromOffset(214, 70), BackgroundTransparency = 1, Parent = parent })
+	tabs[tab](page, kit)
+end
+
+return AdminPanel
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="94">
             <Properties>
               <string name="Name">Hud</string>
               <string name="Source"><![CDATA[--!strict
@@ -17951,6 +19103,7 @@ local Hud = {}
 local gui: ScreenGui
 local toastGui: ScreenGui
 local toasts: Frame
+local events: Frame -- laufende Events unter den Knöpfen rechts
 local badges: { [string]: Frame } = {}
 local openPanel: (string) -> ()
 
@@ -18002,6 +19155,46 @@ end
 function Hud.Cover(cover: boolean)
 	covered = cover
 	gui.Enabled = shown and not covered
+end
+
+local banner: Frame? = nil
+
+-- Grosse Meldung für alle: Titel mit Zusatz, verschwindet von selbst
+function Hud.Banner(title: string, text: string, color: Color3)
+	if banner then
+		banner:Destroy()
+	end
+	local frame = Theme.Box(color, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 96), Size = UDim2.fromOffset(620, 118), ZIndex = 2, Parent = toastGui }, 26, 5)
+	banner = frame
+	Theme.AutoScale(frame)
+	Theme.Dots(frame, 22, Theme.White, 0.6)
+	Theme.Text({ Text = title, Size = UDim2.new(1, -40, 0, 60), Position = UDim2.fromOffset(20, 12), Outline = 5, ZIndex = 3, Parent = frame })
+	Theme.Text({ Text = text, Size = UDim2.new(1, -40, 0, 24), Position = UDim2.fromOffset(20, 80), Outline = 3, ZIndex = 3, Parent = frame })
+	local scale = frame:FindFirstChild("ScreenScale") :: UIScale
+	local goal = scale.Scale
+	scale.Scale = goal * 0.3
+	Theme.Tween(scale, 0.45, { Scale = goal }, Enum.EasingStyle.Back)
+	Sfx.Play("Reveal", 1.1)
+	task.delay(6, function()
+		if banner == frame then
+			banner = nil
+			Theme.Tween(scale, 0.25, { Scale = 0 })
+			task.wait(0.25)
+			frame:Destroy()
+		end
+	end)
+end
+
+local function showEvents()
+	events:ClearAllChildren()
+	Theme.New("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = events })
+	for order, info in Config.Admin.Events do
+		local event = State.Data.Passes.Events and State.Data.Passes.Events[info.Id]
+		local left = if event then event.Ends - os.time() else 0
+		if left > 0 then
+			Theme.Pill(`{event.Factor}x {info.Name} {Format.Time(left)}`, info.Color, { Size = UDim2.fromOffset(148, 30), LayoutOrder = order, Parent = events })
+		end
+	end
 end
 
 local TOAST_COLORS = { Info = Theme.Blue, Success = Theme.Green, Error = Theme.Red }
@@ -18090,6 +19283,14 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 	tile("Pets", "Pets", "Pet", "Penguin", Theme.Orange, Vector2.new(116, 116), UDim2.new(), right)
 	tile("Eier", "Eier", "Icon", "Eggs", Theme.Purple, Vector2.new(116, 116), UDim2.fromOffset(0, 138), right)
 
+	events = Theme.New("Frame", { Name = "Events", Position = UDim2.fromOffset(-32, 274), Size = UDim2.fromOffset(148, 150), BackgroundTransparency = 1, Parent = right })
+	local function addAdmin()
+		if State.Data.Passes.Admin and not right:FindFirstChild("Admin") then
+			tile("Admin", "Admin", "Icon", "Crown", Theme.Red, Vector2.new(116, 80), UDim2.fromOffset(0, 274), right)
+			events.Position = UDim2.fromOffset(-32, 368)
+		end
+	end
+
 	-- unten Mitte: grosser Angel-Knopf mit Ei
 	local action = Theme.New("Frame", {
 		Name = "Action", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -104),
@@ -18140,6 +19341,10 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 		if changes.Pets or changes.PenLevel or changes.Rebirths or changes.Passes then
 			income.Text = "+" .. Format.Money(State.Income()) .. "/s"
 		end
+		if changes.Passes then
+			addAdmin()
+			showEvents()
+		end
 		if changes.Strength then
 			strength.Text = Format.Short(data.Strength)
 			local best = Formulas.ThrowDistance(data.Strength, Config.Game.Throw.PerfectFactor)
@@ -18153,6 +19358,9 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 		while true do
 			local data = State.Data
 			local now = os.time()
+			if next(data.Passes.Events or {}) then
+				showEvents() -- Restzeit
+			end
 			Hud.Badge("Daily", data.Daily.Day < Formulas.Day(now))
 			local reward = false
 			for index, entry in Config.Rewards.Playtime do
@@ -18179,7 +19387,7 @@ return Hud
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="90">
+          <Item class="ModuleScript" referent="95">
             <Properties>
               <string name="Name">Panels</string>
               <string name="Source"><![CDATA[--!strict
@@ -18193,6 +19401,7 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
+local AdminPanel = require(script.Parent.AdminPanel)
 local Hud = require(script.Parent.Hud)
 local Hotbar = require(script.Parent.Parent.Hotbar)
 local Sfx = require(script.Parent.Parent.Sfx)
@@ -18741,7 +19950,7 @@ definitions.Eier = {
 			portrait(side, "Egg", entry.Item.Id, egg, 126)
 			-- was drin sein kann
 			local index = 0
-			local chances = table.clone(Formulas.Chances(egg.Pets, Formulas.PetLuck(data.Rebirths)))
+			local chances = table.clone(Formulas.Chances(egg.Pets, Formulas.PetLuck(data.Rebirths, data.Passes)))
 			table.sort(chances, function(a, b)
 				return a.Chance > b.Chance
 			end)
@@ -18981,7 +20190,7 @@ definitions.Index = {
 			found += if data.Index[id] then 1 else 0
 		end
 		pill(`{found} / {total}`)
-		pill(`Glück x{Format.Short(Formulas.PetLuck(data.Rebirths))}`, 2)
+		pill(`Glück x{Format.Short(Formulas.PetLuck(data.Rebirths, data.Passes))}`, 2)
 		local selector = grid(parent, 2, 116, 36)
 		for index, zone in Config.Zones do
 			Theme.Button({
@@ -18999,7 +20208,7 @@ definitions.Index = {
 			end
 		end
 		-- Chancen aus dem normalen und dem goldenen Ei der Zone, inklusive eigenem Glück
-		local luck = Formulas.PetLuck(data.Rebirths)
+		local luck = Formulas.PetLuck(data.Rebirths, data.Passes)
 		local odds: { [string]: { string } } = {}
 		for index, eggId in { zoneId .. "Egg", zoneId .. "RareEgg" } do
 			for _, entry in Formulas.Chances(Config.Eggs[eggId].Pets, luck) do
@@ -19142,6 +20351,27 @@ definitions.Daily = {
 				end
 			end)
 		end
+	end,
+}
+
+----------------------------------------------------------------- Admin
+
+tab.Admin = "Spieler"
+definitions.Admin = {
+	Title = "Admin", Color = Theme.Red, Keys = { "Passes" }, Fixed = true, Size = Vector2.new(1000, 580),
+	Render = function(parent)
+		if not State.Data.Passes.Admin then
+			return -- der Server lehnt Fremde ohnehin ab
+		end
+		pill("Taste " .. Config.Admin.Key.Name)
+		capsule(parent, "Admin", { { "Spieler", "Icon", "Crown" }, { "Eier", "Icon", "Eggs" }, { "Pets", "Pet", "Penguin" }, { "Events", "Icon", "Star" }, { "Welt", "Icon", "Rewards" } }, 724, { Position = UDim2.fromOffset(214, 0) })
+		AdminPanel.Render(parent, tab.Admin, {
+			Scroller = scroller,
+			Refresh = queueRender,
+			Live = function(update: () -> ())
+				table.insert(live, update)
+			end,
+		})
 	end,
 }
 
@@ -19295,7 +20525,7 @@ return Panels
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="91">
+          <Item class="ModuleScript" referent="96">
             <Properties>
               <string name="Name">PowerBar</string>
               <string name="Source"><![CDATA[--!strict
@@ -19421,7 +20651,7 @@ return PowerBar
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="92">
+          <Item class="ModuleScript" referent="97">
             <Properties>
               <string name="Name">Reveal</string>
               <string name="Source"><![CDATA[--!strict
@@ -19503,7 +20733,7 @@ local function fillEggCard(eggId: string)
 	local chip = Theme.Box(Theme.Orange, { Size = UDim2.fromOffset(130, 26), Position = UDim2.fromOffset(108, 46), Parent = eggCard }, 14, 2.5)
 	Theme.Text({ Text = zoneName, Size = UDim2.fromScale(0.9, 0.62), Position = UDim2.fromScale(0.05, 0.14), Outline = 2, Parent = chip })
 	Theme.Text({
-		Text = `x{Format.Short(Formulas.PetLuck(State.Data.Rebirths))} Glück`, Size = UDim2.fromOffset(192, 28), Position = UDim2.fromOffset(108, 80),
+		Text = `x{Format.Short(Formulas.PetLuck(State.Data.Rebirths, State.Data.Passes))} Glück`, Size = UDim2.fromOffset(192, 28), Position = UDim2.fromOffset(108, 80),
 		TextXAlignment = Enum.TextXAlignment.Left, Parent = eggCard,
 	})
 end
@@ -19855,7 +21085,7 @@ return Reveal
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="93">
+          <Item class="ModuleScript" referent="98">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--!strict
@@ -20174,7 +21404,7 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="94">
+          <Item class="ModuleScript" referent="99">
             <Properties>
               <string name="Name">Thumb</string>
               <string name="Source"><![CDATA[--!strict
@@ -20279,7 +21509,7 @@ return Thumb
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="95">
+        <Item class="ModuleScript" referent="100">
           <Properties>
             <string name="Name">UpgradeSigns</string>
             <string name="Source"><![CDATA[--!strict
@@ -20418,7 +21648,7 @@ return UpgradeSigns
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="96">
+        <Item class="ModuleScript" referent="101">
           <Properties>
             <string name="Name">WorldAnimator</string>
             <string name="Source"><![CDATA[--!strict
@@ -20690,7 +21920,7 @@ return WorldAnimator
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="97">
+  <Item class="Workspace" referent="102">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="FallenPartsDestroyHeight">-45</float>

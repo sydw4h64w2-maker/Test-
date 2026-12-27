@@ -316,4 +316,24 @@ function Icons.Star(v)
 	end
 end
 
+-- Goldene Krone mit Edelsteinen
+function Icons.Crown(v)
+	for side = -1, 1, 2 do
+		v:Put(4.6, 1.5, 0.8, 0, 0.9, side * 1.7, GOLD)
+		v:Put(4.9, 0.45, 0.9, 0, 0.3, side * 1.75, shade(GOLD, -0.25))
+		v:Put(0.8, 1.5, 3.4, side * 2.1, 0.9, 0, GOLD)
+		v:Put(0.9, 0.45, 3.7, side * 2.15, 0.3, 0, shade(GOLD, -0.25))
+		for index = -1, 1 do
+			local height = if index == 0 then 2.1 else 1.5
+			v:Put(0.95, height, 0.7, index * 1.75, 1.6 + height / 2, side * 1.7, shade(GOLD, 0.12))
+			v:Put(0.75, 0.75, 0.75, index * 1.75, 1.85 + height, side * 1.7, if index == 0 then RED else rgb(70, 190, 255), true, 0, 0, 45)
+		end
+	end
+	v:Put(3.6, 1.6, 2.8, 0, 1.2, 0, rgb(150, 40, 90))
+	v:Put(0.9, 0.9, 0.4, 0, 0.95, -2.15, RED, true, 0, 0, 45)
+	for side = -1, 1, 2 do
+		v:Put(0.6, 0.6, 0.4, side * 1.4, 0.95, -2.15, rgb(120, 235, 90), true, 0, 0, 45)
+	end
+end
+
 return Icons

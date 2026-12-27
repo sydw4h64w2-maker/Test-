@@ -87,7 +87,10 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
 - **Echter Noppen-Look:** `docs/noppen.png` als Decal zu Roblox hochladen und die Bild-ID bei `StudTexture` in
   `Config/Map.luau` eintragen (`rbxassetid://…`). Ohne Textur liegen einfache Noppen-Parts auf der Wiese.
 - **Eigene Sounds:** `Config/Sounds.luau`, z. B. `rbxassetid://123`.
-- **Spielstände zurücksetzen:** `StoreName` in `Config/Game.luau` ändern.
+- **Admin-Panel:** Knopf rechts im Spiel oder Taste P. Admin ist, wem das Spiel (oder die Gruppe) gehört, dazu die `UserIds` in `Config/Admin.luau`;
+  in Studio ist es jeder. Der Server prüft das bei jeder Aktion (`server/AdminService.luau`). Events, Tageszeit und Schwerkraft gelten nur für den
+  Server, auf dem man gerade ist. Fenster: `client/UI/AdminPanel.luau`, Fliegen und Tempo: `client/AdminTools.luau`, Eier-Regen: `client/EventFx.luau`.
+- **Spielstände zurücksetzen:** einzelne Spieler im Admin-Panel, alle zusammen: `StoreName` in `Config/Game.luau` ändern.
 
 ## Tests
 

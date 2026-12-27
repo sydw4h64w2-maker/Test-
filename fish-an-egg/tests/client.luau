@@ -276,6 +276,91 @@ test("HUD: oben leer, links das Menü, rechts Pets und Eier", function()
 	assert(best, "Best Pets tut nichts")
 	Panels.Close()
 end)
+test("Admin-Panel: nur für Admins, alle Reiter und Knöpfe", function()
+	local Theme = h.Require(client.UI.Theme)
+	local AdminTools, Hud = h.Require(client.AdminTools), h.Require(client.UI.Hud)
+	assert(not gui.Hud.Side:FindFirstChild("Admin"), "Knopf ohne Admin-Rechte")
+	local sent = {}
+	serverNet.Functions.Admin.OnServerInvoke = function(_, ...) table.insert(sent, { ... }) return true, "ok" end
+	local events = { Money = { Factor = 10, Ends = os.time() + 754 }, Luck = { Factor = 100, Ends = os.time() + 3500 } }
+	clientNet.Events.StateChanged.OnClientEvent:Fire({ Passes = { Admin = true, Events = events } })
+	task.wait()
+	snapshot("HudAdmin")
+	local function buttons()
+		local list = {}
+		for _, item in gui.Panels:GetDescendants() do
+			if item:IsA("TextButton") and item.Parent then table.insert(list, item) end
+		end
+		return list
+	end
+	local function press(text)
+		for _, item in buttons() do
+			if item.Label.Text == text then
+				Harness.SignalOf(item, "Activated"):Fire()
+				task.wait(0.2)
+				return
+			end
+		end
+		error("Knopf fehlt: " .. text)
+	end
+	Harness.SignalOf(gui.Hud.Side.Admin, "Activated"):Fire()
+	assert(Panels.IsOpen(), "öffnet nicht")
+	snapshot("AdminSpieler")
+	press("Geld")
+	equal(table.concat({ sent[1][1], sent[1][2], sent[1][3], sent[1][4], sent[1][5] }, " "), "Value 1 Money 1000000 Add")
+	-- Gefährliches erst beim zweiten Klick
+	press("Spielstand auf null")
+	equal(#sent, 1, "ohne Nachfrage")
+	press("Wirklich?")
+	equal(sent[2][1], "Reset")
+	press("Alle Spieler")
+	press("ALLES MAX")
+	equal(sent[3][2], "All")
+	for _, name in { "Eier", "Pets", "Events", "Welt" } do
+		press(name)
+		snapshot("Admin" .. name)
+	end
+	press("Fliegen: AUS")
+	assert(AdminTools.Fly, "fliegt nicht")
+	press("Fliegen: AN")
+	press("4x")
+	equal(AdminTools.Speed, 4)
+	press("Pets")
+	press("TITAN")
+	press("Mit Schlupf-Animation: AUS")
+	press(Config.Pets.Fox.Name)
+	equal(table.concat({ sent[#sent][1], sent[#sent][3], sent[#sent][4] }, " "), "GivePet Fox Titan")
+	equal(sent[#sent][6], true)
+	Panels.Close()
+	Hud.Banner("10x Geld!", "15 Minuten lang für alle", Theme.Green)
+	snapshot("Banner")
+	-- Figur: Tempo wirkt und geht wieder zurück
+	local body = roblox.Instance.new("Model")
+	local humanoid = roblox.Instance.new("Humanoid")
+	humanoid.WalkSpeed = 26
+	humanoid.Parent = body
+	local part = roblox.Instance.new("Part")
+	part.Name = "HumanoidRootPart"
+	part.Parent = body
+	local old = player.Character
+	player.Character = body
+	AdminTools.Ghost = true
+	frame:Fire(1 / 60)
+	equal(humanoid.WalkSpeed, 104)
+	equal(part.CanCollide, false)
+	AdminTools.Speed, AdminTools.Ghost = 1, false
+	frame:Fire(1 / 60)
+	equal(humanoid.WalkSpeed, 26)
+	equal(part.CanCollide, true)
+	if old then player.Character = old end
+	clientNet.Events.StateChanged.OnClientEvent:Fire({ Passes = {} })
+	task.wait()
+	gui.Hud.Side.Admin:Destroy()
+	-- Eier-Regen: fällt aus der Höhe und bleibt über dem Boden
+	local EventFx = h.Require(client.EventFx)
+	equal(EventFx.Height(0), Config.Admin.Rain.Height)
+	assert(EventFx.Height(Config.Admin.Rain.Fall) < 1 and EventFx.Height(Config.Admin.Rain.Fall + 9) >= 0)
+end)
 test("Angeln gibt es am Stand, nicht im Shop", function()
 	local function has(text)
 		for _, item in gui.Panels:GetDescendants() do

@@ -16,7 +16,7 @@ export type Profile = {
 	Player: Player,
 	Data: any,
 	Session: string, -- eindeutig pro Besuch, dient als Schlüssel des Locks
-	Passes: { [string]: boolean },
+	Passes: { [string]: any }, -- Game Passes, dazu Admin = true und Events vom Admin-Panel
 	Dirty: { [string]: boolean }, -- Felder, die der Client noch nicht kennt
 	Released: boolean,
 	OnRelease: { () -> () },
@@ -226,6 +226,19 @@ function DataService.NewUid(profile: Profile): string
 	local id = profile.Data.NextUid
 	profile.Data.NextUid = id + 1
 	return "u" .. id
+end
+
+-- Setzt den Spielstand auf Anfang. Quittungen bleiben, damit kein Robux-Kauf doppelt gutgeschrieben wird.
+function DataService.Reset(profile: Profile)
+	local fresh = template()
+	fresh.Receipts = profile.Data.Receipts
+	fresh.NextUid = profile.Data.NextUid
+	for field, value in fresh do
+		profile.Data[field] = value
+		if field ~= "Receipts" then
+			DataService.Mark(profile, field)
+		end
+	end
 end
 
 -- Sofort speichern (nach Robux-Käufen). true nur, wenn der Stand sicher im DataStore liegt.
