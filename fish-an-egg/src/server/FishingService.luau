@@ -106,7 +106,7 @@ local function stopBar(profile: Profile, roundId: any, clickTime: any): (boolean
 	local data = profile.Data
 	local distance = Formulas.ThrowDistance(data.Strength, factor)
 	local zone = Formulas.ZoneAt(distance)
-	local eggId, chance = Loot.Roll(zone.Eggs, Formulas.EggLuck(distance, rating) * Formulas.Event(profile.Passes, "Luck"))
+	local eggId, chance = Loot.Roll(zone.Eggs, Formulas.EggLuck(distance, rating) * Formulas.Boost(profile.Passes, "Luck"))
 
 	local bite = random:NextNumber(Config.Game.Cast.BiteMin, Config.Game.Cast.BiteMax)
 	local times = Formulas.CastTimes(distance, bite)

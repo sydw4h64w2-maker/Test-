@@ -68,7 +68,7 @@ local function boot(player)
 		HttpService = { GenerateGUID = function() return "guid" .. math.random() end },
 		RunService = { IsStudio = function() return false end, IsServer = function() return true end },
 		CollectionService = { AddTag = function() end },
-		StarterPlayer = { CharacterWalkSpeed = 26 }, CreatorId = 1, CreatorType = roblox.Enum.CreatorType.User, GroupService = {},
+		StarterPlayer = { CharacterWalkSpeed = 26, CharacterJumpHeight = 7.2, CharacterJumpPower = 50 }, CreatorId = 1, CreatorType = roblox.Enum.CreatorType.User, GroupService = {},
 		TextService = { FilterStringAsync = function(_, text) return { GetNonChatStringForBroadcastAsync = function() return (text:gsub("Mist", "####")) end } end },
 		MarketplaceService = { PromptGamePassPurchaseFinished = Harness.signal() },
 		Players = {
@@ -859,7 +859,26 @@ test("Admin: Fremde werden abgewiesen, der Besitzer darf alles", function()
 	equal((admin("OwnTitle", 1, "viel zu langer Titel")), false)
 	equal((admin("Title", "Others", "OG")), false, "Admin selbst getroffen")
 	equal(data.Title, "Eierkönig")
+	-- Boni der Titel
+	local body = character:FindFirstChildOfClass("Humanoid")
+	local plain = Formulas.MoneyMultiplier(data, {})
+	assert(admin("Title", 1, "VIP"))
+	near(Formulas.MoneyMultiplier(data, profile.Passes), plain * 2, 1e-6, "VIP ohne Bonus")
+	assert(admin("Perk", 1, "VIP", "Money", 5) and admin("Perk", 1, "VIP", "Speed", 1.5) and admin("Perk", 1, "VIP", "Effect", "Fire"))
+	near(Formulas.MoneyMultiplier(data, profile.Passes), plain * 5, 1e-6)
+	equal(body.WalkSpeed, 39)
+	assert(root:FindFirstChildOfClass("Fire"), "Effekt fehlt")
+	for _, bad in { { "VIP", "Money", 1e9 }, { "VIP", "Quatsch", 2 }, { "Quatsch", "Money", 2 }, { "VIP", "Effect", "Quatsch" } } do
+		equal((admin("Perk", 1, table.unpack(bad))), false)
+	end
+	assert(admin("Perk", 1, "Eigene", "Strength", 3) and admin("OwnTitle", 1, "Eierkönig"))
+	near(Formulas.StrengthMultiplier(data, profile.Passes), Formulas.StrengthMultiplier(data, {}) * 3, 1e-6)
+	task.wait(5.2)
+	assert(database.Shared_TitlePerks:find("VIP"), "Boni nicht gespeichert")
 	assert(admin("Title", 1, ""))
+	equal(body.WalkSpeed, 26)
+	assert(not root:FindFirstChildOfClass("Fire"), "Effekt bleibt")
+	near(Formulas.MoneyMultiplier(data, profile.Passes), plain, 1e-6)
 	assert(admin("Speed", 1, 2))
 	equal(character:FindFirstChildOfClass("Humanoid").WalkSpeed, 52)
 	assert(admin("Speed", 1, 1))
@@ -929,6 +948,9 @@ test("Speichern beim Verlassen, Laden auf neuem Server", function()
 	assert(loaded.Data.Money >= 4321)
 	equal(loaded.Data.Rebirths, 1)
 	assert(loaded.Data.Pets[next(profile.Data.Pets)], "Pet fehlt")
+
+	task.wait(0.2)
+	equal(loaded.Passes.TitlePerks.VIP.Money, 5, "neuer Server kennt die Boni nicht")
 
 	-- dritter Server darf den gesperrten Stand nicht öffnen
 	local game3 = boot(player)

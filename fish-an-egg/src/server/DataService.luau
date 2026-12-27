@@ -243,6 +243,32 @@ function DataService.Reset(profile: Profile)
 	end
 end
 
+-- Gemeinsame Einstellungen aller Server (nicht pro Spieler). Wartet, bis der DataStore bereit ist.
+function DataService.ReadShared(name: string): (boolean, any)
+	while not store and not useMemory do
+		task.wait(0.1)
+	end
+	local value = nil
+	local ok, err = pcall(update, "Shared_" .. name, function(old: any): any
+		value = old
+		return nil -- nur lesen
+	end)
+	if not ok then
+		warn(`[DataService] {name} lesen fehlgeschlagen: {err}`)
+	end
+	return ok, value
+end
+
+function DataService.WriteShared(name: string, value: any): boolean
+	local ok, err = pcall(update, "Shared_" .. name, function(): any
+		return value
+	end)
+	if not ok then
+		warn(`[DataService] {name} speichern fehlgeschlagen: {err}`)
+	end
+	return ok
+end
+
 -- Sofort speichern (nach Robux-Käufen). true nur, wenn der Stand sicher im DataStore liegt.
 function DataService.SaveNow(profile: Profile): boolean
 	return not profile.Released and save(profile, false) == true

@@ -3,6 +3,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -24,7 +25,6 @@ local AdminTools = {
 }
 
 local character: Model? = nil
-local base = { Walk = 16, Jump = 50, Height = 7.2 }
 local touched = false -- Tempo oder Sprung dieser Figur verändert
 local flight: { any }? = nil
 local solid: { [BasePart]: boolean } = {} -- Teile, die der Geist durchlässig gemacht hat
@@ -100,17 +100,18 @@ local function step()
 	if not current or not humanoid or not root then
 		return
 	end
-	if current ~= character then -- neue Figur: normale Werte merken, Sichtbarkeit beginnt von vorn
+	if current ~= character then -- neue Figur: Sichtbarkeit beginnt von vorn
 		character = current
-		base = { Walk = humanoid.WalkSpeed, Jump = humanoid.JumpPower, Height = humanoid.JumpHeight }
 		touched, flight, solid = false, nil, {}
 		AdminTools.Invisible = false
 	end
 	if touched or AdminTools.Speed ~= 1 or AdminTools.Jump ~= 1 then
 		touched = AdminTools.Speed ~= 1 or AdminTools.Jump ~= 1
-		humanoid.WalkSpeed = base.Walk * AdminTools.Speed
-		humanoid.JumpPower = base.Jump * math.sqrt(AdminTools.Jump)
-		humanoid.JumpHeight = base.Height * AdminTools.Jump
+		local perks = State.Data.Passes.Perks or {} -- Bonus des eigenen Titels
+		local jump = AdminTools.Jump * (perks.Jump or 1)
+		humanoid.WalkSpeed = StarterPlayer.CharacterWalkSpeed * (perks.Speed or 1) * AdminTools.Speed
+		humanoid.JumpPower = StarterPlayer.CharacterJumpPower * math.sqrt(jump)
+		humanoid.JumpHeight = StarterPlayer.CharacterJumpHeight * jump
 	end
 	if AdminTools.Fly and humanoid.Health > 0 then
 		fly(root, humanoid)

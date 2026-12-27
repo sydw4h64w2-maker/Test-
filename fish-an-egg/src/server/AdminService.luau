@@ -37,6 +37,12 @@ local MAX_VALUE = 1e300
 local random = Random.new()
 local events: { [string]: { Factor: number, Ends: number } } = {}
 local history: { string } = {} -- letzte Aktionen, neueste zuerst
+local titlePerks: { [string]: { [string]: any } } = {} -- im Panel eingestellte Boni je Titel
+local perksDirty = false -- noch nicht gespeichert
+local defaultPerks: { [string]: { [string]: any } } = { [Config.Admin.OwnTitle] = {} }
+for _, title in Config.Admin.Titles do
+	defaultPerks[title.Name] = title.Perks
+end
 local rain: { { Model: Model, Give: (Profile) -> boolean, Position: Vector3, From: number, Until: number } } = {}
 
 local function checkAdmin(player: Player): boolean
@@ -294,49 +300,12 @@ local function showTitle(profile: Profile)
 	end
 end
 
-local function setTitle(profile: Profile, name: string)
-	profile.Data.Title = name
-	profile.Player:SetAttribute("Title", if name ~= "" then name else nil) -- für Chat und Spielerliste
-	DataService.Mark(profile, "Title")
-	showTitle(profile)
-end
-
--- Bleibt im Spielstand gespeichert; "" nimmt den Titel weg
-function actions.Title(_, target, name: any)
-	if name == "" then
-		setTitle(target, "")
-		return true, "Titel entfernt"
-	end
-	for _, entry in Config.Admin.Titles do
-		if entry.Name == name then
-			setTitle(target, name)
-			return true, `Titel: {entry.Icon} {name}`
-		end
-	end
-	return false, "Unbekannter Titel"
-end
-
--- Selbst geschriebener Titel, muss durch den Textfilter
-function actions.OwnTitle(admin, target, text: any)
-	if type(text) ~= "string" or not text:find("%S") or (utf8.len(text) or 99) > Config.Admin.MaxTitle then
-		return false, `Schreibe einen Titel (höchstens {Config.Admin.MaxTitle} Zeichen)`
-	end
-	local clean = filter(admin, text)
-	if not clean then
-		return false, NO_FILTER
-	elseif clean:find("##") then
-		return false, "Diesen Titel erlaubt Roblox nicht"
-	end
-	setTitle(target, clean)
-	return true, `Titel: {clean}`
-end
-
 function actions.Speed(_, target, factor: any)
 	local character = target.Player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	for _, entry in Config.Admin.Speeds do
 		if entry.Factor == factor and humanoid then
-			humanoid.WalkSpeed = StarterPlayer.CharacterWalkSpeed * factor
+			humanoid.WalkSpeed = StarterPlayer.CharacterWalkSpeed * factor * (target.Passes.Perks and target.Passes.Perks.Speed or 1)
 			return true, `Tempo: {entry.Name}`
 		end
 	end
@@ -400,6 +369,155 @@ local EFFECTS: { [string]: (Model, BasePart) -> Instance } = {
 		return light
 	end,
 }
+
+----------------------------------------------------------------- Boni der Titel
+
+local function validPerk(kind: any, value: any): boolean
+	if kind == "Effect" then
+		return value == "" or type(value) == "string" and EFFECTS[value] ~= nil
+	end
+	for _, perk in Config.Admin.Perks do
+		if perk.Id == kind then
+			return table.find(Config.Admin.PerkFactors, value) ~= nil
+		end
+	end
+	return false
+end
+
+-- Name, unter dem die Boni eines Titels stehen
+local function perkKey(title: string): string
+	return if defaultPerks[title] then title else Config.Admin.OwnTitle
+end
+
+local function perksOf(title: string): { [string]: any }
+	local key = perkKey(title)
+	return titlePerks[key] or defaultPerks[key]
+end
+
+-- Tempo, Sprung und Effekt der Figur; Geld, Kraft, Glück und Brüten rechnet Formulas.Boost
+local function applyBody(profile: Profile)
+	local perks = profile.Passes.Perks or {}
+	local character, root = profile.Player.Character, rootOf(profile)
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not character or not root or not humanoid then
+		return
+	end
+	humanoid.WalkSpeed = StarterPlayer.CharacterWalkSpeed * (perks.Speed or 1)
+	humanoid.JumpHeight = StarterPlayer.CharacterJumpHeight * (perks.Jump or 1)
+	humanoid.JumpPower = StarterPlayer.CharacterJumpPower * math.sqrt(perks.Jump or 1)
+	for _, item in character:GetDescendants() do
+		if item:GetAttribute("TitleEffect") then
+			item:Destroy()
+		end
+	end
+	local effect = EFFECTS[perks.Effect or ""]
+	if effect then
+		effect(character, root):SetAttribute("TitleEffect", true)
+	end
+end
+
+local function applyPerks(profile: Profile)
+	local title = profile.Data.Title
+	profile.Passes.Perks = if title ~= "" then table.clone(perksOf(title)) else nil
+	DataService.Mark(profile, "Passes")
+	applyBody(profile)
+	PenService.Render(profile) -- Einkommen auf dem Tor-Schild
+end
+
+-- Admins sehen im Panel die Boni aller Titel
+local function sharePerks()
+	local all = {}
+	for name in defaultPerks do
+		all[name] = table.clone(perksOf(name))
+	end
+	for _, profile in DataService.All() do
+		if profile.Passes.Admin then
+			profile.Passes.TitlePerks = all
+			DataService.Mark(profile, "Passes")
+		end
+	end
+end
+
+-- "2x Geld, 1,5x Tempo"
+local function describe(title: string): string
+	local perks, parts = perksOf(title), {}
+	for _, perk in Config.Admin.Perks do
+		if (perks[perk.Id] or 1) ~= 1 then
+			table.insert(parts, `{Format.Short(perks[perk.Id])}x {perk.Name}`)
+		end
+	end
+	return table.concat(parts, ", ")
+end
+
+local function setTitle(profile: Profile, name: string)
+	profile.Data.Title = name
+	profile.Player:SetAttribute("Title", if name ~= "" then name else nil) -- für Chat und Spielerliste
+	DataService.Mark(profile, "Title")
+	showTitle(profile)
+	applyPerks(profile)
+end
+
+local function giveTitle(profile: Profile, name: string)
+	setTitle(profile, name)
+	local bonus = describe(name)
+	Remotes.Notify(profile.Player, `Neuer Titel: {Config.Admin.TitleOf(name).Icon} {name}{if bonus ~= "" then ` ({bonus})` else ""}`, "Success")
+end
+
+-- Liest, was andere Server oder frühere Besuche eingestellt haben
+local function loadPerks()
+	local ok, saved = DataService.ReadShared("TitlePerks")
+	if not ok or type(saved) ~= "table" or perksDirty then
+		return
+	end
+	local clean = {}
+	for name, perks in saved do
+		if defaultPerks[name] and type(perks) == "table" then
+			clean[name] = {}
+			for kind, value in perks do
+				if validPerk(kind, value) then
+					clean[name][kind] = value
+				end
+			end
+		end
+	end
+	titlePerks = clean
+	sharePerks()
+	for _, profile in DataService.All() do
+		if profile.Data.Title ~= "" then
+			applyPerks(profile)
+		end
+	end
+end
+
+-- Bleibt im Spielstand gespeichert; "" nimmt den Titel weg
+function actions.Title(_, target, name: any)
+	if name == "" then
+		setTitle(target, "")
+		return true, "Titel entfernt"
+	end
+	for _, entry in Config.Admin.Titles do
+		if entry.Name == name then
+			giveTitle(target, name)
+			return true, `Titel: {entry.Icon} {name}`
+		end
+	end
+	return false, "Unbekannter Titel"
+end
+
+-- Selbst geschriebener Titel, muss durch den Textfilter
+function actions.OwnTitle(admin, target, text: any)
+	if type(text) ~= "string" or not text:find("%S") or (utf8.len(text) or 99) > Config.Admin.MaxTitle then
+		return false, `Schreibe einen Titel (höchstens {Config.Admin.MaxTitle} Zeichen)`
+	end
+	local clean = filter(admin, text)
+	if not clean then
+		return false, NO_FILTER
+	elseif clean:find("##") then
+		return false, "Diesen Titel erlaubt Roblox nicht"
+	end
+	giveTitle(target, clean)
+	return true, `Titel: {clean}`
+end
 
 -- Nochmal gedrückt geht der Effekt wieder aus; "None" entfernt alle
 function actions.Effect(_, target, name: any)
@@ -690,6 +808,25 @@ function global.Rain(_, kind: any)
 	end)
 end
 
+-- Stellt einen Bonus für alle ein, die diesen Titel tragen
+function global.Perk(_, title: any, kind: any, value: any)
+	if type(title) ~= "string" or not defaultPerks[title] or not validPerk(kind, value) then
+		return false, "Ungültiger Bonus"
+	end
+	local perks = table.clone(perksOf(title))
+	perks[kind] = if value ~= 1 and value ~= "" then value else nil
+	titlePerks[title] = perks
+	perksDirty = true
+	sharePerks()
+	for _, profile in DataService.All() do
+		if profile.Data.Title ~= "" and perkKey(profile.Data.Title) == title then
+			applyPerks(profile)
+		end
+	end
+	local bonus = describe(title)
+	return true, `{title}: {if bonus ~= "" then bonus else "keine Zahlen-Boni"}`
+end
+
 function global.Log()
 	return true, history
 end
@@ -839,6 +976,7 @@ function AdminService.Start()
 			showTitle(profile)
 		end)
 		setTitle(profile, profile.Data.Title)
+		sharePerks()
 		table.insert(profile.OnRelease, function()
 			spawned:Disconnect()
 		end)
@@ -849,6 +987,25 @@ function AdminService.Start()
 			task.wait(0.2)
 			collectRain()
 			endEvents()
+		end
+	end)
+	-- Boni laden, Änderungen gebündelt speichern und alle 2 Minuten nachsehen, ob ein anderer Server etwas geändert hat
+	task.spawn(function()
+		loadPerks()
+		local waited = 0
+		while true do
+			task.wait(5)
+			waited += 5
+			if perksDirty then
+				perksDirty = false
+				if not DataService.WriteShared("TitlePerks", titlePerks) then
+					perksDirty = true
+				end
+				waited = 0
+			elseif waited >= 120 then
+				waited = 0
+				loadPerks()
+			end
 		end
 	end)
 end

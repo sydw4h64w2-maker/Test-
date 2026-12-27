@@ -1,5 +1,5 @@
 --!strict
--- Inhalt des Admin-Fensters. Links die Spieler, rechts je Reiter die Aktionen.
+-- Inhalt des Admin-Fensters. Links die Reiter, oben die Spieler, darunter die Aktionen.
 -- Hier wird nur gefragt: Ob jemand Admin ist, entscheidet bei jeder Aktion der Server (server/AdminService.luau).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -26,6 +26,9 @@ local amountText, sayText, titleText = "1M", "", ""
 local mode = "Add"
 local gift, sizeId, show = 1, "Normal", false
 local minutes = 15
+local editing = false -- Titel-Seite: Boni ändern statt vergeben
+local perkTitle = Config.Admin.Titles[1].Name
+local stripAt = Vector2.zero -- wie weit die Spielerleiste gescrollt ist
 
 local function send(name: string, ...: any)
 	local ok, text = Hud.Call("Admin", name, chosen, ...)
@@ -93,11 +96,16 @@ local function chosenPlayer(): Player?
 	return if type(chosen) == "number" then Players:GetPlayerByUserId(chosen) else nil
 end
 
--- Oben: für wen die Aktionen gelten
-local function playerList(parent: Instance, kit: Kit)
-	local frame = Theme.Box(Theme.Navy, { Size = UDim2.fromOffset(200, 212), Parent = parent }, 18, 3)
-	local area = kit.Scroller(frame, UDim2.new(1, -8, 1, -12), UDim2.fromOffset(4, 6))
-	Theme.New("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = area })
+-- Oben: für wen die Aktionen gelten, seitlich scrollbar
+local function playerStrip(parent: Instance, kit: Kit)
+	local frame = Theme.Box(Theme.Navy, { Size = UDim2.fromOffset(WIDTH, 60), Position = UDim2.fromOffset(214, 0), Parent = parent }, 18, 3)
+	local area = Theme.New("ScrollingFrame", {
+		Name = "Players", Size = UDim2.new(1, -16, 1, 0), Position = UDim2.fromOffset(8, 0), BackgroundTransparency = 1, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.X,
+		ScrollBarThickness = 5, ScrollBarImageColor3 = Theme.Yellow, ScrollingDirection = Enum.ScrollingDirection.X, ZIndex = 2, Parent = frame,
+	}, {
+		Theme.New("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4), PaddingTop = UDim.new(0, 9) }),
+		Theme.New("UIListLayout", { Padding = UDim.new(0, 10), FillDirection = Enum.FillDirection.Horizontal, SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
 	local rows = Players:GetPlayers()
 	table.sort(rows, function(a, b)
 		return a == Players.LocalPlayer or b ~= Players.LocalPlayer and a.Name:lower() < b.Name:lower()
@@ -109,9 +117,9 @@ local function playerList(parent: Instance, kit: Kit)
 	if not present then
 		chosen = Players.LocalPlayer.UserId
 	end
-	local function row(order: number, id: any, title: string, live: (() -> string)?)
+	local function chip(order: number, id: any, title: string, live: (() -> string)?)
 		local item = Theme.Button({
-			Text = title, Color = if chosen == id then Theme.Green else Theme.Purple, Size = UDim2.fromOffset(166, if live then 50 else 36), LayoutOrder = order, Parent = area,
+			Text = title, Color = if chosen == id then Theme.Green else Theme.Purple, Size = UDim2.fromOffset(if live then 146 else 112, 42), LayoutOrder = order, Parent = area,
 			OnClick = function()
 				chosen = if id == "Random" then rows[math.random(#rows)].UserId else id
 				kit.Refresh()
@@ -120,56 +128,47 @@ local function playerList(parent: Instance, kit: Kit)
 		item.Name = "Player" .. tostring(id)
 		if live then
 			local label = item:FindFirstChild("Label") :: TextLabel
-			label.Size, label.Position = UDim2.fromScale(0.9, 0.44), UDim2.fromScale(0.05, 0.1)
-			local info = Theme.Text({ Text = live(), Size = UDim2.fromScale(0.9, 0.3), Position = UDim2.fromScale(0.05, 0.58), Outline = 2, ZIndex = 4, Parent = item })
+			label.Size, label.Position = UDim2.fromScale(0.9, 0.46), UDim2.fromScale(0.05, 0.08)
+			local info = Theme.Text({ Text = live(), Size = UDim2.fromScale(0.9, 0.32), Position = UDim2.fromScale(0.05, 0.57), Outline = 2, ZIndex = 4, Parent = item })
 			kit.Live(function()
 				info.Text = live()
 			end)
 		end
 	end
-	row(1, "All", "Alle Spieler")
-	row(2, "Others", "Alle anderen")
-	row(3, "Random", "Zufall")
+	chip(1, "All", "Alle Spieler")
+	chip(2, "Others", "Alle anderen")
+	chip(3, "Random", "Zufall")
 	for index, player in rows do
 		local title = player:GetAttribute("Title")
 		local icon = if type(title) == "string" then Config.Admin.TitleOf(title).Icon .. " " else ""
-		row(index + 3, player.UserId, icon .. (if player == Players.LocalPlayer then "Ich" else player.DisplayName), function()
+		chip(index + 3, player.UserId, icon .. (if player == Players.LocalPlayer then "Ich" else player.DisplayName), function()
 			local stats: any = player:FindFirstChild("leaderstats")
 			return if stats then `{stats.Geld.Value}  ·  {stats.Kraft.Value}` else "lädt ..."
 		end)
 	end
+	area.CanvasPosition = stripAt
+	area:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+		stripAt = area.CanvasPosition
+	end)
 end
 
--- Unten: weitere Seiten und schnelle Aktionen für die Auswahl
-local function extras(parent: Instance, kit: Kit, tab: string)
-	local frame = Theme.Box(Theme.Navy, { Size = UDim2.fromOffset(200, 236), Position = UDim2.fromOffset(0, 220), Parent = parent }, 18, 3)
-	local function entry(index: number, text: string, color: Color3, onClick: () -> ())
-		button(frame, text, color, 10, 9 + (index - 1) * 37, 180, 32, onClick)
-	end
-	for index, page in { "Titel", "Infos", "Protokoll" } do
-		entry(index, page, if tab == page then Theme.Green else Theme.Orange, function()
-			kit.Open(page)
+local PAGES = {
+	{ "Spieler", "Icon", "Crown" }, { "Titel", "Icon", "Star" }, { "Eier", "Icon", "Eggs" }, { "Pets", "Pet", "Penguin" }, { "Events", "Icon", "Store" },
+	{ "Spass", "Icon", "Daily" }, { "Ich", "Pet", "AstroMonkey" }, { "Welt", "Icon", "Rewards" }, { "Infos", "Icon", "Index" }, { "Protokoll", "Icon", "Check" },
+}
+
+-- Links: alle Reiter untereinander
+local function navigation(parent: Instance, kit: Kit, tab: string)
+	local frame = Theme.Box(Theme.Navy, { Size = UDim2.fromOffset(200, 456), Parent = parent }, 18, 3)
+	for index, page in PAGES do
+		local item = button(frame, page[1], if page[1] == tab then Theme.Green else Theme.Teal, 10, 10 + (index - 1) * 44, 180, 39, function()
+			kit.Open(page[1])
 		end)
+		item.Name = "Tab" .. page[1]
+		local label = item:FindFirstChild("Label") :: TextLabel
+		label.Size, label.Position, label.TextXAlignment = UDim2.fromOffset(120, 24), UDim2.fromOffset(52, 7), LEFT
+		Thumb.New(page[2], page[3], { Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(6, -1), ZIndex = 3, Parent = item })
 	end
-	entry(4, "Überraschung", Theme.Pink, function()
-		send("Surprise")
-	end)
-	entry(5, if AdminTools.Watch then "Zuschauen: AN" else "Zuschauen", if AdminTools.Watch then Theme.Green else Theme.Blue, function()
-		local target = chosenPlayer()
-		if AdminTools.Watch then
-			AdminTools.Watch = nil
-			kit.Refresh()
-		elseif target and target ~= Players.LocalPlayer then
-			AdminTools.Watch = target
-			Hud.Toast(`Du schaust {target.DisplayName} zu. Zum Beenden hier nochmal drücken.`, "Info")
-			kit.Close()
-		else
-			Hud.Toast("Wähle oben einen anderen Spieler", "Error")
-		end
-	end)
-	entry(6, "Feuerwerk", Theme.Purple, function()
-		send("Show", "Fireworks")
-	end)
 end
 
 ----------------------------------------------------------------- Reiter
@@ -212,22 +211,38 @@ function tabs.Spieler(page, kit)
 	end
 
 	heading(page, "Aktionen", 0, 240, 300)
-	button(page, "Eier fertig brüten", Theme.Green, 0, 270, 236, 50, function()
+	button(page, "Eier fertig brüten", Theme.Green, 0, 270, 175, 50, function()
 		send("FinishEggs")
 	end)
-	button(page, "Hingehen", Theme.Blue, 244, 270, 236, 50, function()
+	button(page, "Überraschung", Theme.Pink, 183, 270, 175, 50, function()
+		send("Surprise")
+	end)
+	button(page, "Hingehen", Theme.Blue, 366, 270, 175, 50, function()
 		send("Goto")
 	end)
-	button(page, "Herholen", Theme.Blue, 488, 270, 236, 50, function()
+	button(page, "Herholen", Theme.Blue, 549, 270, 175, 50, function()
 		send("Bring")
 	end)
-	button(page, "Jetzt speichern", Theme.Green, 0, 332, 236, 50, function()
+	button(page, "Jetzt speichern", Theme.Green, 0, 332, 175, 50, function()
 		send("Save")
 	end)
-	sureButton(page, "Rauswerfen", 244, 332, 236, 50, function()
+	button(page, if AdminTools.Watch then "Zuschauen: AN" else "Zuschauen", if AdminTools.Watch then Theme.Green else Theme.Purple, 183, 332, 175, 50, function()
+		local target = chosenPlayer()
+		if AdminTools.Watch then
+			AdminTools.Watch = nil
+			kit.Refresh()
+		elseif target and target ~= Players.LocalPlayer then
+			AdminTools.Watch = target
+			Hud.Toast(`Du schaust {target.DisplayName} zu. Zum Beenden hier nochmal drücken.`, "Info")
+			kit.Close()
+		else
+			Hud.Toast("Wähle oben einen anderen Spieler", "Error")
+		end
+	end)
+	sureButton(page, "Rauswerfen", 366, 332, 175, 50, function()
 		send("Kick")
 	end)
-	sureButton(page, "Spielstand auf null", 488, 332, 236, 50, function()
+	sureButton(page, "Spielstand auf null", 549, 332, 175, 50, function()
 		send("Reset")
 	end)
 end
@@ -485,8 +500,55 @@ function tabs.Welt(page, kit)
 	})
 end
 
+local function perksOf(name: string): { [string]: any }
+	local all = State.Data.Passes.TitlePerks
+	return all and all[name] or Config.Admin.TitleOf(name).Perks
+end
+
+-- Seite "Boni ändern": oben der Titel, darunter je Bonus eine Reihe
+local function perkEditor(page: Frame, kit: Kit)
+	local names = {}
+	for _, title in Config.Admin.Titles do
+		table.insert(names, title.Name)
+	end
+	table.insert(names, Config.Admin.OwnTitle)
+	for index, name in names do
+		local title = Config.Admin.TitleOf(name)
+		button(page, `{title.Icon} {name}`, if name == perkTitle then Theme.Green else Theme.Purple, (index - 1) % 5 * 146.4, 42 + (index - 1) // 5 * 37, 138, 32, function()
+			perkTitle = name
+			kit.Refresh()
+		end)
+	end
+	local perks = perksOf(perkTitle)
+	local function line(index: number, text: string, entries: { { any } }, current: any, kind: string)
+		local holder = Theme.New("Frame", { Name = kind, Size = UDim2.fromOffset(WIDTH, 34), Position = UDim2.fromOffset(0, 122 + (index - 1) * 38), BackgroundTransparency = 1, Parent = page })
+		heading(holder, text, 0, 5, 96)
+		choices(kit, holder, entries, current, 104, 0, 620, 33, function(value)
+			send("Perk", perkTitle, kind, value)
+		end)
+	end
+	for index, perk in Config.Admin.Perks do
+		local entries: { { any } } = {}
+		for _, factor in Config.Admin.PerkFactors do
+			table.insert(entries, { if factor == 1 then "Aus" else Format.Short(factor) .. "x" :: any, factor })
+		end
+		line(index, perk.Name, entries, perks[perk.Id] or 1, perk.Id)
+	end
+	local effects: { { any } } = {}
+	for _, effect in Config.Admin.Effects do
+		table.insert(effects, { effect.Name :: any, effect.Id })
+	end
+	line(#Config.Admin.Perks + 1, "Effekt", effects, perks.Effect or "", "Effect")
+end
+
 function tabs.Titel(page, kit)
-	heading(page, "Titel vergeben (bleibt gespeichert)", 0, 0, 500)
+	choices(kit, page, { { "Titel vergeben", false :: any }, { "Boni ändern", true } }, editing, 0, 0, WIDTH, 36, function(value)
+		editing = value
+	end)
+	if editing then
+		perkEditor(page, kit)
+		return
+	end
 	local function give(name: string, ...: any)
 		if send(name, ...) then
 			task.wait(0.15) -- der neue Titel kommt einen Moment später an
@@ -496,22 +558,30 @@ function tabs.Titel(page, kit)
 	local target = chosenPlayer()
 	local current = target and target:GetAttribute("Title") or ""
 	local function card(index: number, title: any, name: string)
-		local item = button(page, title.Name, if target and current == name then Theme.Green else title.Fade, (index - 1) % 5 * 146.4, 32 + (index - 1) // 5 * 124, 138, 114, function()
+		local item = button(page, title.Name, if target and current == name then Theme.Green else title.Fade, (index - 1) % 5 * 146.4, 46 + (index - 1) // 5 * 122, 138, 114, function()
 			give("Title", name)
 		end)
 		local label = item:FindFirstChild("Label") :: TextLabel
-		label.Size, label.Position = UDim2.fromOffset(122, 28), UDim2.fromOffset(8, 76)
-		Theme.Text({ Text = title.Icon, Size = UDim2.fromOffset(122, 56), Position = UDim2.fromOffset(8, 14), Outline = false, ZIndex = 4, Parent = item })
+		label.Size, label.Position = UDim2.fromOffset(122, 24), UDim2.fromOffset(8, 54)
+		local parts = {}
+		local perks = if name ~= "" then perksOf(name) else {}
+		for _, perk in Config.Admin.Perks do
+			if (perks[perk.Id] or 1) ~= 1 then
+				table.insert(parts, `{Format.Short(perks[perk.Id])}x {perk.Name}`)
+			end
+		end
+		Theme.Text({ Text = table.concat(parts, "\n"), TextScaled = #parts > 2, TextSize = 14, Size = UDim2.fromOffset(126, 30), Position = UDim2.fromOffset(6, 79), Outline = 2, ZIndex = 4, Parent = item })
+		Theme.Text({ Text = title.Icon, Size = UDim2.fromOffset(122, 44), Position = UDim2.fromOffset(8, 7), Outline = false, ZIndex = 4, Parent = item })
 	end
 	for index, title in Config.Admin.Titles do
 		card(index, title, title.Name)
 	end
 	card(#Config.Admin.Titles + 1, { Name = "Keiner", Icon = "❌", Fade = Theme.Gray }, "")
-	heading(page, "Eigener Titel", 0, 292, 300)
-	input(page, titleText, `Höchstens {Config.Admin.MaxTitle} Zeichen`, 0, 324, 536, 50, function(text)
+	heading(page, "Eigener Titel (alle Titel bleiben gespeichert)", 0, 298, 600)
+	input(page, titleText, `Höchstens {Config.Admin.MaxTitle} Zeichen`, 0, 332, 536, 50, function(text)
 		titleText = text
 	end)
-	button(page, "Vergeben", Theme.Green, 548, 324, 176, 50, function()
+	button(page, "Vergeben", Theme.Green, 548, 332, 176, 50, function()
 		give("OwnTitle", titleText)
 	end)
 end
@@ -519,7 +589,7 @@ end
 function tabs.Infos(page)
 	local target = chosenPlayer()
 	if not target then
-		heading(page, "Wähle links einen einzelnen Spieler", 0, 0, 500)
+		heading(page, "Wähle oben einen einzelnen Spieler", 0, 0, 500)
 		return
 	end
 	heading(page, `Infos über {target.DisplayName}`, 0, 0, 500)
@@ -556,8 +626,8 @@ function tabs.Protokoll(page, kit)
 end
 
 function AdminPanel.Render(parent: Instance, tab: string, kit: Kit)
-	playerList(parent, kit)
-	extras(parent, kit, tab)
+	navigation(parent, kit, tab)
+	playerStrip(parent, kit)
 	local page = Theme.New("Frame", { Name = "Page", Size = UDim2.fromOffset(WIDTH, 386), Position = UDim2.fromOffset(214, 70), BackgroundTransparency = 1, Parent = parent })
 	tabs[tab](page, kit)
 end

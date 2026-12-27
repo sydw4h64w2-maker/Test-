@@ -74,6 +74,7 @@ local function render()
 		return
 	end
 	local position = scroll and scroll.CanvasPosition
+	scroll = nil -- nicht jede Seite hat eine Liste
 	stage:ClearAllChildren()
 	if header then
 		for _, child in header:GetChildren() do
@@ -187,13 +188,10 @@ local function capsule(parent: Instance, panel: string, entries: { { string } },
 				(item:FindFirstChild(name) :: Frame):Destroy()
 			end
 		end
-		-- bei vielen Reitern rücken Bild und Schrift zusammen
-		local small = step < 134
-		local picture, words = if small then 34 else 46, if small then 58 else 78
-		local left = (step - picture - words - 10) / 2
+		local left = (step - 134) / 2
 		local label = item:FindFirstChild("Label") :: TextLabel
-		label.Size, label.Position, label.TextXAlignment = UDim2.fromOffset(words, if small then 19 else 25), UDim2.fromOffset(left + picture + 4, if small then 13 else 10), LEFT
-		Thumb.New(entry[2], entry[3], { Size = UDim2.fromOffset(picture, picture), Position = UDim2.fromOffset(left + (if small then 0 else 4), (46 - picture) / 2), ZIndex = 3, Parent = item })
+		label.Size, label.Position, label.TextXAlignment = UDim2.fromOffset(78, 25), UDim2.fromOffset(left + 50, 10), LEFT
+		Thumb.New(entry[2], entry[3], { Size = UDim2.fromOffset(46, 46), Position = UDim2.fromOffset(left + 4, 0), ZIndex = 3, Parent = item })
 	end
 end
 
@@ -975,13 +973,13 @@ definitions.Admin = {
 			return -- der Server lehnt Fremde ohnehin ab
 		end
 		pill("Taste " .. Config.Admin.Key.Name)
-		capsule(parent, "Admin", { { "Spieler", "Icon", "Crown" }, { "Eier", "Icon", "Eggs" }, { "Pets", "Pet", "Penguin" }, { "Events", "Icon", "Star" }, { "Spass", "Icon", "Daily" }, { "Ich", "Pet", "AstroMonkey" }, { "Welt", "Icon", "Rewards" } }, 724, { Position = UDim2.fromOffset(214, 0) })
 		AdminPanel.Render(parent, tab.Admin, {
 			Scroller = scroller,
 			Refresh = queueRender,
 			Close = closePanel,
 			Open = function(page: string)
 				tab.Admin = page
+				scroll = nil
 				queueRender()
 			end,
 			Live = function(update: () -> ())

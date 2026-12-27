@@ -10766,20 +10766,21 @@ return {
             <string name="Source"><![CDATA[--!strict
 -- Admin-Panel. Admin ist automatisch, wem das Spiel gehört (bei Gruppen: wem die Gruppe gehört), und in Studio jeder Tester.
 -- Weitere Admins hier mit ihrer UserId eintragen, zum Beispiel: UserIds = { 1234567, 7654321 }.
-export type Title = { Name: string, Icon: string, Color: Color3, Fade: Color3 }
+export type Title = { Name: string, Icon: string, Color: Color3, Fade: Color3, Perks: { [string]: any } }
 local rgb = Color3.fromRGB
 
 -- Titel über dem Kopf und im Chat, von oben (Color) nach unten (Fade) gefärbt. Neue Zeile = neuer Titel.
+-- Perks = Boni am Anfang; was im Panel eingestellt wird, geht vor und wird gespeichert.
 local Titles: { Title } = {
-	{ Name = "OG", Icon = "🔥", Color = rgb(255, 170, 50), Fade = rgb(255, 60, 40) },
-	{ Name = "VIP", Icon = "👑", Color = rgb(255, 236, 110), Fade = rgb(255, 170, 20) },
-	{ Name = "STREAMER", Icon = "🎥", Color = rgb(200, 130, 255), Fade = rgb(120, 60, 255) },
-	{ Name = "LEGENDE", Icon = "⚡", Color = rgb(120, 255, 235), Fade = rgb(20, 150, 255) },
-	{ Name = "MILLIONÄR", Icon = "💰", Color = rgb(190, 255, 110), Fade = rgb(40, 190, 70) },
-	{ Name = "GLÜCKSPILZ", Icon = "🍀", Color = rgb(255, 150, 215), Fade = rgb(255, 60, 150) },
-	{ Name = "ADMIN", Icon = "🛡️", Color = rgb(255, 120, 130), Fade = rgb(230, 30, 60) },
-	{ Name = "KÖNIG", Icon = "🏰", Color = rgb(225, 165, 255), Fade = rgb(160, 60, 220) },
-	{ Name = "PRO", Icon = "🎯", Color = rgb(130, 220, 255), Fade = rgb(40, 130, 255) },
+	{ Name = "OG", Icon = "🔥", Color = rgb(255, 170, 50), Fade = rgb(255, 60, 40), Perks = { Strength = 1.5, Speed = 1.25 } },
+	{ Name = "VIP", Icon = "👑", Color = rgb(255, 236, 110), Fade = rgb(255, 170, 20), Perks = { Money = 2, Effect = "Sparkles" } },
+	{ Name = "STREAMER", Icon = "🎥", Color = rgb(200, 130, 255), Fade = rgb(120, 60, 255), Perks = { Luck = 1.5, Speed = 1.25 } },
+	{ Name = "LEGENDE", Icon = "⚡", Color = rgb(120, 255, 235), Fade = rgb(20, 150, 255), Perks = { Strength = 2, Effect = "Light" } },
+	{ Name = "MILLIONÄR", Icon = "💰", Color = rgb(190, 255, 110), Fade = rgb(40, 190, 70), Perks = { Money = 1.5 } },
+	{ Name = "GLÜCKSPILZ", Icon = "🍀", Color = rgb(255, 150, 215), Fade = rgb(255, 60, 150), Perks = { Luck = 2 } },
+	{ Name = "ADMIN", Icon = "🛡️", Color = rgb(255, 120, 130), Fade = rgb(230, 30, 60), Perks = { Speed = 1.5 } },
+	{ Name = "KÖNIG", Icon = "🏰", Color = rgb(225, 165, 255), Fade = rgb(160, 60, 220), Perks = { Money = 1.5, Jump = 1.5 } },
+	{ Name = "PRO", Icon = "🎯", Color = rgb(130, 220, 255), Fade = rgb(40, 130, 255), Perks = { Strength = 1.5 } },
 }
 
 -- Aussehen eines Titels; selbst geschriebene bekommen Sterne und Silber
@@ -10789,7 +10790,7 @@ local function titleOf(name: string): Title
 			return title
 		end
 	end
-	return { Name = name, Icon = "⭐", Color = rgb(255, 255, 255), Fade = rgb(170, 190, 225) }
+	return { Name = name, Icon = "⭐", Color = rgb(255, 255, 255), Fade = rgb(170, 190, 225), Perks = {} }
 end
 
 return {
@@ -10812,6 +10813,13 @@ return {
 	Scales = { { Name = "Mini", Scale = 0.4 }, { Name = "Normal", Scale = 1 }, { Name = "Gross", Scale = 2 }, { Name = "Riesig", Scale = 4 }, { Name = "TITAN", Scale = 7 } },
 	Titles = Titles,
 	TitleOf = titleOf,
+	OwnTitle = "Eigene", -- unter diesem Namen stehen die Boni aller selbst geschriebenen Titel
+	Perks = {
+		{ Id = "Money", Name = "Geld" }, { Id = "Strength", Name = "Kraft" }, { Id = "Luck", Name = "Glück" }, { Id = "Hatch", Name = "Brüten" },
+		{ Id = "Speed", Name = "Tempo" }, { Id = "Jump", Name = "Sprung" },
+	},
+	PerkFactors = { 1, 1.25, 1.5, 2, 3, 5, 10 },
+	Effects = { { Name = "Keiner", Id = "" }, { Name = "Feuer", Id = "Fire" }, { Name = "Glitzer", Id = "Sparkles" }, { Name = "Regenbogen", Id = "Rainbow" }, { Name = "Licht", Id = "Light" } },
 	MaxTitle = 16, -- Zeichen eines selbst geschriebenen Titels
 	Speeds = { { Name = "Schnecke", Factor = 0.3 }, { Name = "Normal", Factor = 1 }, { Name = "2x", Factor = 2 }, { Name = "4x", Factor = 4 }, { Name = "8x", Factor = 8 } },
 	MoneyDrop = { Seconds = 30, Min = 500 }, -- ein Geldpaket aus dem Geld-Regen: so viele Sekunden Einkommen
@@ -11832,15 +11840,16 @@ function Formulas.Rod(id: string): (typeof(Config.Rods[1])?, number)
 	return nil, 0
 end
 
--- Faktor eines laufenden Events (Admin-Panel), sonst 1. Die Events reisen mit den Pässen zum Client.
-function Formulas.Event(passes: any, kind: string): number
+-- Laufendes Event mal Bonus des eigenen Titels (beides Admin-Panel), sonst 1. Beides reist mit den Pässen zum Client.
+function Formulas.Boost(passes: any, kind: string): number
 	local event = passes and passes.Events and passes.Events[kind]
-	return if event then event.Factor else 1
+	local perk = passes and passes.Perks and passes.Perks[kind]
+	return (if event then event.Factor else 1) * (perk or 1)
 end
 
 function Formulas.MoneyMultiplier(data: any, passes: any): number
 	local level = Config.Pen[data.PenLevel]
-	return level.Boost * (1 + Game.Rebirth.MoneyBonus * data.Rebirths) * (if passes.DoubleMoney then 2 else 1) * Formulas.Event(passes, "Money")
+	return level.Boost * (1 + Game.Rebirth.MoneyBonus * data.Rebirths) * (if passes.DoubleMoney then 2 else 1) * Formulas.Boost(passes, "Money")
 end
 
 function Formulas.StrengthMultiplier(data: any, passes: any): number
@@ -11848,7 +11857,7 @@ function Formulas.StrengthMultiplier(data: any, passes: any): number
 	return (if rod then rod.Multiplier else 1)
 		* (1 + Game.Rebirth.StrengthBonus * data.Rebirths)
 		* (if passes.DoubleStrength then 2 else 1)
-		* Formulas.Event(passes, "Strength")
+		* Formulas.Boost(passes, "Strength")
 end
 
 -- Grösse eines Pets aus dem Spielstand; ohne Eintrag ist es normal gross
@@ -11889,12 +11898,12 @@ function Formulas.RebirthRequirement(rebirths: number): number
 end
 
 function Formulas.PetLuck(rebirths: number, passes: any?): number
-	return math.min(1 + Game.Rebirth.LuckBonus * rebirths, Game.Rebirth.MaxLuck) * Formulas.Event(passes, "Luck")
+	return math.min(1 + Game.Rebirth.LuckBonus * rebirths, Game.Rebirth.MaxLuck) * Formulas.Boost(passes, "Luck")
 end
 
 -- Sekunden, die ein Ei in diesem Brutplatz braucht
 function Formulas.HatchTime(eggId: string, hatchLevel: number, passes: any?): number
-	return math.ceil(Config.Eggs[eggId].HatchTime / Config.Hatchery[hatchLevel].Speed / Formulas.Event(passes, "Hatch"))
+	return math.ceil(Config.Eggs[eggId].HatchTime / Config.Hatchery[hatchLevel].Speed / Formulas.Boost(passes, "Hatch"))
 end
 
 -- Dauer der Schlupf-Animation: Klettern der Zahl, Wachsen auf die Endgrösse und alles zusammen
@@ -12400,6 +12409,12 @@ local MAX_VALUE = 1e300
 local random = Random.new()
 local events: { [string]: { Factor: number, Ends: number } } = {}
 local history: { string } = {} -- letzte Aktionen, neueste zuerst
+local titlePerks: { [string]: { [string]: any } } = {} -- im Panel eingestellte Boni je Titel
+local perksDirty = false -- noch nicht gespeichert
+local defaultPerks: { [string]: { [string]: any } } = { [Config.Admin.OwnTitle] = {} }
+for _, title in Config.Admin.Titles do
+	defaultPerks[title.Name] = title.Perks
+end
 local rain: { { Model: Model, Give: (Profile) -> boolean, Position: Vector3, From: number, Until: number } } = {}
 
 local function checkAdmin(player: Player): boolean
@@ -12657,49 +12672,12 @@ local function showTitle(profile: Profile)
 	end
 end
 
-local function setTitle(profile: Profile, name: string)
-	profile.Data.Title = name
-	profile.Player:SetAttribute("Title", if name ~= "" then name else nil) -- für Chat und Spielerliste
-	DataService.Mark(profile, "Title")
-	showTitle(profile)
-end
-
--- Bleibt im Spielstand gespeichert; "" nimmt den Titel weg
-function actions.Title(_, target, name: any)
-	if name == "" then
-		setTitle(target, "")
-		return true, "Titel entfernt"
-	end
-	for _, entry in Config.Admin.Titles do
-		if entry.Name == name then
-			setTitle(target, name)
-			return true, `Titel: {entry.Icon} {name}`
-		end
-	end
-	return false, "Unbekannter Titel"
-end
-
--- Selbst geschriebener Titel, muss durch den Textfilter
-function actions.OwnTitle(admin, target, text: any)
-	if type(text) ~= "string" or not text:find("%S") or (utf8.len(text) or 99) > Config.Admin.MaxTitle then
-		return false, `Schreibe einen Titel (höchstens {Config.Admin.MaxTitle} Zeichen)`
-	end
-	local clean = filter(admin, text)
-	if not clean then
-		return false, NO_FILTER
-	elseif clean:find("##") then
-		return false, "Diesen Titel erlaubt Roblox nicht"
-	end
-	setTitle(target, clean)
-	return true, `Titel: {clean}`
-end
-
 function actions.Speed(_, target, factor: any)
 	local character = target.Player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	for _, entry in Config.Admin.Speeds do
 		if entry.Factor == factor and humanoid then
-			humanoid.WalkSpeed = StarterPlayer.CharacterWalkSpeed * factor
+			humanoid.WalkSpeed = StarterPlayer.CharacterWalkSpeed * factor * (target.Passes.Perks and target.Passes.Perks.Speed or 1)
 			return true, `Tempo: {entry.Name}`
 		end
 	end
@@ -12763,6 +12741,155 @@ local EFFECTS: { [string]: (Model, BasePart) -> Instance } = {
 		return light
 	end,
 }
+
+----------------------------------------------------------------- Boni der Titel
+
+local function validPerk(kind: any, value: any): boolean
+	if kind == "Effect" then
+		return value == "" or type(value) == "string" and EFFECTS[value] ~= nil
+	end
+	for _, perk in Config.Admin.Perks do
+		if perk.Id == kind then
+			return table.find(Config.Admin.PerkFactors, value) ~= nil
+		end
+	end
+	return false
+end
+
+-- Name, unter dem die Boni eines Titels stehen
+local function perkKey(title: string): string
+	return if defaultPerks[title] then title else Config.Admin.OwnTitle
+end
+
+local function perksOf(title: string): { [string]: any }
+	local key = perkKey(title)
+	return titlePerks[key] or defaultPerks[key]
+end
+
+-- Tempo, Sprung und Effekt der Figur; Geld, Kraft, Glück und Brüten rechnet Formulas.Boost
+local function applyBody(profile: Profile)
+	local perks = profile.Passes.Perks or {}
+	local character, root = profile.Player.Character, rootOf(profile)
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not character or not root or not humanoid then
+		return
+	end
+	humanoid.WalkSpeed = StarterPlayer.CharacterWalkSpeed * (perks.Speed or 1)
+	humanoid.JumpHeight = StarterPlayer.CharacterJumpHeight * (perks.Jump or 1)
+	humanoid.JumpPower = StarterPlayer.CharacterJumpPower * math.sqrt(perks.Jump or 1)
+	for _, item in character:GetDescendants() do
+		if item:GetAttribute("TitleEffect") then
+			item:Destroy()
+		end
+	end
+	local effect = EFFECTS[perks.Effect or ""]
+	if effect then
+		effect(character, root):SetAttribute("TitleEffect", true)
+	end
+end
+
+local function applyPerks(profile: Profile)
+	local title = profile.Data.Title
+	profile.Passes.Perks = if title ~= "" then table.clone(perksOf(title)) else nil
+	DataService.Mark(profile, "Passes")
+	applyBody(profile)
+	PenService.Render(profile) -- Einkommen auf dem Tor-Schild
+end
+
+-- Admins sehen im Panel die Boni aller Titel
+local function sharePerks()
+	local all = {}
+	for name in defaultPerks do
+		all[name] = table.clone(perksOf(name))
+	end
+	for _, profile in DataService.All() do
+		if profile.Passes.Admin then
+			profile.Passes.TitlePerks = all
+			DataService.Mark(profile, "Passes")
+		end
+	end
+end
+
+-- "2x Geld, 1,5x Tempo"
+local function describe(title: string): string
+	local perks, parts = perksOf(title), {}
+	for _, perk in Config.Admin.Perks do
+		if (perks[perk.Id] or 1) ~= 1 then
+			table.insert(parts, `{Format.Short(perks[perk.Id])}x {perk.Name}`)
+		end
+	end
+	return table.concat(parts, ", ")
+end
+
+local function setTitle(profile: Profile, name: string)
+	profile.Data.Title = name
+	profile.Player:SetAttribute("Title", if name ~= "" then name else nil) -- für Chat und Spielerliste
+	DataService.Mark(profile, "Title")
+	showTitle(profile)
+	applyPerks(profile)
+end
+
+local function giveTitle(profile: Profile, name: string)
+	setTitle(profile, name)
+	local bonus = describe(name)
+	Remotes.Notify(profile.Player, `Neuer Titel: {Config.Admin.TitleOf(name).Icon} {name}{if bonus ~= "" then ` ({bonus})` else ""}`, "Success")
+end
+
+-- Liest, was andere Server oder frühere Besuche eingestellt haben
+local function loadPerks()
+	local ok, saved = DataService.ReadShared("TitlePerks")
+	if not ok or type(saved) ~= "table" or perksDirty then
+		return
+	end
+	local clean = {}
+	for name, perks in saved do
+		if defaultPerks[name] and type(perks) == "table" then
+			clean[name] = {}
+			for kind, value in perks do
+				if validPerk(kind, value) then
+					clean[name][kind] = value
+				end
+			end
+		end
+	end
+	titlePerks = clean
+	sharePerks()
+	for _, profile in DataService.All() do
+		if profile.Data.Title ~= "" then
+			applyPerks(profile)
+		end
+	end
+end
+
+-- Bleibt im Spielstand gespeichert; "" nimmt den Titel weg
+function actions.Title(_, target, name: any)
+	if name == "" then
+		setTitle(target, "")
+		return true, "Titel entfernt"
+	end
+	for _, entry in Config.Admin.Titles do
+		if entry.Name == name then
+			giveTitle(target, name)
+			return true, `Titel: {entry.Icon} {name}`
+		end
+	end
+	return false, "Unbekannter Titel"
+end
+
+-- Selbst geschriebener Titel, muss durch den Textfilter
+function actions.OwnTitle(admin, target, text: any)
+	if type(text) ~= "string" or not text:find("%S") or (utf8.len(text) or 99) > Config.Admin.MaxTitle then
+		return false, `Schreibe einen Titel (höchstens {Config.Admin.MaxTitle} Zeichen)`
+	end
+	local clean = filter(admin, text)
+	if not clean then
+		return false, NO_FILTER
+	elseif clean:find("##") then
+		return false, "Diesen Titel erlaubt Roblox nicht"
+	end
+	giveTitle(target, clean)
+	return true, `Titel: {clean}`
+end
 
 -- Nochmal gedrückt geht der Effekt wieder aus; "None" entfernt alle
 function actions.Effect(_, target, name: any)
@@ -13053,6 +13180,25 @@ function global.Rain(_, kind: any)
 	end)
 end
 
+-- Stellt einen Bonus für alle ein, die diesen Titel tragen
+function global.Perk(_, title: any, kind: any, value: any)
+	if type(title) ~= "string" or not defaultPerks[title] or not validPerk(kind, value) then
+		return false, "Ungültiger Bonus"
+	end
+	local perks = table.clone(perksOf(title))
+	perks[kind] = if value ~= 1 and value ~= "" then value else nil
+	titlePerks[title] = perks
+	perksDirty = true
+	sharePerks()
+	for _, profile in DataService.All() do
+		if profile.Data.Title ~= "" and perkKey(profile.Data.Title) == title then
+			applyPerks(profile)
+		end
+	end
+	local bonus = describe(title)
+	return true, `{title}: {if bonus ~= "" then bonus else "keine Zahlen-Boni"}`
+end
+
 function global.Log()
 	return true, history
 end
@@ -13202,6 +13348,7 @@ function AdminService.Start()
 			showTitle(profile)
 		end)
 		setTitle(profile, profile.Data.Title)
+		sharePerks()
 		table.insert(profile.OnRelease, function()
 			spawned:Disconnect()
 		end)
@@ -13212,6 +13359,25 @@ function AdminService.Start()
 			task.wait(0.2)
 			collectRain()
 			endEvents()
+		end
+	end)
+	-- Boni laden, Änderungen gebündelt speichern und alle 2 Minuten nachsehen, ob ein anderer Server etwas geändert hat
+	task.spawn(function()
+		loadPerks()
+		local waited = 0
+		while true do
+			task.wait(5)
+			waited += 5
+			if perksDirty then
+				perksDirty = false
+				if not DataService.WriteShared("TitlePerks", titlePerks) then
+					perksDirty = true
+				end
+				waited = 0
+			elseif waited >= 120 then
+				waited = 0
+				loadPerks()
+			end
 		end
 	end)
 end
@@ -13901,6 +14067,32 @@ function DataService.Reset(profile: Profile)
 	end
 end
 
+-- Gemeinsame Einstellungen aller Server (nicht pro Spieler). Wartet, bis der DataStore bereit ist.
+function DataService.ReadShared(name: string): (boolean, any)
+	while not store and not useMemory do
+		task.wait(0.1)
+	end
+	local value = nil
+	local ok, err = pcall(update, "Shared_" .. name, function(old: any): any
+		value = old
+		return nil -- nur lesen
+	end)
+	if not ok then
+		warn(`[DataService] {name} lesen fehlgeschlagen: {err}`)
+	end
+	return ok, value
+end
+
+function DataService.WriteShared(name: string, value: any): boolean
+	local ok, err = pcall(update, "Shared_" .. name, function(): any
+		return value
+	end)
+	if not ok then
+		warn(`[DataService] {name} speichern fehlgeschlagen: {err}`)
+	end
+	return ok
+end
+
 -- Sofort speichern (nach Robux-Käufen). true nur, wenn der Stand sicher im DataStore liegt.
 function DataService.SaveNow(profile: Profile): boolean
 	return not profile.Released and save(profile, false) == true
@@ -14321,7 +14513,7 @@ local function stopBar(profile: Profile, roundId: any, clickTime: any): (boolean
 	local data = profile.Data
 	local distance = Formulas.ThrowDistance(data.Strength, factor)
 	local zone = Formulas.ZoneAt(distance)
-	local eggId, chance = Loot.Roll(zone.Eggs, Formulas.EggLuck(distance, rating) * Formulas.Event(profile.Passes, "Luck"))
+	local eggId, chance = Loot.Roll(zone.Eggs, Formulas.EggLuck(distance, rating) * Formulas.Boost(profile.Passes, "Luck"))
 
 	local bite = random:NextNumber(Config.Game.Cast.BiteMin, Config.Game.Cast.BiteMax)
 	local times = Formulas.CastTimes(distance, bite)
@@ -17617,6 +17809,7 @@ end
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -17638,7 +17831,6 @@ local AdminTools = {
 }
 
 local character: Model? = nil
-local base = { Walk = 16, Jump = 50, Height = 7.2 }
 local touched = false -- Tempo oder Sprung dieser Figur verändert
 local flight: { any }? = nil
 local solid: { [BasePart]: boolean } = {} -- Teile, die der Geist durchlässig gemacht hat
@@ -17714,17 +17906,18 @@ local function step()
 	if not current or not humanoid or not root then
 		return
 	end
-	if current ~= character then -- neue Figur: normale Werte merken, Sichtbarkeit beginnt von vorn
+	if current ~= character then -- neue Figur: Sichtbarkeit beginnt von vorn
 		character = current
-		base = { Walk = humanoid.WalkSpeed, Jump = humanoid.JumpPower, Height = humanoid.JumpHeight }
 		touched, flight, solid = false, nil, {}
 		AdminTools.Invisible = false
 	end
 	if touched or AdminTools.Speed ~= 1 or AdminTools.Jump ~= 1 then
 		touched = AdminTools.Speed ~= 1 or AdminTools.Jump ~= 1
-		humanoid.WalkSpeed = base.Walk * AdminTools.Speed
-		humanoid.JumpPower = base.Jump * math.sqrt(AdminTools.Jump)
-		humanoid.JumpHeight = base.Height * AdminTools.Jump
+		local perks = State.Data.Passes.Perks or {} -- Bonus des eigenen Titels
+		local jump = AdminTools.Jump * (perks.Jump or 1)
+		humanoid.WalkSpeed = StarterPlayer.CharacterWalkSpeed * (perks.Speed or 1) * AdminTools.Speed
+		humanoid.JumpPower = StarterPlayer.CharacterJumpPower * math.sqrt(jump)
+		humanoid.JumpHeight = StarterPlayer.CharacterJumpHeight * jump
 	end
 	if AdminTools.Fly and humanoid.Health > 0 then
 		fly(root, humanoid)
@@ -19420,7 +19613,7 @@ return Training
             <Properties>
               <string name="Name">AdminPanel</string>
               <string name="Source"><![CDATA[--!strict
--- Inhalt des Admin-Fensters. Links die Spieler, rechts je Reiter die Aktionen.
+-- Inhalt des Admin-Fensters. Links die Reiter, oben die Spieler, darunter die Aktionen.
 -- Hier wird nur gefragt: Ob jemand Admin ist, entscheidet bei jeder Aktion der Server (server/AdminService.luau).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -19447,6 +19640,9 @@ local amountText, sayText, titleText = "1M", "", ""
 local mode = "Add"
 local gift, sizeId, show = 1, "Normal", false
 local minutes = 15
+local editing = false -- Titel-Seite: Boni ändern statt vergeben
+local perkTitle = Config.Admin.Titles[1].Name
+local stripAt = Vector2.zero -- wie weit die Spielerleiste gescrollt ist
 
 local function send(name: string, ...: any)
 	local ok, text = Hud.Call("Admin", name, chosen, ...)
@@ -19514,11 +19710,16 @@ local function chosenPlayer(): Player?
 	return if type(chosen) == "number" then Players:GetPlayerByUserId(chosen) else nil
 end
 
--- Oben: für wen die Aktionen gelten
-local function playerList(parent: Instance, kit: Kit)
-	local frame = Theme.Box(Theme.Navy, { Size = UDim2.fromOffset(200, 212), Parent = parent }, 18, 3)
-	local area = kit.Scroller(frame, UDim2.new(1, -8, 1, -12), UDim2.fromOffset(4, 6))
-	Theme.New("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = area })
+-- Oben: für wen die Aktionen gelten, seitlich scrollbar
+local function playerStrip(parent: Instance, kit: Kit)
+	local frame = Theme.Box(Theme.Navy, { Size = UDim2.fromOffset(WIDTH, 60), Position = UDim2.fromOffset(214, 0), Parent = parent }, 18, 3)
+	local area = Theme.New("ScrollingFrame", {
+		Name = "Players", Size = UDim2.new(1, -16, 1, 0), Position = UDim2.fromOffset(8, 0), BackgroundTransparency = 1, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.X,
+		ScrollBarThickness = 5, ScrollBarImageColor3 = Theme.Yellow, ScrollingDirection = Enum.ScrollingDirection.X, ZIndex = 2, Parent = frame,
+	}, {
+		Theme.New("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4), PaddingTop = UDim.new(0, 9) }),
+		Theme.New("UIListLayout", { Padding = UDim.new(0, 10), FillDirection = Enum.FillDirection.Horizontal, SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
 	local rows = Players:GetPlayers()
 	table.sort(rows, function(a, b)
 		return a == Players.LocalPlayer or b ~= Players.LocalPlayer and a.Name:lower() < b.Name:lower()
@@ -19530,9 +19731,9 @@ local function playerList(parent: Instance, kit: Kit)
 	if not present then
 		chosen = Players.LocalPlayer.UserId
 	end
-	local function row(order: number, id: any, title: string, live: (() -> string)?)
+	local function chip(order: number, id: any, title: string, live: (() -> string)?)
 		local item = Theme.Button({
-			Text = title, Color = if chosen == id then Theme.Green else Theme.Purple, Size = UDim2.fromOffset(166, if live then 50 else 36), LayoutOrder = order, Parent = area,
+			Text = title, Color = if chosen == id then Theme.Green else Theme.Purple, Size = UDim2.fromOffset(if live then 146 else 112, 42), LayoutOrder = order, Parent = area,
 			OnClick = function()
 				chosen = if id == "Random" then rows[math.random(#rows)].UserId else id
 				kit.Refresh()
@@ -19541,56 +19742,47 @@ local function playerList(parent: Instance, kit: Kit)
 		item.Name = "Player" .. tostring(id)
 		if live then
 			local label = item:FindFirstChild("Label") :: TextLabel
-			label.Size, label.Position = UDim2.fromScale(0.9, 0.44), UDim2.fromScale(0.05, 0.1)
-			local info = Theme.Text({ Text = live(), Size = UDim2.fromScale(0.9, 0.3), Position = UDim2.fromScale(0.05, 0.58), Outline = 2, ZIndex = 4, Parent = item })
+			label.Size, label.Position = UDim2.fromScale(0.9, 0.46), UDim2.fromScale(0.05, 0.08)
+			local info = Theme.Text({ Text = live(), Size = UDim2.fromScale(0.9, 0.32), Position = UDim2.fromScale(0.05, 0.57), Outline = 2, ZIndex = 4, Parent = item })
 			kit.Live(function()
 				info.Text = live()
 			end)
 		end
 	end
-	row(1, "All", "Alle Spieler")
-	row(2, "Others", "Alle anderen")
-	row(3, "Random", "Zufall")
+	chip(1, "All", "Alle Spieler")
+	chip(2, "Others", "Alle anderen")
+	chip(3, "Random", "Zufall")
 	for index, player in rows do
 		local title = player:GetAttribute("Title")
 		local icon = if type(title) == "string" then Config.Admin.TitleOf(title).Icon .. " " else ""
-		row(index + 3, player.UserId, icon .. (if player == Players.LocalPlayer then "Ich" else player.DisplayName), function()
+		chip(index + 3, player.UserId, icon .. (if player == Players.LocalPlayer then "Ich" else player.DisplayName), function()
 			local stats: any = player:FindFirstChild("leaderstats")
 			return if stats then `{stats.Geld.Value}  ·  {stats.Kraft.Value}` else "lädt ..."
 		end)
 	end
+	area.CanvasPosition = stripAt
+	area:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+		stripAt = area.CanvasPosition
+	end)
 end
 
--- Unten: weitere Seiten und schnelle Aktionen für die Auswahl
-local function extras(parent: Instance, kit: Kit, tab: string)
-	local frame = Theme.Box(Theme.Navy, { Size = UDim2.fromOffset(200, 236), Position = UDim2.fromOffset(0, 220), Parent = parent }, 18, 3)
-	local function entry(index: number, text: string, color: Color3, onClick: () -> ())
-		button(frame, text, color, 10, 9 + (index - 1) * 37, 180, 32, onClick)
-	end
-	for index, page in { "Titel", "Infos", "Protokoll" } do
-		entry(index, page, if tab == page then Theme.Green else Theme.Orange, function()
-			kit.Open(page)
+local PAGES = {
+	{ "Spieler", "Icon", "Crown" }, { "Titel", "Icon", "Star" }, { "Eier", "Icon", "Eggs" }, { "Pets", "Pet", "Penguin" }, { "Events", "Icon", "Store" },
+	{ "Spass", "Icon", "Daily" }, { "Ich", "Pet", "AstroMonkey" }, { "Welt", "Icon", "Rewards" }, { "Infos", "Icon", "Index" }, { "Protokoll", "Icon", "Check" },
+}
+
+-- Links: alle Reiter untereinander
+local function navigation(parent: Instance, kit: Kit, tab: string)
+	local frame = Theme.Box(Theme.Navy, { Size = UDim2.fromOffset(200, 456), Parent = parent }, 18, 3)
+	for index, page in PAGES do
+		local item = button(frame, page[1], if page[1] == tab then Theme.Green else Theme.Teal, 10, 10 + (index - 1) * 44, 180, 39, function()
+			kit.Open(page[1])
 		end)
+		item.Name = "Tab" .. page[1]
+		local label = item:FindFirstChild("Label") :: TextLabel
+		label.Size, label.Position, label.TextXAlignment = UDim2.fromOffset(120, 24), UDim2.fromOffset(52, 7), LEFT
+		Thumb.New(page[2], page[3], { Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(6, -1), ZIndex = 3, Parent = item })
 	end
-	entry(4, "Überraschung", Theme.Pink, function()
-		send("Surprise")
-	end)
-	entry(5, if AdminTools.Watch then "Zuschauen: AN" else "Zuschauen", if AdminTools.Watch then Theme.Green else Theme.Blue, function()
-		local target = chosenPlayer()
-		if AdminTools.Watch then
-			AdminTools.Watch = nil
-			kit.Refresh()
-		elseif target and target ~= Players.LocalPlayer then
-			AdminTools.Watch = target
-			Hud.Toast(`Du schaust {target.DisplayName} zu. Zum Beenden hier nochmal drücken.`, "Info")
-			kit.Close()
-		else
-			Hud.Toast("Wähle oben einen anderen Spieler", "Error")
-		end
-	end)
-	entry(6, "Feuerwerk", Theme.Purple, function()
-		send("Show", "Fireworks")
-	end)
 end
 
 ----------------------------------------------------------------- Reiter
@@ -19633,22 +19825,38 @@ function tabs.Spieler(page, kit)
 	end
 
 	heading(page, "Aktionen", 0, 240, 300)
-	button(page, "Eier fertig brüten", Theme.Green, 0, 270, 236, 50, function()
+	button(page, "Eier fertig brüten", Theme.Green, 0, 270, 175, 50, function()
 		send("FinishEggs")
 	end)
-	button(page, "Hingehen", Theme.Blue, 244, 270, 236, 50, function()
+	button(page, "Überraschung", Theme.Pink, 183, 270, 175, 50, function()
+		send("Surprise")
+	end)
+	button(page, "Hingehen", Theme.Blue, 366, 270, 175, 50, function()
 		send("Goto")
 	end)
-	button(page, "Herholen", Theme.Blue, 488, 270, 236, 50, function()
+	button(page, "Herholen", Theme.Blue, 549, 270, 175, 50, function()
 		send("Bring")
 	end)
-	button(page, "Jetzt speichern", Theme.Green, 0, 332, 236, 50, function()
+	button(page, "Jetzt speichern", Theme.Green, 0, 332, 175, 50, function()
 		send("Save")
 	end)
-	sureButton(page, "Rauswerfen", 244, 332, 236, 50, function()
+	button(page, if AdminTools.Watch then "Zuschauen: AN" else "Zuschauen", if AdminTools.Watch then Theme.Green else Theme.Purple, 183, 332, 175, 50, function()
+		local target = chosenPlayer()
+		if AdminTools.Watch then
+			AdminTools.Watch = nil
+			kit.Refresh()
+		elseif target and target ~= Players.LocalPlayer then
+			AdminTools.Watch = target
+			Hud.Toast(`Du schaust {target.DisplayName} zu. Zum Beenden hier nochmal drücken.`, "Info")
+			kit.Close()
+		else
+			Hud.Toast("Wähle oben einen anderen Spieler", "Error")
+		end
+	end)
+	sureButton(page, "Rauswerfen", 366, 332, 175, 50, function()
 		send("Kick")
 	end)
-	sureButton(page, "Spielstand auf null", 488, 332, 236, 50, function()
+	sureButton(page, "Spielstand auf null", 549, 332, 175, 50, function()
 		send("Reset")
 	end)
 end
@@ -19906,8 +20114,55 @@ function tabs.Welt(page, kit)
 	})
 end
 
+local function perksOf(name: string): { [string]: any }
+	local all = State.Data.Passes.TitlePerks
+	return all and all[name] or Config.Admin.TitleOf(name).Perks
+end
+
+-- Seite "Boni ändern": oben der Titel, darunter je Bonus eine Reihe
+local function perkEditor(page: Frame, kit: Kit)
+	local names = {}
+	for _, title in Config.Admin.Titles do
+		table.insert(names, title.Name)
+	end
+	table.insert(names, Config.Admin.OwnTitle)
+	for index, name in names do
+		local title = Config.Admin.TitleOf(name)
+		button(page, `{title.Icon} {name}`, if name == perkTitle then Theme.Green else Theme.Purple, (index - 1) % 5 * 146.4, 42 + (index - 1) // 5 * 37, 138, 32, function()
+			perkTitle = name
+			kit.Refresh()
+		end)
+	end
+	local perks = perksOf(perkTitle)
+	local function line(index: number, text: string, entries: { { any } }, current: any, kind: string)
+		local holder = Theme.New("Frame", { Name = kind, Size = UDim2.fromOffset(WIDTH, 34), Position = UDim2.fromOffset(0, 122 + (index - 1) * 38), BackgroundTransparency = 1, Parent = page })
+		heading(holder, text, 0, 5, 96)
+		choices(kit, holder, entries, current, 104, 0, 620, 33, function(value)
+			send("Perk", perkTitle, kind, value)
+		end)
+	end
+	for index, perk in Config.Admin.Perks do
+		local entries: { { any } } = {}
+		for _, factor in Config.Admin.PerkFactors do
+			table.insert(entries, { if factor == 1 then "Aus" else Format.Short(factor) .. "x" :: any, factor })
+		end
+		line(index, perk.Name, entries, perks[perk.Id] or 1, perk.Id)
+	end
+	local effects: { { any } } = {}
+	for _, effect in Config.Admin.Effects do
+		table.insert(effects, { effect.Name :: any, effect.Id })
+	end
+	line(#Config.Admin.Perks + 1, "Effekt", effects, perks.Effect or "", "Effect")
+end
+
 function tabs.Titel(page, kit)
-	heading(page, "Titel vergeben (bleibt gespeichert)", 0, 0, 500)
+	choices(kit, page, { { "Titel vergeben", false :: any }, { "Boni ändern", true } }, editing, 0, 0, WIDTH, 36, function(value)
+		editing = value
+	end)
+	if editing then
+		perkEditor(page, kit)
+		return
+	end
 	local function give(name: string, ...: any)
 		if send(name, ...) then
 			task.wait(0.15) -- der neue Titel kommt einen Moment später an
@@ -19917,22 +20172,30 @@ function tabs.Titel(page, kit)
 	local target = chosenPlayer()
 	local current = target and target:GetAttribute("Title") or ""
 	local function card(index: number, title: any, name: string)
-		local item = button(page, title.Name, if target and current == name then Theme.Green else title.Fade, (index - 1) % 5 * 146.4, 32 + (index - 1) // 5 * 124, 138, 114, function()
+		local item = button(page, title.Name, if target and current == name then Theme.Green else title.Fade, (index - 1) % 5 * 146.4, 46 + (index - 1) // 5 * 122, 138, 114, function()
 			give("Title", name)
 		end)
 		local label = item:FindFirstChild("Label") :: TextLabel
-		label.Size, label.Position = UDim2.fromOffset(122, 28), UDim2.fromOffset(8, 76)
-		Theme.Text({ Text = title.Icon, Size = UDim2.fromOffset(122, 56), Position = UDim2.fromOffset(8, 14), Outline = false, ZIndex = 4, Parent = item })
+		label.Size, label.Position = UDim2.fromOffset(122, 24), UDim2.fromOffset(8, 54)
+		local parts = {}
+		local perks = if name ~= "" then perksOf(name) else {}
+		for _, perk in Config.Admin.Perks do
+			if (perks[perk.Id] or 1) ~= 1 then
+				table.insert(parts, `{Format.Short(perks[perk.Id])}x {perk.Name}`)
+			end
+		end
+		Theme.Text({ Text = table.concat(parts, "\n"), TextScaled = #parts > 2, TextSize = 14, Size = UDim2.fromOffset(126, 30), Position = UDim2.fromOffset(6, 79), Outline = 2, ZIndex = 4, Parent = item })
+		Theme.Text({ Text = title.Icon, Size = UDim2.fromOffset(122, 44), Position = UDim2.fromOffset(8, 7), Outline = false, ZIndex = 4, Parent = item })
 	end
 	for index, title in Config.Admin.Titles do
 		card(index, title, title.Name)
 	end
 	card(#Config.Admin.Titles + 1, { Name = "Keiner", Icon = "❌", Fade = Theme.Gray }, "")
-	heading(page, "Eigener Titel", 0, 292, 300)
-	input(page, titleText, `Höchstens {Config.Admin.MaxTitle} Zeichen`, 0, 324, 536, 50, function(text)
+	heading(page, "Eigener Titel (alle Titel bleiben gespeichert)", 0, 298, 600)
+	input(page, titleText, `Höchstens {Config.Admin.MaxTitle} Zeichen`, 0, 332, 536, 50, function(text)
 		titleText = text
 	end)
-	button(page, "Vergeben", Theme.Green, 548, 324, 176, 50, function()
+	button(page, "Vergeben", Theme.Green, 548, 332, 176, 50, function()
 		give("OwnTitle", titleText)
 	end)
 end
@@ -19940,7 +20203,7 @@ end
 function tabs.Infos(page)
 	local target = chosenPlayer()
 	if not target then
-		heading(page, "Wähle links einen einzelnen Spieler", 0, 0, 500)
+		heading(page, "Wähle oben einen einzelnen Spieler", 0, 0, 500)
 		return
 	end
 	heading(page, `Infos über {target.DisplayName}`, 0, 0, 500)
@@ -19977,8 +20240,8 @@ function tabs.Protokoll(page, kit)
 end
 
 function AdminPanel.Render(parent: Instance, tab: string, kit: Kit)
-	playerList(parent, kit)
-	extras(parent, kit, tab)
+	navigation(parent, kit, tab)
+	playerStrip(parent, kit)
 	local page = Theme.New("Frame", { Name = "Page", Size = UDim2.fromOffset(WIDTH, 386), Position = UDim2.fromOffset(214, 70), BackgroundTransparency = 1, Parent = parent })
 	tabs[tab](page, kit)
 end
@@ -20372,6 +20635,7 @@ local function render()
 		return
 	end
 	local position = scroll and scroll.CanvasPosition
+	scroll = nil -- nicht jede Seite hat eine Liste
 	stage:ClearAllChildren()
 	if header then
 		for _, child in header:GetChildren() do
@@ -20485,13 +20749,10 @@ local function capsule(parent: Instance, panel: string, entries: { { string } },
 				(item:FindFirstChild(name) :: Frame):Destroy()
 			end
 		end
-		-- bei vielen Reitern rücken Bild und Schrift zusammen
-		local small = step < 134
-		local picture, words = if small then 34 else 46, if small then 58 else 78
-		local left = (step - picture - words - 10) / 2
+		local left = (step - 134) / 2
 		local label = item:FindFirstChild("Label") :: TextLabel
-		label.Size, label.Position, label.TextXAlignment = UDim2.fromOffset(words, if small then 19 else 25), UDim2.fromOffset(left + picture + 4, if small then 13 else 10), LEFT
-		Thumb.New(entry[2], entry[3], { Size = UDim2.fromOffset(picture, picture), Position = UDim2.fromOffset(left + (if small then 0 else 4), (46 - picture) / 2), ZIndex = 3, Parent = item })
+		label.Size, label.Position, label.TextXAlignment = UDim2.fromOffset(78, 25), UDim2.fromOffset(left + 50, 10), LEFT
+		Thumb.New(entry[2], entry[3], { Size = UDim2.fromOffset(46, 46), Position = UDim2.fromOffset(left + 4, 0), ZIndex = 3, Parent = item })
 	end
 end
 
@@ -21273,13 +21534,13 @@ definitions.Admin = {
 			return -- der Server lehnt Fremde ohnehin ab
 		end
 		pill("Taste " .. Config.Admin.Key.Name)
-		capsule(parent, "Admin", { { "Spieler", "Icon", "Crown" }, { "Eier", "Icon", "Eggs" }, { "Pets", "Pet", "Penguin" }, { "Events", "Icon", "Star" }, { "Spass", "Icon", "Daily" }, { "Ich", "Pet", "AstroMonkey" }, { "Welt", "Icon", "Rewards" } }, 724, { Position = UDim2.fromOffset(214, 0) })
 		AdminPanel.Render(parent, tab.Admin, {
 			Scroller = scroller,
 			Refresh = queueRender,
 			Close = closePanel,
 			Open = function(page: string)
 				tab.Admin = page
+				scroll = nil
 				queueRender()
 			end,
 			Live = function(update: () -> ())

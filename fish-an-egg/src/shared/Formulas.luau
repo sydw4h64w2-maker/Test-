@@ -105,15 +105,16 @@ function Formulas.Rod(id: string): (typeof(Config.Rods[1])?, number)
 	return nil, 0
 end
 
--- Faktor eines laufenden Events (Admin-Panel), sonst 1. Die Events reisen mit den Pässen zum Client.
-function Formulas.Event(passes: any, kind: string): number
+-- Laufendes Event mal Bonus des eigenen Titels (beides Admin-Panel), sonst 1. Beides reist mit den Pässen zum Client.
+function Formulas.Boost(passes: any, kind: string): number
 	local event = passes and passes.Events and passes.Events[kind]
-	return if event then event.Factor else 1
+	local perk = passes and passes.Perks and passes.Perks[kind]
+	return (if event then event.Factor else 1) * (perk or 1)
 end
 
 function Formulas.MoneyMultiplier(data: any, passes: any): number
 	local level = Config.Pen[data.PenLevel]
-	return level.Boost * (1 + Game.Rebirth.MoneyBonus * data.Rebirths) * (if passes.DoubleMoney then 2 else 1) * Formulas.Event(passes, "Money")
+	return level.Boost * (1 + Game.Rebirth.MoneyBonus * data.Rebirths) * (if passes.DoubleMoney then 2 else 1) * Formulas.Boost(passes, "Money")
 end
 
 function Formulas.StrengthMultiplier(data: any, passes: any): number
@@ -121,7 +122,7 @@ function Formulas.StrengthMultiplier(data: any, passes: any): number
 	return (if rod then rod.Multiplier else 1)
 		* (1 + Game.Rebirth.StrengthBonus * data.Rebirths)
 		* (if passes.DoubleStrength then 2 else 1)
-		* Formulas.Event(passes, "Strength")
+		* Formulas.Boost(passes, "Strength")
 end
 
 -- Grösse eines Pets aus dem Spielstand; ohne Eintrag ist es normal gross
@@ -162,12 +163,12 @@ function Formulas.RebirthRequirement(rebirths: number): number
 end
 
 function Formulas.PetLuck(rebirths: number, passes: any?): number
-	return math.min(1 + Game.Rebirth.LuckBonus * rebirths, Game.Rebirth.MaxLuck) * Formulas.Event(passes, "Luck")
+	return math.min(1 + Game.Rebirth.LuckBonus * rebirths, Game.Rebirth.MaxLuck) * Formulas.Boost(passes, "Luck")
 end
 
 -- Sekunden, die ein Ei in diesem Brutplatz braucht
 function Formulas.HatchTime(eggId: string, hatchLevel: number, passes: any?): number
-	return math.ceil(Config.Eggs[eggId].HatchTime / Config.Hatchery[hatchLevel].Speed / Formulas.Event(passes, "Hatch"))
+	return math.ceil(Config.Eggs[eggId].HatchTime / Config.Hatchery[hatchLevel].Speed / Formulas.Boost(passes, "Hatch"))
 end
 
 -- Dauer der Schlupf-Animation: Klettern der Zahl, Wachsen auf die Endgrösse und alles zusammen

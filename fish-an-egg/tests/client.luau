@@ -54,7 +54,7 @@ local h = Harness.new({
 	TweenService = tween,
 	RunService = { RenderStepped = frame, PreSimulation = frame },
 	SoundService = roblox.Instance.new("Folder"),
-	TextChatService = {},
+	TextChatService = {}, StarterPlayer = { CharacterWalkSpeed = 26, CharacterJumpHeight = 7.2, CharacterJumpPower = 50 },
 	UserInputService = { InputBegan = Harness.signal(), InputChanged = Harness.signal(), TouchTapInWorld = Harness.signal() },
 	ProximityPromptService = { PromptTriggered = Harness.signal() },
 	MarketplaceService = {},
@@ -333,6 +333,16 @@ test("Admin-Panel: nur für Admins, alle Reiter und Knöpfe", function()
 	press("Titel")
 	snapshot("AdminTitel")
 	press("STREAMER")
+	press("Boni ändern")
+	press("👑 VIP")
+	snapshot("AdminBoni")
+	for _, item in gui.Panels:FindFirstChild("Money", true):GetChildren() do
+		if item:IsA("TextButton") and item.Label.Text == "5x" then Harness.SignalOf(item, "Activated"):Fire() end
+	end
+	task.wait(0.1)
+	equal(table.concat(sent[#sent], " "), "Perk 1 VIP Money 5")
+	press("Titel vergeben")
+	press("STREAMER")
 	equal(table.concat(sent[#sent], " "), "Title 1 STREAMER")
 	press("Infos")
 	local found = false
@@ -342,6 +352,7 @@ test("Admin-Panel: nur für Admins, alle Reiter und Knöpfe", function()
 	press("Protokoll")
 	snapshot("AdminProtokoll")
 	press("Alle anderen")
+	press("Spieler")
 	press("Überraschung")
 	equal(table.concat(sent[#sent], " "), "Surprise Others")
 	press("Zuschauen")
