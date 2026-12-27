@@ -59,17 +59,7 @@ return {
 
 	-- Schlupf-Animation: je seltener das Pet, desto länger klettert die Zahl
 	Reveal = {
-		Wobble = 1.7, -- jede Welt stellt etwas anderes mit dem Ei an (client/RevealOpenings.luau)
-		Shuffle = 1.7, -- dunkle Umrisse wechseln sich ab
-		-- Danach die Show. Je seltener (Seltenheit oder Grösse, 1 bis 7), desto mehr davon ist zu sehen:
-		Acts = {
-			{ Id = "Dissolve", Seconds = 1.2, From = 3 }, -- der Umriss zerfällt, etwas schlägt ein
-			{ Id = "Erupt", Seconds = 0.9, From = 3 }, -- die Welt schiesst aus dem Boden
-			{ Id = "Rise", Seconds = 1.4, From = 4 }, -- das Finale der Welt erscheint (client/RevealFinales.luau)
-			{ Id = "Awaken", Seconds = 2.2, From = 6 }, -- das Zeichen der Welt aus Licht, dahinter der riesige Schatten des Pets
-			{ Id = "Crack", Seconds = 1.3, From = 4 }, -- es wird kritisch ...
-			{ Id = "Shatter", Seconds = 0.8, From = 4 }, -- ... und löst sich auf
-		},
+		Film = { 3.4, 4, 6.5, 9, 10.5, 12.5, 13.5 }, -- Länge des Films in Sekunden je Stufe (Seltenheit oder Grösse, 1 bis 7)
 		ClimbBase = 0.9, -- Sekunden, bis die Zahl steht ...
 		ClimbPerDigit = 0.25, -- ... und je Stelle von "1 zu X" dazu
 		ClimbMax = 3.5,

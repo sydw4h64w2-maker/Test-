@@ -170,7 +170,7 @@ function CreatureBake.Start(onReady: (id: string) -> ())
 	for index, zone in Config.Zones do
 		zoneOrder[zone.Id] = index * 3 - 2.6
 	end
-	ShowBuilder.Each(function(world, kind) -- Kulissen der Schlupf-Bühne
+	ShowBuilder.Each(function(world, kind) -- Kulissen der Schlüpf-Filme
 		table.insert(queue, { Id = ShowBuilder.TemplateId(world, kind), Order = zoneOrder[world] or 1, Sculpt = function()
 			return ShowBuilder.Sculpt(world, kind)
 		end })

@@ -174,21 +174,6 @@ local function snapshot(name: string)
 	end
 end
 
--- Bauteile der Schlupf-Bühne samt Kamera, für Vorschaubilder
-local function dumpStage(name: string)
-	local list, stage = {}, workspaceFolder.RevealStage
-	for _, part in if target then stage:GetDescendants() else {} do
-		if part:IsA("BasePart") and part.Transparency < 1 then
-			table.insert(list, { c = { part.CFrame:GetComponents() }, s = { part.Size.X, part.Size.Y, part.Size.Z }, col = { part.Color.R, part.Color.G, part.Color.B }, n = part.Material == roblox.Enum.Material.Neon, t = part.Transparency, h = "Block" })
-		end
-	end
-	if target then
-		local eye = camera.CFrame
-		local look = eye.Position + eye.LookVector * 10
-		fs.writeFile(`{target}/stage-{name}.json`, serde.encode("json", { map = list, eye = { eye.X, eye.Y, eye.Z }, look = { look.X, look.Y, look.Z } }))
-	end
-end
-
 local client = h.Tree("src/client", "Client")
 test("Client startet", function()
 	h.Run(client.Main)
@@ -714,6 +699,8 @@ test("Power-Bar und Wurf-Anzeige", function()
 end)
 test("Reveal: Zahl klettert, Figur steht fest, danach ist alles wieder frei", function()
 	local seen, held
+	local fogEnd, air = lightingFolder.FogEnd, roblox.Instance.new("Atmosphere")
+	air.Parent = lightingFolder
 	local running = true
 	task.spawn(function()
 		while running do
@@ -722,33 +709,36 @@ test("Reveal: Zahl klettert, Figur steht fest, danach ist alles wieder frei", fu
 		end
 	end)
 	local acts = {}
-	for at, name in { [1.2] = "Anfang", [2.6] = "Umriss", [4.2] = "Zerfall", [4.9] = "Ausbruch", [6.6] = "Riesenei", [8.8] = "Erwacht", [10.1] = "Riss", [10.6] = "Platzt" } do
-		task.delay(at, function()
-			acts[name] = #workspaceFolder.RevealStage:GetDescendants()
-			dumpStage(name)
+	for step = 1, 12 do -- die Kamera reist: jede Sekunde ein anderer Ort
+		task.delay(step, function()
+			table.insert(acts, camera.CFrame.Position)
 		end)
 	end
-	task.delay(2.6, function() equal(gui.Reveal:FindFirstChild("Odds", true):GetAttribute("Text"), "1 ZU ???") snapshot("RevealUmriss") end)
-	task.delay(8.6, function() assert(gui.Reveal.Awaken.Visible) snapshot("RevealErwacht") end)
-	task.delay(13, function()
+	task.delay(5.6, function() equal(gui.Reveal:FindFirstChild("Odds", true):GetAttribute("Text"), "1 ZU ???") snapshot("RevealUmriss") end)
+	task.delay(8.4, function() assert(gui.Reveal.Awaken.Visible and gui.Reveal.Awaken.Text == "ETWAS SIEHT DICH ...") snapshot("RevealErwacht") end)
+	task.delay(14.5, function()
 		seen = gui.Reveal:FindFirstChild("Odds", true):GetAttribute("Text")
 		held = h.Require(client.Freeze).IsOn()
 		snapshot("RevealZahl")
 	end)
-	task.delay(16.4, function() snapshot("Reveal") dumpStage("Ende") end)
+	task.delay(18, function() snapshot("Reveal") end)
 	serverNet.Events.PetHatched:FireClient(player, { Egg = "CosmosEgg", Pet = "VoidColossus", Size = "Huge", Lucky = 999999991, Chance = 1e-9, New = true, Placed = true, Origin = roblox.CFrame.new(20, 1, -50) })
 	local _, _, total = Formulas.RevealTimes(1e-9, 3, 7)
 	task.wait(total + 0.6)
-	for _, name in { "Umriss", "Zerfall", "Ausbruch", "Riesenei", "Erwacht", "Riss", "Platzt" } do assert(acts[name], name .. " fehlt") end
-	assert(acts.Riesenei > acts.Ausbruch and acts.Ausbruch > acts.Umriss, "Show baut sich nicht auf")
+	local way = 0
+	for index = 2, #acts do way += (acts[index] - acts[index - 1]).Magnitude end
+	assert(#acts == 12 and way > 400, "Kamera reist nicht: " .. way)
 	running = false
 	assert(seen:match("^1 ZU ") and #seen > 6 and seen ~= "1 ZU 1.000.000.000", "Zahl klettert nicht: " .. tostring(seen))
 	assert(held and not h.Require(client.Freeze).IsOn(), "Figur nicht festgehalten oder hängt fest")
-	assert(not workspaceFolder:FindFirstChild("RevealStage"), "Bühne blieb stehen")
+	assert(not workspaceFolder:FindFirstChild("RevealStage"), "Film blieb stehen")
 	assert(camera.CameraType ~= roblox.Enum.CameraType.Scriptable, "Kamera hängt")
 	assert(gui.Hud.Enabled, "HUD bleibt aus")
 	for _, name in { "RevealGlow", "RevealTint", "RevealFocus" } do assert(not lightingFolder:FindFirstChild(name), name .. " blieb an") end
 	assert(lightingFolder.ClockTime == 14 and lightingFolder.Ambient == roblox.Color3.fromRGB(87, 92, 128), "Licht der Insel nicht wiederhergestellt")
+	equal(lightingFolder.FogEnd, fogEnd)
+	assert(air.Parent == lightingFolder, "Atmosphäre fehlt danach")
+	air:Destroy()
 end)
 test("Zahl beim Schlüpfen: Ziffern wachsen von rechts, färben sich und räumen auf", function()
 	local Counter = h.Require(client.UI.OddsCounter)
@@ -797,56 +787,64 @@ test("Reveal: jedes Pet hat eine runde Fassung ohne Würfel", function()
 	local model = PetBuilder.Smooth("Fox", 1, 260)
 	assert(model:FindFirstChildWhichIsA("SpecialMesh", true), "keine runden Teile")
 end)
-test("Reveal: jede Welt hat ein eigenes Finale, am Ende steht nichts vor dem Pet", function()
-	local Stage, Finales = h.Require(client.RevealStage), h.Require(client.RevealFinales)
-	local seen, count = {}, 0
-	local function check(zone, golden)
-		local stage = Stage.new(roblox.CFrame.new(), zone, golden)
-		local before = #stage.Folder:GetChildren()
-		assert(Finales[stage.Kind] and not seen[stage.Kind], zone .. " hat kein eigenes Finale")
-		seen[stage.Kind] = true
-		count += 1
-		for _, state in { { 0, 0, 0 }, { 0.5, 0, 0 }, { 1, 0.6, 0 }, { 1, 1, 0.4 }, { 1, 1, 1 } } do
-			stage:Finale(state[1], state[2], state[3], 1.3, stage.Glow)
-			local visible = 0
-			for index, part in stage.Folder:GetChildren() do
-				if index > before and part.Transparency < 1 then
-					visible += 1
-					assert(state[1] > 0, stage.Kind .. ": schon vor dem Auftritt sichtbar")
-					local spot = part.CFrame.Position
-					assert(spot == spot, stage.Kind .. ": Stelle ungültig")
-					if state[3] >= 1 then assert(part.Size.Y < 6 and (spot.Y < 0.9 or spot.Magnitude > 5), stage.Kind .. ": verdeckt das Pet") end
+test("Reveal: jede Welt hat ihren eigenen Film, am Ende verdeckt nichts das Pet", function()
+	local Films = h.Require(client.Films)
+	local cf, vec = roblox.CFrame.new, roblox.Vector3.new
+	local names, says, blocked = { "Golden" }, {}, {}
+	for _, zone in Config.Zones do table.insert(names, zone.Id) end
+	equal(#names, 11)
+	for _, name in names do
+		assert(Films.List[name], name .. " hat keinen Film")
+		local kit = Films.Kit.new(cf(), "FilmTest")
+		local film = Films.Play(name, kit)
+		assert(not says[film.Say], name .. ": Spruch doppelt")
+		says[film.Say] = true
+		local guess, time, common, ghosts = false, 0, 0, 0
+		for index, shot in film.Shots do
+			guess = guess or shot.Guess == true
+			if (shot.From or 1) <= 1 then common += 1 end
+			if shot.Start then shot.Start() end
+			for step = 0, 12 do
+				time += 0.15
+				kit.EggAt, kit.PetAt = nil, nil
+				table.clear(kit.Ghosts)
+				shot.Step(step / 12, time)
+				local eye = kit.Eye.Position
+				assert(eye == eye and eye.Magnitude < 5000 and kit.Fov > 20 and kit.Fov < 111, `{name} {index}: Kamera ungültig`)
+				if #kit.Ghosts > 0 then ghosts += 1 end
+			end
+			if index == #film.Shots then
+				assert(kit.PetAt and (kit.PetAt.Position - film.Stand.Position).Magnitude < 1.6, name .. ": Pet landet nicht an seinem Platz")
+			end
+		end
+		assert(guess and ghosts >= 6 and common >= 3 and #film.Shots >= 4, name .. ": Einstellungen fehlen")
+		local parts = 0
+		for _, item in kit.Folder:GetDescendants() do if item:IsA("BasePart") then parts += 1 end end
+		assert(parts > 500 and parts < 4200, `{name}: {parts} Teile`)
+		-- Schlussbild: freie Sicht von der Kamera auf das Pet
+		for look = 0, 17 do
+			local t, big = look // 2, if look % 2 == 0 then 1 else 2.9 -- normal und TITAN
+			if film.Idle then film.Idle(t, film.Glow) end
+			local around, lift = film.View(t)
+			local center = film.Stand.Position + vec(0, 3 * big, 0)
+			local way = (roblox.CFrame.Angles(0, around, 0) * roblox.CFrame.Angles(lift, 0, 0)):VectorToWorldSpace(vec(0, 0, -1))
+			for _, item in kit.Folder:GetDescendants() do
+				if item:IsA("BasePart") and item.Transparency < 0.5 and item.Size.Magnitude > 2.4 then
+					for far = 4, 13 do
+						local spot = item.CFrame:PointToObjectSpace(center + way * far * big)
+						local half = item.Size / 2
+						local inside = if item:FindFirstChildOfClass("SpecialMesh") then (spot / half).Magnitude < 1 else math.abs(spot.X) < half.X and math.abs(spot.Y) < half.Y and math.abs(spot.Z) < half.Z
+						if inside then blocked[`{name} x{big}: {item.Size} bei {item.CFrame.Position - film.Stand.Position}`] = t end
+					end
 				end
 			end
-			assert(state[1] == 0 or state[3] == 1 or visible > 15, stage.Kind .. " ist leer")
 		end
-		assert(#stage.Folder:GetChildren() - before < 420, stage.Kind .. ": zu viele Teile")
-		stage:Destroy()
+		kit.Folder:Destroy()
 	end
-	local Starts = h.Require(client.RevealOpenings)
-	for _, zone in Config.Zones do check(zone.Id, false) end
-	check("Meadow", true)
-	for kind in seen do
-		for _, part in { "Openings", "Entrances", "Missiles", "Omens", "Weather", "Flights" } do assert(Starts[part][kind], `{kind}: {part} fehlt`) end
-		local stage = Stage.new(roblox.CFrame.new(), if kind == "Golden" then "Snow" else kind, kind == "Golden")
-		for step = 0, 10 do
-			local spot = stage:Opening(step / 10, step / 6).Position
-			assert(spot == spot and spot.Magnitude < 9, kind .. ": Ei fliegt davon")
-			stage:Dissolve(step / 10, nil, stage.Glow, stage.Glow)
-			stage:Bolts(step, 6, stage.Glow)
-			stage:Ripple(step / 10, 9)
-			stage:Omen(step / 10, step, stage.Glow)
-			local at = Starts.Entrances[kind](step / 10, 2)
-			assert(step < 10 or at.Position.Magnitude < 2, kind .. ": Umriss steht falsch")
-		end
-		local count = #stage.Folder:GetDescendants()
-		stage:Opening(nil, 0)
-		stage:Bolts(0, 0, stage.Glow)
-		assert(#stage.Folder:GetDescendants() < count, "Anfang bleibt stehen")
-		for _, tile in stage.Tiles do assert(math.abs(tile.Part.CFrame.Y - tile.At.Y) < 0.01, "Boden bleibt wellig") end
-		stage:Destroy()
-	end
-	equal(count, 11)
+	local list = {}
+	for what in blocked do table.insert(list, what) end
+	assert(#list == 0, "Etwas steht vor dem Pet: " .. table.concat(list, "\n"))
+	lightingFolder.FogColor, lightingFolder.FogStart, lightingFolder.FogEnd = roblox.Color3.new(), 0, 100000
 end)
 test("Reveal: Überspringen zeigt sofort das Ergebnis, häufige Pets ohne grosse Show", function()
 	local running, most = true, 0

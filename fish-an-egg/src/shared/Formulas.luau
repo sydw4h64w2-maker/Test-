@@ -254,11 +254,7 @@ function Formulas.RevealTimes(chance: number, sizeOrder: number, rarityOrder: nu
 	local info = Game.Reveal
 	local climb = math.min(info.ClimbMax, info.ClimbBase + info.ClimbPerDigit * math.max(0, math.log10(1 / chance)))
 	local grow = info.PerSize * (sizeOrder - 1)
-	local show = 0
-	for _, act in info.Acts do
-		show += if Formulas.RevealTier(rarityOrder, sizeOrder) >= act.From then act.Seconds else 0
-	end
-	return climb, grow, info.Wobble + info.Shuffle + show + climb + grow + info.Hold
+	return climb, grow, info.Film[Formulas.RevealTier(rarityOrder, sizeOrder)] + climb + grow + info.Hold
 end
 
 ----------------------------------------------------------------- Verkauf & Belohnungen

@@ -505,10 +505,10 @@ test("Figuren: Server verschmilzt alle Eier, Pets, Angeln, Gehege und Teiche, Bl
 	local ready = 0
 	h.Require(h.Tree("src/server", "Server").CreatureBake).Start(function() ready += 1 end)
 	local start = os.clock()
-	while ready < 193 and os.clock() - start < 40 do
+	while ready < 148 and os.clock() - start < 40 do
 		task.wait()
 	end
-	equal(ready, 193)
+	equal(ready, 148)
 	assert(models.RodWood and models.PondPuddle and models.FusionMachine and models.BossAbyss, "Angeln, Teiche, Reaktor oder Boss fehlen")
 	local head = models.Fox:FindFirstChild("Head-solid")
 	assert(head:IsA("MeshPart") and head.Size.Y > 1, "Blender-Kopf fehlt")
