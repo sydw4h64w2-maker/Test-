@@ -268,6 +268,19 @@ local function isNear(): boolean
 	return ((origin * CFrame.new(0, 0, size / 2)).Position - root.Position).Magnitude <= size * 0.8 + 10
 end
 
+-- Fach mit dem ersten Pet oder Ei; nil, wenn schon eins in der Hand ist oder keins da ist
+function Hotbar.SlotOf(kind: string): GuiObject?
+	if selected and selected.Kind == kind then
+		return nil
+	end
+	for index, stack in stacks do
+		if stack.Kind == kind then
+			return bar:FindFirstChild("Slot" .. index) :: GuiObject?
+		end
+	end
+	return nil
+end
+
 function Hotbar.IsHolding(): boolean
 	return selected ~= nil
 end

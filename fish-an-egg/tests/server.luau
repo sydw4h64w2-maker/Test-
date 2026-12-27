@@ -80,7 +80,7 @@ local function boot(player)
 	h.Mock(h.Shared.Net, serverNet)
 	local tree = h.Tree("src/server", "Server")
 	local data = h.Require(tree.DataService)
-	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "FusionService", "RewardService", "StoreService", "CharacterService", "AdminService" } do
+	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "FusionService", "RewardService", "StoreService", "CharacterService", "AdminService", "TutorialService" } do
 		h.Require(tree[name]).Start()
 	end
 	data.Start()
@@ -472,6 +472,57 @@ test("Neuer Spieler startet mit Standardwerten", function()
 	assert(profile, "kein Spielstand")
 	equal(profile.Data.Money, Config.Game.Start.Money)
 	equal(profile.Data.EquippedRod, "Wood")
+end)
+test("Einführung: beginnt beim ersten Schritt, wer schon gespielt hat, überspringt sie", function()
+	local data = profile.Data
+	equal(data.Tutorial, 1)
+	data.Tutorial, data.Stats.Hatched = 0, 3
+	task.wait(0.5)
+	equal(data.Tutorial, -1, "alter Spielstand")
+	data.Tutorial, data.Stats.Hatched = 0, 0
+	task.wait(0.5)
+	equal(data.Tutorial, 1)
+end)
+test("Einführung: jeder Schritt zählt erst, wenn er geschafft ist, am Ende gibt es Geld", function()
+	local data = profile.Data
+	local old, spot = { Eggs = data.Eggs, Pets = data.Pets }, root.Position
+	local function tick(expected, text)
+		task.wait(0.5)
+		equal(data.Tutorial, expected, text)
+	end
+	data.Eggs = { t = { Id = "MeadowEgg" } }
+	tick(1, "ohne Wurf")
+	data.Stats.Casts += 1
+	tick(2, "Wurf")
+	tick(2, "ohne Nest")
+	data.Eggs.t.Nest, data.Eggs.t.ReadyAt = 1, clock + 99
+	tick(3, "Nest")
+	tick(3, "ohne Schlüpfen")
+	data.Stats.Hatched += 1
+	tick(4, "geschlüpft")
+	data.Pets = { p = { Id = "Fox" } }
+	tick(4, "Pet im Rucksack")
+	data.Pets.p.Slot = 1
+	tick(5, "Gehege")
+	player:SetAttribute("Training", 1)
+	tick(6, "Training")
+	player:SetAttribute("Training", nil)
+	root.Position = Config.Map.Stands.Rods.Position + roblox.Vector3.new(9, 3, 0)
+	tick(7, "Angelstand")
+	local money = data.Money
+	root.Position = Config.Map.Stands.Fusion.Position + roblox.Vector3.new(-12, 3, 0)
+	tick(-1, "Reaktor")
+	assert(data.Money >= money + Config.Tutorial.Reward, "Belohnung fehlt")
+	-- noch einmal ansehen (Admin) und überspringen
+	assert(game1.Call("Tutorial", "Restart"))
+	equal(data.Tutorial, 1)
+	task.wait(0.35)
+	equal((game1.Call("Tutorial", "Quatsch")), false)
+	task.wait(0.35)
+	assert(game1.Call("Tutorial", "Skip"))
+	equal(data.Tutorial, -1)
+	data.Eggs, data.Pets, root.Position = old.Eggs, old.Pets, spot
+	data.Money, data.Stats.Casts, data.Stats.Hatched = Config.Game.Start.Money, 0, 0
 end)
 test("Wurf: Server berechnet Weite selbst, Ei kommt erst nach dem Einholen", function()
 	local good, round = game1.Call("StartBar")

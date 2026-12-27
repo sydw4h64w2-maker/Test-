@@ -51,6 +51,7 @@ local function template(): any
 		Playtime = { Day = 0, Seconds = 0, Claimed = {} },
 		Receipts = {}, -- [PurchaseId] = Zeitpunkt
 		Stats = { Casts = 0, Hatched = 0, BestDistance = 0 },
+		Tutorial = 0, -- Schritt der Einführung, siehe TutorialService
 		LastSeen = 0,
 	}
 end

@@ -452,6 +452,11 @@ function tabs.Ich(page, kit)
 		task.delay(20, Hud.SetVisible, true)
 	end)
 	heading(page, "Reise in eine Welt", 0, 220, 400)
+	button(page, "Einführung ansehen", Theme.Purple, 488, 210, 236, 36, function()
+		if Hud.Call("Tutorial", "Restart") then
+			kit.Close()
+		end
+	end)
 	for index, zone in Config.Zones do
 		local x, y = (index - 1) % 5 * 146.4, 250 + (index - 1) // 5 * 58
 		button(page, zone.Name, zone.Water, x, y, 138, 48, function()

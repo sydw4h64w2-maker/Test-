@@ -101,7 +101,7 @@ for id, egg in Config.Eggs do
 	eggs["u" .. n] = { Id = id, Nest = if egg.Order <= 3 then egg.Order else nil, ReadyAt = if egg.Order <= 3 then os.time() + (egg.Order - 1) * 40 else nil }
 end
 local data = {
-	Money = 2_345_678, Strength = 45_300, PondLevel = 13, Rods = { Wood = true, Bamboo = true, Iron = true, Gold = true }, EquippedRod = "Gold",
+	Tutorial = 2, Money = 2_345_678, Strength = 45_300, PondLevel = 13, Rods = { Wood = true, Bamboo = true, Iron = true, Gold = true }, EquippedRod = "Gold",
 	PenLevel = 3, HatchLevel = 3, Eggs = eggs, Pets = pets, Index = index, Rebirths = 1, Daily = { Day = os.time() // 86400 - 1, Streak = 2 },
 	Playtime = { Day = os.time() // 86400, Seconds = 640, Claimed = { ["1"] = true } }, Stats = { Casts = 5, Hatched = 3, BestDistance = 120 }, Passes = {},
 }
@@ -181,6 +181,57 @@ for _, name in { "Shop", "Angeln", "Eier", "Pets", "Fusion", "Sell", "Index", "R
 		Panels.Close()
 	end)
 end
+test("Einführung: Karte, Pfeile zum Ziel und Hotbar, Überspringen räumt auf", function()
+	local character = roblox.Instance.new("Model")
+	local root = roblox.Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.CFrame = roblox.CFrame.new(0, 3, -20)
+	root.Parent = character
+	player.Character = character
+	local card = gui.Hud.Tutorial.Card
+	frame:Fire(1 / 30)
+	assert(card.Visible and gui.Hud:FindFirstChild("Pointer", true), "Karte oder Hotbar-Pfeil fehlt")
+	snapshot("Tutorial")
+	local function big()
+		local best
+		for _, part in workspaceFolder.Tutorial:GetChildren() do
+			if part.Size.Y > 2.9 then best = part.CFrame.Position end
+		end
+		return best
+	end
+	for index, step in Config.Tutorial.Steps do
+		serverNet.Events.StateChanged:FireClient(player, { Tutorial = index })
+		task.wait(0.02)
+		frame:Fire(1 / 30)
+		local shown = 0
+		for _, part in workspaceFolder.Tutorial:GetChildren() do
+			shown += if part.Transparency < 1 then 1 else 0
+		end
+		assert(shown > 7, step.Id .. ": keine Pfeile")
+		assert(card:FindFirstChildWhichIsA("TextLabel").Text ~= "", step.Id)
+	end
+	local at, stand = big(), Config.Map.Stands.Fusion.Position
+	if target then
+		local parts = {}
+		for _, part in workspaceFolder.Tutorial:GetChildren() do
+			table.insert(parts, { c = { part.CFrame:GetComponents() }, s = { part.Size.X, part.Size.Y, part.Size.Z }, col = { part.Color.R, part.Color.G, part.Color.B }, n = true, t = part.Transparency })
+		end
+		fs.writeFile(target .. "/pfeile.json", serde.encode("json", parts))
+	end
+	assert((roblox.Vector3.new(at.X, 0, at.Z) - stand).Magnitude < Config.Tutorial.Near, "Pfeil zeigt nicht zum Reaktor")
+	local sent
+	serverNet.Functions.Tutorial.OnServerInvoke = function(_, action) sent = action return true end
+	for _, item in card:GetDescendants() do
+		if item:IsA("TextButton") then Harness.SignalOf(item, "Activated"):Fire() end
+	end
+	task.wait(0.05)
+	equal(sent, "Skip")
+	serverNet.Events.StateChanged:FireClient(player, { Tutorial = -1 })
+	task.wait(0.05)
+	frame:Fire(1 / 30)
+	assert(not card.Visible and not workspaceFolder:FindFirstChild("Tutorial"), "Einführung bleibt stehen")
+	character:Destroy()
+end)
 test("Pet läuft im Gehege herum", function()
 	local origin = Config.Map.PlotCFrame(3)
 	local far, last = 0, nil

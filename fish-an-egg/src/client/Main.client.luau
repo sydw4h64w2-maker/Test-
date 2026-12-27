@@ -24,6 +24,7 @@ local ChatTitles = require(Client.ChatTitles)
 local ShowFx = require(Client.ShowFx)
 local EventFx = require(Client.EventFx)
 local FusionMachine = require(Client.FusionMachine)
+local Tutorial = require(Client.Tutorial)
 local Ambience = require(Client.Ambience)
 
 State.Start() -- wartet, bis der Server den Spielstand geladen hat
@@ -43,6 +44,7 @@ AdminTools.Start(Panels.Open)
 EventFx.Start()
 ShowFx.Start()
 ChatTitles.Start()
+Tutorial.Start()
 
 Net.Events.Notify.OnClientEvent:Connect(Hud.Toast)
 Net.Events.Banner.OnClientEvent:Connect(Hud.Banner)
