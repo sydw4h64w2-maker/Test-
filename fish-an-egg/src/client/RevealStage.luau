@@ -4,6 +4,7 @@
 local Workspace = game:GetService("Workspace")
 
 local Finales = require(script.Parent.RevealFinales)
+local Starts = require(script.Parent.RevealOpenings)
 
 local RevealStage = {}
 RevealStage.__index = RevealStage
@@ -200,14 +201,16 @@ function RevealStage.new(origin: CFrame, zoneId: string, golden: boolean): any
 	folder.Parent = Workspace
 	local random = Random.new(#zoneId * 7 + 3)
 	local self = setmetatable({
-		Folder = folder, Origin = origin, Look = look, Glow = look.Glow, Kind = if golden then "Golden" elseif LOOKS[zoneId] then zoneId else "Meadow", Rays = {}, Lights = {}, RingParts = {}, Aurora = {}, Spikes = {}, Beams = {}, Dust = {}, Seal = {},
+		Folder = folder, Origin = origin, Look = look, Glow = look.Glow, Kind = if golden then "Golden" elseif LOOKS[zoneId] then zoneId else "Meadow", Rays = {}, Lights = {}, RingParts = {}, Aurora = {}, Spikes = {}, Beams = {}, Dust = {}, Seal = {}, Tiles = {}, Walls = {}, Air = {}, Lightning = {}, Signs = {},
 	}, RevealStage) :: any
 
 	-- Schachbrett-Boden und Podest
 	for x = -6, 6 do
 		for z = -6, 6 do
 			if x * x + z * z <= 40 then
-				block(folder, vec(8.6, 1, 8.6), origin * cf(x * 8.6, FLOOR - 0.5, z * 8.6), look.Floor[(x + z) % 2 + 1])
+				local at = vec(x * 8.6, FLOOR - 0.5, z * 8.6)
+				-- dick genug, dass in der Bodenwelle keine Lücken entstehen
+				table.insert(self.Tiles, { Part = block(folder, vec(8.6, 5, 8.6), origin * cf(at - vec(0, 2, 0)), look.Floor[(x + z) % 2 + 1]), At = at - vec(0, 2, 0), Far = vec(at.X, 0, at.Z).Magnitude })
 			end
 		end
 	end
@@ -224,7 +227,8 @@ function RevealStage.new(origin: CFrame, zoneId: string, golden: boolean): any
 	for index = 0, 17 do
 		local wall = origin * turn(0, index * math.pi / 9, 0)
 		for band = 0, 2 do
-			block(folder, vec(20, 25, 1), wall * cf(0, 6 + band * 24.8, -WALL), look.Low:Lerp(look.High, ({ 0.25, 0.65, 0.95 })[band + 1]))
+			local tone = look.Low:Lerp(look.High, ({ 0.25, 0.65, 0.95 })[band + 1])
+			table.insert(self.Walls, { Part = block(folder, vec(20, 25, 1), wall * cf(0, 6 + band * 24.8, -WALL), tone), Color = tone, Band = band })
 		end
 	end
 	block(folder, vec(WALL * 2.2, 1, WALL * 2.2), origin * cf(0, 68, 0), look.High)
@@ -243,6 +247,10 @@ function RevealStage.new(origin: CFrame, zoneId: string, golden: boolean): any
 
 	for index = 0, 11 do
 		table.insert(self.Rays, { Part = block(folder, vec(if index % 2 == 0 then 5 else 3, 60, 0.4), origin, WHITE, true, 1), Angle = index * math.pi / 6 })
+	end
+	local air = Starts.Weather[self.Kind]
+	for index = 1, 80 do
+		table.insert(self.Air, block(folder, air.Size, origin, air.Colors[index % #air.Colors + 1], true))
 	end
 	for _ = 0, 39 do
 		table.insert(self.RingParts, block(folder, vec(1, 0.2, 0.3), origin, look.Glow, true, 1))
@@ -266,6 +274,85 @@ function RevealStage.Paint(self: any, color: Color3, time: number, power: number
 	for index, light in self.Lights do
 		light.Color = if (index + math.floor(time * (4 + power * 10))) % 4 == 0 then WHITE else color
 	end
+end
+
+-- Wetter der Welt
+function RevealStage.Weather(self: any, time: number)
+	local air = Starts.Weather[self.Kind]
+	for index, part in self.Air do
+		local height = (index * 5.3 + time * air.Speed) % 34
+		local drift = math.sin(time * 1.3 + index) * air.Sway
+		part.CFrame = self.Origin * turn(0, index * 2.4 + time * 0.05, 0) * cf(drift, height, -(6 + index * 7.3 % 38)) * turn(0, index, if air.Sway > 1 then math.sin(time * 2 + index) * 0.6 else 0)
+	end
+end
+
+-- Druckwelle läuft durch den Boden und hebt die Platten an. progress 1: wieder glatt
+function RevealStage.Ripple(self: any, progress: number, power: number)
+	local front = progress * 66
+	for _, tile in self.Tiles do
+		local lift = math.max(0, 1 - math.abs(tile.Far - front) / 11) * power * (1 - progress)
+		tile.Part.CFrame = self.Origin * cf(tile.At + vec(0, if tile.Far < 9 then 0 else lift, 0))
+	end
+end
+
+-- Himmel färbt sich, unten am stärksten
+function RevealStage.Sky(self: any, color: Color3, amount: number)
+	for _, wall in self.Walls do
+		wall.Part.Color = wall.Color:Lerp(shade(color, wall.Band * 0.3), math.clamp(amount * (1 - wall.Band * 0.25), 0, 1))
+	end
+end
+
+-- Blitze schlagen rund um das Podest ein, aber nur in stürmischen Welten. count 0: keine
+function RevealStage.Bolts(self: any, time: number, count: number, color: Color3)
+	if not Starts.Stormy[self.Kind] then
+		return
+	end
+	if #self.Lightning == 0 then
+		if count <= 0 then
+			return
+		end
+		for _ = 1, 42 do
+			table.insert(self.Lightning, block(self.Folder, vec(0.3, 1, 0.3), self.Origin, color, true, 1))
+		end
+	end
+	local frame = math.floor(time * 7)
+	for bolt = 0, 5 do
+		local random = Random.new(frame * 13 + bolt)
+		local foot = turn(0, random:NextNumber(1.7, 4.6), 0) * vec(0, FLOOR, -random:NextNumber(12, 34))
+		local last = foot + vec(random:NextNumber(-8, 8), 44, random:NextNumber(-8, 8))
+		for step = 1, 7 do
+			local part = self.Lightning[bolt * 7 + step]
+			local goal = last:Lerp(foot, 1 / (8 - step)) + (if step < 7 then vec(random:NextNumber(-3, 3), 0, random:NextNumber(-3, 3)) else vec(0, 0, 0))
+			local wide = 0.5 - time * 7 % 1 * 0.4
+			part.Size = vec(wide, wide, (goal - last).Magnitude + 0.2)
+			part.CFrame = self.Origin * CFrame.lookAt((last + goal) / 2, goal)
+			part.Color = color:Lerp(WHITE, 0.6)
+			part.Transparency = if bolt < count then 0 else 1
+			last = goal
+		end
+	end
+end
+
+-- Was die Welt mit dem Ei anstellt; gibt die Lage des Eis zurück. nil räumt auf
+function RevealStage.Opening(self: any, progress: number?, time: number): CFrame
+	if not progress then
+		if self.Props then
+			self.Props:Destroy()
+		end
+		return self.Origin
+	end
+	if not self.Props then
+		self.Props = Instance.new("Folder")
+		self.Props.Parent = self.Folder
+		self.Open = Starts.Openings[self.Kind](function(tone, neon)
+			return block(self.Props, vec(1, 1, 1), self.Origin, tone, neon, 1)
+		end, function(part, at, size, fade)
+			part.Size = vec(math.max(size.X, 0.05), math.max(size.Y, 0.05), math.max(size.Z, 0.05))
+			part.CFrame = self.Origin * at
+			part.Transparency = fade
+		end)
+	end
+	return self.Origin * self.Open(progress, time)
 end
 
 -- Leuchtender Ring am Boden
@@ -298,7 +385,7 @@ end
 
 local STYLES = { Meadow = "Rise", Sakura = "Wind", Desert = "Crumble", Candy = "Pop", Snow = "Wind", Reef = "Rise", Volcano = "Crumble", Mushroom = "Pop", Crystal = "Rise", Cosmos = "Wind", Golden = "Pop" }
 
--- Umriss zerfällt in Würfel, die sich oben zu einem Stern sammeln, der auf den Boden stürzt.
+-- Umriss zerfällt in Würfel, die sich oben sammeln, dann schlägt das Geschoss der Welt ein (RevealOpenings.luau).
 -- Rise: sie wirbeln hoch, Wind: grosse Spirale, Crumble: erst rieselt alles zu Boden, Pop: Knall in alle Richtungen
 function RevealStage.Dissolve(self: any, progress: number, model: Model?, from: Color3, to: Color3)
 	local dust = self.Dust
@@ -332,27 +419,37 @@ function RevealStage.Dissolve(self: any, progress: number, model: Model?, from: 
 			local tilt = index * 0.7 % 2.4 - 0.4
 			spot += vec(math.cos(index * 2.4) * math.cos(tilt), math.sin(tilt), math.sin(index * 2.4) * math.cos(tilt)) * arc * 6
 		end
-		local size = if progress >= 1 then 0.01 else bit.Size * (1 - rise * 0.75)
+		local size = if progress >= 1 then 0.01 else bit.Size * (1 - rise * 0.6)
 		bit.Part.Size = vec(size, size, size)
 		bit.Part.CFrame = self.Origin * cf(spot) * turn(own * 6, own * 5, 0)
 		bit.Part.Color = from:Lerp(to, own)
 		bit.Part.Transparency = if progress >= 1 then 1 else 0
 	end
-	-- der Stern: wächst oben, fällt am Schluss
-	if not self.Star then
-		self.Star = {}
-		for index = 0, 3 do
-			table.insert(self.Star, { Part = block(self.Folder, vec(1, 1, 1), self.Origin, WHITE, true), Angle = index * math.pi / 4 })
-		end
+	-- das Geschoss
+	local missile = Starts.Missiles[self.Kind]
+	if not self.Missile then
+		self.Missile = {}
+		missile.Shape(function(size, at, color, neon)
+			table.insert(self.Missile, { Part = block(self.Folder, size, self.Origin, color, neon, 1), At = at, Size = size })
+		end)
 	end
-	local grown = math.clamp((progress - 0.35) / 0.4, 0, 1)
-	local fall = math.clamp((progress - 0.82) / 0.18, 0, 1)
-	for index, arm in self.Star do
-		local long = (if index % 2 == 1 then 3.6 else 1.9) * grown
-		arm.Part.Size = vec(math.max(0.02, long), 0.3 * grown + 0.02, 0.3 * grown + 0.02)
-		arm.Part.CFrame = self.Origin * cf(0, 9 - fall * fall * 9, 0) * turn(0, 0, arm.Angle)
-		arm.Part.Transparency = if progress >= 1 or grown <= 0 then 1 else 0
-		arm.Part.Color = to:Lerp(WHITE, 0.6)
+	local grown = math.clamp((progress - 0.25) / 0.35, 0, 1)
+	local fall = math.clamp((progress - 0.4) / 0.6, 0, 1)
+	local spin = progress * 9
+	local at: CFrame
+	if missile.Path == "Side" then
+		at = cf(vec(-26, 22, 14) * (1 - fall ^ 1.6)) * (if self.Kind == "Snow" or self.Kind == "Candy" then turn(0, 0, -spin * 1.4) else cf())
+	elseif missile.Path == "Spiral" then
+		at = turn(0, fall * 11, 0) * cf(0, 12 * (1 - fall * fall), -6 * (1 - fall)) * turn(0, spin, 0)
+	elseif missile.Path == "Below" then
+		at = cf(0, -9 + math.sin(math.clamp(progress * 1.1 - 0.1, 0, 1) * math.pi) * 24, 0) * turn(0, spin, 0)
+	else
+		at = cf(0, 13 - fall * fall * fall * 13, 0) * turn(0, if self.Kind == "Desert" then 0 else spin, 0)
+	end
+	for _, item in self.Missile do
+		item.Part.Size = item.Size * math.max(grown, 0.02)
+		item.Part.CFrame = self.Origin * at * cf(item.At.Position * grown) * item.At.Rotation
+		item.Part.Transparency = if progress >= 1 or grown <= 0 then 1 else 0
 	end
 end
 
@@ -416,17 +513,26 @@ function RevealStage.Finale(self: any, rise: number, crack: number, burst: numbe
 	self.Step({ Rise = rise, Crack = crack, Burst = burst, Time = time, Color = color })
 end
 
--- Säule aus Licht vom Himmel auf das Riesenei
-function RevealStage.Pillar(self: any, width: number, color: Color3)
-	if not self.Column then
-		self.Column = { block(self.Folder, vec(1, 1, 1), self.Origin, color, true), block(self.Folder, vec(1, 1, 1), self.Origin, WHITE, true) }
+-- Zeichen der Welt aus Licht, kurz bevor es losbricht (RevealOpenings.luau). power 0: weg
+function RevealStage.Omen(self: any, power: number, time: number, color: Color3)
+	if #self.Signs == 0 then
+		if power <= 0 then
+			return
+		end
+		for _ = 1, 64 do
+			table.insert(self.Signs, block(self.Folder, vec(1, 1, 1), self.Origin, color, true, 1))
+		end
 	end
-	for index, part in self.Column do
-		local wide = math.max(0.05, width * (if index == 1 then 1 else 0.5))
-		part.Size = vec(wide, 68, wide)
-		part.CFrame = self.Origin * cf(0, 34, 0) * turn(0, width, 0)
-		part.Transparency = if width <= 0 then 1 elseif index == 1 then 0.6 else 0.25
-		part.Color = if index == 1 then color else WHITE
+	for index, part in self.Signs do
+		if power <= 0 then
+			part.Transparency = 1
+		else
+			local at, size, tone = Starts.Omens[self.Kind](index - 1, power, time)
+			part.CFrame = self.Origin * at
+			part.Size = vec(math.max(size.X, 0.05), math.max(size.Y, 0.05), math.max(size.Z, 0.05))
+			part.Color = tone or color:Lerp(WHITE, index % 3 * 0.3)
+			part.Transparency = 0.1
+		end
 	end
 end
 

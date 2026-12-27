@@ -719,20 +719,20 @@ test("Reveal: Zahl klettert, Figur steht fest, danach ist alles wieder frei", fu
 		end
 	end)
 	local acts = {}
-	for at, name in { [2.2] = "Umriss", [3.5] = "Zerfall", [4.4] = "Ausbruch", [5.6] = "Riesenei", [6.6] = "Erwacht", [7.8] = "Riss", [8.3] = "Platzt" } do
+	for at, name in { [1.2] = "Anfang", [2.6] = "Umriss", [4.2] = "Zerfall", [4.9] = "Ausbruch", [6.6] = "Riesenei", [8.8] = "Erwacht", [10.1] = "Riss", [10.6] = "Platzt" } do
 		task.delay(at, function()
 			acts[name] = #workspaceFolder.RevealStage:GetDescendants()
 			dumpStage(name)
 		end)
 	end
-	task.delay(2.2, function() equal(gui.Reveal:FindFirstChild("Odds", true).Text, "1 ZU ???") snapshot("RevealUmriss") end)
-	task.delay(6.6, function() assert(gui.Reveal.Awaken.Visible) snapshot("RevealErwacht") end)
-	task.delay(10, function()
+	task.delay(2.6, function() equal(gui.Reveal:FindFirstChild("Odds", true).Text, "1 ZU ???") snapshot("RevealUmriss") end)
+	task.delay(8.6, function() assert(gui.Reveal.Awaken.Visible) snapshot("RevealErwacht") end)
+	task.delay(13, function()
 		seen = gui.Reveal:FindFirstChild("Odds", true).Text
 		held = h.Require(client.Freeze).IsOn()
 		snapshot("RevealZahl")
 	end)
-	task.delay(13.8, function() snapshot("Reveal") dumpStage("Ende") end)
+	task.delay(16.4, function() snapshot("Reveal") dumpStage("Ende") end)
 	serverNet.Events.PetHatched:FireClient(player, { Egg = "CosmosEgg", Pet = "VoidColossus", Size = "Huge", Lucky = 999999991, Chance = 1e-9, New = true, Placed = true, Origin = roblox.CFrame.new(20, 1, -50) })
 	local _, _, total = Formulas.RevealTimes(1e-9, 3, 7)
 	task.wait(total + 0.6)
@@ -772,8 +772,29 @@ test("Reveal: jede Welt hat ein eigenes Finale, am Ende steht nichts vor dem Pet
 		assert(#stage.Folder:GetChildren() - before < 260, stage.Kind .. ": zu viele Teile")
 		stage:Destroy()
 	end
+	local Starts = h.Require(client.RevealOpenings)
 	for _, zone in Config.Zones do check(zone.Id, false) end
 	check("Meadow", true)
+	for kind in seen do
+		for _, part in { "Openings", "Entrances", "Missiles", "Omens", "Weather", "Flights" } do assert(Starts[part][kind], `{kind}: {part} fehlt`) end
+		local stage = Stage.new(roblox.CFrame.new(), if kind == "Golden" then "Snow" else kind, kind == "Golden")
+		for step = 0, 10 do
+			local spot = stage:Opening(step / 10, step / 6).Position
+			assert(spot == spot and spot.Magnitude < 9, kind .. ": Ei fliegt davon")
+			stage:Dissolve(step / 10, nil, stage.Glow, stage.Glow)
+			stage:Bolts(step, 6, stage.Glow)
+			stage:Ripple(step / 10, 9)
+			stage:Omen(step / 10, step, stage.Glow)
+			local at = Starts.Entrances[kind](step / 10, 2)
+			assert(step < 10 or at.Position.Magnitude < 2, kind .. ": Umriss steht falsch")
+		end
+		local count = #stage.Folder:GetDescendants()
+		stage:Opening(nil, 0)
+		stage:Bolts(0, 0, stage.Glow)
+		assert(#stage.Folder:GetDescendants() < count, "Anfang bleibt stehen")
+		for _, tile in stage.Tiles do assert(math.abs(tile.Part.CFrame.Y - tile.At.Y) < 0.01, "Boden bleibt wellig") end
+		stage:Destroy()
+	end
 	equal(count, 11)
 end)
 test("Reveal: Überspringen zeigt sofort das Ergebnis, häufige Pets ohne grosse Show", function()
@@ -801,7 +822,7 @@ test("Reveal: Überspringen zeigt sofort das Ergebnis, häufige Pets ohne grosse
 	hatch(Config.Eggs.MeadowEgg.Pets[1].Id, 0.9)
 	while Reveal.Active do task.wait() end
 	running = false
-	assert(os.clock() - begin < 6.2, "häufiges Pet dauert zu lange")
+	assert(os.clock() - begin < 6.6, "häufiges Pet dauert zu lange")
 	assert(not workspaceFolder:FindFirstChild("RevealStage"))
 end)
 test("Eiermarkt: Angebote kaufen, eigenen Preis einstellen", function()

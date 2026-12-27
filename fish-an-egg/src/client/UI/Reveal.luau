@@ -13,6 +13,7 @@ local Format = require(ReplicatedStorage.Shared.Format)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local EggBuilder = require(ReplicatedStorage.Shared.Builders.EggBuilder)
 local PetBuilder = require(ReplicatedStorage.Shared.Builders.PetBuilder)
+local Starts = require(script.Parent.Parent.RevealOpenings)
 local RevealStage = require(script.Parent.Parent.RevealStage)
 local Freeze = require(script.Parent.Parent.Freeze)
 local Hud = require(script.Parent.Hud)
@@ -24,7 +25,7 @@ local Thumb = require(script.Parent.Thumb)
 local Reveal = { Active = false }
 
 local STAGE_HEIGHT = 420 -- so hoch über dem Brutplatz: kein Zaun, kein anderes Ei und keine Figur steht im Bild
-local AWAKEN = { -- Text zur Lichtsäule
+local AWAKEN = { -- Text zum Zeichen
 	Meadow = "ETWAS BLÜHT AUF ...", Sakura = "DER WIND DREHT SICH ...", Desert = "DAS SIEGEL BRICHT ...", Candy = "WAS IST DA DRIN?", Snow = "DIE KÄLTE KOMMT ...",
 	Reef = "DIE TIEFE ERWACHT ...", Volcano = "DIE ERDE BEBT ...", Mushroom = "NICHT EINATMEN ...", Crystal = "DIE KRISTALLE RUFEN ...", Cosmos = "ETWAS SIEHT DICH ...",
 }
@@ -188,7 +189,7 @@ local function play(result: any)
 	local far, near = view(11, 2.9), view(6.6, 2.5)
 	local eggColor, zoneColor, color = egg.Base, stage.Glow, rarity.Color
 
-	-- 1. Zoom + immer heftigeres Wackeln, Licht bricht aus dem Ei
+	-- 1. Zoom, die Welt macht sich über das Ei her, Licht bricht heraus
 	local model: Model = EggBuilder.Build(result.Egg, 1.25)
 	model:PivotTo(origin)
 	model.Parent = stage.Folder
@@ -197,21 +198,25 @@ local function play(result: any)
 	Theme.Tween(flash, 0.35, { BackgroundTransparency = 1 })
 	local lastBeat = -1
 	run(settings.Wobble, function(time, progress)
-		camera.CFrame = shaken(far:Lerp(near, progress * progress), time, progress * progress * 0.08)
+		local pose = stage:Opening(progress, time)
+		local up = origin:PointToObjectSpace((pose * CFrame.new(0, 1.8, 0)).Position).Y - 1.8
+		camera.CFrame = shaken(view(12 - progress * 2.4, 3.6 + up * 0.35, 1.9 + up * 0.75), time, progress * progress * 0.08)
 		stage:Paint(eggColor, time, 0)
-		stage:Burst(progress, 1.8, time)
+		stage:Weather(time)
+		stage:Burst(progress, 1.8 + up, time)
 		local beat = math.floor(progress * progress * 9)
 		if beat ~= lastBeat then
 			lastBeat = beat
 			Sfx.Play("Wobble", 0.8 + progress)
 		end
-		local tilt = math.sin(time * (14 + progress * 26)) * math.rad(4 + progress * 18)
-		model:PivotTo(origin * CFrame.Angles(0, 0, tilt) * CFrame.new(0, math.abs(tilt) * 0.5, 0))
+		model:PivotTo(pose)
 	end)
+	local broken = model:GetPivot()
+	stage:Opening(nil, 0)
 	stage:Burst(0, 0, 0)
 	Sfx.Play("Flash")
 	blink(Theme.White, 1, 0.35)
-	Reveal.Confetti(stage.Folder, origin, { eggColor, egg.Pattern, egg.Accent, Theme.White }, 18)
+	Reveal.Confetti(stage.Folder, broken, { eggColor, egg.Pattern, egg.Accent, Theme.White }, 36)
 
 	-- 2. Welches Pet wird es? Umrisse aus diesem Ei wechseln immer langsamer, der letzte ist der echte
 	model:Destroy()
@@ -239,15 +244,20 @@ local function play(result: any)
 	local current = shadow(shapes[1] or result.Pet)
 	current.Parent = stage.Folder
 	lastBeat = 0
+	local flight, changed = Starts.Flights[stage.Kind], 0
 	run(settings.Shuffle, function(time, progress)
 		local beat = math.min(11, math.floor((1 - (1 - progress) ^ 2) * 12))
 		if beat ~= lastBeat then
 			lastBeat = beat
+			changed = time
 			current.Parent = nil
 			current = shadow(if beat >= 11 or #shapes == 0 then result.Pet else shapes[beat % #shapes + 1])
 			current.Parent = stage.Folder
 			Sfx.Play("Click", 0.7 + beat * 0.08)
 		end
+		-- am Anfang geht es schnell, am Schluss hat der Umriss Zeit für seinen Auftritt
+		current:PivotTo(origin * Starts.Entrances[stage.Kind](math.min(1, (time - changed) / (0.07 + progress * 0.2)), time))
+		stage:Weather(time)
 		local pop = math.sin(time * 9) * 0.12
 		stage:Ring(3.3 + pop, 0, zoneColor)
 		stage:Paint(zoneColor, time, 0)
@@ -259,32 +269,54 @@ local function play(result: any)
 	local acts: { [string]: (number, number) -> () } = {}
 	function acts.Dissolve(time, progress)
 		stage:Dissolve(progress, current, zoneColor, color)
+		stage:Weather(time)
+		stage:Sky(Color3.new(), progress * 0.7)
 		current.Parent = nil
 		stage:Ring(3.3 + progress * 26, progress, zoneColor:Lerp(color, progress))
 		stage:Paint(zoneColor, time, 0)
-		camera.CFrame = view(7.4 + progress * 9, 2.5 + progress * 4, 2 + progress * 4)
+		camera.CFrame = shaken(view(7.4 + progress * 10, 2.5 + progress * 2, 2 + math.sin(progress * math.pi) * 5 + progress * 2), time, progress ^ 4 * 0.3)
 	end
 	function acts.Erupt(time, progress)
 		stage:Erupt(progress, zoneColor)
+		stage:Ripple(progress, 9)
+		stage:Weather(time)
+		stage:Sky(zoneColor, (1 - progress) ^ 2)
+		camera.FieldOfView = 60 + 28 * (1 - progress) ^ 2
 		stage:Ring(4 + progress * 34, progress, color)
 		stage:Paint(zoneColor, time, 0)
-		camera.CFrame = shaken(view(16.4 + progress * 5, 6.5 + progress * 9, 6 - progress * 4, progress * 0.35), time, 0.35 * (1 - progress))
+		camera.CFrame = shaken(view(17.4 + progress * 4, 4.5 + progress * 11, 4 - progress * 2, progress * 0.35), time, 0.8 * (1 - progress) ^ 2)
 	end
 	function acts.Rise(time, progress)
 		stage:Finale(progress, 0, 0, time, zoneColor)
+		stage:Weather(time)
+		local smooth = progress * progress * (3 - 2 * progress)
 		stage:Paint(zoneColor, time, 0)
-		camera.CFrame = shaken(view(21.4 - progress * 3, 15.5 - progress * 9, 2 + progress * 2.5, 0.35 - progress * 0.6), time, 0.1)
+		camera.CFrame = shaken(view(21.4 - progress * 3, 15.5 - progress * 9 + math.sin(progress * math.pi) * flight.Climb, 2 + progress * 2.5, 0.35 - progress * 0.6 + smooth * flight.Turn), time, 0.1)
 	end
+	local omen = zoneColor:Lerp(color, 0.4)
+	local titan: Model? = nil
 	function acts.Awaken(time, progress)
+		-- der Schatten des Pets steigt riesengross hinter der Bühne auf
+		if not titan then
+			local giant = PetBuilder.Build(result.Pet, 0.9 / rarity.Scale * 10)
+			darken(giant, color)
+			giant.Parent = stage.Folder
+			titan = giant
+		end
+		(titan :: Model):PivotTo(origin * CFrame.new(0, -38 * (1 - progress) ^ 3 + 2, 40) * CFrame.Angles(0, 0, math.sin(time * 2) * 0.05))
+		stage:Weather(time * 2)
+		stage:Sky(omen, 0.75 * progress + math.sin(time * 9) * 0.06)
+		stage:Bolts(time, math.floor(progress * 5), omen)
+		stage:Ripple(time % 1.1 / 1.1, 3)
 		stage:Finale(1, progress * 0.35, 0, time, zoneColor:Lerp(color, progress))
-		stage:Pillar(math.sin(math.min(1, progress * 1.4) * math.pi / 2) * 6 + math.sin(time * 30) * 0.3, color)
+		stage:Omen(math.sin(math.min(1, progress * 1.4) * math.pi / 2), time, omen)
 		stage:Ring(6 + time * 14 % 16, 0.3 + time * 14 % 16 / 24, color)
 		stage:Paint(color, time, 0)
 		awaken.Text = if golden then "GOLD ERWACHT ..." else AWAKEN[egg.Zone] or "ETWAS ERWACHT ..."
 		awaken.Visible = true
 		awaken.TextColor3 = color:Lerp(Theme.White, 0.4)
 		awaken.TextTransparency = 1 - math.sin(progress * math.pi) ^ 0.5
-		camera.CFrame = shaken(view(18.4, 6.5 - progress * 5, 4.5 + progress * 2, -0.25), time, 0.06 + progress * 0.1)
+		camera.CFrame = shaken(view(18.4 + progress * 3, 6.5 - progress * 4.6, 4.5 + progress * 7, -0.25), time, 0.06 + progress * 0.16)
 	end
 	local cracked = if tier >= 6 then 0.35 else 0
 	function acts.Crack(time, progress)
@@ -293,17 +325,31 @@ local function play(result: any)
 		local jump = (math.floor(progress * 4) + math.min(1, progress * 4 % 1 * 4)) / 4
 		stage:Finale(1, cracked + (1 - cracked) * math.min(1, jump), 0, time, color)
 		stage:Paint(color, time, 0)
+		stage:Weather(time * 3)
+		stage:Bolts(time, if tier >= 5 then 6 elseif progress > 0.5 then 3 else 0, color)
+		stage:Ripple(progress * 4 % 1, 4)
+		stage:Sky(omen, (if tier >= 6 then 0.7 else 0.15) + progress * 0.25)
+		camera.FieldOfView = 60 - progress * 14
 		if tier >= 6 then
-			stage:Pillar(6 * (1 - progress), color)
+			stage:Omen(math.max(0.01, 1 - progress), time + 2.2, omen)
 		end
-		camera.CFrame = shaken(view(18.4 - progress * 3, if tier >= 6 then 1.5 + progress * 3 else 6.5 - progress * 2, 4.5, -0.25 + progress * 0.15), time, 0.05 + progress * 0.25)
+		camera.CFrame = shaken(view(if tier >= 6 then 21.4 - progress * 4 else 18.4 - progress * 1, if tier >= 6 then 1.9 + progress * 3 else 6.5 - progress * 1.6, if tier >= 6 then 11.5 - progress * 7 else 4.5, -0.25 + progress * 0.15), time, 0.08 + progress * progress * 0.45)
 	end
 	function acts.Shatter(time, progress)
 		stage:Finale(1, 1, progress, time, color)
-		stage:Pillar(0, color)
+		stage:Omen(0, time, color)
+		stage:Bolts(time, 0, color)
+		stage:Weather(time)
+		stage:Ripple(progress, 14)
+		stage:Sky(color:Lerp(Theme.White, 0.4 * (1 - progress)), (1 - progress) * 0.9)
+		if titan then
+			titan:Destroy()
+			titan = nil
+		end
+		camera.FieldOfView = 60 + 38 * (1 - progress) ^ 3
 		stage:Ring(4 + progress * 36, progress, color)
 		stage:Paint(color, time, progress)
-		camera.CFrame = shaken(view(15.4 - progress * 4, 4.5 - progress * 1.6, 3.2 - progress * 0.8, -0.1 * (1 - progress)), time, 0.3 * (1 - progress))
+		camera.CFrame = shaken(view(17.4 - progress * 6, 4.9 - progress * 2, 4 - progress * 1.6, -0.1 * (1 - progress)), time, 0.9 * (1 - progress) ^ 2)
 	end
 	local starts: { [string]: () -> () } = {
 		Dissolve = function()
@@ -322,7 +368,7 @@ local function play(result: any)
 		end,
 		Crack = function()
 			for index = 0, 3 do
-				task.delay(index * 0.25, function()
+				task.delay(index * 0.325, function()
 					if not skipped then
 						Sfx.Play("Stop", 0.8 + index * 0.15)
 					end
@@ -394,6 +440,8 @@ local function play(result: any)
 		oddsScale.Scale += (1 + eased * 0.12 - oddsScale.Scale) * 0.25
 		local power = if isCommon then 0.2 else loud * eased
 		stage:Paint(color, time + 2, power)
+		stage:Weather(time)
+		camera.FieldOfView = 60
 		camera.CFrame = shaken(start:Lerp(near:Lerp(far, 0.45), math.min(1, time / 0.4)), time, power * eased * 0.12)
 		local hop = math.abs(math.sin(time * 5)) * 0.4 * math.max(0, 1 - time / 1.4)
 		model:PivotTo(origin * CFrame.new(0, hop, 0) * CFrame.Angles(0, math.sin(time * 2.2) * 0.5, 0))
@@ -417,6 +465,9 @@ local function play(result: any)
 		local time = os.clock() - clock
 		local spread = math.min(1, (os.clock() - ringStart) / 0.7)
 		stage:Ring(2 + spread * 26, spread, ringColor)
+		stage:Ripple(spread, 2 + loud * 6)
+		stage:Sky(color, loud * (0.25 + (1 - spread) * 0.4))
+		stage:Weather(time)
 		stage:Paint(color, time * 1.6, 0.35 + loud * 0.65)
 		rainbow.Offset = Vector2.new(math.sin(time * 2) * 0.4, 0)
 		-- je grösser das Pet, desto weiter weg steht die Kamera
@@ -456,7 +507,16 @@ local function play(result: any)
 	info.Visible = true
 	infoScale.Scale = 0.2
 	Theme.Tween(infoScale, 0.4, { Scale = 1 }, Enum.EasingStyle.Back)
+	local rockets = 0
 	run(settings.Hold, function(time)
+		-- ab legendär: Feuerwerk rund um das Pet
+		if tier >= 5 and rockets < math.floor(time / 0.28) then
+			rockets += 1
+			ringStart = os.clock()
+			ringColor = if rockets % 2 == 0 then color else zoneColor
+			Reveal.Confetti(stage.Folder, origin * CFrame.Angles(0, rockets * 2.4, 0) * CFrame.new(0, 5, 9), { color, zoneColor, pet.Accent, Theme.White }, 22)
+			Sfx.Play("Flash", 0.9 + rockets * 0.08)
+		end
 		frame(loud * 0.3 * math.max(0, 1 - time * 2.5))
 	end)
 	camera.CameraType = if oldType == Enum.CameraType.Scriptable then Enum.CameraType.Custom else oldType
