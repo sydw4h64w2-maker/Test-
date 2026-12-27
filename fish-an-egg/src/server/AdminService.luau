@@ -27,6 +27,7 @@ local FishingService = require(script.Parent.FishingService)
 local Loot = require(script.Parent.Loot)
 local PenService = require(script.Parent.PenService)
 local PondService = require(script.Parent.PondService)
+local RankService = require(script.Parent.RankService)
 local Remotes = require(script.Parent.Remotes)
 
 type Profile = DataService.Profile
@@ -299,6 +300,7 @@ local function showTitle(profile: Profile)
 		label.Parent = gui
 		gui.Parent = head
 	end
+	RankService.ShowTags(profile) -- rücken über den Titel
 end
 
 function actions.Speed(_, target, factor: any)
@@ -681,6 +683,8 @@ function single.Invisible(admin, _, on: any)
 			end
 		elseif item:IsA("ParticleEmitter") or item:IsA("Light") or item:IsA("Trail") then
 			item.Enabled = on ~= true
+		elseif item:IsA("BillboardGui") then
+			item.Enabled = on ~= true -- Titel und Tags verraten sonst, wo man steht
 		end
 	end
 	local humanoid = character:FindFirstChildOfClass("Humanoid")

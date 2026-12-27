@@ -1701,6 +1701,23 @@ function Icons.Ticket(v)
 	end
 end
 
+-- Springender Fisch
+function Icons.Fish(v)
+	local blue, belly = rgb(52, 160, 246), rgb(214, 240, 255)
+	for index, slice in { { 1.2, 0.9 }, { 2.1, 1.3 }, { 2.7, 1.6 }, { 2.8, 1.7 }, { 2.4, 1.5 }, { 1.7, 1.1 }, { 1, 0.7 } } do
+		local x = -2.6 + index * 0.75
+		v:Put(0.77, slice[1], slice[2], x, 2.6, 0, shade(blue, (index % 2) * 0.1))
+		v:Put(0.78, slice[1] * 0.35, slice[2] + 0.04, x, 2.6 - slice[1] * 0.34, 0, belly)
+	end
+	for side = -1, 1, 2 do
+		v:Put(1.9, 0.9, 0.5, 3.4, 2.6 + side * 0.7, 0, GOLD, false, 0, 0, side * 38)
+		v:Put(0.5, 0.5, 0.2, -1.2, 3, side * 0.78, WHITE)
+		v:Put(0.26, 0.3, 0.24, -1.25, 3, side * 0.82, rgb(24, 26, 40))
+		v:Put(1, 0.6, 0.25, 0.6, 2.2, side * 0.95, GOLD, false, 0, 0, -24)
+	end
+	v:Put(1.6, 1, 0.4, 0.4, 4.2, 0, GOLD, false, 0, 0, -14)
+end
+
 return Icons
 ]]></string>
           </Properties>
@@ -11023,6 +11040,7 @@ return {
 	Hatchery = require(script.Hatchery),
 	Sizes = require(script.Sizes),
 	Fusion = require(script.Fusion),
+	Ranks = require(script.Ranks),
 	Tutorial = require(script.Tutorial),
 	Admin = require(script.Admin),
 	Pen = require(script.Pen),
@@ -11658,6 +11676,38 @@ return Ponds
         </Item>
         <Item class="ModuleScript" referent="46">
           <Properties>
+            <string name="Name">Ranks</string>
+            <string name="Source"><![CDATA[--!strict
+-- Bestenlisten am Tor hinter dem Startplatz. Die ersten drei jeder Tafel tragen einen Tag über dem Kopf und im Chat.
+export type Rank = { Id: string, Title: string, Tag: string, Icon: string, Shape: string, Color: Color3, At: Vector3 }
+local rgb = Color3.fromRGB
+
+-- Shape = Symbol auf der Tafel (Builders/IconShapes), At = Mitte der Tafel. Gezählt wird in server/RankService.luau.
+local List: { Rank } = {
+	{ Id = "Strength", Title = "MEISTE KRAFT", Tag = "KRAFT", Icon = "💪", Shape = "Strength", Color = rgb(240, 66, 80), At = Vector3.new(-16.4, 8.4, -33.4) },
+	{ Id = "Money", Title = "MEISTES GELD", Tag = "GELD", Icon = "💰", Shape = "Money", Color = rgb(74, 196, 62), At = Vector3.new(0, 18.4, -33.4) },
+	{ Id = "Distance", Title = "WEITESTER WURF", Tag = "WURF", Icon = "🎣", Shape = "Fish", Color = rgb(44, 150, 246), At = Vector3.new(16.4, 8.4, -33.4) },
+}
+
+return {
+	List = List,
+	Size = Vector2.new(13, 13), -- Tafel in Studs
+	Rows = 10,
+	-- Gold, Silber, Bronze
+	Medals = {
+		{ Color = rgb(255, 238, 110), Fade = rgb(255, 160, 10) },
+		{ Color = rgb(245, 250, 255), Fade = rgb(140, 164, 200) },
+		{ Color = rgb(255, 190, 130), Fade = rgb(190, 96, 40) },
+	},
+	ShowAdmins = true, -- false: wer Admin ist, steht nicht auf den Tafeln
+	RefreshSeconds = 60, -- Abgleich mit allen Servern
+	LocalSeconds = 3, -- Werte der Spieler auf diesem Server
+}
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="47">
+          <Properties>
             <string name="Name">Rarities</string>
             <string name="Source"><![CDATA[--!strict
 export type Rarity = {
@@ -11684,7 +11734,7 @@ return Rarities
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="47">
+        <Item class="ModuleScript" referent="48">
           <Properties>
             <string name="Name">Rewards</string>
             <string name="Source"><![CDATA[--!strict
@@ -11715,7 +11765,7 @@ return Rewards
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="48">
+        <Item class="ModuleScript" referent="49">
           <Properties>
             <string name="Name">Rods</string>
             <string name="Source"><![CDATA[--!strict
@@ -11757,7 +11807,7 @@ return Rods
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="49">
+        <Item class="ModuleScript" referent="50">
           <Properties>
             <string name="Name">Sizes</string>
             <string name="Source"><![CDATA[--!strict
@@ -11785,7 +11835,7 @@ return { List = List, ById = ById }
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="50">
+        <Item class="ModuleScript" referent="51">
           <Properties>
             <string name="Name">Sounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -11809,7 +11859,7 @@ return Sounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="51">
+        <Item class="ModuleScript" referent="52">
           <Properties>
             <string name="Name">Store</string>
             <string name="Source"><![CDATA[--!strict
@@ -11875,7 +11925,7 @@ return { ShopRod = Store.ShopRod, Passes = Store.Passes, Products = Store.Produc
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="52">
+        <Item class="ModuleScript" referent="53">
           <Properties>
             <string name="Name">Tutorial</string>
             <string name="Source"><![CDATA[--!strict
@@ -11897,7 +11947,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="53">
+        <Item class="ModuleScript" referent="54">
           <Properties>
             <string name="Name">Zones</string>
             <string name="Source"><![CDATA[--!strict
@@ -11974,7 +12024,7 @@ return Zones
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="54">
+      <Item class="ModuleScript" referent="55">
         <Properties>
           <string name="Name">Format</string>
           <string name="Source"><![CDATA[--!strict
@@ -12061,7 +12111,7 @@ return Format
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="55">
+      <Item class="ModuleScript" referent="56">
         <Properties>
           <string name="Name">Formulas</string>
           <string name="Source"><![CDATA[--!strict
@@ -12285,7 +12335,7 @@ return Formulas
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="56">
+      <Item class="ModuleScript" referent="57">
         <Properties>
           <string name="Name">Net</string>
           <string name="Source"><![CDATA[--!strict
@@ -12351,7 +12401,7 @@ return Net
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="57">
+      <Item class="ModuleScript" referent="58">
         <Properties>
           <string name="Name">PetPath</string>
           <string name="Source"><![CDATA[--!strict
@@ -12698,7 +12748,7 @@ return PetPath
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="58">
+      <Item class="ModuleScript" referent="59">
         <Properties>
           <string name="Name">TextFont</string>
           <string name="Source"><![CDATA[--!strict
@@ -12709,15 +12759,15 @@ return Font.new("rbxasset://fonts/families/FredokaOne.json")
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="59">
+  <Item class="ServerScriptService" referent="60">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="60">
+    <Item class="Folder" referent="61">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="61">
+      <Item class="ModuleScript" referent="62">
         <Properties>
           <string name="Name">AdminService</string>
           <string name="Source"><![CDATA[--!strict
@@ -12749,6 +12799,7 @@ local FishingService = require(script.Parent.FishingService)
 local Loot = require(script.Parent.Loot)
 local PenService = require(script.Parent.PenService)
 local PondService = require(script.Parent.PondService)
+local RankService = require(script.Parent.RankService)
 local Remotes = require(script.Parent.Remotes)
 
 type Profile = DataService.Profile
@@ -13021,6 +13072,7 @@ local function showTitle(profile: Profile)
 		label.Parent = gui
 		gui.Parent = head
 	end
+	RankService.ShowTags(profile) -- rücken über den Titel
 end
 
 function actions.Speed(_, target, factor: any)
@@ -13403,6 +13455,8 @@ function single.Invisible(admin, _, on: any)
 			end
 		elseif item:IsA("ParticleEmitter") or item:IsA("Light") or item:IsA("Trail") then
 			item.Enabled = on ~= true
+		elseif item:IsA("BillboardGui") then
+			item.Enabled = on ~= true -- Titel und Tags verraten sonst, wo man steht
 		end
 	end
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
@@ -13756,7 +13810,7 @@ return AdminService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="62">
+      <Item class="ModuleScript" referent="63">
         <Properties>
           <string name="Name">Bake</string>
           <string name="Source"><![CDATA[--!strict
@@ -13910,7 +13964,7 @@ return Bake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="63">
+      <Item class="ModuleScript" referent="64">
         <Properties>
           <string name="Name">CharacterService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14027,7 +14081,7 @@ return CharacterService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="64">
+      <Item class="ModuleScript" referent="65">
         <Properties>
           <string name="Name">CodeService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14338,7 +14392,7 @@ return CodeService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="65">
+      <Item class="ModuleScript" referent="66">
         <Properties>
           <string name="Name">CreatureBake</string>
           <string name="Source"><![CDATA[--!strict
@@ -14527,7 +14581,7 @@ return CreatureBake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="66">
+      <Item class="ModuleScript" referent="67">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14914,7 +14968,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="67">
+      <Item class="ModuleScript" referent="68">
         <Properties>
           <string name="Name">EconomyService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15120,7 +15174,7 @@ return EconomyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="68">
+      <Item class="ModuleScript" referent="69">
         <Properties>
           <string name="Name">FishingService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15275,7 +15329,7 @@ return FishingService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="69">
+      <Item class="ModuleScript" referent="70">
         <Properties>
           <string name="Name">FusionService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15343,7 +15397,7 @@ return FusionService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="70">
+      <Item class="ModuleScript" referent="71">
         <Properties>
           <string name="Name">FusionStand</string>
           <string name="Source"><![CDATA[--!strict
@@ -15452,7 +15506,7 @@ return FusionStand
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="71">
+      <Item class="ModuleScript" referent="72">
         <Properties>
           <string name="Name">Loot</string>
           <string name="Source"><![CDATA[--!strict
@@ -15487,7 +15541,7 @@ return Loot
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="72">
+      <Item class="Script" referent="73">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -15507,6 +15561,7 @@ local FusionStand = require(script.Parent.FusionStand)
 local RewardService = require(script.Parent.RewardService)
 local StoreService = require(script.Parent.StoreService)
 local AdminService = require(script.Parent.AdminService)
+local RankService = require(script.Parent.RankService)
 local CodeService = require(script.Parent.CodeService)
 local TutorialService = require(script.Parent.TutorialService)
 local CreatureBake = require(script.Parent.CreatureBake)
@@ -15533,6 +15588,7 @@ CharacterService.Start()
 AdminService.Start()
 TutorialService.Start()
 CodeService.Start()
+RankService.Start()
 DataService.Start() -- zuletzt: ab hier werden Spieler geladen
 CreatureBake.Start(function(id)
 	PenService.Refresh(id)
@@ -15544,7 +15600,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="73">
+      <Item class="ModuleScript" referent="74">
         <Properties>
           <string name="Name">MapBuilder</string>
           <string name="Source"><![CDATA[--!strict
@@ -15560,6 +15616,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local TextFont = require(ReplicatedStorage.Shared.TextFont)
 local Creature = require(ReplicatedStorage.Shared.Builders.Creature)
 local RodBuilder = require(ReplicatedStorage.Shared.Builders.RodBuilder)
+local RankBoards = require(script.Parent.RankBoards)
 local FusionStand = require(script.Parent.FusionStand)
 local RodStand = require(script.Parent.RodStand)
 local Scenery = require(script.Parent.Scenery)
@@ -15775,7 +15832,7 @@ local function plaza(parent: Instance, decor: Instance)
 	end
 
 	for _, side in { -1, 1 } do
-		for _, spot in { vec(14, 0, -28), vec(14, 0, -16.5), vec(44, 0, -28) } do
+		for _, spot in { vec(31.5, 0, -28), vec(29, 0, -16.5), vec(44, 0, -28) } do
 			Scenery.StreetLamp(decor, cf(spot.X * side, 0, spot.Z))
 		end
 		Scenery.Bench(decor, cf(side * 26, 0, -28) * CFrame.Angles(0, math.pi, 0))
@@ -16104,6 +16161,7 @@ function MapBuilder.Build(): Folder
 	end
 	stand(map, "Sell", Map.Stands.Sell, rgb(40, 180, 80), "VERKAUF", "Sell")
 	FusionStand.Build(map)
+	RankBoards.Build(map)
 	-- Wolken
 	for index = 1, 14 do
 		local side = if index % 2 == 0 then -1 else 1
@@ -16132,7 +16190,7 @@ return MapBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="74">
+      <Item class="ModuleScript" referent="75">
         <Properties>
           <string name="Name">PenService</string>
           <string name="Source"><![CDATA[--!strict
@@ -16719,7 +16777,7 @@ return PenService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="75">
+      <Item class="ModuleScript" referent="76">
         <Properties>
           <string name="Name">PlotParts</string>
           <string name="Source"><![CDATA[--!strict
@@ -16809,7 +16867,7 @@ return PlotParts
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="76">
+      <Item class="ModuleScript" referent="77">
         <Properties>
           <string name="Name">PondService</string>
           <string name="Source"><![CDATA[--!strict
@@ -17014,7 +17072,434 @@ return PondService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="77">
+      <Item class="ModuleScript" referent="78">
+        <Properties>
+          <string name="Name">RankBoards</string>
+          <string name="Source"><![CDATA[--!strict
+-- Das Tor mit den drei Bestenlisten. Welche Namen darauf stehen, bestimmt RankService.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Creature = require(ReplicatedStorage.Shared.Builders.Creature)
+local IconShapes = require(ReplicatedStorage.Shared.Builders.IconShapes)
+local Sculpt = require(ReplicatedStorage.Shared.Builders.Sculpt)
+local PlotParts = require(script.Parent.PlotParts)
+local Scenery = require(script.Parent.Scenery)
+
+export type Row = { UserId: number, Name: string, Value: string }
+
+local RankBoards = {}
+
+local vec, cf, rgb = Vector3.new, CFrame.new, Color3.fromRGB
+local STONE, DARK, GOLD, WHITE = rgb(92, 100, 132), rgb(30, 28, 56), rgb(255, 206, 60), Color3.new(1, 1, 1)
+local TURN = CFrame.Angles(0, math.pi, 0) -- Vorderseite (-Z) zeigt zum See
+local LEFT, RIGHT = Enum.TextXAlignment.Left, Enum.TextXAlignment.Right
+local screens: { [string]: { SurfaceGui } } = {}
+
+local function text(parent: Instance, name: string, x: number, width: number, height: number, align: Enum.TextXAlignment?)
+	PlotParts.Text(parent, name, "", WHITE, UDim2.fromScale(width, height), UDim2.fromScale(x, (1 - height) / 2))
+	local label = parent:FindFirstChild(name) :: TextLabel
+	label.TextXAlignment = align or Enum.TextXAlignment.Center
+	;(label:FindFirstChildOfClass("UIStroke") :: UIStroke).Thickness = 3
+end
+
+local function screen(board: BasePart, face: Enum.NormalId, rank: any): SurfaceGui
+	local gui = PlotParts.Surface(board, face, 40)
+	gui.LightInfluence = 0
+	PlotParts.Text(gui, "Title", `{rank.Icon} {rank.Title}`, rgb(255, 236, 90), UDim2.fromScale(0.94, 0.1), UDim2.fromScale(0.03, 0.015))
+	local y = 0.13
+	for place = 1, Config.Ranks.Rows do
+		local medal = Config.Ranks.Medals[place]
+		local height = if medal then 0.128 else 0.056
+		local row = Instance.new("Frame")
+		row.Name = "Row" .. place
+		row.Size = UDim2.fromScale(0.94, height)
+		row.Position = UDim2.fromScale(0.03, y)
+		row.BorderSizePixel = 0
+		row.BackgroundColor3 = if medal then WHITE elseif place % 2 == 0 then rgb(58, 54, 100) else rgb(46, 43, 84)
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, if medal then 14 else 8)
+		corner.Parent = row
+		if medal then
+			local gradient = Instance.new("UIGradient")
+			gradient.Color = ColorSequence.new(medal.Color, medal.Fade)
+			gradient.Rotation = 90
+			gradient.Parent = row
+			local head = Instance.new("ImageLabel")
+			head.Name = "Head"
+			head.Size = UDim2.fromScale(0.12, 0.86)
+			head.Position = UDim2.fromScale(0.145, 0.07)
+			head.BackgroundColor3 = DARK
+			head.BackgroundTransparency = 0.6
+			local round = Instance.new("UICorner")
+			round.CornerRadius = UDim.new(0.5, 0)
+			round.Parent = head
+			head.Parent = row
+		end
+		text(row, "Place", 0.015, 0.115, if medal then 0.7 else 0.82)
+		text(row, "Who", if medal then 0.285 else 0.145, if medal then 0.4 else 0.53, if medal then 0.56 else 0.82, LEFT)
+		text(row, "Value", 0.7, 0.28, if medal then 0.56 else 0.82, RIGHT)
+		row.Parent = gui
+		y += height + (if medal then 0.012 else 0.006)
+	end
+	return gui
+end
+
+local function icon(parent: Instance, shape: string, at: CFrame)
+	local figure = Sculpt.new()
+	IconShapes[shape](figure)
+	local model = Creature.Assemble("RankIcon", figure, function(section)
+		local parts: { BasePart } = {}
+		for _, piece in section.Pieces do
+			table.insert(parts, Creature.Block(piece))
+		end
+		return parts
+	end)
+	local low = Creature.Extents(model)
+	model:PivotTo(at * cf(0, model:GetPivot().Position.Y - low.Y, 0))
+	model.Parent = parent
+end
+
+function RankBoards.Build(map: Instance)
+	local model = Instance.new("Model")
+	model.Name = "Ranks"
+	local width, height = Config.Ranks.Size.X, Config.Ranks.Size.Y
+	local z = Config.Ranks.List[1].At.Z
+	-- vier Säulen; durch die mittleren führt der Weg
+	for _, side in { -1, 1 } do
+		for index, pillar in { { 8.7, 26 }, { 24.1, 16 } } do
+			local x, top = side * pillar[1], pillar[2]
+			Scenery.Box(model, vec(2.6, 1.4, 2.8), vec(x, 0.7, z), DARK)
+			Scenery.Box(model, vec(1.7, top, 1.9), vec(x, top / 2, z), STONE)
+			for step = 1, top // 5 do
+				Scenery.Box(model, vec(1.95, 0.5, 2.15), vec(x, step * 5 - 1, z), if step % 2 == index % 2 then GOLD else rgb(120, 220, 255), { Neon = true, Ghost = true, Shadow = false })
+			end
+			Scenery.Box(model, vec(2.4, 0.9, 2.6), vec(x, top + 0.45, z), DARK)
+			Scenery.Box(model, vec(1.5, 1.5, 1.5), cf(x, top + 1.8, z) * CFrame.Angles(math.rad(45), 0, math.rad(35)), GOLD, { Neon = true, Ghost = true, Shadow = false })
+		end
+	end
+	for _, rank in Config.Ranks.List do
+		local at = cf(rank.At) * TURN
+		local function put(size: Vector3, x: number, y: number, depth: number, color: Color3, neon: boolean?): Part
+			return Scenery.Box(model, size, at * cf(x, y, depth), color, { Neon = neon })
+		end
+		local board = put(vec(width, height, 1), 0, 0, 0, DARK)
+		board.Name = rank.Id .. "Board"
+		for _, side in { -1, 1 } do
+			put(vec(width + 1.4, 0.7, 1.5), 0, side * (height / 2 + 0.35), 0, rank.Color)
+			put(vec(0.7, height, 1.5), side * (width / 2 + 0.35), 0, 0, rank.Color)
+			put(vec(width + 0.4, 0.2, 1.7), 0, side * (height / 2 + 0.35), 0, rank.Color:Lerp(WHITE, 0.5), true)
+		end
+		icon(model, rank.Shape, at * cf(0, height / 2 + 0.7, 0))
+		screens[rank.Id] = { screen(board, Enum.NormalId.Front, rank), screen(board, Enum.NormalId.Back, rank) }
+	end
+	model.Parent = map
+end
+
+function RankBoards.Show(id: string, rows: { Row })
+	local guis: { SurfaceGui } = screens[id] or {}
+	for _, gui in guis do
+		for place = 1, Config.Ranks.Rows do
+			local row, frame = rows[place], gui:FindFirstChild("Row" .. place) :: any
+			frame.Place.Text = if row or place <= 3 then "#" .. place else ""
+			frame.Who.Text = if row then row.Name elseif place <= 3 then "Noch frei" else ""
+			frame.Value.Text = if row then row.Value else ""
+			local head = frame:FindFirstChild("Head") :: ImageLabel?
+			if head then
+				head.Image = if row and row.UserId > 0 then `rbxthumb://type=AvatarHeadShot&id={row.UserId}&w=150&h=150` else ""
+			end
+		end
+	end
+end
+
+return RankBoards
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="79">
+        <Properties>
+          <string name="Name">RankService</string>
+          <string name="Source"><![CDATA[--!strict
+-- Bestenlisten über alle Server und die Tags der ersten drei.
+-- Jeder Wert liegt in einem OrderedDataStore. Der kennt nur ganze Zahlen, deshalb wird der Logarithmus gespeichert.
+-- Für Spieler auf diesem Server gilt immer der aktuelle Wert, damit die Tafeln sofort stimmen.
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Format = require(ReplicatedStorage.Shared.Format)
+local TextFont = require(ReplicatedStorage.Shared.TextFont)
+local DataService = require(script.Parent.DataService)
+local RankBoards = require(script.Parent.RankBoards)
+local Remotes = require(script.Parent.Remotes)
+
+type Profile = DataService.Profile
+type Entry = { UserId: number, Value: number }
+
+local RankService = {}
+
+local PRECISION = 1e12
+local Ranks = Config.Ranks
+
+local READ: { [string]: (any) -> number } = {
+	Money = function(data)
+		return data.Money
+	end,
+	Strength = function(data)
+		return data.Strength
+	end,
+	Distance = function(data)
+		return data.Stats.BestDistance
+	end,
+}
+local SHOW: { [string]: (number) -> string } = {
+	Money = Format.Money,
+	Strength = Format.Short,
+	Distance = function(value)
+		return string.format("%.0f m", value)
+	end,
+}
+
+local stores: { [string]: any } = {}
+local saved: { [string]: { Entry } } = { Money = {}, Strength = {}, Distance = {} } -- letzter Stand aller Server
+local written: { [Profile]: { [string]: number } } = {}
+local places: { [Profile]: { [string]: number } } = {} -- nur Platz 1 bis 3
+local names: { [number]: string } = {}
+local warned = false
+
+local function encode(value: number): number
+	return math.floor(math.log10(1 + math.max(value, 0)) * PRECISION)
+end
+
+local function decode(value: number): number
+	return (10 ^ (value / PRECISION) - 1) * (1 + 5e-12) -- gleicht das Abrunden aus
+end
+
+local function counts(profile: Profile): boolean
+	return Ranks.ShowAdmins or not profile.Passes.Admin
+end
+
+local function try(action: () -> ()): boolean
+	local ok, err: any = pcall(action :: any)
+	if not ok and not warned then
+		warned = true
+		warn(`[RankService] Bestenliste nicht erreichbar, gezeigt werden nur Spieler dieses Servers: {err}`)
+	end
+	return ok
+end
+
+-- Schreibt geänderte Werte eines Spielers
+local function write(profile: Profile)
+	local last = written[profile] or {}
+	written[profile] = last
+	for id, store in stores do
+		local value = if counts(profile) then encode(READ[id](profile.Data)) else 0
+		if value ~= last[id] then
+			local ok = try(function()
+				local key = tostring(profile.Player.UserId)
+				if value > 0 then
+					store:SetAsync(key, value)
+				else
+					store:RemoveAsync(key)
+				end
+			end)
+			if ok then
+				last[id] = value
+			end
+		end
+	end
+end
+
+local function read()
+	for id, store in stores do
+		try(function()
+			local list = {}
+			for _, item in store:GetSortedAsync(false, Ranks.Rows + 10):GetCurrentPage() do
+				table.insert(list, { UserId = tonumber(item.key) or 0, Value = decode(item.value) })
+			end
+			saved[id] = list
+		end)
+	end
+end
+
+local function nameOf(userId: number): string
+	local player = Players:GetPlayerByUserId(userId)
+	if player then
+		return player.DisplayName
+	end
+	if not names[userId] then
+		names[userId] = "..."
+		task.spawn(function()
+			local ok, name = pcall(function()
+				return Players:GetNameFromUserIdAsync(userId)
+			end)
+			names[userId] = if ok then name else "Spieler"
+		end)
+	end
+	return names[userId]
+end
+
+-- Gespeicherte Liste, für Anwesende mit dem aktuellen Wert
+local function ranking(id: string): { Entry }
+	local list: { Entry } = {}
+	local here: { [number]: boolean } = {}
+	for _, profile in DataService.All() do
+		here[profile.Player.UserId] = true
+		local value = READ[id](profile.Data)
+		if value > 0 and counts(profile) then
+			table.insert(list, { UserId = profile.Player.UserId, Value = value })
+		end
+	end
+	for _, entry in saved[id] do
+		if not here[entry.UserId] then
+			table.insert(list, entry)
+		end
+	end
+	table.sort(list, function(a, b)
+		return if a.Value ~= b.Value then a.Value > b.Value else a.UserId < b.UserId
+	end)
+	return list
+end
+
+-- Tags eines Spielers, bester Platz zuerst
+local function tagsOf(profile: Profile): { { Rank: any, Place: number } }
+	local tags = {}
+	for _, rank in Ranks.List do
+		local place = (places[profile] or {})[rank.Id]
+		if place then
+			table.insert(tags, { Rank = rank, Place = place })
+		end
+	end
+	table.sort(tags, function(a, b)
+		return if a.Place ~= b.Place then a.Place < b.Place else a.Rank.Id < b.Rank.Id
+	end)
+	return tags
+end
+
+-- Zeichnet die Tags über dem Kopf neu, über einem Titel vom Admin-Panel. Ruft auch AdminService nach jedem Erscheinen auf.
+function RankService.ShowTags(profile: Profile)
+	local tags = tagsOf(profile)
+	profile.Player:SetAttribute("Rank", if tags[1] then `{tags[1].Rank.Id}:{tags[1].Place}` else nil) -- für den Chat
+	local character = profile.Player.Character
+	local head = character and character:FindFirstChild("Head")
+	if not head then
+		return
+	end
+	local old = head:FindFirstChild("RankTags")
+	if old then
+		old:Destroy()
+	end
+	if #tags == 0 then
+		return
+	end
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "RankTags"
+	gui.Size = UDim2.fromScale(8, 1.3 * #tags)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, (if profile.Data.Title ~= "" then 4.3 else 2.7) + 0.65 * #tags, 0)
+	gui.MaxDistance = 120
+	gui.LightInfluence = 0
+	for index, tag in tags do
+		local medal = Ranks.Medals[tag.Place]
+		local label = Instance.new("TextLabel")
+		label.Name = tag.Rank.Id
+		label.Size = UDim2.fromScale(1, 0.94 / #tags)
+		label.Position = UDim2.fromScale(0, (index - 1) / #tags)
+		label.BackgroundTransparency = 1
+		label.FontFace = TextFont
+		label.TextScaled = true
+		label.Text = `{tag.Rank.Icon} #{tag.Place} {tag.Rank.Tag}`
+		label.TextColor3 = Color3.new(1, 1, 1)
+		local gradient = Instance.new("UIGradient")
+		gradient.Color = ColorSequence.new(medal.Color, medal.Fade)
+		gradient.Rotation = 90
+		gradient.Parent = label
+		local stroke = Instance.new("UIStroke")
+		stroke.Thickness = 3
+		stroke.Parent = label
+		label.Parent = gui
+	end
+	gui.Parent = head
+end
+
+local function update()
+	local now: { [Profile]: { [string]: number } } = {}
+	local byId: { [number]: Profile } = {}
+	for _, profile in DataService.All() do
+		now[profile] = {}
+		byId[profile.Player.UserId] = profile
+	end
+	for _, rank in Ranks.List do
+		local rows = {}
+		for place, entry in ranking(rank.Id) do
+			if place > Ranks.Rows then
+				break
+			end
+			rows[place] = { UserId = entry.UserId, Name = nameOf(entry.UserId), Value = SHOW[rank.Id](entry.Value) }
+			local profile = byId[entry.UserId]
+			if profile and Ranks.Medals[place] then
+				now[profile][rank.Id] = place
+			end
+		end
+		RankBoards.Show(rank.Id, rows)
+	end
+	for profile, new in now do
+		local before = places[profile]
+		places[profile] = new
+		local changed = before == nil
+		for _, rank in Ranks.List do
+			local place, last = new[rank.Id], if before then before[rank.Id] else nil
+			changed = changed or place ~= last
+			if before and place and (not last or place < last) then
+				Remotes.Notify(profile.Player, `{rank.Icon} Du bist jetzt Platz {place} bei {rank.Title}!`, "Success")
+			end
+		end
+		if changed then
+			RankService.ShowTags(profile)
+		end
+	end
+end
+
+function RankService.Start()
+	try(function()
+		for _, rank in Ranks.List do
+			stores[rank.Id] = DataStoreService:GetOrderedDataStore(`{Config.Game.Data.StoreName}_Rank_{rank.Id}`)
+		end
+	end)
+	DataService.OnLoaded(function(profile)
+		table.insert(profile.OnRelease, function()
+			task.spawn(function()
+				write(profile)
+				written[profile] = nil
+			end)
+			places[profile] = nil
+		end)
+	end)
+	task.spawn(function()
+		while true do
+			for _, profile in table.clone(DataService.All()) :: any do
+				if not profile.Released then
+					write(profile)
+				end
+			end
+			read()
+			task.wait(Ranks.RefreshSeconds)
+		end
+	end)
+	task.spawn(function()
+		task.wait(1) -- erst die gespeicherte Liste, dann die Tags
+		while true do
+			update()
+			task.wait(Ranks.LocalSeconds)
+		end
+	end)
+end
+
+return RankService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="80">
         <Properties>
           <string name="Name">Remotes</string>
           <string name="Source"><![CDATA[--!strict
@@ -17068,7 +17553,7 @@ return Remotes
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="78">
+      <Item class="ModuleScript" referent="81">
         <Properties>
           <string name="Name">RewardService</string>
           <string name="Source"><![CDATA[--!strict
@@ -17157,7 +17642,7 @@ return RewardService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="79">
+      <Item class="ModuleScript" referent="82">
         <Properties>
           <string name="Name">RodStand</string>
           <string name="Source"><![CDATA[--!strict
@@ -17381,7 +17866,7 @@ return RodStand
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="80">
+      <Item class="ModuleScript" referent="83">
         <Properties>
           <string name="Name">Scenery</string>
           <string name="Source"><![CDATA[--!strict
@@ -18517,7 +19002,7 @@ return Scenery
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="81">
+      <Item class="ModuleScript" referent="84">
         <Properties>
           <string name="Name">StoreService</string>
           <string name="Source"><![CDATA[--!strict
@@ -18604,7 +19089,7 @@ return StoreService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="82">
+      <Item class="ModuleScript" referent="85">
         <Properties>
           <string name="Name">TutorialService</string>
           <string name="Source"><![CDATA[--!strict
@@ -18741,7 +19226,7 @@ return TutorialService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="83">
+      <Item class="ModuleScript" referent="86">
         <Properties>
           <string name="Name">UpgradeSign</string>
           <string name="Source"><![CDATA[--!strict
@@ -18822,26 +19307,26 @@ end
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="84">
+  <Item class="SoundService" referent="87">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="85">
+  <Item class="StarterPlayer" referent="88">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <float name="CharacterWalkSpeed">26</float>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="86">
+    <Item class="StarterPlayerScripts" referent="89">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="87">
+      <Item class="Folder" referent="90">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="88">
+        <Item class="ModuleScript" referent="91">
           <Properties>
             <string name="Name">AdminTools</string>
             <string name="Source"><![CDATA[--!strict
@@ -18997,7 +19482,7 @@ return AdminTools
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="89">
+        <Item class="ModuleScript" referent="92">
           <Properties>
             <string name="Name">Ambience</string>
             <string name="Source"><![CDATA[--!strict
@@ -19085,7 +19570,7 @@ return Ambience
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="90">
+        <Item class="ModuleScript" referent="93">
           <Properties>
             <string name="Name">CastVisuals</string>
             <string name="Source"><![CDATA[--!strict
@@ -19304,11 +19789,11 @@ return CastVisuals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="91">
+        <Item class="ModuleScript" referent="94">
           <Properties>
             <string name="Name">ChatTitles</string>
             <string name="Source"><![CDATA[--!strict
--- Zeigt vergebene Titel (Admin-Panel) auch im Chat vor dem Namen: "[👑 VIP] Name: ..."
+-- Zeigt Bestenlisten-Tag und Titel (Admin-Panel) auch im Chat vor dem Namen: "[💰 #1 GELD] [👑 VIP] Name: ..."
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextChatService = game:GetService("TextChatService")
@@ -19317,15 +19802,31 @@ local Config = require(ReplicatedStorage.Shared.Config)
 
 local ChatTitles = {}
 
+-- Bester Platz auf den Bestenlisten, vom Server als "Money:1" gesetzt
+local function rankTag(player: Player?): string
+	local value = player and player:GetAttribute("Rank")
+	if type(value) == "string" then
+		local id, place = value:match("^(%a+):(%d)$")
+		local medal = Config.Ranks.Medals[tonumber(place) or 0]
+		for _, rank in Config.Ranks.List do
+			if medal and rank.Id == id then
+				return `<font color="#{medal.Color:Lerp(medal.Fade, 0.4):ToHex()}">[{rank.Icon} #{place} {rank.Tag}]</font> `
+			end
+		end
+	end
+	return ""
+end
+
 -- Text vor dem Namen, nil ohne Titel. Sonderzeichen dürfen die Formatierung nicht stören.
 function ChatTitles.Prefix(player: Player?): string?
+	local rank = rankTag(player)
 	local name = player and player:GetAttribute("Title")
 	if type(name) ~= "string" or name == "" then
-		return nil
+		return if rank ~= "" then rank else nil
 	end
 	local title = Config.Admin.TitleOf(name)
 	local safe = name:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")
-	return `<font color="#{title.Color:ToHex()}">[{title.Icon} {safe}]</font> `
+	return `{rank}<font color="#{title.Color:ToHex()}">[{title.Icon} {safe}]</font> `
 end
 
 function ChatTitles.Start()
@@ -19345,7 +19846,7 @@ return ChatTitles
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="92">
+        <Item class="ModuleScript" referent="95">
           <Properties>
             <string name="Name">EventFx</string>
             <string name="Source"><![CDATA[--!strict
@@ -19401,7 +19902,7 @@ return EventFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="93">
+        <Item class="ModuleScript" referent="96">
           <Properties>
             <string name="Name">FishingController</string>
             <string name="Source"><![CDATA[--!strict
@@ -19613,7 +20114,7 @@ return FishingController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="94">
+        <Item class="ModuleScript" referent="97">
           <Properties>
             <string name="Name">Freeze</string>
             <string name="Source"><![CDATA[--!strict
@@ -19686,7 +20187,7 @@ return Freeze
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="95">
+        <Item class="ModuleScript" referent="98">
           <Properties>
             <string name="Name">FusionMachine</string>
             <string name="Source"><![CDATA[--!strict
@@ -19990,7 +20491,7 @@ return FusionMachine
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="96">
+        <Item class="ModuleScript" referent="99">
           <Properties>
             <string name="Name">Hotbar</string>
             <string name="Source"><![CDATA[--!strict
@@ -20343,7 +20844,7 @@ return Hotbar
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="97">
+        <Item class="LocalScript" referent="100">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -20443,7 +20944,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="98">
+        <Item class="ModuleScript" referent="101">
           <Properties>
             <string name="Name">Sfx</string>
             <string name="Source"><![CDATA[--!strict
@@ -20474,7 +20975,7 @@ return Sfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="99">
+        <Item class="ModuleScript" referent="102">
           <Properties>
             <string name="Name">ShowFx</string>
             <string name="Source"><![CDATA[--!strict
@@ -20668,7 +21169,7 @@ return ShowFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="100">
+        <Item class="ModuleScript" referent="103">
           <Properties>
             <string name="Name">State</string>
             <string name="Source"><![CDATA[--!strict
@@ -20729,7 +21230,7 @@ return State
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="101">
+        <Item class="ModuleScript" referent="104">
           <Properties>
             <string name="Name">Training</string>
             <string name="Source"><![CDATA[--!strict
@@ -20966,7 +21467,7 @@ return Training
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="102">
+        <Item class="ModuleScript" referent="105">
           <Properties>
             <string name="Name">Tutorial</string>
             <string name="Source"><![CDATA[--!strict
@@ -21232,11 +21733,11 @@ return Tutorial
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="103">
+        <Item class="Folder" referent="106">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="104">
+          <Item class="ModuleScript" referent="107">
             <Properties>
               <string name="Name">AdminPanel</string>
               <string name="Source"><![CDATA[--!strict
@@ -22015,7 +22516,7 @@ return AdminPanel
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="105">
+          <Item class="ModuleScript" referent="108">
             <Properties>
               <string name="Name">Hud</string>
               <string name="Source"><![CDATA[--!strict
@@ -22326,7 +22827,7 @@ return Hud
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="106">
+          <Item class="ModuleScript" referent="109">
             <Properties>
               <string name="Name">Panels</string>
               <string name="Source"><![CDATA[--!strict
@@ -23658,7 +24159,7 @@ return Panels
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="107">
+          <Item class="ModuleScript" referent="110">
             <Properties>
               <string name="Name">PowerBar</string>
               <string name="Source"><![CDATA[--!strict
@@ -23784,7 +24285,7 @@ return PowerBar
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="108">
+          <Item class="ModuleScript" referent="111">
             <Properties>
               <string name="Name">Reveal</string>
               <string name="Source"><![CDATA[--!strict
@@ -24218,7 +24719,7 @@ return Reveal
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="109">
+          <Item class="ModuleScript" referent="112">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--!strict
@@ -24537,7 +25038,7 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="110">
+          <Item class="ModuleScript" referent="113">
             <Properties>
               <string name="Name">Thumb</string>
               <string name="Source"><![CDATA[--!strict
@@ -24642,7 +25143,7 @@ return Thumb
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="111">
+        <Item class="ModuleScript" referent="114">
           <Properties>
             <string name="Name">UpgradeSigns</string>
             <string name="Source"><![CDATA[--!strict
@@ -24781,7 +25282,7 @@ return UpgradeSigns
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="112">
+        <Item class="ModuleScript" referent="115">
           <Properties>
             <string name="Name">WorldAnimator</string>
             <string name="Source"><![CDATA[--!strict
@@ -25053,7 +25554,7 @@ return WorldAnimator
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="113">
+  <Item class="Workspace" referent="116">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="FallenPartsDestroyHeight">-45</float>

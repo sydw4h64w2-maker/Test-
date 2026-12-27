@@ -185,7 +185,7 @@ test("Einführung: Karte, Pfeile zum Ziel und Hotbar, Überspringen räumt auf",
 	local character = roblox.Instance.new("Model")
 	local root = roblox.Instance.new("Part")
 	root.Name = "HumanoidRootPart"
-	root.CFrame = roblox.CFrame.new(0, 3, -20)
+	root.CFrame = roblox.CFrame.new(0, 3, -48)
 	root.Parent = character
 	player.Character = character
 	local card = gui.Hud.Tutorial.Card
@@ -423,7 +423,15 @@ test("Admin-Panel: nur für Admins, alle Reiter und Knöpfe", function()
 	assert(Prefix(player):find("VIP"), "Titel fehlt im Chat")
 	player:SetAttribute("Title", "<b>&")
 	assert(Prefix(player):find("&lt;b&gt;&amp;", 1, true), "Formatierung im Chat angreifbar")
+	player:SetAttribute("Rank", "Money:1")
+	assert(Prefix(player):find("#1 GELD.*&lt;b"), "Tag fehlt im Chat")
 	player:SetAttribute("Title", nil)
+	assert(Prefix(player):find("#1 GELD"))
+	for _, bad in { "Money:9", "Quatsch:1", "<b>" } do
+		player:SetAttribute("Rank", bad)
+		equal(Prefix(player), nil)
+	end
+	player:SetAttribute("Rank", nil)
 	equal(Prefix(player), nil)
 	press("Codes")
 	snapshot("AdminCodes")

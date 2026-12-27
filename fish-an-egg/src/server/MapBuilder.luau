@@ -11,6 +11,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local TextFont = require(ReplicatedStorage.Shared.TextFont)
 local Creature = require(ReplicatedStorage.Shared.Builders.Creature)
 local RodBuilder = require(ReplicatedStorage.Shared.Builders.RodBuilder)
+local RankBoards = require(script.Parent.RankBoards)
 local FusionStand = require(script.Parent.FusionStand)
 local RodStand = require(script.Parent.RodStand)
 local Scenery = require(script.Parent.Scenery)
@@ -226,7 +227,7 @@ local function plaza(parent: Instance, decor: Instance)
 	end
 
 	for _, side in { -1, 1 } do
-		for _, spot in { vec(14, 0, -28), vec(14, 0, -16.5), vec(44, 0, -28) } do
+		for _, spot in { vec(31.5, 0, -28), vec(29, 0, -16.5), vec(44, 0, -28) } do
 			Scenery.StreetLamp(decor, cf(spot.X * side, 0, spot.Z))
 		end
 		Scenery.Bench(decor, cf(side * 26, 0, -28) * CFrame.Angles(0, math.pi, 0))
@@ -555,6 +556,7 @@ function MapBuilder.Build(): Folder
 	end
 	stand(map, "Sell", Map.Stands.Sell, rgb(40, 180, 80), "VERKAUF", "Sell")
 	FusionStand.Build(map)
+	RankBoards.Build(map)
 	-- Wolken
 	for index = 1, 14 do
 		local side = if index % 2 == 0 then -1 else 1

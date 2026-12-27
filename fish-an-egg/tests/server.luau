@@ -34,6 +34,27 @@ local dataStore = {
 	end,
 }
 
+-- OrderedDataStore: nur ganze Zahlen, absteigend sortiert
+local ranks = {}
+local function orderedStore(_, name)
+	local values = ranks[name] or {}
+	ranks[name] = values
+	return {
+		SetAsync = function(_, key, value)
+			assert(value == math.floor(value) and value < 2 ^ 53 and type(key) == "string", "nur ganze Zahlen")
+			values[key] = value
+		end,
+		RemoveAsync = function(_, key) values[key] = nil end,
+		GetSortedAsync = function(_, ascending, size)
+			assert(not ascending and size <= 100)
+			local list = {}
+			for key, value in values do table.insert(list, { key = key, value = value }) end
+			table.sort(list, function(a, b) return a.value > b.value end)
+			return { GetCurrentPage = function() return list end }
+		end,
+	}
+end
+
 local function newPlayer(id: number)
 	local player = roblox.Instance.new("Player")
 	player.Name = "Tester" .. id
@@ -64,7 +85,7 @@ local function boot(player)
 	local added, removing = Harness.signal(), Harness.signal()
 	local h = Harness.new({
 		Workspace = roblox.Instance.new("Workspace"),
-		DataStoreService = { GetDataStore = function() return dataStore end },
+		DataStoreService = { GetDataStore = function() return dataStore end, GetOrderedDataStore = orderedStore },
 		HttpService = { GenerateGUID = function() return "guid" .. math.random() end },
 		RunService = { IsStudio = function() return false end, IsServer = function() return true end },
 		CollectionService = { AddTag = function() end }, GeometryService = {}, ServerStorage = roblox.Instance.new("Folder"),
@@ -74,13 +95,16 @@ local function boot(player)
 		Players = {
 			PlayerAdded = added, PlayerRemoving = removing, GetPlayers = function() return {} end,
 			GetPlayerByUserId = function(_, id) return if id == player.UserId then player else nil end,
+			GetNameFromUserIdAsync = function(_, id) return "Name" .. id end,
 		},
 	}, { os = fakeOs })
 	local serverNet, clientNet, events = Harness.network(player)
 	h.Mock(h.Shared.Net, serverNet)
 	local tree = h.Tree("src/server", "Server")
 	local data = h.Require(tree.DataService)
-	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "FusionService", "RewardService", "StoreService", "CharacterService", "AdminService", "TutorialService", "CodeService" } do
+	local ranking = h.Require(h.Shared.Config).Ranks
+	ranking.RefreshSeconds, ranking.LocalSeconds = 1, 1 -- sonst dauert der Test eine Minute
+	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "FusionService", "RewardService", "StoreService", "CharacterService", "AdminService", "TutorialService", "CodeService", "RankService" } do
 		h.Require(tree[name]).Start()
 	end
 	data.Start()
@@ -472,6 +496,48 @@ test("Neuer Spieler startet mit Standardwerten", function()
 	assert(profile, "kein Spielstand")
 	equal(profile.Data.Money, Config.Game.Start.Money)
 	equal(profile.Data.EquippedRod, "Wood")
+end)
+test("Bestenlisten: Tags für die ersten drei, über alle Server", function()
+	local data = profile.Data
+	local money, strength, best = data.Money, data.Strength, data.Stats.BestDistance
+	local stores = {}
+	for name, values in ranks do stores[name:match("_(%a+)$")] = values end
+	local function code(value) return math.floor(math.log10(1 + value) * 1e12) end
+	local head = roblox.Instance.new("Part")
+	head.Name = "Head"
+	head.Parent = player.Character
+	local function tags()
+		task.wait(3.3)
+		local list, gui = {}, head:FindFirstChild("RankTags")
+		for _, label in if gui then gui:GetChildren() else {} do table.insert(list, label.Text) end
+		table.sort(list)
+		return table.concat(list, ","), gui
+	end
+	assert(game1.Call("Admin", "Title", 1, "")) -- zeichnet wie beim Erscheinen neu
+	-- sofort sichtbar, noch bevor der gemeinsame Stand da ist
+	data.Money, data.Strength, data.Stats.BestDistance = 1e300, 5000, 0
+	equal((tags()), "💪 #1 KRAFT,💰 #1 GELD")
+	equal(player:GetAttribute("Rank"), "Money:1")
+	-- Spieler anderer Server
+	for id, value in { 9e4, 8e4, 7e4 } do stores.Strength[tostring(100 + id)] = code(value) end
+	stores.Money["101"] = code(5e200)
+	stores.Distance["101"] = code(157)
+	data.Stats.BestDistance = 120
+	local list, before = tags()
+	equal(list, "🎣 #2 WURF,💰 #1 GELD", "Kraft ist jetzt Platz 4")
+	local low = before.StudsOffsetWorldSpace.Y
+	assert(game1.Call("Admin", "Title", 1, "VIP"))
+	assert(head.RankTags.StudsOffsetWorldSpace.Y > low + 1, "Tag verdeckt den Titel")
+	near(10 ^ (stores.Strength["1"] / 1e12) - 1, 5000, 0.001, "nicht für andere Server gespeichert")
+	-- wer nichts mehr hat, verschwindet aus der Liste
+	data.Stats.BestDistance = 0
+	equal((tags()), "💰 #1 GELD")
+	equal(stores.Distance["1"], nil)
+	assert(game1.Call("Admin", "Title", 1, ""))
+	for _, values in stores do table.clear(values) end
+	data.Money, data.Strength, data.Stats.BestDistance = money, strength, best
+	head:Destroy()
+	player:SetAttribute("Rank", nil)
 end)
 test("Codes: anlegen, einmal einlösen, Grenzen, löschen", function()
 	local data = profile.Data

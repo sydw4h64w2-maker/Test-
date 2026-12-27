@@ -357,4 +357,21 @@ function Icons.Ticket(v)
 	end
 end
 
+-- Springender Fisch
+function Icons.Fish(v)
+	local blue, belly = rgb(52, 160, 246), rgb(214, 240, 255)
+	for index, slice in { { 1.2, 0.9 }, { 2.1, 1.3 }, { 2.7, 1.6 }, { 2.8, 1.7 }, { 2.4, 1.5 }, { 1.7, 1.1 }, { 1, 0.7 } } do
+		local x = -2.6 + index * 0.75
+		v:Put(0.77, slice[1], slice[2], x, 2.6, 0, shade(blue, (index % 2) * 0.1))
+		v:Put(0.78, slice[1] * 0.35, slice[2] + 0.04, x, 2.6 - slice[1] * 0.34, 0, belly)
+	end
+	for side = -1, 1, 2 do
+		v:Put(1.9, 0.9, 0.5, 3.4, 2.6 + side * 0.7, 0, GOLD, false, 0, 0, side * 38)
+		v:Put(0.5, 0.5, 0.2, -1.2, 3, side * 0.78, WHITE)
+		v:Put(0.26, 0.3, 0.24, -1.25, 3, side * 0.82, rgb(24, 26, 40))
+		v:Put(1, 0.6, 0.25, 0.6, 2.2, side * 0.95, GOLD, false, 0, 0, -24)
+	end
+	v:Put(1.6, 1, 0.4, 0.4, 4.2, 0, GOLD, false, 0, 0, -14)
+end
+
 return Icons
