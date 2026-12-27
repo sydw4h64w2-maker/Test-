@@ -21,6 +21,7 @@ local Map = {
 		-- Tresen zeigt nach +Z des CFrame
 		Rods = CFrame.new(-71, 0, -16.6) * CFrame.Angles(0, math.pi / 2, 0),
 		Fusion = CFrame.new(68, 0, -20.4) * CFrame.Angles(0, math.pi / 2, 0), -- Vorderseite ist hier -Z
+		Market = CFrame.new(-58, 0, -44),
 		Sell = CFrame.new(57, 0, -6) * CFrame.Angles(0, math.pi, 0),
 	},
 	-- Optional: Textur für den klassischen Noppen-Look, z. B. "rbxassetid://123". Leer = glatt.

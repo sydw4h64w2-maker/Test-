@@ -43,6 +43,8 @@ local function template(): any
 		HatchLevel = 1, -- Stufe des Brutplatzes
 		Eggs = {}, -- [uid] = { Id, Nest?, ReadyAt? }
 		Pets = {}, -- [uid] = { Id, Size?, Grade?, Slot?, Spot? = { x, z } }
+		Market = {}, -- [uid] = { Id, Price }: am Eiermarkt angebotene Eier
+		MarketShop = { Slot = 0, Bought = {} }, -- beim Händler gekauft, siehe MarketService
 		NextUid = 1,
 		Index = {}, -- [petId] = Anzahl geschlüpft
 		IndexRewards = {}, -- ["Meadow3"] = true, siehe IndexService
@@ -75,6 +77,11 @@ local function sanitize(data: any)
 	for uid, egg in data.Eggs do
 		if not Config.Eggs[egg.Id] then
 			data.Eggs[uid] = nil
+		end
+	end
+	for uid, offer in data.Market do
+		if not Config.Eggs[offer.Id] then
+			data.Market[uid] = nil
 		end
 	end
 	for uid, pet in data.Pets do

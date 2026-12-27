@@ -47,10 +47,11 @@ windmill:SetAttribute("Speed", 0.5)
 windmill.Parent = workspaceFolder
 local turned
 local petModel
+local everyone = { player }
 local h = Harness.new({
 	Lighting = lightingFolder,
 	Workspace = workspaceFolder,
-	Players = { LocalPlayer = player, GetPlayerByUserId = function() return player end, GetPlayers = function() return { player } end, PlayerRemoving = Harness.signal() },
+	Players = { LocalPlayer = player, GetPlayerByUserId = function() return player end, GetPlayers = function() return everyone end, PlayerRemoving = Harness.signal() },
 	TweenService = tween,
 	RunService = { RenderStepped = frame, PreSimulation = frame },
 	SoundService = roblox.Instance.new("Folder"),
@@ -104,7 +105,7 @@ local data = {
 	Quests = { Day = 1, Egg = "CandyRareEgg", Bonus = false, List = {
 		{ Id = "Catch", Goal = 10, Have = 10 }, { Id = "Distance", Goal = 140, Have = 96 }, { Id = "Hatch", Goal = 5, Have = 5, Claimed = true }, { Id = "Train", Goal = 30, Have = 0 },
 	} },
-	IndexRewards = {}, Tutorial = 2, Money = 2_345_678, Strength = 45_300, PondLevel = 13, Rods = { Wood = true, Bamboo = true, Iron = true, Gold = true }, EquippedRod = "Gold",
+	Market = { m1 = { Id = "SnowEgg", Price = 125_000 }, m2 = { Id = "MeadowRareEgg", Price = 48_000 } }, MarketShop = { Slot = 0, Bought = {} }, IndexRewards = {}, Tutorial = 2, Money = 2_345_678, Strength = 45_300, PondLevel = 13, Rods = { Wood = true, Bamboo = true, Iron = true, Gold = true }, EquippedRod = "Gold",
 	PenLevel = 3, HatchLevel = 3, Eggs = eggs, Pets = pets, Index = index, Rebirths = 1, Daily = { Day = os.time() // 86400 - 1, Streak = 2 },
 	Playtime = { Day = os.time() // 86400, Seconds = 640, Claimed = { ["1"] = true } }, Stats = { Casts = 5, Hatched = 3, BestDistance = 120 }, Passes = {},
 }
@@ -175,7 +176,7 @@ local Panels = h.Require(client.UI.Panels)
 task.wait(0.1)
 h.Require(client.UI.Hud).SetAction("ANGELN!")
 snapshot("Hud")
-for _, name in { "Shop", "Angeln", "Eier", "Pets", "Fusion", "Sell", "Index", "Rebirth", "Rewards", "Daily", "Codes", "Quests" } do
+for _, name in { "Shop", "Angeln", "Eier", "Pets", "Fusion", "Sell", "Index", "Rebirth", "Rewards", "Daily", "Codes", "Quests", "Market", "Trade" } do
 	test("Fenster " .. name, function()
 		Panels.Open(name)
 		assert(Panels.IsOpen())
@@ -319,10 +320,10 @@ test("HUD: oben leer, links das Menü, rechts Pets und Eier", function()
 		end
 		return table.concat(list, " ")
 	end
-	equal(names(gui.Hud.Menu), "Shop Rebirth Index Rewards Daily Quests Codes")
+	equal(names(gui.Hud.Menu), "Shop Rebirth Index Rewards Daily Quests Codes Trade Market")
 	equal(names(gui.Hud.Side), "Pets Eier")
 	assert(not gui.Hud:FindFirstChild("Top") and not gui.Hud:FindFirstChild("Gifts"), "oben steht noch etwas")
-	for _, name in { "Shop", "Rebirth", "Index", "Rewards", "Daily", "Codes", "Quests", "Pets", "Eier" } do
+	for _, name in { "Shop", "Rebirth", "Index", "Rewards", "Daily", "Codes", "Quests", "Trade", "Market", "Pets", "Eier" } do
 		Harness.SignalOf(gui.Hud:FindFirstChild(name, true), "Activated"):Fire()
 		assert(Panels.IsOpen(), name .. " öffnet kein Fenster")
 		Panels.Close()
@@ -713,6 +714,95 @@ test("Reveal: Zahl klettert, Figur steht fest, danach ist alles wieder frei", fu
 	assert(not workspaceFolder:FindFirstChild("RevealStage"), "Bühne blieb stehen")
 	assert(camera.CameraType ~= roblox.Enum.CameraType.Scriptable, "Kamera hängt")
 	assert(gui.Hud.Enabled, "HUD bleibt aus")
+end)
+test("Eiermarkt: Angebote kaufen, eigenen Preis einstellen", function()
+	local calls = {}
+	serverNet.Functions.Market.OnServerInvoke = function(_, ...) table.insert(calls, { ... }) return true end
+	serverNet.Events.MarketChanged:FireAllClients({
+		{ Seller = 1, Name = "Tester", Uid = "m1", Id = "SnowEgg", Price = 125_000 }, { Seller = 5, Name = "MaxFischer", Uid = "u4", Id = "CosmosRareEgg", Price = 5e9 },
+		{ Seller = 6, Name = "EierQueen", Uid = "u9", Id = "ReefEgg", Price = 1_250_000 }, { Seller = 7, Name = "Luca", Uid = "u2", Id = "MeadowEgg", Price = 90 },
+	})
+	local function press(name, text)
+		for _, item in gui.Panels:GetDescendants() do
+			if item:IsA("TextButton") and item.Name == name and (not text or item.Label.Text == text) then Harness.SignalOf(item, "Activated"):Fire() task.wait(0.05) return item end
+		end
+		error("Knopf fehlt: " .. name .. " " .. tostring(text))
+	end
+	gui.Toasts.Enabled = false
+	Panels.Open("Market")
+	press("TextButton", "Spieler")
+	snapshot("MarketSpieler")
+	equal(#gui.Panels:FindFirstChild("Offers", true):GetChildren(), 3 + 2, "eigenes Angebot steht dabei")
+	press("TextButton", "$1,25M")
+	equal(`{calls[#calls][1]} {calls[#calls][2]} {calls[#calls][3]} {calls[#calls][4]}`, "Buy 6 u9 1250000")
+	press("TextButton", "Anbieten")
+	press("Pick")
+	press("Step4")
+	press("Step1")
+	press("Step5")
+	press("Step3")
+	snapshot("MarketAnbieten")
+	press("Offer")
+	local sold = calls[#calls]
+	assert(sold[1] == "Sell" and data.Eggs[sold[2]] and sold[3] > 1 and sold[3] == math.floor(sold[3]), "falscher Preis")
+	press("Back")
+	equal(calls[#calls][1], "Back")
+	Panels.Close()
+	gui.Toasts.Enabled = true
+end)
+
+test("Tauschen: Anfrage, Fenster öffnet sich, Zusage nennt die Fassung, Schliessen bricht ab", function()
+	local calls = {}
+	serverNet.Functions.Trade.OnServerInvoke = function(_, ...) table.insert(calls, { ... }) return true end
+	local function said() local list = {} for _, value in calls[#calls] do table.insert(list, tostring(value)) end return table.concat(list, " ") end
+	serverNet.Events.TradeAsked:FireClient(player, 5, "MaxFischer", serverNow + 20)
+	snapshot("TradeAsk")
+	Harness.SignalOf(gui.Trading.Ask.Yes, "Activated"):Fire()
+	task.wait(0.05)
+	equal(said(), "Answer 5 true")
+	assert(not gui.Trading:FindFirstChild("Ask"))
+	local session = {
+		Partner = "MaxFischer", PartnerId = 5, Ready = false, TheirReady = true, Confirm = false, Unlock = serverNow - 1, Version = 7,
+		Mine = { { Kind = "Pet", Uid = "fox1", Item = { Id = "Fox" } }, { Kind = "Pet", Uid = "gold1", Item = { Id = "Kitsune", Grade = "Gold" } } },
+		Theirs = { { Kind = "Pet", Uid = "q", Item = { Id = "BlossomDragon", Size = "Huge" } }, { Kind = "Egg", Uid = "w", Item = { Id = "CandyRareEgg" } } },
+	}
+	serverNet.Events.TradeChanged:FireClient(player, session)
+	task.wait(0.05)
+	assert(Panels.IsOpen(), "Fenster geht nicht auf")
+	gui.Toasts.Enabled = false
+	snapshot("TradeSession")
+	gui.Toasts.Enabled = true
+	Harness.SignalOf(gui.Panels:FindFirstChild("Ready", true), "Activated"):Fire()
+	task.wait(0.05)
+	equal(said(), "Ready 7")
+	Harness.SignalOf(gui.Panels:FindFirstChild("Item1", true), "Activated"):Fire()
+	task.wait(0.05)
+	equal(said(), "Put Pet fox1 false")
+	Harness.SignalOf(gui.Panels:FindFirstChild("Own1", true), "Activated"):Fire()
+	task.wait(0.05)
+	assert(said():match("^Put Pet %w+ true$"), said())
+	Panels.Close()
+	task.wait(0.05)
+	equal(said(), "Cancel")
+	local before = #calls
+	serverNet.Events.TradeChanged:FireClient(player, nil)
+	for id, name in { [5] = "MaxFischer", [6] = "EierQueen" } do
+		local other = roblox.Instance.new("Player")
+		other.UserId, other.DisplayName = id, name
+		other:SetAttribute("NoTrade", if id == 6 then true else nil)
+		table.insert(everyone, other)
+	end
+	Panels.Open("Trade")
+	gui.Toasts.Enabled = false
+	snapshot("Trade")
+	gui.Toasts.Enabled = true
+	Harness.SignalOf(gui.Panels:FindFirstChild("Player5", true).Ask, "Activated"):Fire()
+	task.wait(0.05)
+	equal(said(), "Ask 5")
+	everyone[2], everyone[3] = nil, nil
+	Panels.Close()
+	task.wait(0.05)
+	equal(#calls, before + 1, "ohne Tausch abgebrochen")
 end)
 test("Boss: taucht auf, Klicks werden gesammelt gemeldet, danach ist alles weg", function()
 	local Boss = h.Require(client.Boss)

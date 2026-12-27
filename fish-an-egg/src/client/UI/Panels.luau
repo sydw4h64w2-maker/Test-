@@ -11,6 +11,8 @@ local Format = require(ReplicatedStorage.Shared.Format)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local AdminPanel = require(script.Parent.AdminPanel)
 local Hud = require(script.Parent.Hud)
+local MarketPanel = require(script.Parent.MarketPanel)
+local TradePanel = require(script.Parent.TradePanel)
 local Hotbar = require(script.Parent.Parent.Hotbar)
 local Sfx = require(script.Parent.Parent.Sfx)
 local State = require(script.Parent.Parent.State)
@@ -18,8 +20,9 @@ local Theme = require(script.Parent.Theme)
 local Thumb = require(script.Parent.Thumb)
 
 -- Wide: grosser Shop ohne Rahmen mit eigener Kopfleiste. Fixed: Render teilt die Fläche selbst auf, sonst wird gescrollt.
+-- Leave: läuft, wenn das Fenster zugeht.
 -- Tilt: leicht schräges Fenster (nur ohne Liste, gedrehte Listen schneiden in Roblox nichts ab)
-type PanelInfo = { Title: string, Color: Color3, Keys: { string }, Render: (any) -> (), Wide: boolean?, Fixed: boolean?, Size: Vector2?, Tilt: number? }
+type PanelInfo = { Title: string, Color: Color3, Keys: { string }, Render: (any) -> (), Wide: boolean?, Fixed: boolean?, Size: Vector2?, Tilt: number?, Leave: (() -> ())? }
 
 local Panels = {}
 
@@ -1244,6 +1247,39 @@ definitions.Daily = {
 	end,
 }
 
+----------------------------------------------------------------- Eiermarkt und Tauschen
+
+tab.Market = "Händler"
+definitions.Market = {
+	Title = "Eiermarkt", Color = Theme.Pink, Keys = { "Eggs", "Market", "MarketShop", "Passes", "PenLevel" },
+	Render = function(parent)
+		list(parent, 10)
+		capsule(parent, "Market", { { "Händler", "Egg", "MeadowEgg" }, { "Spieler", "Icon", "Market" }, { "Anbieten", "Icon", "Money" } }, 560, { LayoutOrder = 1 })
+		MarketPanel.Render(parent, tab.Market, {
+			Grid = grid, Card = card, Note = note, PriceButton = priceButton, SortedEggs = sortedEggs, Refresh = queueRender,
+			Top = function() -- neu zeichnen und nach oben springen
+				scroll = nil
+				queueRender()
+			end,
+			Live = function(update: () -> ())
+				table.insert(live, update)
+			end,
+		})
+	end,
+}
+
+definitions.Trade = {
+	Title = "Tauschen", Color = Theme.Blue, Keys = { "Pets", "Eggs" }, Fixed = true, Leave = TradePanel.Leave,
+	Render = function(parent)
+		TradePanel.Render(parent, {
+			Scroller = scroller, Pill = pill, Refresh = queueRender,
+			Live = function(update: () -> ())
+				table.insert(live, update)
+			end,
+		})
+	end,
+}
+
 ----------------------------------------------------------------- Admin
 
 tab.Admin = "Spieler"
@@ -1272,13 +1308,30 @@ definitions.Admin = {
 
 ----------------------------------------------------------------- Fenster
 
+-- Zeichnet das Fenster neu, falls es gerade offen ist
+function Panels.Refresh(name: string)
+	if current == name then
+		queueRender()
+	end
+end
+
+function Panels.Show(name: string)
+	if current ~= name then
+		openPanel(name)
+	end
+end
+
 function Panels.IsOpen(): boolean
 	return current ~= nil
 end
 
 function Panels.Close()
 	if current then
+		local leave = definitions[current].Leave
 		current = nil
+		if leave then
+			leave()
+		end
 		-- fällt nach unten aus dem Bild
 		local old = window
 		Theme.Tween(old, 0.22, { Position = UDim2.fromScale(0.5, 1.9), Rotation = 7 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
@@ -1350,6 +1403,10 @@ function Panels.Open(name: string, item: string?)
 	end
 	if item then
 		rodAtStand = item
+	end
+	local leave = if current then definitions[current].Leave else nil
+	if leave then
+		leave()
 	end
 	codeGift = nil
 	current = name

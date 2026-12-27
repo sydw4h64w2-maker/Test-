@@ -116,7 +116,7 @@ local function boot(player)
 	local ranking = h.Require(h.Shared.Config).Ranks
 	ranking.ShowAdmins = true -- der Testspieler ist Admin
 	ranking.RefreshSeconds, ranking.LocalSeconds = 1, 1 -- sonst dauert der Test eine Minute
-	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "FusionService", "RewardService", "StoreService", "CharacterService", "BossService", "AdminService", "TutorialService", "CodeService", "RankService", "QuestService", "IndexService" } do
+	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "FusionService", "RewardService", "StoreService", "CharacterService", "BossService", "MarketService", "TradeService", "AdminService", "TutorialService", "CodeService", "RankService", "QuestService", "IndexService" } do
 		h.Require(tree[name]).Start()
 	end
 	data.Start()
@@ -124,6 +124,7 @@ local function boot(player)
 		PetPath = h.Require(h.Shared.PetPath), Data = data, QuestLog = h.Require(tree.QuestLog), Config = h.Require(h.Shared.Config), Workspace = h.Env.game:GetService("Workspace"), HasRemote = function(name) return rawget(serverNet.Functions, name) ~= nil end, Events = events, Added = added, Removing = removing,
 		Market = h.Env.game:GetService("MarketplaceService"),
 		Call = function(name, ...) return clientNet.Functions[name]:InvokeServer(...) end,
+		CallAs = function(who, name, ...) return serverNet.Functions[name].OnServerInvoke(who, ...) end,
 	}
 end
 
@@ -510,6 +511,129 @@ test("Neuer Spieler startet mit Standardwerten", function()
 	assert(profile, "kein Spielstand")
 	equal(profile.Data.Money, Config.Game.Start.Money)
 	equal(profile.Data.EquippedRod, "Wood")
+end)
+local friend = newPlayer(77)
+if active then
+	game1.Added:Fire(friend)
+	task.wait(0.1)
+end
+local function has(items, id) local n = 0 for _, item in items do n += if item.Id == id then 1 else 0 end return n end
+
+test("Tauschen: beide müssen zweimal zustimmen, jede Änderung setzt zurück", function()
+	local mine, theirs = profile.Data, game1.Data.Get(friend).Data
+	local function me(...) task.wait(0.06) return game1.Call("Trade", ...) end
+	local function you(...) task.wait(0.06) return game1.CallAs(friend, "Trade", ...) end
+	local function last() for index = #game1.Events, 1, -1 do if game1.Events[index][1] == "TradeChanged" then return game1.Events[index][2] end end end
+	mine.Pets = { a = { Id = "Fox", Size = "Huge", Grade = "Gold" }, b = { Id = "Bunny", Slot = 1 } }
+	mine.Eggs = { e = { Id = "MeadowEgg" }, n = { Id = "MeadowEgg", Nest = 1, ReadyAt = 0 } }
+	theirs.Pets, theirs.Eggs = { a = { Id = "Koi" } }, { x = { Id = "CandyEgg" } }
+	equal((me("Ask", 1)), false, "mit sich selbst")
+	equal((me("Ask", 999)), false)
+	equal((me("Put", "Pet", "a", true)), false, "ohne Tausch")
+	-- Anfrage ablehnen, ablaufen lassen, ausschalten
+	assert(me("Ask", 77))
+	equal((me("Ask", 77)), false, "doppelt gefragt")
+	assert(you("Answer", 1, false))
+	equal((you("Answer", 1, true)), false, "schon abgelehnt")
+	serverNow += 5
+	assert(me("Ask", 77))
+	serverNow += Config.Market.Trade.AskSeconds + 1
+	equal((you("Answer", 1, true)), false, "abgelaufen")
+	assert(you("Allow", false))
+	equal((me("Ask", 77)), false, "Anfragen sind aus")
+	assert(you("Allow", true))
+	assert(me("Ask", 77))
+	assert(you("Answer", 1, true))
+	equal((me("Ask", 77)), false, "tauscht schon")
+	-- nur was frei liegt
+	for _, bad in { { "Pet", "b" }, { "Egg", "n" }, { "Pet", "zzz" }, { "Quatsch", "a" }, { "Pet", 5 } } do equal((me("Put", bad[1], bad[2], true)), false) end
+	equal((me("Ready", last().Version)), false, "leer")
+	assert(me("Put", "Pet", "a", true))
+	assert(me("Put", "Egg", "e", true))
+	assert(you("Put", "Pet", "a", true))
+	equal((me("Ready", last().Version)), false, "Sperre nach Änderung")
+	serverNow += 4
+	local seen = last().Version
+	assert(me("Ready", seen))
+	-- Betrugsversuch: kurz vor dem Zusagen etwas herausnehmen
+	assert(you("Put", "Pet", "a", false))
+	serverNow += 4
+	equal((me("Ready", seen)), false, "alte Fassung bestätigt")
+	equal(last().TheirReady or last().Ready, false, "Zusage blieb stehen")
+	assert(you("Put", "Pet", "a", true))
+	serverNow += 4
+	assert(me("Ready", last().Version))
+	assert(you("Ready", last().Version))
+	assert(last().Confirm and mine.Pets.a, "zu früh getauscht")
+	equal((you("Ready", last().Version)), false, "Bestätigung ohne Wartezeit")
+	serverNow += 4
+	assert(me("Ready", last().Version))
+	assert(mine.Pets.a, "einer allein reicht nicht")
+	assert(you("Ready", last().Version))
+	equal(last(), nil)
+	equal(`{has(mine.Pets, "Fox")} {has(mine.Pets, "Koi")} {has(mine.Eggs, "MeadowEgg")}`, "0 1 1")
+	equal(`{has(theirs.Pets, "Fox")} {has(theirs.Pets, "Koi")} {has(theirs.Eggs, "MeadowEgg")}`, "1 0 1")
+	for _, pet in theirs.Pets do equal(`{pet.Size} {pet.Grade}`, "Huge Gold") end
+	-- verkauft, während es im Tausch liegt: nichts wandert
+	serverNow += 5
+	assert(you("Ask", 1))
+	assert(me("Answer", 77, true))
+	assert(you("Put", "Egg", "x", true))
+	theirs.Eggs.x = nil
+	for _ = 1, 2 do
+		serverNow += 4
+		local version = last().Version
+		assert(me("Ready", version))
+		assert(you("Ready", version))
+	end
+	equal(last(), nil)
+	equal(has(mine.Eggs, "CandyEgg"), 0, "Ei verdoppelt")
+	-- abbrechen
+	serverNow += 5
+	assert(you("Ask", 1))
+	assert(me("Answer", 77, true))
+	assert(me("Cancel"))
+	equal((you("Put", "Pet", "a", true)), false)
+end)
+
+test("Eiermarkt: anbieten, kaufen, zurückholen, Händler mit begrenzter Ware", function()
+	local mine, theirs = profile.Data, game1.Data.Get(friend).Data
+	local function me(...) task.wait(0.11) return game1.Call("Market", ...) end
+	local function you(...) task.wait(0.11) return game1.CallAs(friend, "Market", ...) end
+	mine.Eggs = { e = { Id = "CandyEgg" }, f = { Id = "SnowEgg" }, n = { Id = "MeadowEgg", Nest = 1, ReadyAt = 0 } }
+	theirs.Eggs, theirs.Money, mine.Money = {}, 5000, 0
+	for _, bad in { { "n", 5 }, { "zzz", 5 }, { "e", 0 }, { "e", -5 }, { "e", 0 / 0 }, { "e", math.huge }, { "e", "5" }, { {}, 5 } } do
+		equal((me("Sell", bad[1], bad[2])), false)
+	end
+	assert(me("Sell", "e", 3000.7))
+	assert(me("Sell", "f", 9000))
+	equal(mine.Eggs.e, nil)
+	local _, offers = you("List")
+	equal(#offers, 2)
+	equal((me("Buy", 1, "e", 3000)), false, "eigenes Ei")
+	equal((you("Buy", 1, "e", 1)), false, "falscher Preis")
+	equal((you("Buy", 1, "f", 9000)), false, "zu teuer")
+	assert(you("Buy", 1, "e", 3000))
+	equal((you("Buy", 1, "e", 3000)), false, "zweimal gekauft")
+	equal(has(theirs.Eggs, "CandyEgg"), 1)
+	assert(theirs.Money < 2100 and mine.Money >= 3000, "Geld stimmt nicht")
+	equal((you("Back", "f")), false, "fremdes Angebot")
+	assert(me("Back", "f"))
+	equal(`{has(mine.Eggs, "SnowEgg")} {next(mine.Market)}`, "1 nil")
+	-- Händler
+	local slot = Formulas.MarketSlot(clock)
+	local stock = Formulas.MarketStock(slot, mine)
+	local item = stock[1]
+	mine.Money = 0
+	equal((me("Stock", slot, item.Index, item.Egg)), false, "ohne Geld")
+	mine.Money = 1e12
+	equal((me("Stock", slot - 1, item.Index, item.Egg)), false, "alte Ware")
+	equal((me("Stock", slot, 99, item.Egg)), false)
+	equal((me("Stock", slot, item.Index, "CosmosRareEgg")), false)
+	local before = has(mine.Eggs, item.Egg)
+	for _ = 1, item.Count do assert(me("Stock", slot, item.Index, item.Egg)) end
+	equal((me("Stock", slot, item.Index, item.Egg)), false, "ausverkauft")
+	equal(has(mine.Eggs, item.Egg), before + item.Count)
 end)
 test("Boss: kommt, zählt faire Züge, belohnt nur wer mitzieht", function()
 	local data, boss, world = profile.Data, game1.Config.Boss, game1.Workspace

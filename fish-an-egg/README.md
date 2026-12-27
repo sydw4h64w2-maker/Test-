@@ -48,6 +48,7 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
 - **Schlupf-Animation:** `client/UI/Reveal.luau`, Dauer in `Config/Game.luau` unter `Reveal`. Sie läuft auf einer Bühne hoch über der Insel.
 - **Einführung:** Schritte, Texte und Belohnung in `Config/Tutorial.luau`, geprüft wird in `server/TutorialService.luau`, Karte und Pfeile zeichnet
   `client/Tutorial.luau`. Admins können sie unter „Ich“ noch einmal ansehen.
+- **Eiermarkt und Tauschen:** Ware, Preise und Grenzen in `Config/Market.luau`, Ablauf in `server/MarketService.luau` und `server/TradeService.luau`, Stand in `server/MarketStand.luau`.
 - **Boss:** Zeiten, Stärke und Belohnung in `Config/Boss.luau`, Ablauf in `server/BossService.luau`, Figuren in `Builders/BossBuilder.luau`, Anzeige in `client/Boss.luau`.
 - **Index-Belohnungen:** Stufen und Boni in `Config/IndexRewards.luau`, abgeholt wird in `server/IndexService.luau`.
 - **Aufgaben:** Liste, Ziele und Belohnungen in `Config/Quests.luau`, gezählt wird in `server/QuestLog.luau`, abgeholt in `server/QuestService.luau`.

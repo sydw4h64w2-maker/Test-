@@ -392,4 +392,43 @@ function Icons.Quests(v)
 	end
 end
 
+-- kleines Ei aus Scheiben
+local function egg(v: S, x: number, y: number, z: number, size: number, color: Color3, spot: Color3)
+	for step, width in { 0.7, 1, 1.05, 0.85, 0.5 } do
+		v:Put(width * size, 0.3 * size, width * size * 0.9, x, y + step * 0.28 * size, z, if step == 3 then spot else color)
+	end
+end
+
+-- Zwei Pfeile im Kreis, dazwischen ein Ei und eine Pfote
+function Icons.Trade(v)
+	for side = -1, 1, 2 do
+		local color = if side == 1 then rgb(120, 226, 70) else GOLD
+		local y = 2.9 + side * 1.75
+		v:Put(3.6, 0.9, 0.9, -side * 0.5, y, 0, color)
+		for step = 0, 2 do
+			v:Put(0.55, 2.3 - step * 0.75, 0.9, side * (1.5 + step * 0.5), y, 0, shade(color, 0.12))
+		end
+	end
+	egg(v, -1.2, 1.85, -0.3, 1.5, rgb(90, 190, 255), WHITE)
+	v:Put(1.2, 1, 0.8, 1.2, 2.6, -0.3, rgb(255, 130, 190))
+	for index = -1, 1 do
+		v:Put(0.46, 0.56, 0.7, 1.2 + index * 0.6, 3.45 - math.abs(index) * 0.16, -0.3, rgb(255, 170, 210))
+	end
+end
+
+-- Korb voller Eier mit Preisschild
+function Icons.Market(v)
+	egg(v, -1.3, 1.9, 0, 1.9, rgb(255, 120, 180), WHITE)
+	egg(v, 1.3, 1.9, 0, 1.9, rgb(90, 200, 255), WHITE)
+	egg(v, 0, 2.2, 0.2, 2.3, GOLD, rgb(255, 236, 150))
+	for step = 0, 3 do
+		v:Put(4 + step * 0.4, 0.62, 2.6 + step * 0.25, 0, 0.3 + step * 0.58, 0, if step % 2 == 0 then WOOD else shade(WOOD, 0.2))
+	end
+	v:Put(5.6, 0.45, 3.6, 0, 2.55, 0, BARK)
+	v:Put(1.9, 1.2, 0.3, 1.3, 1.3, -1.95, rgb(120, 226, 70), false, 0, 0, -10)
+	v:Put(0.3, 0.8, 0.2, 1.3, 1.3, -2.15, WHITE, false, 0, 0, -10)
+	v:Put(0.7, 0.22, 0.2, 1.35, 1.55, -2.15, WHITE, false, 0, 0, -10)
+	v:Put(0.7, 0.22, 0.2, 1.25, 1.05, -2.15, WHITE, false, 0, 0, -10)
+end
+
 return Icons

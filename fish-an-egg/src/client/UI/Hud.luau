@@ -189,7 +189,7 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 	-- links: Hauptmenü, der Shop doppelt so breit
 	local left = Theme.New("Frame", {
 		Name = "Menu", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 20, 0.42, 0),
-		Size = UDim2.fromOffset(188, 400), BackgroundTransparency = 1, Parent = gui,
+		Size = UDim2.fromOffset(188, 504), BackgroundTransparency = 1, Parent = gui,
 	})
 	Theme.AutoScale(left)
 	local small = Vector2.new(88, 88)
@@ -200,6 +200,8 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 	tile("Daily", "Täglich", "Icon", "Daily", Theme.Cyan, small, UDim2.fromOffset(100, 208), left)
 	tile("Quests", "Aufgaben", "Icon", "Quests", Theme.Red, small, UDim2.fromOffset(0, 312), left)
 	tile("Codes", "Codes", "Icon", "Ticket", Theme.Green, small, UDim2.fromOffset(100, 312), left)
+	tile("Trade", "Tauschen", "Icon", "Trade", Theme.Blue, small, UDim2.fromOffset(0, 416), left)
+	tile("Market", "Markt", "Icon", "Market", Theme.Purple, small, UDim2.fromOffset(100, 416), left)
 
 	-- rechts: Pets und Eier
 	local right = Theme.New("Frame", {

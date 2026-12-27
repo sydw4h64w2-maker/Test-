@@ -11,6 +11,25 @@ local Formulas = h.Require(h.Shared.Formulas)
 local Format = h.Require(h.Shared.Format)
 
 print("Logik")
+test("Eiermarkt: Ware passt zum Spieler, Kaufen und Verkaufen bringt nie Gewinn", function()
+	local seen = {}
+	for _, strength in { 100, 1e5, 1e12 } do
+		local data = { Strength = strength, PenLevel = 3, Rebirths = 2 }
+		for slot = 5_666_000, 5_666_300 do
+			local stock = Formulas.MarketStock(slot, data)
+			assert(#stock >= 1, "leer")
+			equal(#Formulas.MarketStock(slot, data), #stock)
+			for _, item in stock do
+				assert(Config.Eggs[item.Egg], item.Egg)
+				local entry = Config.Market.Stock[item.Index]
+				assert(item.Count >= entry.Min and item.Count <= entry.Max)
+				assert(Formulas.MarketPrice(item.Egg, data, {}) > Formulas.EggValue(item.Egg) * Formulas.MoneyMultiplier(data, {}) * 2)
+				seen[item.Index] = true
+			end
+		end
+	end
+	equal(#seen, #Config.Market.Stock)
+end)
 test("Index: jede Welt hat genug Pets für alle Belohnungen", function()
 	local all = { Index = {}, IndexRewards = {} }
 	for id in Config.Pets do all.Index[id] = 1 end

@@ -249,6 +249,39 @@ function Formulas.EggValue(eggId: string): number
 	return 1
 end
 
+-- Nummer der aktuellen Lieferung am Eiermarkt
+function Formulas.MarketSlot(now: number): number
+	return now // Config.Market.RestockSeconds
+end
+
+-- Preis eines Eis beim Händler
+function Formulas.MarketPrice(eggId: string, data: any, passes: any): number
+	local factor = if eggId:find("RareEgg$") then Config.Market.GoldFactor else Config.Market.Factor
+	return math.floor(Formulas.EggValue(eggId) * Formulas.MoneyMultiplier(data, passes) * factor)
+end
+
+-- Ware des Händlers in dieser Lieferung. Server und Client rechnen gleich, deshalb eigene ganzzahlige Zufallszahlen.
+function Formulas.MarketStock(slot: number, data: any): { { Index: number, Egg: string, Count: number } }
+	local _, reach = Formulas.ZoneAt(Formulas.ThrowDistance(data.Strength, Game.Throw.PerfectFactor))
+	local seed = slot % 2_147_483_646 + 1
+	local function roll(): number
+		seed = seed * 16_807 % 2_147_483_647
+		return seed / 2_147_483_647
+	end
+	for _ = 1, 3 do -- benachbarte Lieferungen sollen sich nicht ähneln
+		roll()
+	end
+	local list = {}
+	for index, entry in Config.Market.Stock do
+		local chance, amount = roll(), roll()
+		local zone = Config.Zones[reach + entry.Zone]
+		if zone and chance < entry.Chance then
+			table.insert(list, { Index = index, Egg = zone.Id .. (if entry.Gold then "RareEgg" else "Egg"), Count = entry.Min + math.floor(amount * (entry.Max - entry.Min + 1)) })
+		end
+	end
+	return list
+end
+
 function Formulas.PetValue(pet: any): number
 	return math.floor(Formulas.PetIncome(pet) * Game.Sell.PetSeconds)
 end

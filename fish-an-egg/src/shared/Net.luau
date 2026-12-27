@@ -12,6 +12,8 @@ local FUNCTIONS = {
 	"ClaimPlaytime", "ClaimDaily",
 	"Teleport",
 	"BossPull", -- Anzahl Züge seit der letzten Meldung
+	"Market", -- (Aktion, ...), siehe MarketService
+	"Trade", -- (Aktion, ...), siehe TradeService
 	"RedeemCode",
 	"ClaimIndex", -- (Zone, Anzahl Pets)
 	"ClaimQuest", -- Nummer der Aufgabe oder "Bonus"
@@ -29,6 +31,9 @@ local EVENTS = {
 	"Show", -- Server -> alle: Feuerwerk oder Meteore
 	"Body", -- Server -> Client: Spass mit der eigenen Figur (hochschleudern, drehen, tanzen)
 	"Fused", -- Server -> alle: Show am Fusions-Reaktor
+	"MarketChanged", -- Server -> alle: Angebote der Spieler am Eiermarkt
+	"TradeAsked", -- Server -> Client: (UserId, Name, gültig bis) möchte tauschen
+	"TradeChanged", -- Server -> Client: Stand des eigenen Tauschs, nil = vorbei
 	"Announce", -- Server -> alle: seltenes Pet geschlüpft
 }
 

@@ -2068,6 +2068,45 @@ function Icons.Quests(v)
 	end
 end
 
+-- kleines Ei aus Scheiben
+local function egg(v: S, x: number, y: number, z: number, size: number, color: Color3, spot: Color3)
+	for step, width in { 0.7, 1, 1.05, 0.85, 0.5 } do
+		v:Put(width * size, 0.3 * size, width * size * 0.9, x, y + step * 0.28 * size, z, if step == 3 then spot else color)
+	end
+end
+
+-- Zwei Pfeile im Kreis, dazwischen ein Ei und eine Pfote
+function Icons.Trade(v)
+	for side = -1, 1, 2 do
+		local color = if side == 1 then rgb(120, 226, 70) else GOLD
+		local y = 2.9 + side * 1.75
+		v:Put(3.6, 0.9, 0.9, -side * 0.5, y, 0, color)
+		for step = 0, 2 do
+			v:Put(0.55, 2.3 - step * 0.75, 0.9, side * (1.5 + step * 0.5), y, 0, shade(color, 0.12))
+		end
+	end
+	egg(v, -1.2, 1.85, -0.3, 1.5, rgb(90, 190, 255), WHITE)
+	v:Put(1.2, 1, 0.8, 1.2, 2.6, -0.3, rgb(255, 130, 190))
+	for index = -1, 1 do
+		v:Put(0.46, 0.56, 0.7, 1.2 + index * 0.6, 3.45 - math.abs(index) * 0.16, -0.3, rgb(255, 170, 210))
+	end
+end
+
+-- Korb voller Eier mit Preisschild
+function Icons.Market(v)
+	egg(v, -1.3, 1.9, 0, 1.9, rgb(255, 120, 180), WHITE)
+	egg(v, 1.3, 1.9, 0, 1.9, rgb(90, 200, 255), WHITE)
+	egg(v, 0, 2.2, 0.2, 2.3, GOLD, rgb(255, 236, 150))
+	for step = 0, 3 do
+		v:Put(4 + step * 0.4, 0.62, 2.6 + step * 0.25, 0, 0.3 + step * 0.58, 0, if step % 2 == 0 then WOOD else shade(WOOD, 0.2))
+	end
+	v:Put(5.6, 0.45, 3.6, 0, 2.55, 0, BARK)
+	v:Put(1.9, 1.2, 0.3, 1.3, 1.3, -1.95, rgb(120, 226, 70), false, 0, 0, -10)
+	v:Put(0.3, 0.8, 0.2, 1.3, 1.3, -2.15, WHITE, false, 0, 0, -10)
+	v:Put(0.7, 0.22, 0.2, 1.35, 1.55, -2.15, WHITE, false, 0, 0, -10)
+	v:Put(0.7, 0.22, 0.2, 1.25, 1.05, -2.15, WHITE, false, 0, 0, -10)
+end
+
 return Icons
 ]]></string>
           </Properties>
@@ -11390,6 +11429,7 @@ return {
 	Hatchery = require(script.Hatchery),
 	Sizes = require(script.Sizes),
 	Fusion = require(script.Fusion),
+	Market = require(script.Market),
 	Boss = require(script.Boss),
 	IndexRewards = require(script.IndexRewards),
 	Quests = require(script.Quests),
@@ -11782,6 +11822,7 @@ local Map = {
 		-- Tresen zeigt nach +Z des CFrame
 		Rods = CFrame.new(-71, 0, -16.6) * CFrame.Angles(0, math.pi / 2, 0),
 		Fusion = CFrame.new(68, 0, -20.4) * CFrame.Angles(0, math.pi / 2, 0), -- Vorderseite ist hier -Z
+		Market = CFrame.new(-58, 0, -44),
 		Sell = CFrame.new(57, 0, -6) * CFrame.Angles(0, math.pi, 0),
 	},
 	-- Optional: Textur für den klassischen Noppen-Look, z. B. "rbxassetid://123". Leer = glatt.
@@ -11859,6 +11900,41 @@ return Map
         </Item>
         <Item class="ModuleScript" referent="45">
           <Properties>
+            <string name="Name">Market</string>
+            <string name="Source"><![CDATA[--!strict
+-- Eiermarkt (Händler und Angebote der Spieler) und Tauschen
+return {
+	-- Händler: alle RestockSeconds neue Ware, für alle Spieler zur selben Zeit.
+	-- Zone = Abstand zur weitesten Welt, die der Spieler erreicht; Chance = wie oft es dabei ist
+	RestockSeconds = 300,
+	Stock = {
+		{ Zone = 0, Gold = false, Min = 3, Max = 6, Chance = 1 },
+		{ Zone = -1, Gold = false, Min = 4, Max = 8, Chance = 1 },
+		{ Zone = 1, Gold = false, Min = 1, Max = 3, Chance = 0.8 },
+		{ Zone = -1, Gold = true, Min = 1, Max = 3, Chance = 0.7 },
+		{ Zone = 0, Gold = true, Min = 1, Max = 2, Chance = 0.6 },
+		{ Zone = 1, Gold = true, Min = 1, Max = 1, Chance = 0.2 },
+	},
+	-- Preis = eigener Verkaufswert * Factor; muss über 1 liegen, sonst wäre es eine Geldmaschine
+	Factor = 30,
+	GoldFactor = 4,
+
+	MaxOffers = 6, -- so viele Eier darf ein Spieler gleichzeitig anbieten
+	StartFactor = 3, -- vorgeschlagener Preis = Verkaufswert * StartFactor
+	MaxPrice = 1e100,
+
+	Trade = {
+		MaxItems = 8, -- je Seite
+		AskSeconds = 20, -- so lange gilt eine Anfrage
+		AskCooldown = 3,
+		LockSeconds = 3, -- Sperre nach jeder Änderung und vor dem endgültigen Tausch
+	},
+}
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="46">
+          <Properties>
             <string name="Name">Movement</string>
             <string name="Source"><![CDATA[--!strict
 -- Wie sich die Pets im Gehege bewegen.
@@ -11895,7 +11971,7 @@ return { Gaits = Gaits, Pets = Pets }
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="46">
+        <Item class="ModuleScript" referent="47">
           <Properties>
             <string name="Name">Pen</string>
             <string name="Source"><![CDATA[--!strict
@@ -11928,7 +12004,7 @@ return Levels
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="47">
+        <Item class="ModuleScript" referent="48">
           <Properties>
             <string name="Name">Pets</string>
             <string name="Source"><![CDATA[--!strict
@@ -12042,7 +12118,7 @@ return Pets
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="48">
+        <Item class="ModuleScript" referent="49">
           <Properties>
             <string name="Name">Ponds</string>
             <string name="Source"><![CDATA[--!strict
@@ -12085,7 +12161,7 @@ return Ponds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="49">
+        <Item class="ModuleScript" referent="50">
           <Properties>
             <string name="Name">Quests</string>
             <string name="Source"><![CDATA[--!strict
@@ -12125,7 +12201,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="50">
+        <Item class="ModuleScript" referent="51">
           <Properties>
             <string name="Name">Ranks</string>
             <string name="Source"><![CDATA[--!strict
@@ -12157,7 +12233,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="51">
+        <Item class="ModuleScript" referent="52">
           <Properties>
             <string name="Name">Rarities</string>
             <string name="Source"><![CDATA[--!strict
@@ -12185,7 +12261,7 @@ return Rarities
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="52">
+        <Item class="ModuleScript" referent="53">
           <Properties>
             <string name="Name">Rewards</string>
             <string name="Source"><![CDATA[--!strict
@@ -12216,7 +12292,7 @@ return Rewards
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="53">
+        <Item class="ModuleScript" referent="54">
           <Properties>
             <string name="Name">Rods</string>
             <string name="Source"><![CDATA[--!strict
@@ -12258,7 +12334,7 @@ return Rods
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="54">
+        <Item class="ModuleScript" referent="55">
           <Properties>
             <string name="Name">Sizes</string>
             <string name="Source"><![CDATA[--!strict
@@ -12286,7 +12362,7 @@ return { List = List, ById = ById }
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="55">
+        <Item class="ModuleScript" referent="56">
           <Properties>
             <string name="Name">Sounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -12310,7 +12386,7 @@ return Sounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="56">
+        <Item class="ModuleScript" referent="57">
           <Properties>
             <string name="Name">Store</string>
             <string name="Source"><![CDATA[--!strict
@@ -12376,7 +12452,7 @@ return { ShopRod = Store.ShopRod, Passes = Store.Passes, Products = Store.Produc
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="57">
+        <Item class="ModuleScript" referent="58">
           <Properties>
             <string name="Name">Tutorial</string>
             <string name="Source"><![CDATA[--!strict
@@ -12398,7 +12474,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="58">
+        <Item class="ModuleScript" referent="59">
           <Properties>
             <string name="Name">Zones</string>
             <string name="Source"><![CDATA[--!strict
@@ -12475,7 +12551,7 @@ return Zones
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="59">
+      <Item class="ModuleScript" referent="60">
         <Properties>
           <string name="Name">Format</string>
           <string name="Source"><![CDATA[--!strict
@@ -12562,7 +12638,7 @@ return Format
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="60">
+      <Item class="ModuleScript" referent="61">
         <Properties>
           <string name="Name">Formulas</string>
           <string name="Source"><![CDATA[--!strict
@@ -12816,6 +12892,39 @@ function Formulas.EggValue(eggId: string): number
 	return 1
 end
 
+-- Nummer der aktuellen Lieferung am Eiermarkt
+function Formulas.MarketSlot(now: number): number
+	return now // Config.Market.RestockSeconds
+end
+
+-- Preis eines Eis beim Händler
+function Formulas.MarketPrice(eggId: string, data: any, passes: any): number
+	local factor = if eggId:find("RareEgg$") then Config.Market.GoldFactor else Config.Market.Factor
+	return math.floor(Formulas.EggValue(eggId) * Formulas.MoneyMultiplier(data, passes) * factor)
+end
+
+-- Ware des Händlers in dieser Lieferung. Server und Client rechnen gleich, deshalb eigene ganzzahlige Zufallszahlen.
+function Formulas.MarketStock(slot: number, data: any): { { Index: number, Egg: string, Count: number } }
+	local _, reach = Formulas.ZoneAt(Formulas.ThrowDistance(data.Strength, Game.Throw.PerfectFactor))
+	local seed = slot % 2_147_483_646 + 1
+	local function roll(): number
+		seed = seed * 16_807 % 2_147_483_647
+		return seed / 2_147_483_647
+	end
+	for _ = 1, 3 do -- benachbarte Lieferungen sollen sich nicht ähneln
+		roll()
+	end
+	local list = {}
+	for index, entry in Config.Market.Stock do
+		local chance, amount = roll(), roll()
+		local zone = Config.Zones[reach + entry.Zone]
+		if zone and chance < entry.Chance then
+			table.insert(list, { Index = index, Egg = zone.Id .. (if entry.Gold then "RareEgg" else "Egg"), Count = entry.Min + math.floor(amount * (entry.Max - entry.Min + 1)) })
+		end
+	end
+	return list
+end
+
 function Formulas.PetValue(pet: any): number
 	return math.floor(Formulas.PetIncome(pet) * Game.Sell.PetSeconds)
 end
@@ -12846,7 +12955,7 @@ return Formulas
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="61">
+      <Item class="ModuleScript" referent="62">
         <Properties>
           <string name="Name">Net</string>
           <string name="Source"><![CDATA[--!strict
@@ -12863,6 +12972,8 @@ local FUNCTIONS = {
 	"ClaimPlaytime", "ClaimDaily",
 	"Teleport",
 	"BossPull", -- Anzahl Züge seit der letzten Meldung
+	"Market", -- (Aktion, ...), siehe MarketService
+	"Trade", -- (Aktion, ...), siehe TradeService
 	"RedeemCode",
 	"ClaimIndex", -- (Zone, Anzahl Pets)
 	"ClaimQuest", -- Nummer der Aufgabe oder "Bonus"
@@ -12880,6 +12991,9 @@ local EVENTS = {
 	"Show", -- Server -> alle: Feuerwerk oder Meteore
 	"Body", -- Server -> Client: Spass mit der eigenen Figur (hochschleudern, drehen, tanzen)
 	"Fused", -- Server -> alle: Show am Fusions-Reaktor
+	"MarketChanged", -- Server -> alle: Angebote der Spieler am Eiermarkt
+	"TradeAsked", -- Server -> Client: (UserId, Name, gültig bis) möchte tauschen
+	"TradeChanged", -- Server -> Client: Stand des eigenen Tauschs, nil = vorbei
 	"Announce", -- Server -> alle: seltenes Pet geschlüpft
 }
 
@@ -12915,7 +13029,7 @@ return Net
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="62">
+      <Item class="ModuleScript" referent="63">
         <Properties>
           <string name="Name">PetPath</string>
           <string name="Source"><![CDATA[--!strict
@@ -13262,7 +13376,7 @@ return PetPath
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="63">
+      <Item class="ModuleScript" referent="64">
         <Properties>
           <string name="Name">TextFont</string>
           <string name="Source"><![CDATA[--!strict
@@ -13273,15 +13387,15 @@ return Font.new("rbxasset://fonts/families/FredokaOne.json")
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="64">
+  <Item class="ServerScriptService" referent="65">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="65">
+    <Item class="Folder" referent="66">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="66">
+      <Item class="ModuleScript" referent="67">
         <Properties>
           <string name="Name">AdminService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14331,7 +14445,7 @@ return AdminService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="67">
+      <Item class="ModuleScript" referent="68">
         <Properties>
           <string name="Name">Bake</string>
           <string name="Source"><![CDATA[--!strict
@@ -14485,7 +14599,7 @@ return Bake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="68">
+      <Item class="ModuleScript" referent="69">
         <Properties>
           <string name="Name">BossService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14669,7 +14783,7 @@ return BossService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="69">
+      <Item class="ModuleScript" referent="70">
         <Properties>
           <string name="Name">CharacterService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14786,7 +14900,7 @@ return CharacterService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="70">
+      <Item class="ModuleScript" referent="71">
         <Properties>
           <string name="Name">CodeService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15097,7 +15211,7 @@ return CodeService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="71">
+      <Item class="ModuleScript" referent="72">
         <Properties>
           <string name="Name">CreatureBake</string>
           <string name="Source"><![CDATA[--!strict
@@ -15292,7 +15406,7 @@ return CreatureBake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="72">
+      <Item class="ModuleScript" referent="73">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15340,6 +15454,8 @@ local function template(): any
 		HatchLevel = 1, -- Stufe des Brutplatzes
 		Eggs = {}, -- [uid] = { Id, Nest?, ReadyAt? }
 		Pets = {}, -- [uid] = { Id, Size?, Grade?, Slot?, Spot? = { x, z } }
+		Market = {}, -- [uid] = { Id, Price }: am Eiermarkt angebotene Eier
+		MarketShop = { Slot = 0, Bought = {} }, -- beim Händler gekauft, siehe MarketService
 		NextUid = 1,
 		Index = {}, -- [petId] = Anzahl geschlüpft
 		IndexRewards = {}, -- ["Meadow3"] = true, siehe IndexService
@@ -15372,6 +15488,11 @@ local function sanitize(data: any)
 	for uid, egg in data.Eggs do
 		if not Config.Eggs[egg.Id] then
 			data.Eggs[uid] = nil
+		end
+	end
+	for uid, offer in data.Market do
+		if not Config.Eggs[offer.Id] then
+			data.Market[uid] = nil
 		end
 	end
 	for uid, pet in data.Pets do
@@ -15689,7 +15810,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="73">
+      <Item class="ModuleScript" referent="74">
         <Properties>
           <string name="Name">EconomyService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15899,7 +16020,7 @@ return EconomyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="74">
+      <Item class="ModuleScript" referent="75">
         <Properties>
           <string name="Name">FishingService</string>
           <string name="Source"><![CDATA[--!strict
@@ -16067,7 +16188,7 @@ return FishingService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="75">
+      <Item class="ModuleScript" referent="76">
         <Properties>
           <string name="Name">FusionService</string>
           <string name="Source"><![CDATA[--!strict
@@ -16137,7 +16258,7 @@ return FusionService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="76">
+      <Item class="ModuleScript" referent="77">
         <Properties>
           <string name="Name">FusionStand</string>
           <string name="Source"><![CDATA[--!strict
@@ -16246,7 +16367,7 @@ return FusionStand
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="77">
+      <Item class="ModuleScript" referent="78">
         <Properties>
           <string name="Name">IndexService</string>
           <string name="Source"><![CDATA[--!strict
@@ -16301,7 +16422,7 @@ return IndexService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="78">
+      <Item class="ModuleScript" referent="79">
         <Properties>
           <string name="Name">Loot</string>
           <string name="Source"><![CDATA[--!strict
@@ -16336,7 +16457,7 @@ return Loot
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="79">
+      <Item class="Script" referent="80">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -16356,6 +16477,9 @@ local FusionStand = require(script.Parent.FusionStand)
 local RewardService = require(script.Parent.RewardService)
 local StoreService = require(script.Parent.StoreService)
 local BossService = require(script.Parent.BossService)
+local MarketService = require(script.Parent.MarketService)
+local MarketStand = require(script.Parent.MarketStand)
+local TradeService = require(script.Parent.TradeService)
 local AdminService = require(script.Parent.AdminService)
 local IndexService = require(script.Parent.IndexService)
 local QuestService = require(script.Parent.QuestService)
@@ -16384,6 +16508,8 @@ RewardService.Start()
 StoreService.Start()
 CharacterService.Start()
 BossService.Start()
+MarketService.Start()
+TradeService.Start()
 AdminService.Start()
 TutorialService.Start()
 CodeService.Start()
@@ -16397,11 +16523,12 @@ CreatureBake.Start(function(id)
 	CharacterService.RefreshRod(id)
 	MapBuilder.RefreshRod(id)
 	FusionStand.Refresh(id)
+	MarketStand.Refresh(id)
 end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="80">
+      <Item class="ModuleScript" referent="81">
         <Properties>
           <string name="Name">MapBuilder</string>
           <string name="Source"><![CDATA[--!strict
@@ -16419,6 +16546,7 @@ local Creature = require(ReplicatedStorage.Shared.Builders.Creature)
 local RodBuilder = require(ReplicatedStorage.Shared.Builders.RodBuilder)
 local RankBoards = require(script.Parent.RankBoards)
 local FusionStand = require(script.Parent.FusionStand)
+local MarketStand = require(script.Parent.MarketStand)
 local RodStand = require(script.Parent.RodStand)
 local Scenery = require(script.Parent.Scenery)
 
@@ -16962,6 +17090,7 @@ function MapBuilder.Build(): Folder
 	end
 	stand(map, "Sell", Map.Stands.Sell, rgb(40, 180, 80), "VERKAUF", "Sell")
 	FusionStand.Build(map)
+	MarketStand.Build(map)
 	RankBoards.Build(map)
 	-- Wolken
 	for index = 1, 14 do
@@ -16991,7 +17120,382 @@ return MapBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="81">
+      <Item class="ModuleScript" referent="82">
+        <Properties>
+          <string name="Name">MarketService</string>
+          <string name="Source"><![CDATA[--!strict
+-- Eiermarkt: Händler mit wechselnder Ware und Eier, die Spieler auf diesem Server anbieten.
+-- Angebotene Eier liegen in Data.Market des Verkäufers ([uid] = { Id, Price }). So gehen sie auch bei einem Absturz nicht verloren;
+-- verlässt er den Server, sind sie beim nächsten Beitritt wieder im Angebot.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Format = require(ReplicatedStorage.Shared.Format)
+local Formulas = require(ReplicatedStorage.Shared.Formulas)
+local Net = require(ReplicatedStorage.Shared.Net)
+local DataService = require(script.Parent.DataService)
+local EconomyService = require(script.Parent.EconomyService)
+local FishingService = require(script.Parent.FishingService)
+local Remotes = require(script.Parent.Remotes)
+
+type Profile = DataService.Profile
+
+local MarketService = {}
+
+local changed = false
+
+local function size(map: any): number
+	local total = 0
+	for _ in map do
+		total += 1
+	end
+	return total
+end
+
+local function hasRoom(profile: Profile): boolean
+	return size(profile.Data.Eggs) < Config.Game.Limits.MaxEggs
+end
+
+-- Alle Angebote auf diesem Server
+local function offers(): { any }
+	local list = {}
+	for player, profile in DataService.All() do
+		for uid, offer in profile.Data.Market do
+			table.insert(list, { Seller = player.UserId, Name = player.DisplayName, Uid = uid, Id = offer.Id, Price = offer.Price })
+		end
+	end
+	return list
+end
+
+local actions: { [string]: (Profile, ...any) -> (boolean, any?) } = {}
+
+function actions.List()
+	return true, offers()
+end
+
+function actions.Sell(profile, uid: any, price: any)
+	local data = profile.Data
+	local egg = if type(uid) == "string" then data.Eggs[uid] else nil
+	if not egg or egg.Nest then
+		return false, "Dieses Ei hast du nicht im Rucksack"
+	elseif type(price) ~= "number" or price ~= price or price < 1 or price > Config.Market.MaxPrice then
+		return false, "Ungültiger Preis"
+	elseif size(data.Market) >= Config.Market.MaxOffers then
+		return false, `Höchstens {Config.Market.MaxOffers} Angebote gleichzeitig`
+	end
+	data.Eggs[uid] = nil
+	data.Market[uid] = { Id = egg.Id, Price = math.floor(price) }
+	DataService.Mark(profile, "Eggs", "Market")
+	changed = true
+	return true
+end
+
+function actions.Back(profile, uid: any)
+	local offer = if type(uid) == "string" then profile.Data.Market[uid] else nil
+	if not offer then
+		return false, "Dieses Angebot gibt es nicht mehr"
+	elseif not hasRoom(profile) then
+		return false, "Dein Rucksack ist voll!"
+	end
+	profile.Data.Market[uid] = nil
+	FishingService.GiveEgg(profile, offer.Id)
+	DataService.Mark(profile, "Market")
+	changed = true
+	return true
+end
+
+-- `price` ist der Preis, den der Käufer gesehen hat
+function actions.Buy(profile, sellerId: any, uid: any, price: any)
+	local seller: Profile? = nil
+	for player, other in DataService.All() do
+		if player.UserId == sellerId then
+			seller = other
+		end
+	end
+	local offer = if seller and type(uid) == "string" then seller.Data.Market[uid] else nil
+	if not seller or not offer or offer.Price ~= price then
+		return false, "Dieses Angebot gibt es nicht mehr"
+	elseif seller == profile then
+		return false, "Das ist dein eigenes Ei"
+	elseif not hasRoom(profile) then
+		return false, "Dein Rucksack ist voll!"
+	elseif not EconomyService.Spend(profile, offer.Price) then
+		return false, "Nicht genug Geld"
+	end
+	seller.Data.Market[uid] = nil
+	DataService.Mark(seller, "Market")
+	EconomyService.AddMoney(seller, offer.Price)
+	FishingService.GiveEgg(profile, offer.Id)
+	Remotes.Notify(seller.Player, `{profile.Player.DisplayName} hat dein {Config.Eggs[offer.Id].Name} für {Format.Money(offer.Price)} gekauft!`, "Success")
+	changed = true
+	-- beide sofort sichern, damit nach einem Absturz nichts doppelt da ist
+	task.spawn(DataService.SaveNow, seller)
+	task.spawn(DataService.SaveNow, profile)
+	return true
+end
+
+-- Ware des Händlers; `slot` = Nummer der Lieferung, die der Käufer gesehen hat
+function actions.Stock(profile, slot: any, index: any, eggId: any)
+	local data = profile.Data
+	local current = Formulas.MarketSlot(os.time())
+	if slot ~= current then
+		return false, "Es gibt schon neue Ware"
+	end
+	if data.MarketShop.Slot ~= current then
+		data.MarketShop = { Slot = current, Bought = {} }
+	end
+	local entry: any = nil
+	for _, item in Formulas.MarketStock(current, data) do
+		if item.Index == index and item.Egg == eggId then
+			entry = item
+		end
+	end
+	if not entry then
+		return false, "Das gibt es gerade nicht"
+	end
+	local key = tostring(entry.Index)
+	local bought = data.MarketShop.Bought[key] or 0
+	if bought >= entry.Count then
+		return false, "Ausverkauft! Bald kommt neue Ware."
+	elseif not hasRoom(profile) then
+		return false, "Dein Rucksack ist voll!"
+	elseif not EconomyService.Spend(profile, Formulas.MarketPrice(entry.Egg, data, profile.Passes)) then
+		return false, "Nicht genug Geld"
+	end
+	data.MarketShop.Bought[key] = bought + 1
+	DataService.Mark(profile, "MarketShop")
+	FishingService.GiveEgg(profile, entry.Egg)
+	return true, entry.Egg
+end
+
+local function handle(profile: Profile, action: any, ...: any): (boolean, any?)
+	local run = if type(action) == "string" then actions[action] else nil
+	if not run then
+		return false, "Unbekannte Aktion"
+	end
+	return run(profile, ...)
+end
+
+function MarketService.Start()
+	Remotes.Handle("Market", 0.1, handle)
+	DataService.OnLoaded(function(profile)
+		changed = true
+		table.insert(profile.OnRelease, function()
+			changed = true
+		end)
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(0.5)
+			if changed then
+				changed = false
+				Net.Events.MarketChanged:FireAllClients(offers())
+			end
+		end
+	end)
+end
+
+return MarketService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="83">
+        <Properties>
+          <string name="Name">MarketStand</string>
+          <string name="Source"><![CDATA[--!strict
+-- Der Eiermarkt: eine Henne verkauft Eier aus Nestern, auf dem Dach thront das goldene Riesenei.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Creature = require(ReplicatedStorage.Shared.Builders.Creature)
+local EggBuilder = require(ReplicatedStorage.Shared.Builders.EggBuilder)
+local RodStand = require(script.Parent.RodStand)
+local Scenery = require(script.Parent.Scenery)
+
+local MarketStand = {}
+
+local rgb, vec, cf = Color3.fromRGB, Vector3.new, CFrame.new
+local WHITE, INK, GOLD = rgb(255, 250, 238), rgb(26, 22, 48), rgb(255, 200, 52)
+local WOOD, PLANK, BARK, STRAW = rgb(164, 104, 58), rgb(200, 136, 80), rgb(98, 60, 36), rgb(240, 196, 92)
+local PINK, PLUM, RED, LEAF = rgb(255, 96, 170), rgb(120, 52, 150), rgb(232, 60, 60), rgb(110, 200, 70)
+local GHOST = { Ghost = true, Shadow = false }
+local GLOW = { Ghost = true, Shadow = false, Neon = true }
+
+-- Nester von links nach rechts: x, z, Höhe, Ei
+local NESTS: { { any } } = {
+	{ -12.6, -0.6, 3.2, "MeadowEgg" }, { -9.6, 2.6, 1.6, "CandyEgg" }, { -6.6, -0.6, 3.2, "SakuraRareEgg" },
+	{ 6.6, -0.6, 3.2, "ReefEgg" }, { 9.6, 2.6, 1.6, "VolcanoRareEgg" }, { 12.6, -0.6, 3.2, "CosmosEgg" },
+}
+
+local parent: Instance? = nil
+local eggs: { [string]: { Model: Model, At: CFrame, Scale: number } } = {}
+
+-- Bis die feine Vorlage fertig ist, liegt ein schlichtes Ei im Nest (spart hunderte Teile)
+local function plainEgg(id: string, at: CFrame): Model
+	local egg = Config.Eggs[id]
+	local model = Instance.new("Model")
+	for index, layer in { { 1.5, 0.6 }, { 2, 0.8 }, { 1.8, 0.6 }, { 1.2, 0.5 } } do
+		Scenery.Box(model, vec(layer[1], layer[2], layer[1]), at * cf(0, ({ 0.3, 0.95, 1.6, 2.1 })[index], 0), if index == 2 then egg.Pattern else egg.Base, GHOST)
+	end
+	return model
+end
+
+local function showEgg(id: string, at: CFrame, scale: number)
+	local fine = Creature.IsFine(id)
+	local model = if fine then EggBuilder.Build(id, scale) else plainEgg(id, at)
+	model.Name = "MarketEgg"
+	if fine then
+		model:PivotTo(at)
+	end
+	model.Parent = parent
+	eggs[id] = { Model = model, At = at, Scale = scale }
+end
+
+-- Tauscht ein grobes Ei gegen das feine, sobald seine Vorlage fertig ist
+function MarketStand.Refresh(id: string)
+	local egg = eggs[id]
+	if egg then
+		egg.Model:Destroy()
+		showEgg(id, egg.At, egg.Scale)
+	end
+end
+
+function MarketStand.Build(map: Instance)
+	parent = map
+	eggs = {}
+	local origin = Config.Map.Stands.Market
+	local model = Instance.new("Model")
+	model.Name = "Market"
+	local function put(size: Vector3, at: CFrame | Vector3, color: Color3, options: any?): Part
+		local spot = if typeof(at) == "Vector3" then cf(at) else at
+		return Scenery.Box(model, size, origin * spot, color, options)
+	end
+	-- Nest aus Stroh: zwei Kränze schräger Halme
+	local function nest(at: CFrame, radius: number, thick: number)
+		put(vec(radius * 1.7, thick, radius * 1.7), at * cf(0, thick * 0.4, 0), STRAW:Lerp(BARK, 0.3), GHOST)
+		for index = 0, 9 do
+			put(vec(radius * 0.8, thick * (0.9 + index % 2 * 0.4), thick), at * CFrame.Angles(0, index * math.pi / 5, 0) * cf(0, thick * 0.8, -radius) * CFrame.Angles(0.2, 0, (index % 3 - 1) * 0.16),
+				if index % 3 == 0 then STRAW:Lerp(WHITE, 0.25) elseif index % 3 == 1 then STRAW else STRAW:Lerp(BARK, 0.2), GHOST)
+		end
+	end
+
+	-- Boden
+	put(vec(31, 0.5, 12), vec(0, 0.25, 0.5), BARK)
+	for index = 0, 14 do
+		put(vec(1.9, 0.2, 11.6), vec(-14 + index * 2, 0.55, 0.5), if index % 2 == 0 then PLANK else WOOD)
+	end
+
+	-- Rückwand, Markisen und Lichterkette je Seite
+	for _, side in { -1, 1 } do
+		for index = 0, 4 do
+			put(vec(2.05, 11 - index % 2 * 0.5, 0.7), vec(side * (5.9 + index * 2.05), 5.8, -4), if index % 2 == 0 then PLUM else PLUM:Lerp(PINK, 0.3))
+		end
+		for _, y in { 4.2, 9.6 } do
+			put(vec(10.6, 0.5, 0.4), vec(side * 10, y, -3.55), WOOD, GHOST)
+		end
+		for _, x in { 5, 15.2 } do
+			put(vec(1, 13, 1), vec(side * x, 6.5, -3.6), BARK)
+			put(vec(1, 11.6, 1), vec(side * x, 5.8, 3.4), BARK)
+			put(vec(1.3, 0.7, 1.3), vec(side * x, 1, 3.4), WHITE, GHOST)
+		end
+		for index = 0, 5 do
+			local stripe = if index % 2 == 0 then PINK else WHITE
+			local x = side * (5.6 + index * 1.86)
+			put(vec(1.86, 0.5, 8.6), cf(x, 12.5, 0) * CFrame.Angles(math.rad(12), 0, 0), stripe)
+			put(vec(1.86, 1, 0.4), vec(x, 11.2, 4.3), stripe, GHOST)
+			put(vec(1.1, 0.5, 0.4), vec(x, 10.5, 4.3), stripe, GHOST)
+		end
+		for index = 0, 6 do
+			put(vec(0.45, 0.6, 0.45), vec(side * (5.6 + index * 1.5), 9.9 - math.sin(index / 6 * math.pi) * 0.8, 4.2), ({ GOLD, rgb(120, 230, 255), PINK })[index % 3 + 1], GLOW)
+		end
+		-- Körbe voller Eier und ein Blumenkasten davor
+		for step = 0, 2 do
+			put(vec(2.2 + step * 0.35, 0.6, 1.8 + step * 0.3), vec(side * 3.6, 0.95 + step * 0.55, 5.2), if step == 1 then PLANK else WOOD)
+		end
+		for index = 0, 4 do
+			put(vec(0.8, 1, 0.8), cf(side * 3.6 - 0.9 + index * 0.45, 2.7 + index % 2 * 0.25, 5.2 + (index % 2 - 0.5) * 0.7) * CFrame.Angles(0, index, 0.15), ({ WHITE, rgb(130, 210, 255), GOLD, rgb(255, 160, 200), LEAF })[index + 1], GHOST)
+		end
+		put(vec(6.4, 1.1, 1.3), vec(side * 11.6, 1.1, 5.7), WOOD)
+		for index = 0, 5 do
+			put(vec(0.9, 0.7, 0.9), vec(side * 11.6 - 2.5 + index, 1.9, 5.7), LEAF, GHOST)
+			put(vec(0.55, 0.55, 0.55), vec(side * 11.6 - 2.5 + index, 2.5, 5.7), ({ RED, GOLD, PINK })[index % 3 + 1], GHOST)
+		end
+	end
+
+	-- Podeste mit Nestern
+	for index, spot in NESTS do
+		local x, z, height = spot[1], spot[2], spot[3]
+		put(vec(2.9, height, 2.9), vec(x, 0.6 + height / 2, z), if index % 2 == 0 then WOOD else PLANK)
+		put(vec(3.3, 0.45, 3.3), vec(x, height + 0.75, z), GOLD)
+		nest(cf(x, height + 0.95, z), 1.25, 0.5)
+		showEgg(spot[4], origin * cf(x, height + 1.35, z) * CFrame.Angles(0, math.pi, 0), 0.72)
+	end
+
+	-- Tresen
+	put(vec(8.4, 3.2, 2.2), vec(0, 2.2, 3), WOOD)
+	for index = 0, 4 do
+		put(vec(1.5, 2.7, 0.3), vec(-3.3 + index * 1.65, 2.2, 4.2), if index % 2 == 0 then PINK else WHITE, GHOST)
+	end
+	put(vec(9, 0.5, 2.9), vec(0, 4, 3), PLANK)
+	put(vec(1.7, 0.9, 1.1), vec(2.9, 4.7, 3), GOLD, GHOST) -- Kasse
+	put(vec(1.2, 0.5, 0.2), vec(2.9, 4.8, 3.6), rgb(150, 255, 170), GLOW)
+
+	-- Die Henne mit Schürze und Häubchen
+	put(vec(3.6, 3.4, 3), vec(0, 4.2, 0), WHITE)
+	put(vec(3, 4, 2.5), vec(0, 4.3, 0), WHITE)
+	put(vec(2.4, 2, 0.3), vec(0, 4.6, 1.55), PINK, GHOST)
+	for _, side in { -1, 1 } do
+		put(vec(0.6, 2.3, 2.2), cf(side * 2, 4.6, 0.1) * CFrame.Angles(0, 0, side * 0.22), rgb(236, 230, 222))
+		put(vec(0.5, 0.9, 1.4), cf(side * 2.3, 3.5, 0.2) * CFrame.Angles(0, 0, side * 0.3), rgb(222, 214, 206), GHOST)
+		put(vec(0.36, 0.62, 0.12), vec(side * 0.62, 7.6, 1.22), INK, GHOST)
+		put(vec(0.16, 0.2, 0.14), vec(side * 0.62 + 0.06, 7.76, 1.26), WHITE, GHOST)
+		put(vec(0.5, 0.3, 0.1), vec(side * 0.95, 7.1, 1.2), rgb(255, 170, 170), GHOST)
+	end
+	put(vec(2.4, 2.4, 2.3), vec(0, 7.4, 0), WHITE)
+	put(vec(0.9, 0.5, 0.9), vec(0, 7.1, 1.5), rgb(255, 168, 40), GHOST)
+	put(vec(0.7, 0.3, 0.6), vec(0, 6.75, 1.4), rgb(230, 130, 24), GHOST)
+	put(vec(0.5, 0.8, 0.4), vec(0, 6.3, 1.25), RED, GHOST)
+	for step = 0, 2 do
+		put(vec(0.5, 0.9 + step % 2 * 0.5, 0.7), vec(0, 9 + step % 2 * 0.2, 0.7 - step * 0.7), RED, GHOST)
+	end
+
+	-- Mitte: Rückwand, Dach und Schild
+	put(vec(9.6, 9.5, 0.6), vec(0, 5.6, -4), PLUM:Lerp(INK, 0.35))
+	put(vec(14.4, 4, 0.7), vec(0, 13.2, 4.6), BARK)
+	local board = put(vec(13.6, 3.2, 0.9), vec(0, 13.2, 4.7), PINK:Lerp(RED, 0.25))
+	RodStand.Text(board, Enum.NormalId.Back, "EIERMARKT", 0.86, 0.06, WHITE)
+	put(vec(12, 0.6, 9), vec(0, 15, 0), PLANK)
+	put(vec(12.6, 0.4, 9.6), vec(0, 15.4, 0), PINK)
+
+	-- Goldenes Riesenei im Nest
+	nest(cf(0, 15.5, 0), 3.6, 1.3)
+	for index, layer in { { 4, 1 }, { 5.2, 1.2 }, { 5.8, 1.5 }, { 5.6, 1.4 }, { 4.8, 1.2 }, { 3.6, 1 }, { 2, 0.7 } } do
+		local y = ({ 16.6, 17.7, 19, 20.4, 21.7, 22.8, 23.6 })[index]
+		local tone = if index % 3 == 0 then rgb(255, 232, 130) else GOLD
+		put(vec(layer[1], layer[2], layer[1] * 0.8), vec(0, y, 0), tone)
+		put(vec(layer[1] * 0.8, layer[2], layer[1]), vec(0, y, 0), tone:Lerp(WHITE, 0.08))
+	end
+	for index = 0, 7 do
+		local around = CFrame.Angles(0, index * math.pi / 4, 0)
+		put(vec(0.9, 0.9, 0.3), cf(0, 19 + index % 2 * 1.4, 0) * around * cf(0, 0, -2.85) * CFrame.Angles(0, 0, math.pi / 4), if index % 2 == 0 then PINK else rgb(110, 225, 255), GLOW)
+	end
+
+	local counter = put(vec(1, 1, 1), vec(0, 4.6, 4), WHITE, { Transparency = 1, Ghost = true })
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Öffnen"
+	prompt.ObjectText = "Eiermarkt"
+	prompt.MaxActivationDistance = 12
+	prompt.RequiresLineOfSight = false
+	prompt:SetAttribute("Panel", "Market")
+	prompt.Parent = counter
+	model.Parent = map
+end
+
+return MarketStand
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="84">
         <Properties>
           <string name="Name">PenService</string>
           <string name="Source"><![CDATA[--!strict
@@ -17580,7 +18084,7 @@ return PenService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="82">
+      <Item class="ModuleScript" referent="85">
         <Properties>
           <string name="Name">PlotParts</string>
           <string name="Source"><![CDATA[--!strict
@@ -17670,7 +18174,7 @@ return PlotParts
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="83">
+      <Item class="ModuleScript" referent="86">
         <Properties>
           <string name="Name">PondService</string>
           <string name="Source"><![CDATA[--!strict
@@ -17877,7 +18381,7 @@ return PondService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="84">
+      <Item class="ModuleScript" referent="87">
         <Properties>
           <string name="Name">QuestLog</string>
           <string name="Source"><![CDATA[--!strict
@@ -17960,7 +18464,7 @@ return QuestLog
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="85">
+      <Item class="ModuleScript" referent="88">
         <Properties>
           <string name="Name">QuestService</string>
           <string name="Source"><![CDATA[--!strict
@@ -18030,7 +18534,7 @@ return QuestService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="86">
+      <Item class="ModuleScript" referent="89">
         <Properties>
           <string name="Name">RankBoards</string>
           <string name="Source"><![CDATA[--!strict
@@ -18174,7 +18678,7 @@ return RankBoards
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="87">
+      <Item class="ModuleScript" referent="90">
         <Properties>
           <string name="Name">RankService</string>
           <string name="Source"><![CDATA[--!strict
@@ -18459,7 +18963,7 @@ return RankService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="88">
+      <Item class="ModuleScript" referent="91">
         <Properties>
           <string name="Name">Remotes</string>
           <string name="Source"><![CDATA[--!strict
@@ -18513,7 +19017,7 @@ return Remotes
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="89">
+      <Item class="ModuleScript" referent="92">
         <Properties>
           <string name="Name">RewardService</string>
           <string name="Source"><![CDATA[--!strict
@@ -18602,7 +19106,7 @@ return RewardService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="90">
+      <Item class="ModuleScript" referent="93">
         <Properties>
           <string name="Name">RodStand</string>
           <string name="Source"><![CDATA[--!strict
@@ -18826,7 +19330,7 @@ return RodStand
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="91">
+      <Item class="ModuleScript" referent="94">
         <Properties>
           <string name="Name">Scenery</string>
           <string name="Source"><![CDATA[--!strict
@@ -19962,7 +20466,7 @@ return Scenery
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="92">
+      <Item class="ModuleScript" referent="95">
         <Properties>
           <string name="Name">StoreService</string>
           <string name="Source"><![CDATA[--!strict
@@ -20049,7 +20553,308 @@ return StoreService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="93">
+      <Item class="ModuleScript" referent="96">
+        <Properties>
+          <string name="Name">TradeService</string>
+          <string name="Source"><![CDATA[--!strict
+-- Tauschen zwischen zwei Spielern auf demselben Server.
+-- Ablauf: Anfrage -> beide legen Sachen hinein -> beide "Bereit" -> kurze Sperre -> beide bestätigen -> Tausch.
+-- Jede Änderung setzt beide zurück. Jede Zusage nennt die Fassung (Version), die der Spieler gesehen hat; veraltete zählen nicht.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Net = require(ReplicatedStorage.Shared.Net)
+local DataService = require(script.Parent.DataService)
+local Remotes = require(script.Parent.Remotes)
+
+type Profile = DataService.Profile
+type Item = { Kind: string, Uid: string, Item: any }
+type Side = { Profile: Profile, Items: { Item }, Ready: boolean }
+type Session = { Sides: { Side }, Confirm: boolean, Unlock: number, Version: number }
+
+local TradeService = {}
+
+local info = Config.Market.Trade
+local sessions: { [Profile]: Session } = {}
+local requests: { [Profile]: { [Profile]: number } } = {} -- [Empfänger][Absender] = gültig bis
+local lastAsk: { [Profile]: number } = {}
+
+local function now(): number
+	return Workspace:GetServerTimeNow()
+end
+
+local function sidesOf(session: Session, profile: Profile): (Side, Side)
+	if session.Sides[1].Profile == profile then
+		return session.Sides[1], session.Sides[2]
+	end
+	return session.Sides[2], session.Sides[1]
+end
+
+-- Jeder sieht den Tausch aus seiner Sicht
+local function share(session: Session)
+	for _, side in session.Sides do
+		local mine, theirs = sidesOf(session, side.Profile)
+		if not side.Profile.Released then
+			Net.Events.TradeChanged:FireClient(side.Profile.Player, {
+				Partner = theirs.Profile.Player.DisplayName, PartnerId = theirs.Profile.Player.UserId,
+				Mine = mine.Items, Theirs = theirs.Items, Ready = mine.Ready, TheirReady = theirs.Ready,
+				Confirm = session.Confirm, Unlock = session.Unlock, Version = session.Version,
+			})
+		end
+	end
+end
+
+local function close(session: Session, text: string, kind: string)
+	for _, side in session.Sides do
+		sessions[side.Profile] = nil
+	end
+	for _, side in session.Sides do
+		if not side.Profile.Released then
+			Net.Events.TradeChanged:FireClient(side.Profile.Player, nil)
+			Remotes.Notify(side.Profile.Player, text, kind)
+		end
+	end
+end
+
+-- Zurück zum Hineinlegen; niemand hat mehr zugesagt
+local function reset(session: Session)
+	session.Confirm = false
+	session.Version += 1
+	session.Unlock = now() + info.LockSeconds
+	for _, side in session.Sides do
+		side.Ready = false
+	end
+end
+
+-- Der Gegenstand, falls er frei im Rucksack liegt
+local function owned(profile: Profile, kind: any, uid: any): any
+	if type(uid) ~= "string" then
+		return nil
+	end
+	local item = if kind == "Pet" then profile.Data.Pets[uid] elseif kind == "Egg" then profile.Data.Eggs[uid] else nil
+	return if item and not item.Slot and not item.Nest then item else nil
+end
+
+local function size(map: any): number
+	local total = 0
+	for _ in map do
+		total += 1
+	end
+	return total
+end
+
+local function perform(session: Session)
+	local a, b = session.Sides[1], session.Sides[2]
+	for _, side in session.Sides do
+		for _, entry in side.Items do
+			if owned(side.Profile, entry.Kind, entry.Uid) == nil then
+				close(session, "Tausch abgebrochen: Etwas ist nicht mehr da", "Error")
+				return
+			end
+		end
+	end
+	for index, side in session.Sides do
+		local other = session.Sides[3 - index]
+		for _, kind in { "Pet", "Egg" } do
+			local limit = if kind == "Pet" then Config.Game.Limits.MaxPets else Config.Game.Limits.MaxEggs
+			local count = size(if kind == "Pet" then side.Profile.Data.Pets else side.Profile.Data.Eggs)
+			for _, entry in side.Items do
+				count -= if entry.Kind == kind then 1 else 0
+			end
+			for _, entry in other.Items do
+				count += if entry.Kind == kind then 1 else 0
+			end
+			if count > limit then
+				close(session, `Tausch abgebrochen: Der Rucksack von {side.Profile.Player.DisplayName} ist zu voll`, "Error")
+				return
+			end
+		end
+	end
+	-- erst alles herausnehmen, dann verteilen; dazwischen wartet nichts
+	local moved: { { To: Profile, Kind: string, Item: any } } = {}
+	for index, side in session.Sides do
+		for _, entry in side.Items do
+			local items = if entry.Kind == "Pet" then side.Profile.Data.Pets else side.Profile.Data.Eggs
+			table.insert(moved, { To = session.Sides[3 - index].Profile, Kind = entry.Kind, Item = items[entry.Uid] })
+			items[entry.Uid] = nil
+		end
+	end
+	for _, move in moved do
+		local items = if move.Kind == "Pet" then move.To.Data.Pets else move.To.Data.Eggs
+		local item = move.Item
+		items[DataService.NewUid(move.To)] = if move.Kind == "Pet" then { Id = item.Id, Size = item.Size, Grade = item.Grade } else { Id = item.Id }
+	end
+	DataService.Mark(a.Profile, "Pets", "Eggs")
+	DataService.Mark(b.Profile, "Pets", "Eggs")
+	close(session, "Tausch geschafft!", "Success")
+	-- beide sofort sichern, damit nach einem Absturz nichts doppelt da ist
+	task.spawn(DataService.SaveNow, a.Profile)
+	task.spawn(DataService.SaveNow, b.Profile)
+end
+
+local function begin(a: Profile, b: Profile)
+	requests[a], requests[b] = nil, nil
+	local session: Session = {
+		Sides = { { Profile = a, Items = {}, Ready = false }, { Profile = b, Items = {}, Ready = false } },
+		Confirm = false, Unlock = 0, Version = 1,
+	}
+	sessions[a], sessions[b] = session, session
+	share(session)
+end
+
+local function find(userId: any): Profile?
+	for player, profile in DataService.All() do
+		if player.UserId == userId then
+			return profile
+		end
+	end
+	return nil
+end
+
+local function pending(receiver: Profile, sender: Profile): boolean
+	local list = requests[receiver]
+	return list ~= nil and (list[sender] or 0) > now()
+end
+
+local actions: { [string]: (Profile, ...any) -> (boolean, any?) } = {}
+
+function actions.Ask(profile, userId: any)
+	local target = find(userId)
+	if not target or target == profile then
+		return false, "Dieser Spieler ist nicht mehr da"
+	elseif sessions[profile] then
+		return false, "Du tauschst gerade schon"
+	elseif sessions[target] then
+		return false, `{target.Player.DisplayName} tauscht gerade`
+	elseif pending(profile, target) then
+		begin(target, profile) -- beide wollten gleichzeitig
+		return true
+	elseif target.Player:GetAttribute("NoTrade") then
+		return false, `{target.Player.DisplayName} möchte nicht tauschen`
+	elseif pending(target, profile) then
+		return false, "Du hast schon gefragt"
+	elseif now() - (lastAsk[profile] or -math.huge) < info.AskCooldown then
+		return false, "Nicht so schnell!"
+	end
+	lastAsk[profile] = now()
+	requests[target] = requests[target] or {}
+	requests[target][profile] = now() + info.AskSeconds
+	Net.Events.TradeAsked:FireClient(target.Player, profile.Player.UserId, profile.Player.DisplayName, now() + info.AskSeconds)
+	return true
+end
+
+function actions.Answer(profile, userId: any, yes: any)
+	local sender = find(userId)
+	if not sender or not pending(profile, sender) then
+		return false, "Die Anfrage ist abgelaufen"
+	end
+	requests[profile][sender] = nil
+	if yes ~= true then
+		Remotes.Notify(sender.Player, `{profile.Player.DisplayName} möchte gerade nicht tauschen`, "Info")
+		return true
+	elseif sessions[sender] or sessions[profile] then
+		return false, "Da läuft schon ein Tausch"
+	end
+	begin(sender, profile)
+	return true
+end
+
+function actions.Allow(profile, on: any)
+	profile.Player:SetAttribute("NoTrade", if on == false then true else nil)
+	return true
+end
+
+function actions.Put(profile, kind: any, uid: any, on: any)
+	local session = sessions[profile]
+	if not session then
+		return false, "Kein Tausch offen"
+	end
+	local mine = sidesOf(session, profile)
+	local at: number? = nil
+	for index, entry in mine.Items do
+		if entry.Kind == kind and entry.Uid == uid then
+			at = index
+		end
+	end
+	if on == true and not at then
+		local item = owned(profile, kind, uid)
+		if not item then
+			return false, "Das liegt nicht frei im Rucksack"
+		elseif #mine.Items >= info.MaxItems then
+			return false, `Höchstens {info.MaxItems} Sachen`
+		end
+		table.insert(mine.Items, { Kind = kind, Uid = uid, Item = { Id = item.Id, Size = item.Size, Grade = item.Grade } })
+	elseif on ~= true and at then
+		table.remove(mine.Items, at)
+	else
+		return true
+	end
+	reset(session)
+	share(session)
+	return true
+end
+
+function actions.Ready(profile, version: any)
+	local session = sessions[profile]
+	if not session then
+		return false, "Kein Tausch offen"
+	elseif version ~= session.Version then
+		return false, "Es hat sich etwas geändert, schau nochmal hin"
+	elseif now() < session.Unlock then
+		return false, "Einen Moment noch ..."
+	end
+	local mine, theirs = sidesOf(session, profile)
+	if #mine.Items + #theirs.Items == 0 then
+		return false, "Legt zuerst etwas hinein"
+	end
+	mine.Ready = true
+	if theirs.Ready then
+		if session.Confirm then
+			perform(session)
+			return true
+		end
+		reset(session)
+		session.Confirm = true
+	end
+	share(session)
+	return true
+end
+
+function actions.Cancel(profile)
+	local session = sessions[profile]
+	if session then
+		close(session, `{profile.Player.DisplayName} hat den Tausch abgebrochen`, "Info")
+	end
+	return true
+end
+
+local function handle(profile: Profile, action: any, ...: any): (boolean, any?)
+	local run = if type(action) == "string" then actions[action] else nil
+	if not run then
+		return false, "Unbekannte Aktion"
+	end
+	return run(profile, ...)
+end
+
+function TradeService.Start()
+	Remotes.Handle("Trade", 0.05, handle)
+	DataService.OnLoaded(function(profile)
+		table.insert(profile.OnRelease, function()
+			actions.Cancel(profile)
+			requests[profile], lastAsk[profile] = nil, nil
+			for _, list in requests do
+				list[profile] = nil
+			end
+		end)
+	end)
+end
+
+return TradeService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="97">
         <Properties>
           <string name="Name">TutorialService</string>
           <string name="Source"><![CDATA[--!strict
@@ -20186,7 +20991,7 @@ return TutorialService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="94">
+      <Item class="ModuleScript" referent="98">
         <Properties>
           <string name="Name">UpgradeSign</string>
           <string name="Source"><![CDATA[--!strict
@@ -20267,26 +21072,26 @@ end
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="95">
+  <Item class="SoundService" referent="99">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="96">
+  <Item class="StarterPlayer" referent="100">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <float name="CharacterWalkSpeed">26</float>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="97">
+    <Item class="StarterPlayerScripts" referent="101">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="98">
+      <Item class="Folder" referent="102">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="99">
+        <Item class="ModuleScript" referent="103">
           <Properties>
             <string name="Name">AdminTools</string>
             <string name="Source"><![CDATA[--!strict
@@ -20442,7 +21247,7 @@ return AdminTools
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="100">
+        <Item class="ModuleScript" referent="104">
           <Properties>
             <string name="Name">Ambience</string>
             <string name="Source"><![CDATA[--!strict
@@ -20530,7 +21335,7 @@ return Ambience
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="101">
+        <Item class="ModuleScript" referent="105">
           <Properties>
             <string name="Name">Boss</string>
             <string name="Source"><![CDATA[--!strict
@@ -20850,7 +21655,7 @@ return Boss
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="102">
+        <Item class="ModuleScript" referent="106">
           <Properties>
             <string name="Name">CastVisuals</string>
             <string name="Source"><![CDATA[--!strict
@@ -21069,7 +21874,7 @@ return CastVisuals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="103">
+        <Item class="ModuleScript" referent="107">
           <Properties>
             <string name="Name">ChatTitles</string>
             <string name="Source"><![CDATA[--!strict
@@ -21126,7 +21931,7 @@ return ChatTitles
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="104">
+        <Item class="ModuleScript" referent="108">
           <Properties>
             <string name="Name">EventFx</string>
             <string name="Source"><![CDATA[--!strict
@@ -21182,7 +21987,7 @@ return EventFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="105">
+        <Item class="ModuleScript" referent="109">
           <Properties>
             <string name="Name">FishingController</string>
             <string name="Source"><![CDATA[--!strict
@@ -21405,7 +22210,7 @@ return FishingController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="106">
+        <Item class="ModuleScript" referent="110">
           <Properties>
             <string name="Name">Freeze</string>
             <string name="Source"><![CDATA[--!strict
@@ -21478,7 +22283,7 @@ return Freeze
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="107">
+        <Item class="ModuleScript" referent="111">
           <Properties>
             <string name="Name">FusionMachine</string>
             <string name="Source"><![CDATA[--!strict
@@ -21782,7 +22587,7 @@ return FusionMachine
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="108">
+        <Item class="ModuleScript" referent="112">
           <Properties>
             <string name="Name">Hotbar</string>
             <string name="Source"><![CDATA[--!strict
@@ -22135,7 +22940,7 @@ return Hotbar
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="109">
+        <Item class="LocalScript" referent="113">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -22162,6 +22967,7 @@ local WorldAnimator = require(Client.WorldAnimator)
 local AdminTools = require(Client.AdminTools)
 local ChatTitles = require(Client.ChatTitles)
 local ShowFx = require(Client.ShowFx)
+local Trading = require(Client.Trading)
 local Boss = require(Client.Boss)
 local EventFx = require(Client.EventFx)
 local FusionMachine = require(Client.FusionMachine)
@@ -22182,6 +22988,9 @@ FishingController.Start()
 UpgradeSigns.Start()
 Training.Start()
 AdminTools.Start(Panels.Open)
+Trading.Start(function()
+	Panels.Show("Trade")
+end, Panels.Refresh)
 Boss.Start()
 EventFx.Start()
 ShowFx.Start()
@@ -22237,7 +23046,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="110">
+        <Item class="ModuleScript" referent="114">
           <Properties>
             <string name="Name">Sfx</string>
             <string name="Source"><![CDATA[--!strict
@@ -22268,7 +23077,7 @@ return Sfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="111">
+        <Item class="ModuleScript" referent="115">
           <Properties>
             <string name="Name">ShowFx</string>
             <string name="Source"><![CDATA[--!strict
@@ -22462,7 +23271,7 @@ return ShowFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="112">
+        <Item class="ModuleScript" referent="116">
           <Properties>
             <string name="Name">State</string>
             <string name="Source"><![CDATA[--!strict
@@ -22523,7 +23332,100 @@ return State
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="113">
+        <Item class="ModuleScript" referent="117">
+          <Properties>
+            <string name="Name">Trading</string>
+            <string name="Source"><![CDATA[--!strict
+-- Stand des eigenen Tauschs und der Angebote am Eiermarkt. Fragt nach, wenn jemand tauschen möchte.
+-- Die Fenster dazu: UI/TradePanel.luau und UI/MarketPanel.luau
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Net = require(ReplicatedStorage.Shared.Net)
+local Sfx = require(script.Parent.Sfx)
+local Hud = require(script.Parent.UI.Hud)
+local Theme = require(script.Parent.UI.Theme)
+
+local Trading = {
+	Session = nil :: any, -- wie von TradeService geschickt
+	Offers = {} :: { any }, -- Angebote aller Spieler auf diesem Server
+}
+
+local gui: ScreenGui
+local card: Frame? = nil
+
+local function dismiss()
+	if card then
+		card:Destroy()
+		card = nil
+	end
+end
+
+local function ask(userId: number, name: string, untilTime: number)
+	dismiss()
+	local frame = Theme.Box(Theme.Purple, { Name = "Ask", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 110), Size = UDim2.fromOffset(430, 138), Parent = gui }, 24, 4)
+	card = frame
+	Theme.AutoScale(frame)
+	Theme.Dots(frame, 16, Theme.White, 0.65)
+	Theme.Text({ Text = `{name} möchte tauschen!`, Size = UDim2.new(1, -36, 0, 34), Position = UDim2.fromOffset(18, 14), Outline = 3.5, ZIndex = 3, Parent = frame })
+	local function choice(text: string, color: Color3, x: number, yes: boolean)
+		Theme.Button({
+			Name = if yes then "Yes" else "No", Text = text, Color = color, Radius = 18, Size = UDim2.fromOffset(188, 56), Position = UDim2.fromOffset(x, 64), ZIndex = 3, Parent = frame,
+			OnClick = function()
+				dismiss()
+				Hud.Call("Trade", "Answer", userId, yes)
+			end,
+		})
+	end
+	choice("Annehmen", Theme.Green, 18, true)
+	choice("Nein", Theme.Red, 224, false)
+	Sfx.Play("Catch", 1.2)
+	task.delay(untilTime - Workspace:GetServerTimeNow(), function()
+		if card == frame then
+			dismiss()
+		end
+	end)
+end
+
+-- show: öffnet das Tausch-Fenster, refresh: zeichnet das Fenster dieses Namens neu, falls es offen ist
+function Trading.Start(show: () -> (), refresh: (name: string) -> ())
+	gui = Theme.New("ScreenGui", {
+		Name = "Trading", ResetOnSpawn = false, DisplayOrder = 7, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
+	})
+	Net.Events.TradeAsked.OnClientEvent:Connect(ask)
+	Net.Events.TradeChanged.OnClientEvent:Connect(function(session: any)
+		local before = Trading.Session
+		Trading.Session = session
+		if session then
+			dismiss()
+			if not before then
+				Sfx.Play("Reveal", 1.2)
+				show()
+			elseif session.Confirm and not before.Confirm then
+				Sfx.Play("Perfect")
+			end
+		end
+		refresh("Trade")
+	end)
+	Net.Events.MarketChanged.OnClientEvent:Connect(function(offers: any)
+		Trading.Offers = offers
+		refresh("Market")
+	end)
+	task.spawn(function()
+		local ok, offers = Net.Functions.Market:InvokeServer("List")
+		if ok then
+			Trading.Offers = offers :: any
+		end
+	end)
+end
+
+return Trading
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="118">
           <Properties>
             <string name="Name">Training</string>
             <string name="Source"><![CDATA[--!strict
@@ -22760,7 +23662,7 @@ return Training
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="114">
+        <Item class="ModuleScript" referent="119">
           <Properties>
             <string name="Name">Tutorial</string>
             <string name="Source"><![CDATA[--!strict
@@ -23026,11 +23928,11 @@ return Tutorial
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="115">
+        <Item class="Folder" referent="120">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="116">
+          <Item class="ModuleScript" referent="121">
             <Properties>
               <string name="Name">AdminPanel</string>
               <string name="Source"><![CDATA[--!strict
@@ -23809,7 +24711,7 @@ return AdminPanel
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="117">
+          <Item class="ModuleScript" referent="122">
             <Properties>
               <string name="Name">Hud</string>
               <string name="Source"><![CDATA[--!strict
@@ -24003,7 +24905,7 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 	-- links: Hauptmenü, der Shop doppelt so breit
 	local left = Theme.New("Frame", {
 		Name = "Menu", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 20, 0.42, 0),
-		Size = UDim2.fromOffset(188, 400), BackgroundTransparency = 1, Parent = gui,
+		Size = UDim2.fromOffset(188, 504), BackgroundTransparency = 1, Parent = gui,
 	})
 	Theme.AutoScale(left)
 	local small = Vector2.new(88, 88)
@@ -24014,6 +24916,8 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 	tile("Daily", "Täglich", "Icon", "Daily", Theme.Cyan, small, UDim2.fromOffset(100, 208), left)
 	tile("Quests", "Aufgaben", "Icon", "Quests", Theme.Red, small, UDim2.fromOffset(0, 312), left)
 	tile("Codes", "Codes", "Icon", "Ticket", Theme.Green, small, UDim2.fromOffset(100, 312), left)
+	tile("Trade", "Tauschen", "Icon", "Trade", Theme.Blue, small, UDim2.fromOffset(0, 416), left)
+	tile("Market", "Markt", "Icon", "Market", Theme.Purple, small, UDim2.fromOffset(100, 416), left)
 
 	-- rechts: Pets und Eier
 	local right = Theme.New("Frame", {
@@ -24138,7 +25042,210 @@ return Hud
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="118">
+          <Item class="ModuleScript" referent="123">
+            <Properties>
+              <string name="Name">MarketPanel</string>
+              <string name="Source"><![CDATA[--!strict
+-- Fenster "Eiermarkt": Händler mit wechselnder Ware, Angebote der Spieler und eigene Eier anbieten.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Format = require(ReplicatedStorage.Shared.Format)
+local Formulas = require(ReplicatedStorage.Shared.Formulas)
+local Sfx = require(script.Parent.Parent.Sfx)
+local State = require(script.Parent.Parent.State)
+local Trading = require(script.Parent.Parent.Trading)
+local Hud = require(script.Parent.Hud)
+local Theme = require(script.Parent.Theme)
+local Thumb = require(script.Parent.Thumb)
+
+local MarketPanel = {}
+
+local MAX_CARDS = 60
+local LEFT = Enum.TextXAlignment.Left
+
+local chosen: { Uid: string, Price: number }? = nil -- Ei, dessen Preis man gerade einstellt
+
+local function line(parent: Instance, text: string, y: number, color: Color3?)
+	Theme.Text({ Text = text, Size = UDim2.new(1, -14, 0, 19), Position = UDim2.fromOffset(7, y), TextColor3 = color or Theme.White, Outline = 2, ZIndex = 3, Parent = parent })
+end
+
+local pages: { [string]: (Instance, any) -> () } = {}
+
+pages["Händler"] = function(parent, kit)
+	local data = State.Data
+	local slot = Formulas.MarketSlot(os.time())
+	local bar = Theme.Box(Theme.Yellow, { Size = UDim2.fromOffset(672, 44), LayoutOrder = 2, Parent = parent }, 20, 3)
+	local clock = Theme.Text({ Text = "", Size = UDim2.new(1, -30, 0, 26), Position = UDim2.fromOffset(15, 9), Outline = 3, ZIndex = 3, Parent = bar })
+	local function update()
+		local now = os.time()
+		if Formulas.MarketSlot(now) ~= slot then
+			slot = Formulas.MarketSlot(now)
+			kit.Refresh()
+		end
+		clock.Text = `Neue Ware in {Format.Time((slot + 1) * Config.Market.RestockSeconds - now)}`
+	end
+	kit.Live(update)
+	update()
+	local cards = kit.Grid(parent, 3, 216, 206)
+	cards.Name = "Stock"
+	for order, item in Formulas.MarketStock(slot, data) do
+		local egg = Config.Eggs[item.Egg]
+		local bought = if data.MarketShop.Slot == slot then data.MarketShop.Bought[tostring(item.Index)] or 0 else 0
+		local left = item.Count - bought
+		local frame = kit.Card(cards, "Egg", item.Egg, egg.Name, egg.Rarity, order)
+		line(frame, if left > 0 then `Noch {left} da` else "Ausverkauft", 126, if left > 0 then Theme.White else Theme.Red)
+		local size, position = UDim2.new(1, -16, 0, 44), UDim2.new(0, 8, 1, -52)
+		if left > 0 then
+			local price = Formulas.MarketPrice(item.Egg, data, data.Passes)
+			kit.PriceButton(frame, Format.Money(price), price, size, position, function()
+				if Hud.Call("Market", "Stock", slot, item.Index, item.Egg) then
+					Sfx.Play("Buy")
+				end
+			end)
+		else
+			Theme.Button({ Text = "Weg!", Color = Theme.Gray, Size = size, Position = position, Parent = frame })
+		end
+	end
+end
+
+pages["Spieler"] = function(parent, kit)
+	local own = Players.LocalPlayer.UserId
+	local offers = {}
+	for _, offer in Trading.Offers do
+		if offer.Seller ~= own then
+			table.insert(offers, offer)
+		end
+	end
+	table.sort(offers, function(a, b)
+		local x, y = Config.Eggs[a.Id].Order, Config.Eggs[b.Id].Order
+		return if x ~= y then x > y elseif a.Price ~= b.Price then a.Price < b.Price else a.Uid < b.Uid
+	end)
+	kit.Note(parent, 2, if #offers > 0 then "Diese Eier verkaufen andere Spieler auf dem Server." else "Gerade bietet niemand etwas an. Sei der Erste!", 28)
+	local cards = kit.Grid(parent, 3, 216, 206)
+	cards.Name = "Offers"
+	for order, offer in offers do
+		if order > MAX_CARDS then
+			break
+		end
+		local egg = Config.Eggs[offer.Id]
+		local frame = kit.Card(cards, "Egg", offer.Id, egg.Name, egg.Rarity, order)
+		line(frame, "von " .. offer.Name, 126, Theme.Yellow)
+		kit.PriceButton(frame, Format.Money(offer.Price), offer.Price, UDim2.new(1, -16, 0, 44), UDim2.new(0, 8, 1, -52), function()
+			if Hud.Call("Market", "Buy", offer.Seller, offer.Uid, offer.Price) then
+				Sfx.Play("Buy")
+				Hud.Toast(`{egg.Name} gekauft!`, "Success")
+			end
+		end)
+	end
+end
+
+-- 1234567 -> 1230000, damit Preise schön aussehen
+local function round(price: number): number
+	price = math.clamp(price, 1, Config.Market.MaxPrice)
+	local step = 10 ^ math.max(0, math.floor(math.log10(price)) - 2)
+	return math.max(1, math.floor(price / step + 0.5) * step)
+end
+
+pages["Anbieten"] = function(parent, kit)
+	local data = State.Data
+	local multiplier = Formulas.MoneyMultiplier(data, data.Passes)
+	local own = {}
+	for uid, offer in data.Market do
+		table.insert(own, { Uid = uid, Id = offer.Id, Price = offer.Price })
+	end
+	table.sort(own, function(a, b)
+		return a.Uid < b.Uid
+	end)
+	local egg = if chosen then data.Eggs[chosen.Uid] else nil
+	if chosen and egg and not egg.Nest then
+		local pick = chosen
+		local value = Formulas.EggValue(egg.Id) * multiplier
+		local frame = Theme.Box(Theme.Teal, { Name = "Price", Size = UDim2.fromOffset(672, 176), LayoutOrder = 2, Parent = parent }, 22, 4)
+		Theme.Dots(frame, 18, Theme.White, 0.7)
+		Thumb.New("Egg", egg.Id, { Size = UDim2.fromOffset(150, 150), Position = UDim2.fromOffset(4, 8), ZIndex = 3, Parent = frame })
+		Theme.Text({ Text = Config.Eggs[egg.Id].Name, Size = UDim2.fromOffset(280, 32), Position = UDim2.fromOffset(160, 10), TextXAlignment = LEFT, Outline = 3.5, ZIndex = 3, Parent = frame })
+		Theme.Text({ Text = `Beim Verkäufer: {Format.Money(value)}`, Size = UDim2.fromOffset(210, 20), Position = UDim2.fromOffset(446, 16), TextXAlignment = Enum.TextXAlignment.Right, Outline = 2.5, ZIndex = 3, Parent = frame })
+		local label = Theme.Text({ Text = "", Size = UDim2.fromOffset(496, 44), Position = UDim2.fromOffset(160, 44), TextColor3 = Theme.Money, Outline = 4, ZIndex = 3, Parent = frame })
+		local function show()
+			label.Text = "Preis: " .. Format.Money(pick.Price)
+		end
+		show()
+		for index, step in { { "÷10", 0.1 }, { "-10 %", 0.9 }, { "+10 %", 1.1 }, { "x2", 2 }, { "x10", 10 } } :: { { any } } do
+			Theme.Button({
+				Name = "Step" .. index, Text = step[1], Color = Theme.Blue, Radius = 14, Size = UDim2.fromOffset(56, 48), Position = UDim2.fromOffset(160 + (index - 1) * 62, 112), ZIndex = 3, Parent = frame,
+				OnClick = function()
+					local price = round(pick.Price * step[2])
+					if price == pick.Price then -- bei ganz kleinen Preisen
+						price += if step[2] > 1 then 1 else 0
+					end
+					pick.Price = price
+					show()
+				end,
+			})
+		end
+		Theme.Button({
+			Name = "Offer", Text = "Anbieten!", Color = Theme.Green, Radius = 16, Size = UDim2.fromOffset(180, 48), Position = UDim2.fromOffset(476, 112), ZIndex = 3, Parent = frame,
+			OnClick = function()
+				if Hud.Call("Market", "Sell", pick.Uid, pick.Price) then
+					chosen = nil
+					Sfx.Play("Buy")
+					Hud.Toast("Dein Ei steht jetzt auf dem Markt!", "Success")
+				end
+			end,
+		})
+	end
+	kit.Note(parent, 3, if #own > 0 then `Deine Angebote: {#own} von {Config.Market.MaxOffers}` else "Tippe unten ein Ei an und wähle deinen Preis.", 26)
+	if #own > 0 then
+		local shown = kit.Grid(parent, 4, 138, 176)
+		shown.Name = "Own"
+		for order, offer in own do
+			local frame = kit.Card(shown, "Egg", offer.Id, Format.Money(offer.Price), Config.Eggs[offer.Id].Rarity, order)
+			Theme.Button({
+				Name = "Back", Text = "Zurück", Color = Theme.Red, Size = UDim2.new(1, -16, 0, 38), Position = UDim2.new(0, 8, 1, -46), Parent = frame,
+				OnClick = function()
+					Hud.Call("Market", "Back", offer.Uid)
+				end,
+			})
+		end
+		kit.Note(parent, 5, "Deine Eier:", 24)
+	end
+	local cards = kit.Grid(parent, 6, 138, 176)
+	cards.Name = "Eggs"
+	local shown = 0
+	for order, entry in kit.SortedEggs() do
+		if entry.Item.Nest then
+			continue
+		end
+		shown += 1
+		if shown > MAX_CARDS then
+			break
+		end
+		local info = Config.Eggs[entry.Item.Id]
+		local frame = kit.Card(cards, "Egg", entry.Item.Id, info.Name, info.Rarity, order)
+		Theme.Button({
+			Name = "Pick", Text = "Wählen", Color = if chosen and chosen.Uid == entry.Uid then Theme.Orange else Theme.Green, Size = UDim2.new(1, -16, 0, 38), Position = UDim2.new(0, 8, 1, -46), Parent = frame,
+			OnClick = function()
+				chosen = { Uid = entry.Uid, Price = round(Formulas.EggValue(entry.Item.Id) * multiplier * Config.Market.StartFactor) }
+				kit.Top()
+			end,
+		})
+	end
+	if shown == 0 then
+		kit.Note(parent, 7, "Du hast gerade keine freien Eier. Ab ans Ufer!", 30)
+	end
+end
+
+function MarketPanel.Render(parent: Instance, page: string, kit: any)
+	(pages[page] or pages["Händler"])(parent, kit)
+end
+
+return MarketPanel
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="124">
             <Properties>
               <string name="Name">Panels</string>
               <string name="Source"><![CDATA[--!strict
@@ -24154,6 +25261,8 @@ local Format = require(ReplicatedStorage.Shared.Format)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local AdminPanel = require(script.Parent.AdminPanel)
 local Hud = require(script.Parent.Hud)
+local MarketPanel = require(script.Parent.MarketPanel)
+local TradePanel = require(script.Parent.TradePanel)
 local Hotbar = require(script.Parent.Parent.Hotbar)
 local Sfx = require(script.Parent.Parent.Sfx)
 local State = require(script.Parent.Parent.State)
@@ -24161,8 +25270,9 @@ local Theme = require(script.Parent.Theme)
 local Thumb = require(script.Parent.Thumb)
 
 -- Wide: grosser Shop ohne Rahmen mit eigener Kopfleiste. Fixed: Render teilt die Fläche selbst auf, sonst wird gescrollt.
+-- Leave: läuft, wenn das Fenster zugeht.
 -- Tilt: leicht schräges Fenster (nur ohne Liste, gedrehte Listen schneiden in Roblox nichts ab)
-type PanelInfo = { Title: string, Color: Color3, Keys: { string }, Render: (any) -> (), Wide: boolean?, Fixed: boolean?, Size: Vector2?, Tilt: number? }
+type PanelInfo = { Title: string, Color: Color3, Keys: { string }, Render: (any) -> (), Wide: boolean?, Fixed: boolean?, Size: Vector2?, Tilt: number?, Leave: (() -> ())? }
 
 local Panels = {}
 
@@ -25387,6 +26497,39 @@ definitions.Daily = {
 	end,
 }
 
+----------------------------------------------------------------- Eiermarkt und Tauschen
+
+tab.Market = "Händler"
+definitions.Market = {
+	Title = "Eiermarkt", Color = Theme.Pink, Keys = { "Eggs", "Market", "MarketShop", "Passes", "PenLevel" },
+	Render = function(parent)
+		list(parent, 10)
+		capsule(parent, "Market", { { "Händler", "Egg", "MeadowEgg" }, { "Spieler", "Icon", "Market" }, { "Anbieten", "Icon", "Money" } }, 560, { LayoutOrder = 1 })
+		MarketPanel.Render(parent, tab.Market, {
+			Grid = grid, Card = card, Note = note, PriceButton = priceButton, SortedEggs = sortedEggs, Refresh = queueRender,
+			Top = function() -- neu zeichnen und nach oben springen
+				scroll = nil
+				queueRender()
+			end,
+			Live = function(update: () -> ())
+				table.insert(live, update)
+			end,
+		})
+	end,
+}
+
+definitions.Trade = {
+	Title = "Tauschen", Color = Theme.Blue, Keys = { "Pets", "Eggs" }, Fixed = true, Leave = TradePanel.Leave,
+	Render = function(parent)
+		TradePanel.Render(parent, {
+			Scroller = scroller, Pill = pill, Refresh = queueRender,
+			Live = function(update: () -> ())
+				table.insert(live, update)
+			end,
+		})
+	end,
+}
+
 ----------------------------------------------------------------- Admin
 
 tab.Admin = "Spieler"
@@ -25415,13 +26558,30 @@ definitions.Admin = {
 
 ----------------------------------------------------------------- Fenster
 
+-- Zeichnet das Fenster neu, falls es gerade offen ist
+function Panels.Refresh(name: string)
+	if current == name then
+		queueRender()
+	end
+end
+
+function Panels.Show(name: string)
+	if current ~= name then
+		openPanel(name)
+	end
+end
+
 function Panels.IsOpen(): boolean
 	return current ~= nil
 end
 
 function Panels.Close()
 	if current then
+		local leave = definitions[current].Leave
 		current = nil
+		if leave then
+			leave()
+		end
 		-- fällt nach unten aus dem Bild
 		local old = window
 		Theme.Tween(old, 0.22, { Position = UDim2.fromScale(0.5, 1.9), Rotation = 7 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
@@ -25494,6 +26654,10 @@ function Panels.Open(name: string, item: string?)
 	if item then
 		rodAtStand = item
 	end
+	local leave = if current then definitions[current].Leave else nil
+	if leave then
+		leave()
+	end
 	codeGift = nil
 	current = name
 	header, wallet, scroll = nil, nil, nil
@@ -25564,7 +26728,7 @@ return Panels
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="119">
+          <Item class="ModuleScript" referent="125">
             <Properties>
               <string name="Name">PowerBar</string>
               <string name="Source"><![CDATA[--!strict
@@ -25690,7 +26854,7 @@ return PowerBar
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="120">
+          <Item class="ModuleScript" referent="126">
             <Properties>
               <string name="Name">Reveal</string>
               <string name="Source"><![CDATA[--!strict
@@ -26124,7 +27288,7 @@ return Reveal
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="121">
+          <Item class="ModuleScript" referent="127">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--!strict
@@ -26443,7 +27607,7 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="122">
+          <Item class="ModuleScript" referent="128">
             <Properties>
               <string name="Name">Thumb</string>
               <string name="Source"><![CDATA[--!strict
@@ -26547,8 +27711,192 @@ return Thumb
 ]]></string>
             </Properties>
           </Item>
+          <Item class="ModuleScript" referent="129">
+            <Properties>
+              <string name="Name">TradePanel</string>
+              <string name="Source"><![CDATA[--!strict
+-- Fenster "Tauschen": ohne Tausch die Spieler auf dem Server, sonst beide Seiten und der eigene Rucksack.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Format = require(ReplicatedStorage.Shared.Format)
+local Formulas = require(ReplicatedStorage.Shared.Formulas)
+local Trading = require(script.Parent.Parent.Trading)
+local State = require(script.Parent.Parent.State)
+local Hud = require(script.Parent.Hud)
+local Theme = require(script.Parent.Theme)
+local Thumb = require(script.Parent.Thumb)
+
+local TradePanel = {}
+
+local LEFT = Enum.TextXAlignment.Left
+local MAX_CELLS = 60
+local shelf = "Pet" -- gezeigter Teil des Rucksacks
+
+local function button(parent: Instance, name: string, text: string, color: Color3, size: UDim2, position: UDim2, onClick: () -> ()): TextButton
+	return Theme.Button({ Name = name, Text = text, Color = color, Size = size, Position = position, OnClick = onClick, Parent = parent })
+end
+
+-- Fach mit Bild, Grösse und Einkommen
+local function cell(parent: Instance, kind: string, item: any, props: { [string]: any }, onClick: (() -> ())?): TextButton
+	local config: any = if kind == "Pet" then Config.Pets[item.Id] else Config.Eggs[item.Id]
+	props.Color = if item.Grade then Formulas.Grade(item).Color elseif config.Rarity == "Common" then Theme.Gray:Lerp(Theme.White, 0.25) else Config.Rarities[config.Rarity].Color
+	props.Radius, props.OnClick, props.Parent = 14, onClick, parent
+	local box = Theme.Button(props)
+	Thumb.New(kind, if kind == "Pet" then Formulas.PetKey(item) else item.Id, { Size = UDim2.new(1, -6, 1, -6), Position = UDim2.fromOffset(3, 1), ZIndex = 2, Parent = box })
+	if kind == "Pet" then
+		Theme.Text({ Text = Format.Money(Formulas.PetIncome(item)), Size = UDim2.new(1, -8, 0, 15), Position = UDim2.new(0, 4, 1, -17), Outline = 2, ZIndex = 4, Parent = box })
+		if item.Size then
+			local size = Formulas.Size(item)
+			Theme.Text({ Text = size.Name, Size = UDim2.new(1, -8, 0, 15), Position = UDim2.fromOffset(4, 2), TextColor3 = size.Color, TextXAlignment = LEFT, Outline = 2, ZIndex = 4, Parent = box })
+		end
+	end
+	return box
+end
+
+local function renderPlayers(parent: Instance, kit: any)
+	kit.Pill("Wähle einen Spieler")
+	local allowed = Players.LocalPlayer:GetAttribute("NoTrade") ~= true
+	local head = Theme.Box(Theme.Teal, { Size = UDim2.fromOffset(712, 72), Position = UDim2.fromOffset(4, 2), Parent = parent }, 20, 4)
+	Thumb.New("Icon", "Trade", { Size = UDim2.fromOffset(84, 84), Position = UDim2.fromOffset(8, -8), ZIndex = 3, Parent = head })
+	Theme.Text({ Text = "Tausche Pets und Eier. Es passiert erst etwas, wenn ihr beide zweimal zustimmt!", Size = UDim2.fromOffset(390, 46), Position = UDim2.fromOffset(100, 13), TextXAlignment = LEFT, Outline = 2.5, ZIndex = 3, Parent = head })
+	local toggle = button(head, "Allow", if allowed then "Anfragen: AN" else "Anfragen: AUS", if allowed then Theme.Green else Theme.Gray, UDim2.fromOffset(186, 48), UDim2.fromOffset(512, 12), function()
+		if Hud.Call("Trade", "Allow", not allowed) then
+			task.wait(0.1) -- das Attribut kommt vom Server
+			kit.Refresh()
+		end
+	end)
+	toggle.ZIndex = 3
+	local list = kit.Scroller(parent, UDim2.new(1, 0, 1, -84), UDim2.fromOffset(0, 84))
+	local shown = 0
+	for _, player in Players:GetPlayers() do
+		if player ~= Players.LocalPlayer then
+			local row = Theme.Box(Theme.Blue, { Name = "Player" .. player.UserId, Size = UDim2.fromOffset(690, 74), Position = UDim2.fromOffset(2, 4 + shown * 86), Parent = list }, 20, 4)
+			local face = Theme.New("ImageLabel", {
+				Image = `rbxthumb://type=AvatarHeadShot&id={player.UserId}&w=100&h=100`, Size = UDim2.fromOffset(56, 56), Position = UDim2.fromOffset(12, 9), BackgroundColor3 = Theme.Navy, ZIndex = 3, Parent = row,
+			}, { Theme.Corner(16), Theme.Stroke(3) })
+			face.Name = "Face"
+			Theme.Text({ Text = player.DisplayName, Size = UDim2.fromOffset(370, 34), Position = UDim2.fromOffset(84, 20), TextXAlignment = LEFT, Outline = 3.5, ZIndex = 3, Parent = row })
+			local closed = player:GetAttribute("NoTrade") == true
+			local ask = button(row, "Ask", if closed then "Will nicht" else "Anfragen", if closed then Theme.Gray else Theme.Green, UDim2.fromOffset(180, 50), UDim2.fromOffset(494, 12), function()
+				if Hud.Call("Trade", "Ask", player.UserId) and not Trading.Session then
+					Hud.Toast(`Anfrage an {player.DisplayName} geschickt`, "Success")
+				end
+			end)
+			ask.ZIndex = 3
+			shown += 1
+		end
+	end
+	if shown == 0 then
+		Theme.Text({ Text = "Gerade ist niemand sonst auf dem Server.", Size = UDim2.fromOffset(600, 36), Position = UDim2.fromOffset(50, 120), Outline = 3, Parent = list })
+	end
+end
+
+local function renderSide(parent: Instance, name: string, title: string, items: { any }, ready: boolean, x: number, onRemove: ((any) -> ())?)
+	local frame = Theme.Box(if ready then Theme.Green else Theme.Purple, { Name = name, Size = UDim2.fromOffset(352, 186), Position = UDim2.fromOffset(x, 0), Parent = parent }, 20, 4)
+	Theme.Text({ Text = title, Size = UDim2.fromOffset(210, 28), Position = UDim2.fromOffset(16, 7), TextXAlignment = LEFT, Outline = 3.5, ZIndex = 3, Parent = frame })
+	Theme.Text({ Text = if ready then "BEREIT!" else "überlegt ...", Size = UDim2.fromOffset(106, 22), Position = UDim2.fromOffset(232, 10), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = if ready then Theme.Yellow else Theme.White, Outline = 3, ZIndex = 3, Parent = frame })
+	for index = 1, Config.Market.Trade.MaxItems do
+		local size, position = UDim2.fromOffset(76, 66), UDim2.fromOffset(14 + (index - 1) % 4 * 83, 40 + (index - 1) // 4 * 71)
+		local entry = items[index]
+		if entry then
+			cell(frame, entry.Kind, entry.Item, { Name = "Item" .. index, Size = size, Position = position, ZIndex = 3 }, if onRemove then function()
+				onRemove(entry)
+			end else nil)
+		else
+			Theme.New("Frame", { Size = size, Position = position, BackgroundColor3 = Color3.new(), BackgroundTransparency = 0.65, ZIndex = 2, Parent = frame }, { Theme.Corner(14) })
+		end
+	end
+end
+
+local function renderSession(parent: Instance, kit: any, session: any)
+	kit.Pill(if session.Confirm then "Letzte Bestätigung!" else `mit {session.Partner}`)
+	renderSide(parent, "Mine", "Du gibst", session.Mine, session.Ready, 2, function(entry)
+		Hud.Call("Trade", "Put", entry.Kind, entry.Uid, false)
+	end)
+	renderSide(parent, "Theirs", `{session.Partner} gibt`, session.Theirs, session.TheirReady, 366)
+
+	-- eigener Rucksack: nur was frei liegt und noch nicht im Tausch ist
+	for index, entry in { { "Pet", "Pets" }, { "Egg", "Eier" } } do
+		button(parent, "Shelf" .. entry[1], entry[2], if shelf == entry[1] then Theme.Green else Theme.Navy, UDim2.fromOffset(88, 44), UDim2.fromOffset(4, 200 + (index - 1) * 52), function()
+			shelf = entry[1]
+			kit.Refresh()
+		end)
+	end
+	local used: { [string]: boolean } = {}
+	for _, entry in session.Mine do
+		used[entry.Kind .. entry.Uid] = true
+	end
+	local items = {}
+	for uid, item in (if shelf == "Pet" then State.Data.Pets else State.Data.Eggs) :: any do
+		if not item.Slot and not item.Nest and not used[shelf .. uid] then
+			table.insert(items, { Uid = uid, Item = item, Value = if shelf == "Pet" then Formulas.PetIncome(item) else Formulas.EggValue(item.Id) })
+		end
+	end
+	table.sort(items, function(a, b)
+		return if a.Value ~= b.Value then a.Value > b.Value else a.Uid < b.Uid
+	end)
+	local list = kit.Scroller(parent, UDim2.fromOffset(618, 178), UDim2.fromOffset(100, 194))
+	list.Name = "Shelf"
+	Theme.New("UIGridLayout", { CellSize = UDim2.fromOffset(76, 72), CellPadding = UDim2.fromOffset(9, 10), SortOrder = Enum.SortOrder.LayoutOrder, Parent = list })
+	for index, entry in items do
+		if index > MAX_CELLS then
+			break
+		end
+		cell(list, shelf, entry.Item, { Name = "Own" .. index, LayoutOrder = index }, function()
+			Hud.Call("Trade", "Put", shelf, entry.Uid, true)
+		end)
+	end
+	if #items == 0 then
+		Theme.Text({ Text = "Hier liegt nichts frei im Rucksack.", Size = UDim2.fromOffset(400, 28), Position = UDim2.fromOffset(200, 262), Outline = 3, Parent = parent })
+	end
+
+	button(parent, "Cancel", "Abbrechen", Theme.Red, UDim2.fromOffset(186, 54), UDim2.fromOffset(4, 380), function()
+		Hud.Call("Trade", "Cancel")
+	end)
+	Theme.Text({
+		Text = if session.Confirm then "Schau genau hin! Danach gibt es kein Zurück." else "Beide drücken Bereit, dann noch einmal bestätigen.",
+		Size = UDim2.fromOffset(268, 44), Position = UDim2.fromOffset(202, 385), TextColor3 = if session.Confirm then Theme.Yellow else Theme.White, Outline = 2.5, Parent = parent,
+	})
+	local action = button(parent, "Ready", "", Theme.Green, UDim2.fromOffset(234, 54), UDim2.fromOffset(482, 380), function()
+		if not session.Ready then
+			Hud.Call("Trade", "Ready", session.Version)
+		end
+	end)
+	local function update()
+		local left = math.ceil(session.Unlock - Workspace:GetServerTimeNow())
+		local open = left <= 0 and not session.Ready and #session.Mine + #session.Theirs > 0
+		Theme.SetText(action, if session.Ready then "Warte ..." elseif left > 0 then `Moment ... {left}` elseif session.Confirm then "TAUSCHEN!" else "Bereit")
+		Theme.Paint(action, if not open then Theme.Gray elseif session.Confirm then Theme.Orange else Theme.Green)
+	end
+	kit.Live(update)
+	update()
+end
+
+function TradePanel.Render(parent: Instance, kit: any)
+	if Trading.Session then
+		renderSession(parent, kit, Trading.Session)
+	else
+		renderPlayers(parent, kit)
+	end
+end
+
+-- Fenster zu = Tausch abbrechen
+function TradePanel.Leave()
+	if Trading.Session then
+		Trading.Session = nil
+		task.spawn(Hud.Call, "Trade", "Cancel")
+	end
+end
+
+return TradePanel
+]]></string>
+            </Properties>
+          </Item>
         </Item>
-        <Item class="ModuleScript" referent="123">
+        <Item class="ModuleScript" referent="130">
           <Properties>
             <string name="Name">UpgradeSigns</string>
             <string name="Source"><![CDATA[--!strict
@@ -26687,7 +28035,7 @@ return UpgradeSigns
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="124">
+        <Item class="ModuleScript" referent="131">
           <Properties>
             <string name="Name">WorldAnimator</string>
             <string name="Source"><![CDATA[--!strict
@@ -26959,7 +28307,7 @@ return WorldAnimator
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="125">
+  <Item class="Workspace" referent="132">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="FallenPartsDestroyHeight">-45</float>

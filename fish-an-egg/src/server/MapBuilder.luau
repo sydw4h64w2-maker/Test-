@@ -13,6 +13,7 @@ local Creature = require(ReplicatedStorage.Shared.Builders.Creature)
 local RodBuilder = require(ReplicatedStorage.Shared.Builders.RodBuilder)
 local RankBoards = require(script.Parent.RankBoards)
 local FusionStand = require(script.Parent.FusionStand)
+local MarketStand = require(script.Parent.MarketStand)
 local RodStand = require(script.Parent.RodStand)
 local Scenery = require(script.Parent.Scenery)
 
@@ -556,6 +557,7 @@ function MapBuilder.Build(): Folder
 	end
 	stand(map, "Sell", Map.Stands.Sell, rgb(40, 180, 80), "VERKAUF", "Sell")
 	FusionStand.Build(map)
+	MarketStand.Build(map)
 	RankBoards.Build(map)
 	-- Wolken
 	for index = 1, 14 do
