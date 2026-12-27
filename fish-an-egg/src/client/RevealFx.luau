@@ -145,7 +145,7 @@ function Fx.Blast(self: any, power: number, color: Color3, height: number, frame
 	self.Sparks.Color = ColorSequence.new(WHITE, color)
 	self.Sparks:Emit(math.floor(110 * power))
 	self.Puff.Color = ColorSequence.new(color:Lerp(WHITE, 0.5), color)
-	self.Puff:Emit(math.ceil(3 * power))
+	self.Puff:Emit(if frame then math.ceil(3 * power) else 1) -- nur die grossen Momente dürfen blenden
 	for _, dust in self.Dust do
 		dust:Emit(math.ceil(5 * power))
 	end
@@ -209,7 +209,7 @@ function Fx.Update(self: any, color: Color3, time: number, power: number, focus:
 	-- der Knall klingt schnell ab
 	local flash = self.Flash * math.max(0, 1 - (os.clock() - (self.FlashAt or 0)) / 0.5) ^ 2
 	self.Lamp.Color = color:Lerp(WHITE, 0.55)
-	self.Lamp.Brightness = 1.2 + flash * 14 + power * 2 + (self.Loading or 0) / 30 * (1 + math.sin(time * 24) * 0.4)
+	self.Lamp.Brightness = 1.2 + flash * 6 + power * 2 + (self.Loading or 0) / 30 * (1 + math.sin(time * 24) * 0.4)
 	for _, rim in self.Rims do
 		rim.Brightness = 2.2 + flash * 6
 	end

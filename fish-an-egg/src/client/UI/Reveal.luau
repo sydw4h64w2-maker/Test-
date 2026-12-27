@@ -464,7 +464,7 @@ local function play(result: any)
 	oddsScale.Scale = 1.7
 	Theme.Tween(oddsScale, 0.4, { Scale = 1.12 }, Enum.EasingStyle.Back)
 	blink(color:Lerp(Theme.White, 0.4), if isCommon then 0.3 else 0.75, 0.5)
-	stage:Blast(0.5 + loud, color, 3)
+	stage:Blast(0.5 + loud * 0.4, color, 7) -- über dem Pet, damit es sichtbar bleibt
 	Sfx.Play("Reveal", 0.9 + rarity.Order * 0.05)
 	Reveal.Confetti(stage.Folder, origin, { color, pet.Primary, pet.Accent, Theme.White }, 10 + rarity.Order * 12)
 
@@ -499,7 +499,7 @@ local function play(result: any)
 		Theme.Tween(sizeScale, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
 		Sfx.Play("Flash", 0.8 + step * 0.12)
 		ringStart, ringColor = os.clock(), grown.Color
-		stage:Blast(0.7, grown.Color, 3)
+		stage:Blast(0.6, grown.Color, 7)
 		Reveal.Confetti(stage.Folder, origin, { grown.Color, Theme.White }, 8)
 		run(growSeconds / (size.Order - 1), function(time)
 			frame(0.25 * math.max(0, 1 - time * 3))
