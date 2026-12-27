@@ -23312,6 +23312,10 @@ return function(k: Kit.Kit): Kit.Film
 			-- vor der Kamera bleibt es frei
 			local far = shard.Far + math.max(0, -out.Z) * 12
 			local spot = hall + vec(0, 6, 0) + vec(out.X * far * 1.25, math.max(-5, out.Y * far * 0.8), out.Z * far) * share
+			local gap = spot - k.Eye.Position -- der Kamera weichen sie aus
+			if gap.Magnitude < 11 and share > 0 then
+				spot = k.Eye.Position + (if gap.Magnitude > 0.1 then gap.Unit else vec(0, 1, 0)) * 11
+			end
 			k:Put(shard.Part, cf(spot) * turn(index + t * 0.25, index * 2 + share * 5, t * 0.18))
 		end
 	end
@@ -23375,11 +23379,11 @@ return function(k: Kit.Kit): Kit.Film
 				k:Put(core, cf(0, -900, 0))
 				k:Bang(1.4, PINK, hall + vec(0, 7, 0), true)
 			end, Step = function(p, t) -- Zeitlupe: die Splitter bleiben stehen, die Kamera fährt herum
-				hang(1 - (1 - math.min(1, p * 2.2)) ^ 4, t)
 				k:Pet(cf(hall) * cf(0, 5 * (1 - Smooth(p)), 0) * turn(0, 0, 0))
 				k.Shake = 0.5 * math.max(0, 1 - p * 4)
 				local a = 4.4 * (1 - Smooth(p))
 				k:Cam(hall + vec(math.sin(a) * 15, 5 - p, -math.cos(a) * 15), hall + vec(0, 7 - Smooth(p) * 3.4, 0), 60)
+				hang(1 - (1 - math.min(1, p * 2.2)) ^ 4, t)
 			end },
 		},
 		View = function(t)
@@ -24832,15 +24836,38 @@ local TONES = { CORAL, rgb(255, 180, 70), rgb(190, 110, 255), rgb(90, 230, 190),
 
 return function(k: Kit.Kit): Kit.Film
 	local rnd = k.Random
-	k:Sky(rgb(255, 214, 170), rgb(80, 160, 240), rgb(255, 240, 200))
-	k:Fog(rgb(160, 214, 240), 200, 900)
+	k:Sky(rgb(255, 150, 110), rgb(90, 90, 210), rgb(255, 200, 120))
+	k:Fog(rgb(255, 160, 120), 160, 1400)
 
-	-- Wasseroberfläche mit Wellen
-	local waves = {}
-	for index = 0, 80 do
-		local x, z = (index % 9 - 4) * 30, (index // 9 - 4) * 30 + 40
-		waves[index] = { X = x, Z = z, Part = k:Box(vec(36, 0.6, 36), cf(x, 0, z), rgb(30, 150, 210):Lerp(rgb(70, 200, 230), (index * 7 % 5) / 5), { Mat = Enum.Material.Glass, Fade = 0.12, Shine = 0.18, Shadow = false }) }
+	-- Wasseroberfläche: ein Stück mit echten Wellenbergen, das unter der Kamera durchzieht
+	local function swell(x: number, z: number): number
+		return math.sin(z * 0.15 + math.sin(x * 0.05) * 1.6) * 2.2 + math.sin(x * 0.13 + z * 0.06) * 1.1
 	end
+	local sea = k:Model(function()
+		k:Sheet(10, 13, function(i, j)
+			local x, z = (i - 5) * 18, -34 + j * 12
+			return vec(x, swell(x, z), z)
+		end, function(_, _, center)
+			return rgb(8, 96, 176):Lerp(rgb(70, 214, 226), math.clamp(center.Y / 5 + 0.45, 0, 1))
+		end, { Shine = 0.1, Shadow = false })
+		for _ = 1, 80 do -- Schaum auf den Kämmen
+			local x, z = rnd:NextNumber(-70, 70), rnd:NextNumber(-20, 118)
+			local high = swell(x, z)
+			if high > 1.1 then
+				k:Ball(vec(rnd:NextNumber(3, 9), 0.5, rnd:NextNumber(0.7, 1.6)), cf(x, high + 0.1, z) * turn(0, math.cos(x * 0.05) * 0.4, 0), rgb(236, 252, 255), { Neon = true, Fade = 0.15 })
+			end
+		end
+	end)
+	local deep = k:Box(vec(900, 1, 900), cf(0, -7, 40), rgb(10, 100, 180), { Shadow = false })
+	local dusk = k:Model(function() -- Sonnenuntergang mit Lichtstrasse
+		k:Ball(vec(70, 70, 4), cf(0, 16, 270), rgb(255, 226, 130), { Neon = true })
+		k:Ball(vec(94, 94, 3), cf(0, 16, 274), rgb(255, 170, 90), { Neon = true, Fade = 0.6 })
+		for index = 1, 26 do
+			k:Ball(vec(rnd:NextNumber(4, 10) + index * 0.5, 0.3, 1), cf(rnd:NextNumber(-5, 5), 2.6, 44 + index * 8), rgb(255, 214, 130), { Neon = true, Fade = 0.1 })
+		end
+	end)
+	local splash = k:Emit({ Kind = "Smoke", At = cf(0, 0, 30) * turn(PI / 2, 0, 0), Area = vec(5, 5, 1), Rate = 0, Life = { 0.5, 1 }, Speed = { 14, 34 }, Spread = 38, Pull = vec(0, -50, 0), Size = { { 0, 1.5 }, { 1, 5 } }, Fade = { { 0, 0.2 }, { 1, 1 } }, Colors = { WHITE, AQUA } })
+	local splashed = false
 	local shafts = {}
 	for index = 1, 12 do
 		shafts[index] = k:Ray(vec(0, 0, 0), vec(0, -80, 0), 3, 12, rgb(170, 240, 255), 0.2)
@@ -24890,7 +24917,7 @@ return function(k: Kit.Kit): Kit.Film
 		end
 	end
 	local fish = {}
-	for index = 1, 64 do
+	for index = 1, 46 do
 		local tone = TONES[index % 3 + 1]
 		fish[index] = k:Model(function()
 			k:Ball(vec(0.7, 1.5, 2.6), cf(), tone)
@@ -24930,7 +24957,7 @@ return function(k: Kit.Kit): Kit.Film
 	k:Put(jelly, cf(abyss + vec(0, 12, 60)))
 	local eyeAt = abyss + vec(0, 0, 260)
 	k:Ball(vec(120, 96, 60), cf(eyeAt + vec(0, 0, 34)), rgb(26, 40, 66), { Mat = Enum.Material.Slate })
-	for index = 1, 70 do
+	for index = 1, 50 do
 		local a, r = index * 2.4, 20 + index % 12 * 2.6
 		k:Ball(vec(7, 5, 3), cf(eyeAt + vec(math.cos(a) * r, math.sin(a) * r * 0.8, 6 + r * 0.13)), rgb(40, 66, 100):Lerp(rgb(60, 110, 130), index % 4 / 4), { Mat = Enum.Material.Slate })
 	end
@@ -24975,9 +25002,9 @@ return function(k: Kit.Kit): Kit.Film
 		k:Rod(5, 32, cf(temple + vec(index * 10, 16, 88)), rgb(190, 220, 216), { Mat = Enum.Material.Marble })
 	end
 	k:Ball(vec(40, 40, 3), cf(temple + vec(0, 20, 96)), rgb(150, 246, 255), { Neon = true, Fade = 0.1 })
-	for index = 1, 22 do
+	for index = 1, 14 do
 		local a = index * 2.4
-		k:Prop("Reef", if index % 3 == 0 then "B" else "A", rnd:NextNumber(0.8, 1.6), cf(temple + vec(math.sin(a) * (17 + index), -1.4, math.abs(math.cos(a)) * 40 + 4)) * turn(0, a, 0))
+		k:Prop("Reef", if index % 3 == 0 then "B" else "A", rnd:NextNumber(0.8, 1.6), cf(temple + vec(math.sin(a) * (17 + index * 1.5), -1.4, math.abs(math.cos(a)) * 40 + 4)) * turn(0, a, 0))
 	end
 	local stand = temple + vec(0, 2.6, 0)
 	local shells = {}
@@ -25014,21 +25041,25 @@ return function(k: Kit.Kit): Kit.Film
 		Glow = AQUA, Light = 0, Say = "ETWAS SCHAUT DICH AN ...", Stand = cf(stand),
 		Shots = {
 			{ Weight = 1.8, Step = function(p, t) -- Kopfsprung ins Meer
-				for index, wave in waves do
-					k:Put(wave.Part, cf(wave.X, math.sin(t * 2 + wave.X * 0.06 + wave.Z * 0.05) * 1.6, wave.Z) * turn(math.cos(t * 2 + wave.X * 0.06 + wave.Z * 0.05) * 0.06, 0, math.cos(t * 2 + wave.X * 0.06 + wave.Z * 0.05) * -0.07))
-				end
+				k:Put(sea, cf(math.sin(t) * 1.5, math.sin(t * 1.8) * 0.5, -t * 7 % 41.9 - 21))
 				local under = p > 0.42
 				local y = if under then Mix(-2, -58, (p - 0.42) / 0.58) else 22 * (1 - (p / 0.42) ^ 2)
 				k:Egg(cf(0, y - 2, 30) * turn(t * 3, t * 2, 0))
+				if p > 0.36 and not splashed then
+					splashed = true
+					splash:Emit(40)
+				end
 				bubbles.Enabled = under
 				k:Put(bubbles.Parent, cf(0, y + 2, 30) * turn(PI / 2, 0, 0))
 				if under then
+					deep.Transparency = 1
+					k:Put(dusk, cf(0, -900, 0))
 					k:Sky(rgb(16, 90, 170), rgb(100, 220, 250), rgb(30, 130, 200))
 					k:Fog(rgb(24, 116, 190), 10, 130)
 				end
 				light(vec(0, if under then y + 6 else -90, 30), t)
 				k.Shake = if under and p < 0.55 then 0.3 else 0.03
-				k:Cam(vec(math.sin(p * 3) * 9, y + (if under then 10 - p * 6 else 5), 12 - p * 2), vec(0, y, 30), 68, if under then math.sin(p * 9) * 0.2 else 0)
+				k:Cam(vec(math.sin(p * 3) * 9, y + (if under then 10 - p * 6 else 4.5), 12 - p * 2), vec(0, y, 30), 68, if under then math.sin(p * 9) * 0.2 else 0)
 			end },
 			{ Weight = 1.9, Start = function()
 				bubbles.Enabled = true

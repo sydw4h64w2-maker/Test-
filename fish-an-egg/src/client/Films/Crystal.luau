@@ -123,6 +123,10 @@ return function(k: Kit.Kit): Kit.Film
 			-- vor der Kamera bleibt es frei
 			local far = shard.Far + math.max(0, -out.Z) * 12
 			local spot = hall + vec(0, 6, 0) + vec(out.X * far * 1.25, math.max(-5, out.Y * far * 0.8), out.Z * far) * share
+			local gap = spot - k.Eye.Position -- der Kamera weichen sie aus
+			if gap.Magnitude < 11 and share > 0 then
+				spot = k.Eye.Position + (if gap.Magnitude > 0.1 then gap.Unit else vec(0, 1, 0)) * 11
+			end
 			k:Put(shard.Part, cf(spot) * turn(index + t * 0.25, index * 2 + share * 5, t * 0.18))
 		end
 	end
@@ -186,11 +190,11 @@ return function(k: Kit.Kit): Kit.Film
 				k:Put(core, cf(0, -900, 0))
 				k:Bang(1.4, PINK, hall + vec(0, 7, 0), true)
 			end, Step = function(p, t) -- Zeitlupe: die Splitter bleiben stehen, die Kamera fährt herum
-				hang(1 - (1 - math.min(1, p * 2.2)) ^ 4, t)
 				k:Pet(cf(hall) * cf(0, 5 * (1 - Smooth(p)), 0) * turn(0, 0, 0))
 				k.Shake = 0.5 * math.max(0, 1 - p * 4)
 				local a = 4.4 * (1 - Smooth(p))
 				k:Cam(hall + vec(math.sin(a) * 15, 5 - p, -math.cos(a) * 15), hall + vec(0, 7 - Smooth(p) * 3.4, 0), 60)
+				hang(1 - (1 - math.min(1, p * 2.2)) ^ 4, t)
 			end },
 		},
 		View = function(t)
