@@ -7,7 +7,7 @@ local PI = math.pi
 local WHITE = rgb(255, 255, 255)
 
 export type State = { Rise: number, Crack: number, Burst: number, Time: number, Color: Color3 }
-export type Add = (color: Color3, neon: boolean?, shape: Enum.PartType?) -> BasePart
+export type Add = (color: Color3, neon: boolean?, shape: Enum.PartType?, skin: string?) -> BasePart
 -- Stelle relativ zur Bühnenmitte, Grösse, Durchsichtigkeit
 export type Put = (part: BasePart, at: CFrame, size: Vector3, fade: number) -> ()
 export type Finale = (add: Add, put: Put) -> (State) -> ()
@@ -47,12 +47,10 @@ function Finales.Meadow(add, put)
 	local petals = {}
 	for ring = 0, 2 do
 		for index = 0, 5 do
-			local tone = ({ rgb(255, 120, 170), rgb(255, 160, 200), rgb(255, 214, 110) })[ring + 1]
 			local segments = {}
 			for step = 1, 4 do
-				local petal = if index % 2 == 0 then tone else tone:Lerp(rgb(214, 50, 130), 0.4)
-				-- unten grüne Kelchblätter, oben helle Spitzen
-				table.insert(segments, add(if step == 1 and ring == 0 then rgb(90, 186, 66) else petal:Lerp(WHITE, (step - 1) * 0.16)))
+				-- unten grüne Kelchblätter, innen heller
+				table.insert(segments, add(WHITE, false, nil, if step == 1 and ring == 0 then "Sepal" else ({ "PetalA", "PetalB", "PetalC" })[ring + 1]))
 			end
 			table.insert(petals, { Parts = segments, Angle = index * PI / 3 + ring * 0.35, Ring = ring })
 		end
@@ -108,13 +106,10 @@ end
 
 -- Pyramide: die Stufen verdrehen sich wie ein Schloss, bis sie auffliegt
 function Finales.Desert(add, put)
-	local steps, seams, marks = {}, {}, {}
+	local steps, seams = {}, {}
 	for index = 0, 6 do
-		table.insert(steps, add(if index == 6 then rgb(255, 210, 70) elseif index % 2 == 0 then rgb(226, 180, 104) else rgb(204, 154, 82), index == 6))
+		table.insert(steps, add(rgb(255, 210, 70), index == 6, nil, if index < 6 then "Step" else nil))
 		table.insert(seams, add(WHITE, true))
-		for _ = 1, 4 do
-			table.insert(marks, add(rgb(50, 200, 210), true))
-		end
 	end
 	return function(state)
 		local up = (1 - back(state.Rise)) * -12
@@ -128,17 +123,17 @@ function Finales.Desert(add, put)
 			put(steps[index + 1], at, vec(wide, 1.35, wide), fade)
 			put(seams[index + 1], cf(0, y + 0.75, 0) * turn(0, lock * side, 0), vec(wide * 0.84, 0.5, wide * 0.84), if state.Crack <= 0 or state.Burst > 0 or index == 6 then 1 else 0)
 			seams[index + 1].Color = state.Color:Lerp(rgb(255, 230, 130), 0.4)
-			for face = 0, 3 do
-				put(marks[index * 4 + face + 1], at * turn(0, face * PI / 2, 0) * cf(0, 0, -wide / 2 - 0.03), vec(wide * 0.16, 0.6, 0.1), if index == 6 then 1 else fade)
-			end
 		end
 	end
 end
 
 -- Riesengeschenk: fällt vom Himmel, hüpft immer wilder, Deckel fliegt weg und die Wände klappen auf
 function Finales.Candy(add, put)
-	local walls, ribbons = many(add, 4, { rgb(255, 120, 190), rgb(255, 150, 206) }), many(add, 4, { rgb(120, 226, 255) }, 1)
-	local lid, cross, bow = add(rgb(240, 80, 160)), many(add, 2, { rgb(120, 226, 255) }, 1), many(add, 5, { rgb(120, 226, 255), rgb(190, 244, 255) })
+	local walls = {}
+	for _ = 1, 4 do
+		table.insert(walls, add(WHITE, false, nil, "Wall"))
+	end
+	local lid, bow = add(WHITE, false, nil, "Lid"), add(WHITE, false, nil, "Bow")
 	local light = add(WHITE, true)
 	return function(state)
 		local fall = (1 - state.Rise) ^ 2 * 34 + math.abs(math.sin(state.Rise * PI * 3)) * (1 - state.Rise) * 3
@@ -149,18 +144,11 @@ function Finales.Candy(add, put)
 		for index = 1, 4 do
 			local at = base * turn(0, (index + 0.5) * PI / 2, 0) * cf(0, -drop * 0.35, -3.2) * turn(-drop * PI / 2, 0, 0) * cf(0, 2.9, 0)
 			put(walls[index], at, vec(6.4, 5.8, 0.4), fade)
-			put(ribbons[index], at * cf(0, 0, -0.18), vec(1.2, 5.8, 0.2), fade)
 		end
 		local gone = math.max(fade, late(state.Burst))
 		local top = base * cf(drop * 7, 6.1 + state.Crack * math.abs(math.sin(state.Time * 13 + 1)) * 0.7 + drop * 15, 0) * turn(0, PI / 4, 0) * turn(drop * 3, 0, state.Crack * math.sin(state.Time * 11) * 0.12 + drop * 2)
 		put(lid, top, vec(7, 1.1, 7), gone)
-		put(cross[1], top * cf(0, 0.06, 0), vec(1.2, 1.1, 7.1), gone)
-		put(cross[2], top * cf(0, 0.06, 0), vec(7.1, 1.1, 1.2), gone)
-		put(bow[1], top * cf(0, 1.1, 0), vec(1.2, 1.2, 1.2), gone)
-		for index = 0, 3 do
-			local side = if index % 2 == 0 then 1 else -1
-			put(bow[index + 2], top * turn(0, PI / 4, 0) * cf(side * 1.6, if index < 2 then 1.7 else 0.9, 0) * turn(0, 0, side * (if index < 2 then 0.6 else -0.3)), vec(2.3, if index < 2 then 1.1 else 0.6, 1.1), gone)
-		end
+		put(bow, top * cf(0, 1.5, 0) * turn(0, PI / 4, 0), vec(6, 3.4, 2) * (1 + state.Crack * 0.12 * math.sin(state.Time * 15)), gone)
 		put(light, base * cf(0, 3, 0) * turn(0, PI / 4, 0), vec(5.6, 5.9 + state.Crack * 0.6, 5.6), if state.Rise <= 0 or state.Burst > 0 then 1 else 0)
 		light.Color = state.Color:Lerp(WHITE, 0.5)
 	end
@@ -169,28 +157,16 @@ end
 -- Riesige Schneeflocke setzt sich zusammen, dreht sich immer schneller und zerspringt
 function Finales.Snow(add, put)
 	local arms = {}
-	for arm = 0, 5 do
-		local list = {}
-		local function piece(size: Vector3, at: CFrame, color: Color3, neon: boolean?)
-			table.insert(list, { Part = add(color, neon), Size = size, At = at })
-		end
-		piece(vec(0.75, 4.6, 0.6), cf(0, 2.7, 0), rgb(150, 220, 255))
-		piece(vec(1.1, 1.1, 0.8), cf(0, 5, 0) * turn(0, 0, PI / 4), WHITE, true)
-		for side = -1, 1, 2 do
-			piece(vec(0.55, 1.9, 0.5), cf(side * 0.75, 3.1, 0) * turn(0, 0, -side * 0.9), rgb(110, 196, 250))
-			piece(vec(0.5, 1.3, 0.45), cf(side * 0.55, 4.3, 0) * turn(0, 0, -side * 0.9), rgb(200, 238, 255))
-		end
-		table.insert(arms, list)
+	for _ = 0, 5 do
+		table.insert(arms, add(WHITE, false, nil, "Arm"))
 	end
 	local heart = many(add, 2, { rgb(190, 240, 255) }, 1)
 	return function(state)
 		local join, away = 1 - out(state.Rise), out(state.Burst)
 		local spin = state.Time * 0.6 + state.Crack * state.Crack * 9
-		for arm, list in arms do
+		for arm, part in arms do
 			local at = cf(0, 5.4, 0) * turn(0, (join + state.Crack * 0.15 * math.sin(state.Time * 8)) * 1.5, spin + arm * PI / 3) * cf(0, join * 18 + away * 20, 0) * turn(away * 4, away * 3, join * 4)
-			for _, item in list do
-				put(item.Part, at * item.At, item.Size, if state.Rise <= 0 then 1 else late(state.Burst))
-			end
+			put(part, at * cf(0, 3.3, 0), vec(5, 6, 1), if state.Rise <= 0 then 1 else late(state.Burst))
 		end
 		for index, part in heart do
 			local wide = (1.6 + state.Crack * 1.5) * (1 - join)
@@ -202,28 +178,16 @@ end
 
 -- Riesenmuschel mit leuchtender Perle
 function Finales.Reef(add, put)
-	local shells = {}
-	for half = 0, 1 do
-		for rib = -3, 3 do
-			for step = 0, 3 do
-				table.insert(shells, {
-					Part = add(if rib % 2 == 0 then rgb(255, 130, 120) else rgb(255, 176, 140)), Half = half, Angle = rib * 0.27, Step = step,
-				})
-			end
-		end
-	end
+	local shells = { add(WHITE, false, nil, "Shell"), add(WHITE, false, nil, "Shell") }
 	local pearl = { add(rgb(255, 240, 250), true, BALL) }
 	local bubbles = many(add, 26, { rgb(140, 240, 255), WHITE }, 1, BALL)
 	return function(state)
 		local sink = (1 - back(state.Rise)) * -9 - state.Burst * state.Burst * 9
 		local gape = 0.1 + state.Crack * (0.4 + math.sin(state.Time * 9) * 0.06) + out(state.Burst) * 1.1
 		local fade = if state.Rise <= 0 then 1 else late(state.Burst)
-		for _, item in shells do
-			local arch = ({ 0.7, 1.5, 1.5, 0.75 })[item.Step + 1]
-			local side = if item.Half == 1 then 1 else -1
-			local hinge = cf(0, 2.2 + sink, 3.6) * turn(if item.Half == 1 then gape else 0, 0, 0)
-			put(item.Part, hinge * turn(0, item.Angle, 0) * cf(0, side * arch, -1 - item.Step * 1.9) * turn(side * ({ 0.45, 0.2, -0.2, -0.5 })[item.Step + 1], 0, 0), vec(0.9 + item.Step * 0.42, 0.7, 2.2), fade)
-		end
+		-- unten liegt die gleiche Schale auf dem Rücken
+		put(shells[1], cf(0, 1.6 + sink, 0) * turn(0, 0, PI), vec(9, 2.6, 8.4), fade)
+		put(shells[2], cf(0, 2.2 + sink, 3.8) * turn(gape, 0, 0) * cf(0, 1.4, -3.8), vec(9, 3, 8.4), fade)
 		local wide = 3.4 * (1 + state.Crack * 0.25)
 		put(pearl[1], cf(0, 2.5 + sink, -0.4), vec(wide, wide, wide), if state.Rise <= 0 or state.Burst > 0 then 1 else 0)
 		for index = 1, #pearl do
@@ -239,22 +203,14 @@ end
 
 -- Vulkan wächst, spuckt Lava und bricht aus
 function Finales.Volcano(add, put)
-	local cone = many(add, 14, { rgb(72, 52, 58), rgb(88, 62, 64), rgb(60, 44, 52), rgb(80, 56, 60) }, nil, ROUND)
-	local streams = many(add, 24, { rgb(255, 120, 30), rgb(255, 170, 50) }, 1)
+	local cone = add(WHITE, false, nil, "Cone")
 	local lake = { add(rgb(255, 200, 80), true, ROUND) }
 	local lava = many(add, 44, { rgb(255, 110, 24), rgb(255, 190, 60), rgb(255, 70, 20) }, 1)
 	return function(state)
 		local sink = (1 - back(state.Rise)) * -9 - state.Burst * state.Burst * 10
 		local fade = if state.Rise <= 0 then 1 else late(state.Burst)
 		local swell = 1 + math.sin(state.Time * 15) * 0.03 * state.Crack
-		for layer = 0, 13 do
-			disc(put, cone[layer + 1], cf(0, 0.25 + layer * 0.5 + sink, 0), (5.3 - layer * 0.28) * swell, 0.54, fade)
-		end
-		for index, part in streams do
-			-- vier Ströme, die über alle Stufen hinunterlaufen
-			local layer = index % 6
-			put(part, turn(0, index // 6 * 1.7 + 0.4 + layer * 0.06, 0) * cf(0, 1 + layer + sink, -(5 - layer * 0.55) * swell), vec(0.6 + state.Crack * 0.6, 1.1, 0.9), if state.Rise <= 0 then 1 else math.max(fade, 0.5 - state.Crack))
-		end
+		put(cone, cf(0, 3.6 + sink, 0), vec(11 * swell, 7.4, 11 * swell), fade)
 		disc(put, lake[1], cf(0, 7.05 + sink + state.Crack * 0.4, 0), 1.6 * swell, 0.5, fade)
 		for index, part in lava do
 			-- Wurfbahn: beim Ausbruch einmal weit, vorher immer wieder klein
@@ -268,25 +224,17 @@ end
 
 -- Riesenpilz bläht sich auf und platzt zu Leuchtsporen
 function Finales.Mushroom(add, put)
-	local stalk, cap = many(add, 2, { rgb(232, 220, 206), rgb(214, 200, 190) }, nil, ROUND), many(add, 10, { rgb(190, 70, 220), rgb(206, 90, 232) }, nil, ROUND)
-	local gills, dots = { add(rgb(130, 255, 220), true, ROUND) }, many(add, 18, { rgb(180, 255, 236) }, 1)
+	local stalk, cap = add(WHITE, false, nil, "Stalk"), add(WHITE, false, nil, "Cap")
+	local gills = add(rgb(130, 255, 220), true, ROUND)
 	local spores = many(add, 110, { rgb(110, 255, 210), rgb(200, 120, 255), WHITE }, 1)
 	return function(state)
 		local grown = back(state.Rise)
 		local puff = grown * (1 + state.Crack * 0.42 + math.sin(state.Time * 12) * 0.05 * (0.3 + state.Crack))
 		local gone = if state.Rise <= 0 or state.Burst > 0 then 1 else 0
-		for layer = 0, 1 do
-			disc(put, stalk[layer + 1], cf(0, (1.2 + layer * 2.2) * grown - state.Burst * 6, 0), (1.5 - layer * 0.25) * grown, 2.3 * grown, if state.Rise <= 0 then 1 else late(state.Burst))
-		end
+		put(stalk, cf(0, 2.3 * grown - state.Burst * 6, 0), vec(3, 4.6, 3) * grown, if state.Rise <= 0 then 1 else late(state.Burst))
 		local y = 4.6 * grown
-		disc(put, gills[1], cf(0, y, 0), 3.5 * puff, 0.5, gone)
-		for layer = 0, 9 do
-			disc(put, cap[layer + 1], cf(0, y + 0.35 * puff * (layer + 0.5) + 0.2, 0), 4.5 * math.sqrt(1 - (layer / 10.4) ^ 2) * puff, 0.37 * puff, gone)
-		end
-		for index, dot in dots do
-			local layer = index % 3
-			put(dot, turn(0, index * 2.4, 0) * cf(0, y + (0.8 + layer * 0.8) * puff, -({ 4.2, 3.9, 3.3 })[layer + 1] * puff), vec(1, 0.8, 0.5) * puff, gone)
-		end
+		disc(put, gills, cf(0, y, 0), 3.5 * puff, 0.4, gone)
+		put(cap, cf(0, y + 1.9 * puff, 0), vec(9, 4.2, 9) * puff, gone)
 		for index, spore in spores do
 			local size = 0.2 + index % 5 * 0.09
 			local fly = out(state.Burst)
@@ -298,11 +246,9 @@ end
 
 -- Schwebende Kristalle kreisen, verbinden sich mit Lichtstrahlen und schiessen auseinander
 function Finales.Crystal(add, put)
-	local tones = { rgb(180, 120, 255), rgb(255, 130, 224), rgb(120, 140, 255) }
 	local gems = {}
 	for index = 0, 13 do
-		local tone = tones[index % 3 + 1]
-		table.insert(gems, { Body = add(tone), Top = add(tone:Lerp(WHITE, 0.35)), Bottom = add(tone:Lerp(Color3.new(), 0.25)), Beam = add(WHITE, true), Index = index })
+		table.insert(gems, { Body = add(WHITE, false, nil, if index % 2 == 0 then "Gem" else "GemRose"), Beam = add(WHITE, true), Index = index })
 	end
 	local heart = many(add, 3, { WHITE }, 1)
 	return function(state)
@@ -316,9 +262,7 @@ function Finales.Crystal(add, put)
 			local around = turn(0, gem.Index * 2 * PI / 14 + spin * (if level == 0 then -1 else 1), 0)
 			local spot = around * vec(0, 0, -radius) + center + vec(0, level * 3 + math.sin(state.Time * 2 + gem.Index) * 0.3 + (1 - near) * 8, 0)
 			local at = CFrame.lookAt(spot, center) * turn(PI / 2, 0, 0) * turn(0, state.Time * 2, 0)
-			put(gem.Body, at, vec(1.2, 2.2, 1.2), fade)
-			put(gem.Top, at * cf(0, 1.5, 0), vec(0.75, 1, 0.75), fade)
-			put(gem.Bottom, at * cf(0, -1.5, 0), vec(0.75, 1, 0.75), fade)
+			put(gem.Body, at, vec(1.4, 4.4, 1.4), fade)
 			local power = math.clamp(state.Crack * 16 - gem.Index, 0, 1) -- ein Strahl nach dem anderen
 			put(gem.Beam, CFrame.lookAt((spot + center) / 2, center), vec(0.18, 0.18, (spot - center).Magnitude), if power <= 0 or state.Burst > 0 then 1 else 0.15)
 			gem.Beam.Color = state.Color:Lerp(WHITE, 0.4)
@@ -368,7 +312,7 @@ function Finales.Golden(add, put)
 		local count = math.max(4, math.floor(radius * 3))
 		for index = 0, count - 1 do
 			table.insert(shell, {
-				Part = add(if layer % 4 == 0 then rgb(255, 250, 224) elseif (index + layer) % 2 == 0 then rgb(255, 206, 64) else rgb(240, 176, 40)),
+				Part = add(WHITE, false, nil, if (index + layer) % 2 == 0 then "Tile" else "TileDeep"),
 				Size = vec(2 * PI * radius / count + 0.16, 1.04, 0.7), Angle = (index + layer % 2 * 0.5) * 2 * PI / count,
 				Radius = radius, Y = layer - 0.5, Loose = random:NextNumber(0.35, 1), Spin = random:NextNumber(-5, 5),
 			})

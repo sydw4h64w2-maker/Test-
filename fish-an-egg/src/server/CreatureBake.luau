@@ -1,5 +1,5 @@
 --!strict
--- Legt für jedes Ei, Pet und jede Angel, jedes Gehege und jeden Teich eine fertige, fein gebaute Vorlage in ReplicatedStorage.Creatures ab.
+-- Legt für jedes Ei, Pet und jede Angel, jedes Gehege, jeden Teich und jede Bühnenkulisse eine fertige, fein gebaute Vorlage in ReplicatedStorage.Creatures ab.
 -- Läuft nach dem Serverstart im Hintergrund, die der ersten Welten zuerst.
 -- Quelle sind die Blender-Modelle (ServerStorage: EggModels, PetModels1 bis PetModels3, RodModels, PenModels, PondModels) oder verschmolzene Teile.
 local GeometryService = game:GetService("GeometryService")
@@ -18,6 +18,7 @@ local PenBuilder = require(Shared.Builders.PenBuilder)
 local PondBuilder = require(Shared.Builders.PondBuilder)
 local RodBuilder = require(Shared.Builders.RodBuilder)
 local Sculpt = require(Shared.Builders.Sculpt)
+local ShowBuilder = require(Shared.Builders.ShowBuilder)
 
 local CreatureBake = {}
 
@@ -165,6 +166,15 @@ function CreatureBake.Start(onReady: (id: string) -> ())
 			return PondBuilder.Sculpt(index)
 		end })
 	end
+	local zoneOrder: { [string]: number } = {}
+	for index, zone in Config.Zones do
+		zoneOrder[zone.Id] = index * 3 - 2.6
+	end
+	ShowBuilder.Each(function(world, kind) -- Kulissen der Schlupf-Bühne
+		table.insert(queue, { Id = ShowBuilder.TemplateId(world, kind), Order = zoneOrder[world] or 1, Sculpt = function()
+			return ShowBuilder.Sculpt(world, kind)
+		end })
+	end)
 	table.sort(queue, function(a, b)
 		return a.Order < b.Order
 	end)

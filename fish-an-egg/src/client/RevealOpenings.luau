@@ -393,18 +393,16 @@ local Omens: { [string]: (index: number, power: number, time: number) -> (CFrame
 	Meadow = function(index, power, time) -- vier Lichtranken winden sich in den Himmel
 		local step = index // 4
 		local shown = math.clamp(power * 17 - step, 0, 1)
-		return turn(0, index % 4 * PI / 2 + step * 0.34 + time * 1.5, 0) * cf(0, step * 1.5, -5.6 - math.sin(step * 0.5 + time * 3) * 0.7) * turn(0, 0, 0.6), vec(2.4, 0.5, 0.5) * shown, if step % 4 == 3 then rgb(255, 150, 200) else rgb(150, 255, 90)
+		return turn(0, index % 4 * PI / 2 + step * 0.34 + time * 1.5, 0) * cf(0, step * 1.5, -5.6 - math.sin(step * 0.5 + time * 3) * 0.7) * turn(0, 0, 0.6), vec(2.4, 1, 1) * shown
 	end,
 	Sakura = function(index, power, time) -- acht Torii-Tore wachsen um die Bühne, die Kamera blickt durch eines hindurch
 		local gate, piece = index // 8, index % 8
 		local height = 9 * math.clamp(power * 2 - gate * 0.12, 0, 1)
-		local at = turn(0, gate * PI / 4 - 0.25 + math.sin(time) * 0.04, 0) * cf(0, 0, -13)
-		if piece < 2 then
-			return at * cf(if piece == 0 then -3.6 else 3.6, height / 2, 0), vec(0.6, height, 0.6)
-		elseif piece < 4 then
-			return at * cf(0, if piece == 2 then height else height * 0.78, 0), vec(if piece == 2 then 10 else 8.4, if height < 0.5 then 0 else 0.6, 0.7)
+		local at = turn(0, gate * PI / 4 - 0.25 + math.sin(time) * 0.04, 0) * cf(0, -0.6, -13)
+		if piece == 0 then
+			return at * cf(0, height / 2, 0), vec(10, height, 0.7 * math.min(1, height))
 		end
-		return at * cf((piece - 5.5) * 1.6, height * 0.6 + math.sin(time * 5 + index) * 0.5, 0) * turn(time * 3, 0, 0), vec(0.5, 0.5, 0.1) * power
+		return at * cf((piece - 4) * 1.1, height * 0.4 + math.sin(time * 5 + index) * 1.4, 0) * turn(time * 3, index, 0), vec(0.4, 0.08, 0.5) * power
 	end,
 	Desert = function(index, power, time) -- eine Sonne steht über der Pyramide
 		local center = cf(0, 17, 4)
@@ -424,13 +422,13 @@ local Omens: { [string]: (index: number, power: number, time: number) -> (CFrame
 	end,
 	Snow = function(index, power, time) -- Polarlichter wehen als Vorhang herum
 		local at, wide = arc(index, 64, 23 + math.sin(index * 0.6 + time * 2) * 2.4, 9 + math.sin(index * 0.4 - time * 2) * 2, time * 0.15)
-		return at, vec(wide * 0.8, (7 + math.sin(index * 0.9 + time * 3) * 3) * power, 0.3), rgb(90, 255, 200):Lerp(rgb(150, 130, 255), 0.5 + math.sin(index * 0.3 + time) * 0.5)
+		return at, vec(wide * 1.04, (7 + math.sin(index * 0.9 + time * 3) * 3) * power, 0.3), rgb(90, 255, 200):Lerp(rgb(150, 130, 255), 0.5 + math.sin(index * 0.3 + time) * 0.5)
 	end,
 	Reef = function(index, power, time) -- ein Strudel öffnet sich nach oben
 		local level = index // 8
 		local radius = (6 + level * 1.7) * (0.3 + power * 0.7)
 		local at, wide = arc(index % 8, 8, radius, level * 2.2 * power, time * (4 - level * 0.35) + level * 0.5)
-		return at * turn(0.4, 0, 0.12), vec(wide * 0.62, 0.45, 1.1) * math.min(1, power * 3), rgb(50, 190, 255):Lerp(rgb(190, 255, 250), index % 4 / 3)
+		return at * turn(0.4, 0, 0.12), vec(wide * 0.8, 0.22, 0.5 + index % 3 * 0.3) * math.min(1, power * 3), rgb(50, 190, 255):Lerp(rgb(190, 255, 250), index % 4 / 3)
 	end,
 	Volcano = function(index, power, time) -- Lavafontänen schiessen rund um den Berg hoch
 		local jet, piece = index % 8, index // 8
@@ -466,6 +464,16 @@ local Omens: { [string]: (index: number, power: number, time: number) -> (CFrame
 		return turn(0, index * 0.7 + time * 2, 0) * cf(0, (index * 0.5 + time * 6) % 30, -7), vec(1.5, 0.6, 0.7) * power, rgb(255, 200, 50)
 	end,
 }
+-- Zeichenteile, die fein gebaut sind (ShowBuilder.Skins) statt nur zu leuchten
+local OmenSkins: { [string]: (index: number) -> string? } = {
+	Meadow = function()
+		return "Twig"
+	end,
+	Sakura = function(index)
+		return if index % 8 == 0 then "Torii" else nil
+	end,
+}
+
 -- Hier schlagen zusätzlich Blitze ein
 local Stormy = { Volcano = true, Crystal = true, Cosmos = true, Golden = true }
 
@@ -491,4 +499,4 @@ local Flights: { [string]: { Turn: number, Climb: number } } = {
 	Crystal = { Turn = -2 * PI, Climb = 12 }, Cosmos = { Turn = 4 * PI, Climb = 15 }, Golden = { Turn = 2 * PI, Climb = 12 },
 }
 
-return { Openings = Openings, Entrances = Entrances, Missiles = Missiles, Omens = Omens, Stormy = Stormy, Weather = Weather, Flights = Flights }
+return { Openings = Openings, Entrances = Entrances, Missiles = Missiles, Omens = Omens, OmenSkins = OmenSkins, Stormy = Stormy, Weather = Weather, Flights = Flights }

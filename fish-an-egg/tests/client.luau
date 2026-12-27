@@ -773,7 +773,7 @@ test("Reveal: jede Welt hat ein eigenes Finale, am Ende steht nichts vor dem Pet
 			end
 			assert(state[1] == 0 or state[3] == 1 or visible > 15, stage.Kind .. " ist leer")
 		end
-		assert(#stage.Folder:GetChildren() - before < 260, stage.Kind .. ": zu viele Teile")
+		assert(#stage.Folder:GetChildren() - before < 420, stage.Kind .. ": zu viele Teile")
 		stage:Destroy()
 	end
 	local Starts = h.Require(client.RevealOpenings)
