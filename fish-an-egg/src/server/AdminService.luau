@@ -24,6 +24,7 @@ local CodeService = require(script.Parent.CodeService)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local FishingService = require(script.Parent.FishingService)
+local BossService = require(script.Parent.BossService)
 local IndexService = require(script.Parent.IndexService)
 local Loot = require(script.Parent.Loot)
 local PenService = require(script.Parent.PenService)
@@ -849,6 +850,10 @@ end
 
 function global.Log()
 	return true, history
+end
+
+function global.Boss()
+	return BossService.Spawn()
 end
 
 function global.Show(_, name: any)

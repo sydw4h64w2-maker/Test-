@@ -634,7 +634,7 @@ function tabs.Welt(page, kit)
 	heading(page, "Shows für alle", 0, 276, 300)
 	row(page, 306, 56, {
 		{ "Feuerwerk" :: any, Theme.Purple, "Show", "Fireworks" }, { "Meteore" :: any, Theme.Orange, "Show", "Meteors" },
-		{ "Gold-Eier-Regen" :: any, Theme.Yellow, "Rain", "Gold" }, { "Geld-Regen" :: any, Theme.Mint, "Rain", "Money" },
+		{ "Gold-Eier-Regen" :: any, Theme.Yellow, "Rain", "Gold" }, { "Geld-Regen" :: any, Theme.Mint, "Rain", "Money" }, { "BOSS!" :: any, Theme.Red, "Boss" },
 	})
 end
 

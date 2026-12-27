@@ -116,7 +116,7 @@ local function boot(player)
 	local ranking = h.Require(h.Shared.Config).Ranks
 	ranking.ShowAdmins = true -- der Testspieler ist Admin
 	ranking.RefreshSeconds, ranking.LocalSeconds = 1, 1 -- sonst dauert der Test eine Minute
-	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "FusionService", "RewardService", "StoreService", "CharacterService", "AdminService", "TutorialService", "CodeService", "RankService", "QuestService", "IndexService" } do
+	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "FusionService", "RewardService", "StoreService", "CharacterService", "BossService", "AdminService", "TutorialService", "CodeService", "RankService", "QuestService", "IndexService" } do
 		h.Require(tree[name]).Start()
 	end
 	data.Start()
@@ -494,11 +494,11 @@ test("Figuren: Server verschmilzt alle Eier, Pets, Angeln, Gehege und Teiche, Bl
 	local ready = 0
 	h.Require(h.Tree("src/server", "Server").CreatureBake).Start(function() ready += 1 end)
 	local start = os.clock()
-	while ready < 131 and os.clock() - start < 40 do
+	while ready < 134 and os.clock() - start < 40 do
 		task.wait()
 	end
-	equal(ready, 131)
-	assert(models.RodWood and models.PondPuddle and models.FusionMachine, "Angeln, Teiche oder Reaktor fehlen")
+	equal(ready, 134)
+	assert(models.RodWood and models.PondPuddle and models.FusionMachine and models.BossAbyss, "Angeln, Teiche, Reaktor oder Boss fehlen")
 	local head = models.Fox:FindFirstChild("Head-solid")
 	assert(head:IsA("MeshPart") and head.Size.Y > 1, "Blender-Kopf fehlt")
 	assert(models.Fox:FindFirstChild("Body-solid"):IsA("UnionOperation"))
@@ -510,6 +510,56 @@ test("Neuer Spieler startet mit Standardwerten", function()
 	assert(profile, "kein Spielstand")
 	equal(profile.Data.Money, Config.Game.Start.Money)
 	equal(profile.Data.EquippedRod, "Wood")
+end)
+test("Boss: kommt, zählt faire Züge, belohnt nur wer mitzieht", function()
+	local data, boss, world = profile.Data, game1.Config.Boss, game1.Workspace
+	local home = root.Position
+	local function phase() return world:GetAttribute("BossPhase") end
+	local function pull(n) serverNow += 1 task.wait(0.11) return game1.Call("BossPull", n) end
+	local function eggs() local n = 0 for _ in data.Eggs do n += 1 end return n end
+	local function step(seconds) serverNow += seconds task.wait(0.35) end
+	if phase() then step(boss.WarnSeconds) step(boss.FightSeconds) step(boss.EndSeconds) end
+	equal(phase(), nil)
+	equal((pull(5)), false, "ohne Boss")
+	step(boss.EverySeconds + 1)
+	equal(phase(), "Warn")
+	local first = world:GetAttribute("BossId")
+	equal((pull(5)), false, "zu früh")
+	step(boss.WarnSeconds)
+	equal(phase(), "Fight")
+	for _, bad in { "5", 0, -3, 0 / 0, {} } do equal((pull(bad)), false) end
+	root.Position = roblox.Vector3.new(0, 3, -200)
+	equal((pull(5)), false, "zu weit weg")
+	root.Position = home
+	local ok, count = pull(1e9)
+	assert(ok, count)
+	equal(count, boss.Burst, "Autoklicker")
+	near(world:GetAttribute("BossHealth"), 1 - boss.Burst / boss.Pulls, 1e-6)
+	local _, second = pull(math.huge)
+	equal(second, boss.Burst * 2)
+	near(world:GetAttribute("BossHealth"), 1 - (boss.Burst * 2 + boss.MegaPower - 1) / boss.Pulls, 1e-6, "Mega-Zug")
+	local money, before = data.Money, eggs()
+	for _ = 1, 40 do
+		if phase() ~= "Fight" then break end
+		pull(6)
+	end
+	equal(phase(), "Won")
+	equal(eggs(), before + 2, "bester Angler bekommt zwei Eier")
+	assert(data.Money >= money + boss.Reward.Min, "kein Geld")
+	equal((pull(5)), false, "schon besiegt")
+	step(boss.EndSeconds)
+	equal(phase(), nil)
+	-- der nächste entkommt: wer kaum mitgezogen hat, bekommt nichts
+	step(boss.EverySeconds + 1)
+	assert(world:GetAttribute("BossId") ~= first, "derselbe Boss zweimal")
+	step(boss.WarnSeconds)
+	assert(pull(1))
+	before = eggs()
+	step(boss.FightSeconds)
+	equal(phase(), "Gone")
+	equal(eggs(), before)
+	step(boss.EndSeconds)
+	equal(phase(), nil)
 end)
 test("Index-Belohnungen: dauerhaft, nur einmal, nur mit genug Pets der Welt", function()
 	local data, passes = profile.Data, profile.Passes

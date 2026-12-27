@@ -41,6 +41,10 @@ local function shore(profile: Profile): Vector3?
 	return if root and Config.Map.InShore(root.Position) then root.Position else nil
 end
 
+function FishingService.AtShore(profile: Profile): boolean
+	return shore(profile) ~= nil
+end
+
 function FishingService.GiveEgg(profile: Profile, eggId: string): string
 	local uid = DataService.NewUid(profile)
 	profile.Data.Eggs[uid] = { Id = eggId }

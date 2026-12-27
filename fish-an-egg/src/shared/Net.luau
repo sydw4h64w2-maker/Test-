@@ -11,6 +11,7 @@ local FUNCTIONS = {
 	"SellItem", "SellAll", "Fuse",
 	"ClaimPlaytime", "ClaimDaily",
 	"Teleport",
+	"BossPull", -- Anzahl Züge seit der letzten Meldung
 	"RedeemCode",
 	"ClaimIndex", -- (Zone, Anzahl Pets)
 	"ClaimQuest", -- Nummer der Aufgabe oder "Bonus"

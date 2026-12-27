@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Boss = require(script.Parent.Boss)
 local CastVisuals = require(script.Parent.CastVisuals)
 local Hotbar = require(script.Parent.Hotbar)
 local Sfx = require(script.Parent.Sfx)
@@ -45,7 +46,7 @@ end
 local function requestRound()
 	phase = "Requesting"
 	local ok, result = Net.Functions.StartBar:InvokeServer()
-	if ok and atShore() and not blocked() then
+	if ok and atShore() and not blocked() and not Boss.InFight() then
 		round = result
 		lastError = ""
 		phase = "Aiming"
@@ -128,9 +129,11 @@ local function throw()
 	phase = "Idle"
 end
 
--- Der grosse Knopf unten: am Ufer werfen, am Teich trainieren, sonst zum See reisen
+-- Der grosse Knopf unten: am Ufer werfen oder am Boss ziehen, am Teich trainieren, sonst zum See reisen
 function FishingController.Action()
-	if phase == "Aiming" then
+	if phase ~= "Casting" and Boss.InFight() and atShore() then
+		Boss.Pull()
+	elseif phase == "Aiming" then
 		throw()
 	elseif phase == "Idle" and (Training.IsOn() or Training.IsNear()) then
 		Training.Set(not Training.IsOn())
@@ -144,6 +147,10 @@ local function click(ray: Ray)
 	local sign = if blocked() then nil else UpgradeSigns.Hits(ray)
 	if sign then
 		UpgradeSigns.Upgrade(sign)
+	elseif phase ~= "Casting" and Boss.InFight() then
+		if atShore() and not blocked() then
+			Boss.Pull()
+		end
 	else
 		throw()
 	end
@@ -159,7 +166,11 @@ function FishingController.Start()
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
 			click((Workspace.CurrentCamera :: Camera):ScreenPointToRay(input.Position.X, input.Position.Y))
 		elseif input.KeyCode == Enum.KeyCode.ButtonR2 then
-			throw()
+			if Boss.InFight() and atShore() then
+				FishingController.Action()
+			else
+				throw()
+			end
 		end
 	end)
 	UserInputService.TouchTapInWorld:Connect(function(position, processed)
@@ -179,7 +190,7 @@ function FishingController.Start()
 		if phase == "Casting" then
 			Hud.SetAction(nil)
 		elseif atShore() then
-			Hud.SetAction("WERFEN!")
+			Hud.SetAction(if Boss.InFight() then "ZIEHEN!" else "WERFEN!")
 		elseif Training.IsOn() then
 			Hud.SetAction("AUFHÖREN")
 		elseif Training.IsNear() then
@@ -187,14 +198,14 @@ function FishingController.Start()
 		elseif Hotbar.IsHolding() then -- Pet oder Ei in der Hand: der Klick in die Welt zählt
 			Hud.SetAction(nil)
 		else
-			Hud.SetAction("ANGELN!")
+			Hud.SetAction(if Boss.InFight() then "ZUM BOSS!" else "ANGELN!")
 		end
 		if phase == "Idle" then
-			if os.clock() >= retryAt and not blocked() and atShore() then
+			if os.clock() >= retryAt and not blocked() and atShore() and not Boss.InFight() then
 				task.spawn(requestRound)
 			end
 		elseif phase == "Aiming" then
-			if blocked() or not atShore() then
+			if blocked() or not atShore() or Boss.InFight() then
 				cancel()
 			else
 				PowerBar.SetPointer(Formulas.BarPosition(Workspace:GetServerTimeNow() - round.Start, round.Period))

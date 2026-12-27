@@ -714,6 +714,48 @@ test("Reveal: Zahl klettert, Figur steht fest, danach ist alles wieder frei", fu
 	assert(camera.CameraType ~= roblox.Enum.CameraType.Scriptable, "Kamera hängt")
 	assert(gui.Hud.Enabled, "HUD bleibt aus")
 end)
+test("Boss: taucht auf, Klicks werden gesammelt gemeldet, danach ist alles weg", function()
+	local Boss = h.Require(client.Boss)
+	local sent = 0
+	serverNet.Functions.BossPull.OnServerInvoke = function(_, clicks) sent += clicks return true, sent end
+	local function phase(name, ends)
+		workspaceFolder:SetAttribute("BossSince", serverNow)
+		workspaceFolder:SetAttribute("BossEnds", serverNow + ends)
+		workspaceFolder:SetAttribute("BossPhase", name)
+		frame:Fire(1 / 60)
+	end
+	for _, info in Config.Boss.List do
+		workspaceFolder:SetAttribute("BossId", info.Id)
+		workspaceFolder:SetAttribute("BossHealth", 1)
+		phase("Warn", 12)
+		Boss.Pull()
+		assert(workspaceFolder:FindFirstChild("Boss"), "Boss fehlt")
+		assert(not gui.Boss.Bar.Visible)
+		phase("Fight", 90)
+		serverNow += 3
+		workspaceFolder:SetAttribute("BossHealth", 0.42)
+		workspaceFolder:SetAttribute("BossPullers", 4)
+		player:SetAttribute("BossPull", serverNow)
+		sent = 0
+		for _ = 1, 7 do Boss.Pull() end
+		frame:Fire(1 / 60)
+		equal(sent, 0)
+		assert(gui.Boss.Bar.Visible and gui.Boss.Meter.Visible, "Balken fehlt")
+		if info.Id == "BossAbyss" then snapshot("Boss") end
+		task.wait(0.6)
+		equal(sent, 7)
+		Panels.Open("Quests")
+		frame:Fire(1 / 60)
+		assert(not gui.Boss.Bar.Visible, "Balken über dem Fenster")
+		Panels.Close()
+		phase("Won", 7)
+		serverNow += 2
+		frame:Fire(1 / 60)
+		phase(nil, 0)
+		assert(not workspaceFolder:FindFirstChild("Boss"), "Boss blieb stehen")
+	end
+	equal(Boss.InFight(), false)
+end)
 test("Fusion: Fenster schickt den Wunsch, die Show läuft ab und räumt auf", function()
 	local sent
 	serverNet.Functions.Fuse.OnServerInvoke = function(_, ...) sent = { ... } return true, 1 end

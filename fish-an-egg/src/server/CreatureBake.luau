@@ -9,6 +9,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Creature = require(Shared.Builders.Creature)
+local BossBuilder = require(Shared.Builders.BossBuilder)
 local EggBuilder = require(Shared.Builders.EggBuilder)
 local FusionBuilder = require(Shared.Builders.FusionBuilder)
 local HatcheryBuilder = require(Shared.Builders.HatcheryBuilder)
@@ -129,6 +130,11 @@ function CreatureBake.Start(onReady: (id: string) -> ())
 	folder, ready = target, onReady
 
 	table.insert(queue, { Id = FusionBuilder.Id, Order = 0, Sculpt = FusionBuilder.Sculpt })
+	for _, boss in Config.Boss.List do
+		table.insert(queue, { Id = boss.Id, Order = 6, Sculpt = function()
+			return BossBuilder.Sculpt(boss.Id)
+		end })
+	end
 	for id, egg in Config.Eggs do
 		table.insert(queue, { Id = id, Order = egg.Order * 3 - 2.5, Sculpt = function()
 			return EggBuilder.Sculpt(id)

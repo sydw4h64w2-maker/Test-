@@ -67,6 +67,338 @@
         </Properties>
         <Item class="ModuleScript" referent="8">
           <Properties>
+            <string name="Name">BossBuilder</string>
+            <string name="Source"><![CDATA[--!strict
+-- Die Bosse im See, aus kleinen Würfeln gebaut. y = 0 ist die Wasseroberfläche, vorne ist -Z.
+local Creature = require(script.Parent.Creature)
+local K = require(script.Parent.PetParts)
+local Sculpt = require(script.Parent.Sculpt)
+
+type S = Sculpt.Sculpt
+
+local BossBuilder = {}
+
+local vec, rgb, at = Vector3.new, Color3.fromRGB, CFrame.new
+local shade, rot, noise = Sculpt.Shade, Sculpt.Rot, Sculpt.Noise
+local SCALE = 3.1
+local MAX_PIECES = 320
+
+-- Füllt den Bereich mit Würfeln, wo `solid` wahr ist (nur die Oberfläche). Gleiche Farben nebeneinander werden ein Quader.
+local function voxels(v: S, low: Vector3, high: Vector3, cell: number, solid: (x: number, y: number, z: number) -> boolean, paint: (x: number, y: number, z: number) -> Color3)
+	local nx, ny, nz = math.ceil((high.X - low.X) / cell), math.ceil((high.Y - low.Y) / cell), math.ceil((high.Z - low.Z) / cell)
+	local filled: { [number]: boolean? } = {}
+	local function key(i: number, j: number, k: number): number
+		return ((k + 1) * (ny + 3) + j + 1) * (nx + 3) + i + 1
+	end
+	local function spot(i: number, j: number, k: number): (number, number, number)
+		return low.X + (i + 0.5) * cell, low.Y + (j + 0.5) * cell, low.Z + (k + 0.5) * cell
+	end
+	for k = 0, nz do
+		for j = 0, ny do
+			for i = 0, nx do
+				filled[key(i, j, k)] = if solid(spot(i, j, k)) then true else nil
+			end
+		end
+	end
+	for k = 0, nz do
+		for j = 0, ny do
+			local start, tone = 0, nil :: Color3?
+			for i = 0, nx + 1 do
+				local color: Color3? = nil
+				if filled[key(i, j, k)] and not (filled[key(i - 1, j, k)] and filled[key(i + 1, j, k)] and filled[key(i, j - 1, k)] and filled[key(i, j + 1, k)] and filled[key(i, j, k - 1)] and filled[key(i, j, k + 1)]) then
+					color = paint(spot(i, j, k))
+				end
+				if color ~= tone then
+					if tone then
+						local _, y, z = spot(i, j, k)
+						local width = (i - start) * cell
+						v:Box(vec(width, cell, cell), at(low.X + start * cell + width / 2, y, z), tone)
+					end
+					start, tone = i, color
+				end
+			end
+		end
+	end
+end
+
+local function inside(x: number, y: number, z: number, cx: number, cy: number, cz: number, rx: number, ry: number, rz: number): boolean
+	return ((x - cx) / rx) ^ 2 + ((y - cy) / ry) ^ 2 + ((z - cz) / rz) ^ 2 < 1
+end
+
+-- Grosses, wütendes Auge auf der Vorderseite, rechts und links
+local function eyes(v: S, x: number, y: number, z: number, size: number, color: Color3, lid: Color3, turn: number)
+	v:Mirror(function()
+		local frame = at(x, y, z) * rot(0, -turn, 0)
+		v:Box(vec(size * 1.25, size * 1.05, 0.5), frame * at(0, 0, 0.12), shade(lid, -0.45))
+		v:Box(vec(size, size * 0.86, 0.5), frame, K.White)
+		v:Box(vec(size * 0.66, size * 0.78, 0.5), frame * at(-size * 0.1, 0, -0.07), color, true)
+		v:Box(vec(size * 0.26, size * 0.72, 0.5), frame * at(-size * 0.1, 0, -0.13), K.Ink)
+		v:Box(vec(size * 0.2, size * 0.2, 0.5), frame * at(size * 0.14, size * 0.24, -0.17), K.White, true)
+		v:Box(vec(size * 1.5, size * 0.42, 0.8), frame * at(0, size * 0.52, -0.1) * rot(0, 0, 20), lid)
+		v:Box(vec(size * 1.3, size * 0.16, 0.86), frame * at(0, size * 0.36, -0.12) * rot(0, 0, 20), shade(lid, -0.35))
+	end)
+end
+
+-- Flosse aus Strahlen, die an der Spitze leuchten
+local function fin(v: S, frame: CFrame, from: number, to: number, length: number, inner: Color3, outer: Color3, tip: Color3)
+	v:Fan(frame, from, to, 12, function(t)
+		return length * (0.62 + 0.38 * math.sin(math.pi * (0.2 + t * 0.7)))
+	end, inner, outer, shade(inner, -0.35), tip, 3, true)
+end
+
+local builders: { [string]: (S) -> () } = {}
+
+-- Tiefen-Schlund: riesiges Maul mit gebogenen Zähnen, darüber die leuchtende Angel
+function builders.BossAbyss(v)
+	local skin, dark, belly, glow = rgb(92, 58, 178), rgb(58, 34, 122), rgb(150, 112, 226), rgb(90, 255, 235)
+	local light, inner, throat = shade(skin, 0.12), rgb(196, 42, 98), rgb(92, 12, 54)
+	local function mouth(x: number, y: number, z: number): boolean
+		return z < -0.4 and inside(x, y, z, 0, 1.35, -3.4, 3.05, 1.95, 3.1)
+	end
+	voxels(v, vec(-4.2, -2.1, -4.2), vec(4.2, 6.3, 5.6), 0.35, function(x, y, z)
+		local body = inside(x, y, z, 0, 2.2, 0, 4, 3.7, 4) or inside(x, y, z, 0, 2, 3.2, 2.5, 2.3, 2.6)
+		return body and not mouth(x, y, z) and not (y < 0.7 and z < -0.6)
+	end, function(x, y, z)
+		if z < -0.2 and inside(x, y, z, 0, 1.35, -3.4, 3.4, 2.3, 3.5) and (z > -2.9 or math.abs(x) < 2.6 and y < 2.9) then
+			return if z > -1.4 then throat else inner
+		elseif y < 0.4 then
+			return belly
+		end
+		local spot = noise(x // 0.9, y // 0.9, z // 0.9)
+		return if y > 4.6 or spot > 0.82 then dark elseif spot < 0.2 then light else skin
+	end)
+	-- Rand der Oberlippe mit Zähnen
+	for index = -7, 7 do
+		local angle = index / 7 * 1.32
+		local x, z = math.sin(angle) * 3.15, -1.0 - math.cos(angle) * 2.75
+		local y = 2.75 - math.abs(index) * 0.13
+		v:Box(vec(0.62, 0.55, 0.7), at(x, y + 0.28, z) * rot(0, -math.deg(angle), 0), if index % 2 == 0 then dark else skin)
+		v:Spike(at(x, y + 0.1, z) * rot(0, -math.deg(angle), 0) * rot(172, 0, 0), if index % 2 == 0 then 1.75 else 1.1, 0.46, K.Bone, K.White)
+	end
+	v:Mirror(function() -- leuchtende Punkte an der Seite und Kiemen
+		for index = 0, 6 do
+			local t = index / 6
+			v:Put(0.34, 0.34 - t * 0.1, 0.34, 3.72 - t * t * 1.6, 3.2 - math.sin(t * 3) * 0.5, -0.8 + t * 5, glow, true)
+			v:Put(0.24, 0.24, 0.24, 3.3 - t * t * 1.5, 4.3 - t * 0.9, 0 + t * 4, glow, true)
+		end
+		for index = 0, 2 do
+			v:Put(0.24, 1.5 - index * 0.25, 0.2, 3.95 - index * 0.05, 1.6, 0.3 + index * 0.5, throat, false, 12)
+		end
+		v:Spike(at(2.5, 5.0, -1.2) * rot(-20, 0, -34), 1.5, 0.6, dark, glow, true)
+		v:Spike(at(3.3, 4.2, 0.2) * rot(-6, 0, -52), 1.3, 0.55, dark, glow, true)
+	end)
+	eyes(v, 1.95, 4.15, -2.75, 1.25, rgb(255, 214, 60), dark, 28)
+	K.Ridge(v, { vec(0, 5.8, -0.4), vec(0, 6.1, 1.6), vec(0, 4.2, 4.6) }, 8, function(t)
+		return 2 - math.abs(t - 0.35) * 1.5
+	end, 0.55, dark, glow, true, 24)
+
+	v:Group("Jaw", at(0, 0.6, 0))
+	voxels(v, vec(-4.2, -1.8, -4.9), vec(4.2, 0.75, 0.3), 0.35, function(x, y, z)
+		return z < 0 and y < 0.7 and inside(x, y, z, 0, 0.7, -0.4, 3.85, 2.3, 4.25) and not inside(x, y, z, 0, 1.1, -0.6, 3.1, 1.75, 3.5)
+	end, function(x, y, z)
+		if inside(x, y, z, 0, 1.1, -0.6, 3.45, 2.1, 3.85) then
+			return inner
+		end
+		return if y > 0.3 then dark elseif noise(x // 0.9, z // 0.9) > 0.75 then belly else skin
+	end)
+	for index = -6, 6 do
+		local angle = index / 6 * 1.3
+		v:Spike(at(math.sin(angle) * 3.45, 0.55, -0.5 - math.cos(angle) * 3.85) * rot(0, -math.deg(angle), 0) * rot(-10, 0, 0), if index % 2 == 0 then 1.15 else 1.8, 0.48, K.Bone, K.White)
+	end
+	K.Ball(v, 0, -0.35, -1.9, 2.3, 0.8, 3, rgb(255, 96, 140)) -- Zunge
+
+	v:Group("Lure", at(0, 5.7, -1))
+	K.Tube(v, { vec(0, 5.6, -0.8), vec(0, 8.8, -0.6), vec(0, 9.6, -4.4), vec(0, 7.7, -5.6) }, 13, function(t)
+		return 0.62 - t * 0.34
+	end, function(index)
+		return if index % 3 == 0 then glow:Lerp(skin, 0.45) else dark
+	end)
+	K.Ball(v, 0, 7.1, -5.7, 1.5, 1.5, 1.5, glow, true)
+	for index = 0, 5 do
+		v:Spike(at(0, 7.1, -5.7) * rot(0, index * 60, 0) * rot(-112, 0, 0) * at(0, 0.6, 0), 0.9, 0.3, dark, glow, true)
+	end
+
+	v:Group("FinR", at(3.7, 1.8, 1))
+	fin(v, at(3.6, 1.8, 1) * rot(0, -28, 0), 48, 128, 3.7, skin, belly, glow)
+	v:MirrorGroup("FinL")
+	v:Group("Tail", at(0, 2.2, 5.2))
+	fin(v, at(0, 2.2, 5) * rot(0, -90, 0), 20, 160, 3.7, skin, belly, glow)
+end
+
+-- Karpfenkönig: bäumt sich golden aus dem Wasser auf, mit Krone, Kragen und langen Barteln
+function builders.BossKing(v)
+	local gold, deep, cream, red = rgb(255, 172, 34), rgb(222, 104, 18), rgb(255, 240, 206), rgb(226, 44, 62)
+	local bright, gem = rgb(255, 206, 78), rgb(80, 225, 255)
+	local function axis(y: number): number -- Mitte des Körpers je Höhe
+		return 1.6 - math.sin(math.clamp((y + 2) / 8, 0, 1) * math.pi * 0.62) * 2.4
+	end
+	voxels(v, vec(-3.4, -2.1, -4.9), vec(3.4, 7.8, 4.9), 0.35, function(x, y, z)
+		local t = math.clamp((y + 2) / 7.6, 0, 1)
+		local r = 3 - t * 0.55
+		local body = y < 5.8 and ((x / r) ^ 2 + ((z - axis(y)) / (r * 0.94)) ^ 2 < 1)
+		local head = inside(x, y, z, 0, 5.5, -1.3, 2.75, 2.1, 3.1)
+		return (body or head) and not inside(x, y, z, 0, 4.75, -4.3, 1.15, 0.85, 1.5)
+	end, function(x, y, z)
+		if inside(x, y, z, 0, 4.75, -4.3, 1.45, 1.15, 1.8) then
+			return rgb(150, 24, 48)
+		elseif z < axis(y) - 1.5 and y < 4.2 and math.abs(x) < 1.75 then
+			return if (y // 0.7) % 2 == 0 then cream else shade(cream, -0.08) -- Bauch in Streifen
+		elseif y > 4.4 then
+			return if noise(x // 1.4, y // 1.4, z // 1.4) > 0.8 then red else gold
+		end
+		-- Schuppen: versetzte Reihen
+		local row = y // 0.7
+		local side = math.atan2(x, z - axis(y)) * 5 + row % 2 * 0.5
+		if noise(side // 3, row // 3) > 0.8 then
+			return red
+		end
+		return if side % 1 < 0.28 then deep elseif row % 2 == 0 then gold else bright
+	end)
+	for index = 0, 9 do -- dicke Lippen
+		local angle = index / 10 * math.pi * 2
+		v:Put(0.72, 0.62, 0.9, math.cos(angle) * 1.25, 4.75 + math.sin(angle) * 0.92, -4.15, if index % 2 == 0 then rgb(255, 128, 96) else rgb(246, 108, 84))
+	end
+	eyes(v, 1.75, 6.1, -3.35, 1.5, gem, deep, 30)
+	v:Mirror(function()
+		v:Put(0.3, 2.2, 1.5, 2.72, 5.0, -0.6, deep, false, 10) -- Kiemendeckel
+		v:Put(0.34, 1.6, 0.9, 2.78, 5.0, -0.7, bright, false, 10)
+	end)
+	-- Königlicher Kragen mit Edelsteinen
+	for index = 0, 19 do
+		local frame = at(0, 3.35, axis(3.35)) * rot(0, index * 18, 0) * at(0, 0, -2.75)
+		v:Box(vec(0.98, 0.95, 0.5), frame * rot(-14, 0, 0), if index % 2 == 0 then red else shade(red, -0.12))
+		v:Box(vec(1.0, 0.36, 0.62), frame * at(0, 0.55, 0.02), K.White)
+		v:Box(vec(1.0, 0.3, 0.62), frame * at(0, -0.55, -0.1), K.Gold)
+		if index % 4 == 0 then
+			v:Box(vec(0.6, 0.6, 0.6), frame * at(0, 0, -0.1) * rot(0, 0, 45), gem, true)
+		end
+	end
+	K.Ridge(v, { vec(0, 6.6, 1.4), vec(0, 3.6, 3.2), vec(0, 0.2, 4.6) }, 9, function(t)
+		return 2.3 - t * 0.9
+	end, 0.7, red, bright, false, 50)
+
+	v:Group("Lure", at(0, 7.3, -1.2)) -- Krone
+	for index = 0, 11 do
+		local frame = at(0, 7.6, -1.2) * rot(-6, 0, 0) * rot(0, index * 30, 0) * at(0, 0, -1.7)
+		v:Box(vec(0.96, 0.8, 0.4), frame, if index % 2 == 0 then K.Gold else rgb(255, 214, 96))
+		v:Box(vec(1.0, 0.24, 0.52), frame * at(0, -0.4, 0), rgb(214, 132, 20))
+		if index % 2 == 0 then
+			v:Spike(frame * at(0, 0.3, 0) * rot(8, 0, 0), 1.7, 0.66, K.Gold)
+			v:Box(vec(0.48, 0.48, 0.48), frame * at(0, 2.0, 0.24) * rot(0, 0, 45), if index % 4 == 0 then gem else rgb(255, 70, 110), true)
+		else
+			v:Box(vec(0.42, 0.42, 0.5), frame * at(0, 0.02, -0.06) * rot(0, 0, 45), rgb(255, 70, 110), true)
+		end
+	end
+
+	v:Group("FinR", at(2.5, 2, 0.4))
+	fin(v, at(2.4, 2.1, 0.4) * rot(0, -16, 0), 52, 132, 4.2, gold, red, bright)
+	v:MirrorGroup("FinL")
+	v:Group("Jaw", at(0, 4.4, -4)) -- Barteln
+	v:Mirror(function()
+		K.Horn(v, { vec(1.1, 4.5, -4.3), vec(3.2, 5.2, -5.4), vec(4.2, 2.8, -4.8), vec(5.4, 3.6, -5) }, 11, 0.42, 0.14, gold, deep, bright, true)
+		K.Horn(v, { vec(0.7, 4.0, -4.4), vec(1.4, 2.8, -5.8), vec(2.2, 1.4, -4.8), vec(3, 1.8, -5.6) }, 9, 0.36, 0.12, gold, deep, bright, true)
+	end)
+	v:Group("Tail", at(0, 0.2, 7.6)) -- die Schwanzflosse ragt hinten aus dem Wasser
+	fin(v, at(0, -0.4, 7.4) * rot(0, -90, 0) * rot(0, 0, 0), -34, 74, 4.6, gold, red, bright)
+end
+
+-- Stachel-Titan: aufgeblasene Kugel voller Stacheln, in den Rissen glüht es
+function builders.BossPuffer(v)
+	local top, low, cream, glow = rgb(232, 74, 48), rgb(250, 128, 58), rgb(255, 236, 200), rgb(255, 196, 50)
+	local dark = rgb(120, 28, 40)
+	local middle = vec(0, 2.7, 0)
+	voxels(v, vec(-4.4, -2.1, -4.4), vec(4.4, 7.2, 4.4), 0.35, function(x, y, z)
+		return inside(x, y, z, 0, 2.7, 0, 4.3, 4.3, 4.2) and not inside(x, y, z, 0, 2.2, -4.4, 1.5, 0.85, 1.3)
+	end, function(x, y, z)
+		if inside(x, y, z, 0, 2.2, -4.4, 1.8, 1.15, 1.7) then
+			return rgb(110, 14, 36)
+		end
+		local wave = math.sin(x * 1.7) * 0.35 + math.sin(z * 2.1) * 0.3
+		if y < 1.7 + wave then
+			return cream
+		elseif noise(x // 1.2, y // 1.2, z // 1.2) > 0.84 then
+			return dark
+		end
+		return if y > 4.4 + wave then top else low
+	end)
+	for index = 0, 95 do -- Stacheln gleichmässig auf der Kugel
+		local y = 1 - (index + 0.5) / 96 * 2
+		local r, angle = math.sqrt(1 - y * y), index * 2.39996
+		local normal = vec(math.cos(angle) * r, y, math.sin(angle) * r)
+		local face = normal.Z < -0.62 and normal.Y > -0.5 and normal.Y < 0.62 and math.abs(normal.X) < 0.72
+		if not face and middle.Y + normal.Y * 4.2 > -1 then
+			local color = if normal.Y > 0.3 then dark elseif normal.Y > -0.2 then top else shade(cream, -0.14)
+			local spot = Sculpt.Along(middle + normal * 4.0, normal)
+			v:Spike(spot, 1.5 + noise(index, 3) * 0.9, 0.62, color, glow, true)
+			v:Box(vec(0.95, 0.3, 0.95), spot * at(0, 0.14, 0), shade(color, -0.2))
+		end
+	end
+	for branch = 0, 4 do -- glühende Risse
+		local x, y = (branch - 2) * 1.1, 6.2
+		for step = 0, 6 do
+			x += (noise(branch, step) - 0.5) * 0.9
+			y -= 0.32
+			local z = -math.sqrt(math.max(0, 4.28 ^ 2 - x * x - (y - 2.7) ^ 2))
+			if z < -0.6 then
+				v:Put(0.3, 0.42, 0.3, x, y, z, glow, true, 0, 0, (noise(step, branch) - 0.5) * 70)
+			end
+		end
+	end
+	eyes(v, 1.95, 3.95, -3.55, 1.7, rgb(120, 255, 90), dark, 26)
+	v:Group("Jaw", at(0, 2.2, -3.4))
+	for index = 0, 11 do -- Lippen
+		local angle = index / 12 * math.pi * 2
+		v:Put(0.85, 0.5, 0.9, math.cos(angle) * 1.6, 2.2 + math.sin(angle) * 0.98, -4.0, if index % 2 == 0 then rgb(255, 150, 130) else rgb(240, 126, 112))
+	end
+	for index = -1, 1, 2 do -- vier Schneidezähne
+		v:Put(0.95, 0.75, 0.4, index * 0.5, 2.68, -4.15, K.Bone)
+		v:Put(0.9, 0.62, 0.4, index * 0.48, 1.78, -4.1, shade(K.Bone, -0.06))
+	end
+	v:Group("Lure", at(0, 6.8, 0.4)) -- Rückenflosse
+	fin(v, at(0, 6.5, 0.6) * rot(0, -90, 0), -10, 80, 3.3, low, top, glow)
+	v:Group("FinR", at(4.1, 2.4, -0.6))
+	fin(v, at(4.1, 2.4, -0.6) * rot(0, -24, 0), 46, 134, 3.0, low, top, glow)
+	v:MirrorGroup("FinL")
+	v:Group("Tail", at(0, 2.6, 4.2))
+	fin(v, at(0, 2.6, 4.1) * rot(0, -90, 0), 40, 140, 3.4, low, top, glow)
+end
+
+-- Grosse Gruppen in Scheiben teilen, sonst sind sie zu viel für das Verschmelzen auf dem Server
+local function slice(v: S)
+	for _, group in table.clone(v.Groups) do
+		local pieces = group.Pieces
+		if #pieces > MAX_PIECES then
+			table.sort(pieces, function(a, b)
+				return a.At.Position.Y < b.At.Position.Y
+			end)
+			group.Pieces = table.move(pieces, 1, MAX_PIECES, 1, {})
+			for first = MAX_PIECES + 1, #pieces, MAX_PIECES do
+				v:Group(group.Name .. first, group.Pivot)
+				table.move(pieces, first, math.min(first + MAX_PIECES - 1, #pieces), 1, v.Current.Pieces)
+			end
+		end
+	end
+end
+
+function BossBuilder.Sculpt(id: string): Sculpt.Sculpt
+	local v = Sculpt.new()
+	builders[id](v)
+	slice(v)
+	return v:Scale(SCALE, Vector3.zero)
+end
+
+function BossBuilder.Build(id: string): Model
+	return Creature.Build(id, function()
+		return BossBuilder.Sculpt(id)
+	end, 1, 1100)
+end
+
+return BossBuilder
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="9">
+          <Properties>
             <string name="Name">Creature</string>
             <string name="Source"><![CDATA[--!strict
 -- Macht aus einer Sculpt-Figur ein bewegliches Modell. Drei Quellen, die beste gewinnt:
@@ -286,7 +618,7 @@ return Creature
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="9">
+        <Item class="ModuleScript" referent="10">
           <Properties>
             <string name="Name">EggBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -910,7 +1242,7 @@ return EggBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="10">
+        <Item class="ModuleScript" referent="11">
           <Properties>
             <string name="Name">FusionBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -1110,7 +1442,7 @@ return FusionBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="11">
+        <Item class="ModuleScript" referent="12">
           <Properties>
             <string name="Name">HatcheryBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -1339,7 +1671,7 @@ return HatcheryBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="12">
+        <Item class="ModuleScript" referent="13">
           <Properties>
             <string name="Name">IconShapes</string>
             <string name="Source"><![CDATA[--!strict
@@ -1740,7 +2072,7 @@ return Icons
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="13">
+        <Item class="ModuleScript" referent="14">
           <Properties>
             <string name="Name">PenBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -1803,7 +2135,7 @@ return PenBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="14">
+        <Item class="ModuleScript" referent="15">
           <Properties>
             <string name="Name">PenShapes</string>
             <string name="Source"><![CDATA[--!strict
@@ -3100,7 +3432,7 @@ return Shapes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="15">
+        <Item class="ModuleScript" referent="16">
           <Properties>
             <string name="Name">PetBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -3209,7 +3541,7 @@ return PetBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="16">
+        <Item class="ModuleScript" referent="17">
           <Properties>
             <string name="Name">PetParts</string>
             <string name="Source"><![CDATA[--!strict
@@ -3537,11 +3869,11 @@ return K
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="17">
+        <Item class="Folder" referent="18">
           <Properties>
             <string name="Name">Pets</string>
           </Properties>
-          <Item class="ModuleScript" referent="18">
+          <Item class="ModuleScript" referent="19">
             <Properties>
               <string name="Name">Candy</string>
               <string name="Source"><![CDATA[--!strict
@@ -3864,7 +4196,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="19">
+          <Item class="ModuleScript" referent="20">
             <Properties>
               <string name="Name">Cosmos</string>
               <string name="Source"><![CDATA[--!strict
@@ -4289,7 +4621,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="20">
+          <Item class="ModuleScript" referent="21">
             <Properties>
               <string name="Name">Crystal</string>
               <string name="Source"><![CDATA[--!strict
@@ -4674,7 +5006,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="21">
+          <Item class="ModuleScript" referent="22">
             <Properties>
               <string name="Name">Desert</string>
               <string name="Source"><![CDATA[--!strict
@@ -5048,7 +5380,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="22">
+          <Item class="ModuleScript" referent="23">
             <Properties>
               <string name="Name">Meadow</string>
               <string name="Source"><![CDATA[--!strict
@@ -5359,7 +5691,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="23">
+          <Item class="ModuleScript" referent="24">
             <Properties>
               <string name="Name">Mushroom</string>
               <string name="Source"><![CDATA[--!strict
@@ -5694,7 +6026,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="24">
+          <Item class="ModuleScript" referent="25">
             <Properties>
               <string name="Name">Reef</string>
               <string name="Source"><![CDATA[--!strict
@@ -6060,7 +6392,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="25">
+          <Item class="ModuleScript" referent="26">
             <Properties>
               <string name="Name">Sakura</string>
               <string name="Source"><![CDATA[--!strict
@@ -6404,7 +6736,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="26">
+          <Item class="ModuleScript" referent="27">
             <Properties>
               <string name="Name">Snow</string>
               <string name="Source"><![CDATA[--!strict
@@ -6733,7 +7065,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="27">
+          <Item class="ModuleScript" referent="28">
             <Properties>
               <string name="Name">Volcano</string>
               <string name="Source"><![CDATA[--!strict
@@ -7121,7 +7453,7 @@ return Pets
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="28">
+        <Item class="ModuleScript" referent="29">
           <Properties>
             <string name="Name">PondBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -7198,7 +7530,7 @@ return PondBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="29">
+        <Item class="ModuleScript" referent="30">
           <Properties>
             <string name="Name">PondGuardians</string>
             <string name="Source"><![CDATA[--!strict
@@ -8442,7 +8774,7 @@ end
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="30">
+        <Item class="ModuleScript" referent="31">
           <Properties>
             <string name="Name">PondShapes</string>
             <string name="Source"><![CDATA[--!strict
@@ -9824,7 +10156,7 @@ return Shapes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="31">
+        <Item class="ModuleScript" referent="32">
           <Properties>
             <string name="Name">RodBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -9982,7 +10314,7 @@ return RodBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="32">
+        <Item class="ModuleScript" referent="33">
           <Properties>
             <string name="Name">RodShapes</string>
             <string name="Source"><![CDATA[--!strict
@@ -10771,7 +11103,7 @@ return Shapes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="33">
+        <Item class="ModuleScript" referent="34">
           <Properties>
             <string name="Name">Sculpt</string>
             <string name="Source"><![CDATA[--!strict
@@ -10966,7 +11298,7 @@ return Sculpt
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="34">
+        <Item class="ModuleScript" referent="35">
           <Properties>
             <string name="Name">ShapeKit</string>
             <string name="Source"><![CDATA[--!strict
@@ -11042,7 +11374,7 @@ return Kit
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="35">
+      <Item class="ModuleScript" referent="36">
         <Properties>
           <string name="Name">Config</string>
           <string name="Source"><![CDATA[--!strict
@@ -11058,6 +11390,7 @@ return {
 	Hatchery = require(script.Hatchery),
 	Sizes = require(script.Sizes),
 	Fusion = require(script.Fusion),
+	Boss = require(script.Boss),
 	IndexRewards = require(script.IndexRewards),
 	Quests = require(script.Quests),
 	Ranks = require(script.Ranks),
@@ -11072,7 +11405,7 @@ return {
 }
 ]]></string>
         </Properties>
-        <Item class="ModuleScript" referent="36">
+        <Item class="ModuleScript" referent="37">
           <Properties>
             <string name="Name">Admin</string>
             <string name="Source"><![CDATA[--!strict
@@ -11142,7 +11475,46 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="37">
+        <Item class="ModuleScript" referent="38">
+          <Properties>
+            <string name="Name">Boss</string>
+            <string name="Source"><![CDATA[--!strict
+-- Der Boss im See: alle Spieler am Ufer ziehen gemeinsam. Gerechnet wird in server/BossService.luau.
+local rgb = Color3.fromRGB
+
+export type Boss = { Id: string, Name: string, Color: Color3, Mouth: number } -- Mouth: Höhe des Mauls, dort hängen die Schnüre
+
+local List: { Boss } = {
+	{ Id = "BossAbyss", Name = "TIEFEN-SCHLUND", Color = rgb(122, 70, 235), Mouth = 5 },
+	{ Id = "BossKing", Name = "KARPFENKÖNIG", Color = rgb(255, 160, 30), Mouth = 14.5 },
+	{ Id = "BossPuffer", Name = "STACHEL-TITAN", Color = rgb(240, 80, 60), Mouth = 7 },
+}
+
+return {
+	List = List,
+	FirstSeconds = 240, -- erster Boss nach dem Serverstart
+	EverySeconds = 600, -- danach so lange Pause
+	WarnSeconds = 12, -- es brodelt, alle können zum Ufer laufen
+	FightSeconds = 90,
+	EndSeconds = 7, -- Sprung und Abtauchen
+	Position = Vector3.new(0, -0.8, 50), -- schaut zum Ufer (-Z)
+
+	-- So viele Züge braucht ein Spieler allein. Mehrere sind zusammen schneller, aber nicht sofort fertig.
+	Pulls = 150,
+	Share = 0.8, -- 1 = gleich lange egal wie viele mitmachen, 0 = zu zweit doppelt so schnell
+	PerSecond = 9, -- schnelleres Klicken zählt nicht
+	Burst = 6,
+	MegaEvery = 10, -- jeder zehnte Zug ist ein Mega-Zug
+	MegaPower = 5,
+	MinPulls = 10, -- ab dann gibt es eine Belohnung
+
+	Reward = { Kind = "Money", Min = 2_000, Seconds = 600 }, -- dazu ein Gold-Ei, der beste Angler bekommt zwei
+	Consolation = { Kind = "Money", Min = 200, Seconds = 60 }, -- wenn er entkommt
+}
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="39">
           <Properties>
             <string name="Name">Eggs</string>
             <string name="Source"><![CDATA[--!strict
@@ -11218,7 +11590,7 @@ return Eggs
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="38">
+        <Item class="ModuleScript" referent="40">
           <Properties>
             <string name="Name">Fusion</string>
             <string name="Source"><![CDATA[--!strict
@@ -11250,7 +11622,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="39">
+        <Item class="ModuleScript" referent="41">
           <Properties>
             <string name="Name">Game</string>
             <string name="Source"><![CDATA[--!strict
@@ -11333,7 +11705,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="40">
+        <Item class="ModuleScript" referent="42">
           <Properties>
             <string name="Name">Hatchery</string>
             <string name="Source"><![CDATA[--!strict
@@ -11365,7 +11737,7 @@ return Hatchery
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="41">
+        <Item class="ModuleScript" referent="43">
           <Properties>
             <string name="Name">IndexRewards</string>
             <string name="Source"><![CDATA[--!strict
@@ -11384,7 +11756,7 @@ return Steps
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="42">
+        <Item class="ModuleScript" referent="44">
           <Properties>
             <string name="Name">Map</string>
             <string name="Source"><![CDATA[--!strict
@@ -11485,7 +11857,7 @@ return Map
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="43">
+        <Item class="ModuleScript" referent="45">
           <Properties>
             <string name="Name">Movement</string>
             <string name="Source"><![CDATA[--!strict
@@ -11523,7 +11895,7 @@ return { Gaits = Gaits, Pets = Pets }
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="44">
+        <Item class="ModuleScript" referent="46">
           <Properties>
             <string name="Name">Pen</string>
             <string name="Source"><![CDATA[--!strict
@@ -11556,7 +11928,7 @@ return Levels
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="45">
+        <Item class="ModuleScript" referent="47">
           <Properties>
             <string name="Name">Pets</string>
             <string name="Source"><![CDATA[--!strict
@@ -11670,7 +12042,7 @@ return Pets
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="46">
+        <Item class="ModuleScript" referent="48">
           <Properties>
             <string name="Name">Ponds</string>
             <string name="Source"><![CDATA[--!strict
@@ -11713,7 +12085,7 @@ return Ponds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="47">
+        <Item class="ModuleScript" referent="49">
           <Properties>
             <string name="Name">Quests</string>
             <string name="Source"><![CDATA[--!strict
@@ -11753,7 +12125,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="48">
+        <Item class="ModuleScript" referent="50">
           <Properties>
             <string name="Name">Ranks</string>
             <string name="Source"><![CDATA[--!strict
@@ -11785,7 +12157,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="49">
+        <Item class="ModuleScript" referent="51">
           <Properties>
             <string name="Name">Rarities</string>
             <string name="Source"><![CDATA[--!strict
@@ -11813,7 +12185,7 @@ return Rarities
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="50">
+        <Item class="ModuleScript" referent="52">
           <Properties>
             <string name="Name">Rewards</string>
             <string name="Source"><![CDATA[--!strict
@@ -11844,7 +12216,7 @@ return Rewards
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="51">
+        <Item class="ModuleScript" referent="53">
           <Properties>
             <string name="Name">Rods</string>
             <string name="Source"><![CDATA[--!strict
@@ -11886,7 +12258,7 @@ return Rods
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="52">
+        <Item class="ModuleScript" referent="54">
           <Properties>
             <string name="Name">Sizes</string>
             <string name="Source"><![CDATA[--!strict
@@ -11914,7 +12286,7 @@ return { List = List, ById = ById }
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="53">
+        <Item class="ModuleScript" referent="55">
           <Properties>
             <string name="Name">Sounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -11938,7 +12310,7 @@ return Sounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="54">
+        <Item class="ModuleScript" referent="56">
           <Properties>
             <string name="Name">Store</string>
             <string name="Source"><![CDATA[--!strict
@@ -12004,7 +12376,7 @@ return { ShopRod = Store.ShopRod, Passes = Store.Passes, Products = Store.Produc
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="55">
+        <Item class="ModuleScript" referent="57">
           <Properties>
             <string name="Name">Tutorial</string>
             <string name="Source"><![CDATA[--!strict
@@ -12026,7 +12398,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="56">
+        <Item class="ModuleScript" referent="58">
           <Properties>
             <string name="Name">Zones</string>
             <string name="Source"><![CDATA[--!strict
@@ -12103,7 +12475,7 @@ return Zones
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="57">
+      <Item class="ModuleScript" referent="59">
         <Properties>
           <string name="Name">Format</string>
           <string name="Source"><![CDATA[--!strict
@@ -12190,7 +12562,7 @@ return Format
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="58">
+      <Item class="ModuleScript" referent="60">
         <Properties>
           <string name="Name">Formulas</string>
           <string name="Source"><![CDATA[--!strict
@@ -12474,7 +12846,7 @@ return Formulas
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="59">
+      <Item class="ModuleScript" referent="61">
         <Properties>
           <string name="Name">Net</string>
           <string name="Source"><![CDATA[--!strict
@@ -12490,6 +12862,7 @@ local FUNCTIONS = {
 	"SellItem", "SellAll", "Fuse",
 	"ClaimPlaytime", "ClaimDaily",
 	"Teleport",
+	"BossPull", -- Anzahl Züge seit der letzten Meldung
 	"RedeemCode",
 	"ClaimIndex", -- (Zone, Anzahl Pets)
 	"ClaimQuest", -- Nummer der Aufgabe oder "Bonus"
@@ -12542,7 +12915,7 @@ return Net
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="60">
+      <Item class="ModuleScript" referent="62">
         <Properties>
           <string name="Name">PetPath</string>
           <string name="Source"><![CDATA[--!strict
@@ -12889,7 +13262,7 @@ return PetPath
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="61">
+      <Item class="ModuleScript" referent="63">
         <Properties>
           <string name="Name">TextFont</string>
           <string name="Source"><![CDATA[--!strict
@@ -12900,15 +13273,15 @@ return Font.new("rbxasset://fonts/families/FredokaOne.json")
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="62">
+  <Item class="ServerScriptService" referent="64">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="63">
+    <Item class="Folder" referent="65">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="64">
+      <Item class="ModuleScript" referent="66">
         <Properties>
           <string name="Name">AdminService</string>
           <string name="Source"><![CDATA[--!strict
@@ -12937,6 +13310,7 @@ local CodeService = require(script.Parent.CodeService)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local FishingService = require(script.Parent.FishingService)
+local BossService = require(script.Parent.BossService)
 local IndexService = require(script.Parent.IndexService)
 local Loot = require(script.Parent.Loot)
 local PenService = require(script.Parent.PenService)
@@ -13764,6 +14138,10 @@ function global.Log()
 	return true, history
 end
 
+function global.Boss()
+	return BossService.Spawn()
+end
+
 function global.Show(_, name: any)
 	if name ~= "Fireworks" and name ~= "Meteors" then
 		return false, "Unbekannte Show"
@@ -13953,7 +14331,7 @@ return AdminService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="65">
+      <Item class="ModuleScript" referent="67">
         <Properties>
           <string name="Name">Bake</string>
           <string name="Source"><![CDATA[--!strict
@@ -14107,7 +14485,191 @@ return Bake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="66">
+      <Item class="ModuleScript" referent="68">
+        <Properties>
+          <string name="Name">BossService</string>
+          <string name="Source"><![CDATA[--!strict
+-- Der Boss im See: erscheint alle paar Minuten, alle Spieler am Ufer ziehen gemeinsam.
+-- Der Stand liegt als Attribute am Workspace (BossId, BossPhase, BossSince, BossEnds, BossHealth, BossPullers, BossNext),
+-- gezeigt wird alles in client/Boss.luau. Phasen: nil -> Warn -> Fight -> Won oder Gone -> nil
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Formulas = require(ReplicatedStorage.Shared.Formulas)
+local Net = require(ReplicatedStorage.Shared.Net)
+local DataService = require(script.Parent.DataService)
+local FishingService = require(script.Parent.FishingService)
+local Remotes = require(script.Parent.Remotes)
+local RewardService = require(script.Parent.RewardService)
+
+type Profile = DataService.Profile
+type Puller = { Count: number, Last: number, Tokens: number }
+
+local BossService = {}
+
+local info = Config.Boss
+local random = Random.new()
+local phase: string? = nil
+local ends = 0
+local nextAt = 0
+local health = 1
+local bossIndex = 0
+local pullers: { [Profile]: Puller } = {}
+
+local function now(): number
+	return Workspace:GetServerTimeNow()
+end
+
+local function setPhase(name: string?, seconds: number)
+	phase = name
+	ends = now() + seconds
+	Workspace:SetAttribute("BossSince", now())
+	Workspace:SetAttribute("BossEnds", ends)
+	Workspace:SetAttribute("BossPhase", name)
+end
+
+local function schedule(seconds: number)
+	nextAt = now() + seconds
+	Workspace:SetAttribute("BossNext", nextAt)
+end
+
+-- Lässt sofort einen Boss kommen; ohne Angabe einen anderen als beim letzten Mal
+function BossService.Spawn(): (boolean, any?)
+	if phase then
+		return false, "Es ist schon ein Boss da"
+	end
+	bossIndex = (bossIndex + random:NextInteger(1, #info.List - 1) - 1) % #info.List + 1
+	local boss = info.List[bossIndex]
+	health = 1
+	pullers = {}
+	Workspace:SetAttribute("BossId", boss.Id)
+	Workspace:SetAttribute("BossHealth", 1)
+	Workspace:SetAttribute("BossPullers", 0)
+	setPhase("Warn", info.WarnSeconds)
+	Net.Events.Banner:FireAllClients("EIN BOSS KOMMT!", `{boss.Name} taucht auf! Lauf zum Ufer`, boss.Color)
+	return true, `{boss.Name} kommt`
+end
+
+local function reward(profile: Profile, best: boolean)
+	local data = profile.Data
+	local money = Formulas.RewardText(info.Reward, data, profile.Passes)
+	RewardService.Grant(profile, info.Reward)
+	local zone = Formulas.ZoneAt(Formulas.ThrowDistance(data.Strength, Config.Game.Throw.PerfectFactor))
+	local eggId = zone.Id .. "RareEgg"
+	for _ = 1, if best then 2 else 1 do
+		FishingService.GiveEgg(profile, eggId)
+	end
+	Remotes.Notify(profile.Player, `Boss-Belohnung: {money} und {if best then "2x " else ""}{Config.Eggs[eggId].Name}!`, "Success")
+end
+
+local function finish(won: boolean)
+	local boss = info.List[bossIndex]
+	local best: Profile? = nil
+	for profile, puller in pullers do
+		if not profile.Released and puller.Count >= info.MinPulls and (not best or puller.Count > pullers[best].Count) then
+			best = profile
+		end
+	end
+	setPhase(if won then "Won" else "Gone", info.EndSeconds)
+	if won then
+		local text = if best then `Bester Angler: {best.Player.DisplayName} mit {pullers[best].Count} Zügen` else "Super gemacht!"
+		Net.Events.Banner:FireAllClients("BOSS BESIEGT!", text, boss.Color)
+		Net.Events.Show:FireAllClients("Fireworks")
+	else
+		Net.Events.Banner:FireAllClients("ENTKOMMEN!", `{boss.Name} war zu stark. Holt mehr Freunde!`, Color3.fromRGB(90, 105, 140))
+	end
+	for profile, puller in pullers do
+		if not profile.Released and puller.Count >= info.MinPulls then
+			if won then
+				reward(profile, profile == best)
+			else
+				Remotes.Notify(profile.Player, `Trostpreis: {Formulas.RewardText(info.Consolation, profile.Data, profile.Passes)}`, "Info")
+				RewardService.Grant(profile, info.Consolation)
+			end
+		end
+	end
+	pullers = {}
+end
+
+-- `clicks` = Züge seit der letzten Meldung; mehr als erlaubt verfällt. Antwort: eigene Züge insgesamt
+local function pull(profile: Profile, clicks: any): (boolean, any?)
+	if phase ~= "Fight" then
+		return false, "Kein Boss da"
+	elseif type(clicks) ~= "number" or clicks ~= clicks or clicks < 1 then
+		return false, "Ungültig"
+	elseif not FishingService.AtShore(profile) then
+		return false, "Geh näher ans Wasser"
+	end
+	local time = now()
+	local puller = pullers[profile]
+	if not puller then
+		puller = { Count = 0, Last = time, Tokens = info.Burst }
+		pullers[profile] = puller
+	end
+	puller.Tokens = math.min(info.Burst, puller.Tokens + (time - puller.Last) * info.PerSecond)
+	puller.Last = time
+	local active = 0
+	for _, other in pullers do
+		active += if time - other.Last < 5 then 1 else 0
+	end
+	local damage = 1 / (info.Pulls * active ^ info.Share)
+	for _ = 1, math.min(math.floor(clicks), math.floor(puller.Tokens)) do
+		puller.Tokens -= 1
+		puller.Count += 1
+		health -= damage * (if puller.Count % info.MegaEvery == 0 then info.MegaPower else 1)
+	end
+	local count = puller.Count
+	Workspace:SetAttribute("BossHealth", math.max(0, health))
+	Workspace:SetAttribute("BossPullers", active)
+	profile.Player:SetAttribute("BossPull", time) -- daran erkennen die anderen, wessen Schnur am Boss hängt
+	if health <= 0 then
+		finish(true)
+	end
+	return true, count
+end
+
+local function tick()
+	local time = now()
+	if not phase then
+		if time >= nextAt then
+			if next(DataService.All()) then
+				BossService.Spawn()
+			else
+				schedule(30)
+			end
+		end
+	elseif time >= ends then
+		if phase == "Warn" then
+			setPhase("Fight", info.FightSeconds)
+		elseif phase == "Fight" then
+			finish(false)
+		else
+			setPhase(nil, 0)
+			schedule(info.EverySeconds)
+		end
+	end
+end
+
+function BossService.Start()
+	Remotes.Handle("BossPull", 0.1, pull)
+	schedule(info.FirstSeconds)
+	task.spawn(function()
+		while true do
+			task.wait(0.25)
+			local ok, message = (pcall :: any)(tick)
+			if not ok then
+				warn("[Boss]", message)
+			end
+		end
+	end)
+end
+
+return BossService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="69">
         <Properties>
           <string name="Name">CharacterService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14224,7 +14786,7 @@ return CharacterService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="67">
+      <Item class="ModuleScript" referent="70">
         <Properties>
           <string name="Name">CodeService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14535,7 +15097,7 @@ return CodeService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="68">
+      <Item class="ModuleScript" referent="71">
         <Properties>
           <string name="Name">CreatureBake</string>
           <string name="Source"><![CDATA[--!strict
@@ -14549,6 +15111,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Creature = require(Shared.Builders.Creature)
+local BossBuilder = require(Shared.Builders.BossBuilder)
 local EggBuilder = require(Shared.Builders.EggBuilder)
 local FusionBuilder = require(Shared.Builders.FusionBuilder)
 local HatcheryBuilder = require(Shared.Builders.HatcheryBuilder)
@@ -14669,6 +15232,11 @@ function CreatureBake.Start(onReady: (id: string) -> ())
 	folder, ready = target, onReady
 
 	table.insert(queue, { Id = FusionBuilder.Id, Order = 0, Sculpt = FusionBuilder.Sculpt })
+	for _, boss in Config.Boss.List do
+		table.insert(queue, { Id = boss.Id, Order = 6, Sculpt = function()
+			return BossBuilder.Sculpt(boss.Id)
+		end })
+	end
 	for id, egg in Config.Eggs do
 		table.insert(queue, { Id = id, Order = egg.Order * 3 - 2.5, Sculpt = function()
 			return EggBuilder.Sculpt(id)
@@ -14724,7 +15292,7 @@ return CreatureBake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="69">
+      <Item class="ModuleScript" referent="72">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15121,7 +15689,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="70">
+      <Item class="ModuleScript" referent="73">
         <Properties>
           <string name="Name">EconomyService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15331,7 +15899,7 @@ return EconomyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="71">
+      <Item class="ModuleScript" referent="74">
         <Properties>
           <string name="Name">FishingService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15375,6 +15943,10 @@ local function shore(profile: Profile): Vector3?
 	local character = profile.Player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	return if root and Config.Map.InShore(root.Position) then root.Position else nil
+end
+
+function FishingService.AtShore(profile: Profile): boolean
+	return shore(profile) ~= nil
 end
 
 function FishingService.GiveEgg(profile: Profile, eggId: string): string
@@ -15495,7 +16067,7 @@ return FishingService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="72">
+      <Item class="ModuleScript" referent="75">
         <Properties>
           <string name="Name">FusionService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15565,7 +16137,7 @@ return FusionService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="73">
+      <Item class="ModuleScript" referent="76">
         <Properties>
           <string name="Name">FusionStand</string>
           <string name="Source"><![CDATA[--!strict
@@ -15674,7 +16246,7 @@ return FusionStand
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="74">
+      <Item class="ModuleScript" referent="77">
         <Properties>
           <string name="Name">IndexService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15729,7 +16301,7 @@ return IndexService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="75">
+      <Item class="ModuleScript" referent="78">
         <Properties>
           <string name="Name">Loot</string>
           <string name="Source"><![CDATA[--!strict
@@ -15764,7 +16336,7 @@ return Loot
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="76">
+      <Item class="Script" referent="79">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -15783,6 +16355,7 @@ local FusionService = require(script.Parent.FusionService)
 local FusionStand = require(script.Parent.FusionStand)
 local RewardService = require(script.Parent.RewardService)
 local StoreService = require(script.Parent.StoreService)
+local BossService = require(script.Parent.BossService)
 local AdminService = require(script.Parent.AdminService)
 local IndexService = require(script.Parent.IndexService)
 local QuestService = require(script.Parent.QuestService)
@@ -15810,6 +16383,7 @@ FusionService.Start()
 RewardService.Start()
 StoreService.Start()
 CharacterService.Start()
+BossService.Start()
 AdminService.Start()
 TutorialService.Start()
 CodeService.Start()
@@ -15827,7 +16401,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="77">
+      <Item class="ModuleScript" referent="80">
         <Properties>
           <string name="Name">MapBuilder</string>
           <string name="Source"><![CDATA[--!strict
@@ -16417,7 +16991,7 @@ return MapBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="78">
+      <Item class="ModuleScript" referent="81">
         <Properties>
           <string name="Name">PenService</string>
           <string name="Source"><![CDATA[--!strict
@@ -17006,7 +17580,7 @@ return PenService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="79">
+      <Item class="ModuleScript" referent="82">
         <Properties>
           <string name="Name">PlotParts</string>
           <string name="Source"><![CDATA[--!strict
@@ -17096,7 +17670,7 @@ return PlotParts
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="80">
+      <Item class="ModuleScript" referent="83">
         <Properties>
           <string name="Name">PondService</string>
           <string name="Source"><![CDATA[--!strict
@@ -17303,7 +17877,7 @@ return PondService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="81">
+      <Item class="ModuleScript" referent="84">
         <Properties>
           <string name="Name">QuestLog</string>
           <string name="Source"><![CDATA[--!strict
@@ -17386,7 +17960,7 @@ return QuestLog
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="82">
+      <Item class="ModuleScript" referent="85">
         <Properties>
           <string name="Name">QuestService</string>
           <string name="Source"><![CDATA[--!strict
@@ -17456,7 +18030,7 @@ return QuestService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="83">
+      <Item class="ModuleScript" referent="86">
         <Properties>
           <string name="Name">RankBoards</string>
           <string name="Source"><![CDATA[--!strict
@@ -17600,7 +18174,7 @@ return RankBoards
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="84">
+      <Item class="ModuleScript" referent="87">
         <Properties>
           <string name="Name">RankService</string>
           <string name="Source"><![CDATA[--!strict
@@ -17885,7 +18459,7 @@ return RankService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="85">
+      <Item class="ModuleScript" referent="88">
         <Properties>
           <string name="Name">Remotes</string>
           <string name="Source"><![CDATA[--!strict
@@ -17939,7 +18513,7 @@ return Remotes
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="86">
+      <Item class="ModuleScript" referent="89">
         <Properties>
           <string name="Name">RewardService</string>
           <string name="Source"><![CDATA[--!strict
@@ -18028,7 +18602,7 @@ return RewardService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="87">
+      <Item class="ModuleScript" referent="90">
         <Properties>
           <string name="Name">RodStand</string>
           <string name="Source"><![CDATA[--!strict
@@ -18252,7 +18826,7 @@ return RodStand
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="88">
+      <Item class="ModuleScript" referent="91">
         <Properties>
           <string name="Name">Scenery</string>
           <string name="Source"><![CDATA[--!strict
@@ -19388,7 +19962,7 @@ return Scenery
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="89">
+      <Item class="ModuleScript" referent="92">
         <Properties>
           <string name="Name">StoreService</string>
           <string name="Source"><![CDATA[--!strict
@@ -19475,7 +20049,7 @@ return StoreService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="90">
+      <Item class="ModuleScript" referent="93">
         <Properties>
           <string name="Name">TutorialService</string>
           <string name="Source"><![CDATA[--!strict
@@ -19612,7 +20186,7 @@ return TutorialService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="91">
+      <Item class="ModuleScript" referent="94">
         <Properties>
           <string name="Name">UpgradeSign</string>
           <string name="Source"><![CDATA[--!strict
@@ -19693,26 +20267,26 @@ end
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="92">
+  <Item class="SoundService" referent="95">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="93">
+  <Item class="StarterPlayer" referent="96">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <float name="CharacterWalkSpeed">26</float>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="94">
+    <Item class="StarterPlayerScripts" referent="97">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="95">
+      <Item class="Folder" referent="98">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="96">
+        <Item class="ModuleScript" referent="99">
           <Properties>
             <string name="Name">AdminTools</string>
             <string name="Source"><![CDATA[--!strict
@@ -19868,7 +20442,7 @@ return AdminTools
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="97">
+        <Item class="ModuleScript" referent="100">
           <Properties>
             <string name="Name">Ambience</string>
             <string name="Source"><![CDATA[--!strict
@@ -19956,7 +20530,327 @@ return Ambience
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="98">
+        <Item class="ModuleScript" referent="101">
+          <Properties>
+            <string name="Name">Boss</string>
+            <string name="Source"><![CDATA[--!strict
+-- Zeigt den Boss im See: Auftauchen, Bewegung, Lebensbalken, Schnüre aller Mitspieler und die eigenen Züge.
+-- Der Stand kommt aus den Attributen von server/BossService.luau; auch wer später dazukommt, sieht alles richtig.
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Format = require(ReplicatedStorage.Shared.Format)
+local Net = require(ReplicatedStorage.Shared.Net)
+local BossBuilder = require(ReplicatedStorage.Shared.Builders.BossBuilder)
+local CastVisuals = require(script.Parent.CastVisuals)
+local Sfx = require(script.Parent.Sfx)
+local Hud = require(script.Parent.UI.Hud)
+local Panels = require(script.Parent.UI.Panels)
+local Theme = require(script.Parent.UI.Theme)
+
+local Boss = {}
+
+local info = Config.Boss
+local HOME = CFrame.new(info.Position)
+local DEEP = -40 -- so tief wartet er unter Wasser
+local WATER = Color3.fromRGB(150, 220, 255)
+
+local folder: Folder? = nil
+local model: Model? = nil
+local hook: Attachment? = nil
+local joints: { { Weld: Weld, Base: CFrame, Name: string } } = {}
+local foam: { BasePart } = {}
+local tint: ColorCorrectionEffect? = nil
+local lines: { [Player]: Beam } = {}
+local shownPhase: string? = nil
+local lastHealth = 1
+local hitAt, splashAt = 0, 0
+
+local gui: ScreenGui
+local bar: Frame
+local fill: Frame
+local nameLabel: TextLabel
+local percentLabel: TextLabel
+local timeLabel: TextLabel
+local meter: Frame
+local meterText: TextLabel
+local steps: { Frame } = {}
+
+local pending, count, sending = 0, 0, false
+
+local function since(): number
+	return Workspace:GetServerTimeNow() - (Workspace:GetAttribute("BossSince") :: number? or 0)
+end
+
+function Boss.InFight(): boolean
+	return Workspace:GetAttribute("BossPhase") == "Fight"
+end
+
+local function clear()
+	if folder then
+		folder:Destroy()
+	end
+	if tint then
+		tint:Destroy()
+	end
+	folder, model, hook, tint = nil, nil, nil, nil
+	joints, foam, lines = {}, {}, {}
+end
+
+local function build(boss: any)
+	clear()
+	local parent = Instance.new("Folder")
+	parent.Name = "Boss"
+	local built = BossBuilder.Build(boss.Id)
+	for _, weld in built:GetDescendants() do
+		if weld:IsA("Weld") and weld.Name == "Joint" and weld.Parent then
+			table.insert(joints, { Weld = weld, Base = weld.C0, Name = weld.Parent.Name })
+		end
+	end
+	built:PivotTo(HOME * CFrame.new(0, DEEP, 0))
+	built.Parent = parent
+	hook = Theme.New("Attachment", { Position = Vector3.new(0, boss.Mouth, -13), Parent = built.PrimaryPart })
+	for index = 1, 22 do -- brodelnder Schaum rund um den Boss
+		foam[index] = Theme.New("Part", {
+			Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Material = Enum.Material.SmoothPlastic,
+			Color = if index % 3 == 0 then WATER else Theme.White, Size = Vector3.one * (1.6 + index % 4 * 0.6), Parent = parent,
+		})
+	end
+	parent.Parent = Workspace
+	folder, model = parent, built
+	tint = Theme.New("ColorCorrectionEffect", { Name = "BossTint", TintColor = Color3.new(1, 1, 1):Lerp(boss.Color, 0.22), Contrast = 0.08, Parent = Lighting })
+end
+
+local function splash(power: number)
+	if folder then
+		CastVisuals.Splash(folder, info.Position, WATER, power)
+		Sfx.Play("Splash", 0.45)
+	end
+end
+
+local function pose(phase: string, time: number): CFrame
+	if phase == "Warn" then
+		-- nur der Schatten kreist und kommt langsam näher
+		local rise = math.min(1, time / info.WarnSeconds)
+		return HOME * CFrame.new(math.sin(time * 1.3) * 6 * (1 - rise), -30 + rise * 7, 0) * CFrame.Angles(0, math.sin(time * 1.3) * 0.5, 0)
+	elseif phase == "Fight" then
+		local up = math.min(1, time / 1.1)
+		local jump = -23 * (1 - up) ^ 2 + math.sin(up * math.pi) * 9
+		-- je weniger Kraft er hat, desto wilder wehrt er sich
+		local rage = 1 + (1 - lastHealth) * 1.6
+		local hit = math.max(0, 1 - (os.clock() - hitAt) / 0.22)
+		return HOME
+			* CFrame.new(math.sin(time * 0.9 * rage) * 2.2, jump + math.sin(time * 1.7) * 0.9 - hit * 0.6, -hit * 1.8)
+			* CFrame.Angles(math.sin(time * 1.4 * rage) * 0.05 + hit * 0.09, math.sin(time * 0.8 * rage) * 0.2, math.sin(time * 1.1 * rage) * 0.06 * rage)
+	elseif phase == "Won" then
+		local t = time / 2.2 -- letzter hoher Sprung mit Salto, danach ist er weg
+		if t < 1 then
+			return HOME * CFrame.new(0, math.sin(t * math.pi) * 34 - t * t * 30, 0) * CFrame.Angles(t * math.pi * 2, 0, 0)
+		end
+		return HOME * CFrame.new(0, DEEP, 0)
+	end
+	local t = math.min(1, time / 1.6)
+	return HOME * CFrame.new(0, t * t * DEEP, t * 10) * CFrame.Angles(-t * 0.7, 0, 0)
+end
+
+local function animate(phase: string, time: number)
+	local rage = if phase == "Fight" then 1 + (1 - lastHealth) * 1.6 else 1
+	for _, joint in joints do
+		local offset = CFrame.identity
+		local name = joint.Name
+		if name == "Jaw" then
+			offset = CFrame.Angles(-math.abs(math.sin(time * 1.5 * rage)) * 0.16, 0, 0)
+		elseif name == "Lure" then
+			offset = CFrame.Angles(math.sin(time * 1.9) * 0.07, 0, math.sin(time * 1.3) * 0.08)
+		elseif name == "FinR" or name == "FinL" then
+			local side = if name == "FinR" then 1 else -1
+			offset = CFrame.Angles(0, side * math.sin(time * 4 * rage) * 0.35, side * math.sin(time * 4 * rage) * 0.14)
+		elseif name == "Tail" then
+			offset = CFrame.Angles(0, math.sin(time * 3 * rage) * 0.4, 0)
+		end
+		joint.Weld.C0 = joint.Base * offset
+	end
+	local wide = if phase == "Warn" then 6 + 8 * math.min(1, time / info.WarnSeconds) else 15
+	for index, part in foam do
+		local angle = index / #foam * math.pi * 2 + time * 0.5
+		local reach = wide + math.sin(time * 3 + index * 2) * 1.2
+		local show = phase == "Warn" or phase == "Fight" or time < 2
+		part.CFrame = CFrame.new(info.Position + Vector3.new(math.cos(angle) * reach, (if show then math.sin(time * 5 + index * 1.7) * 0.7 else -20), math.sin(angle) * reach)) * CFrame.Angles(time + index, index, 0)
+	end
+end
+
+-- Leine von der Angelspitze zum Maul, bei jedem, der gerade zieht
+local function updateLines(fight: boolean)
+	for _, player in Players:GetPlayers() do
+		local pulled = player:GetAttribute("BossPull") :: number? or 0
+		local recent = fight and Workspace:GetServerTimeNow() - pulled < 1.5
+		local tip = if recent and player.Character then player.Character:FindFirstChild("Tip", true) else nil
+		local on = tip ~= nil and tip:IsA("Attachment")
+		local line = lines[player]
+		if on and not line then
+			lines[player] = Theme.New("Beam", {
+				Attachment0 = tip, Attachment1 = hook, Width0 = 0.12, Width1 = 0.25, FaceCamera = true, LightEmission = 0.8,
+				Color = ColorSequence.new(if player == Players.LocalPlayer then Theme.Yellow else Theme.White), Parent = folder,
+			})
+		elseif line and not on then
+			line:Destroy()
+			lines[player] = nil
+		end
+	end
+	for player, line in lines do
+		if not player.Parent then
+			line:Destroy()
+			lines[player] = nil
+		end
+	end
+end
+
+local function showMeter()
+	local filled = count % info.MegaEvery
+	for index, step in steps do
+		step.BackgroundColor3 = if index <= filled then Theme.Yellow else Theme.Navy
+	end
+	meterText.Text = if count > 0 and filled == 0 then "MEGA-ZUG!" else `Züge: {count}`
+end
+
+-- Ein Klick: sofort zeigen, gesammelt melden
+function Boss.Pull()
+	if not Boss.InFight() then
+		return
+	end
+	pending += 1
+	count += 1
+	hitAt = os.clock()
+	local mega = count % info.MegaEvery == 0
+	Sfx.Play(if mega then "Perfect" else "Click", if mega then 0.8 else 0.8 + count % info.MegaEvery * 0.06)
+	if mega then
+		splash(2)
+	end
+	showMeter()
+	local scale = meter:FindFirstChild("Pop", true) :: UIScale
+	scale.Scale = if mega then 1.3 else 1.1
+	Theme.Tween(scale, 0.2, { Scale = 1 })
+	if sending then
+		return
+	end
+	sending = true
+	task.spawn(function()
+		while pending > 0 do
+			task.wait(0.25)
+			local clicks = pending
+			pending = 0
+			local ok, total = Net.Functions.BossPull:InvokeServer(clicks)
+			if ok then
+				count = total :: number + pending -- massgeblich ist der Server
+			end
+		end
+		sending = false
+	end)
+end
+
+local function enter(phase: string?, boss: any)
+	shownPhase = phase
+	if not phase then
+		clear()
+		return
+	end
+	if not model then
+		build(boss)
+	end
+	if phase == "Warn" then
+		Sfx.Play("Error", 0.5)
+	elseif phase == "Fight" then
+		pending, count = 0, 0
+		showMeter()
+		splash(4)
+		Sfx.Play("Error", 0.35)
+	elseif phase == "Won" then
+		splash(4)
+		task.delay(2.1, splash, 4)
+	else
+		splash(3)
+	end
+	nameLabel.Text = boss.Name
+end
+
+function Boss.Start()
+	gui = Theme.New("ScreenGui", {
+		Name = "Boss", ResetOnSpawn = false, DisplayOrder = 2, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
+	})
+	bar = Theme.Box(Theme.Deep, { Name = "Bar", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12), Size = UDim2.fromOffset(560, 84), Visible = false, Parent = gui }, 24, 4)
+	Theme.AutoScale(bar)
+	nameLabel = Theme.Text({ Text = "", Size = UDim2.fromOffset(360, 34), Position = UDim2.fromOffset(18, 5), TextXAlignment = Enum.TextXAlignment.Left, Outline = 4, ZIndex = 4, Parent = bar })
+	timeLabel = Theme.Text({ Text = "", Size = UDim2.fromOffset(160, 26), Position = UDim2.fromOffset(382, 10), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Theme.Yellow, Outline = 3, ZIndex = 4, Parent = bar })
+	local track = Theme.New("Frame", { Size = UDim2.fromOffset(528, 32), Position = UDim2.fromOffset(16, 42), BackgroundColor3 = Color3.fromRGB(60, 14, 32), BorderSizePixel = 0, ZIndex = 3, Parent = bar }, { Theme.Corner(16), Theme.Stroke(3) })
+	fill = Theme.Box(Theme.Red, { Name = "Fill", Size = UDim2.fromScale(1, 1), ZIndex = 3, Parent = track }, 16, 0)
+	percentLabel = Theme.Text({ Text = "", Size = UDim2.new(1, 0, 0, 24), Position = UDim2.fromOffset(0, 4), Outline = 3, ZIndex = 6, Parent = track })
+
+	local holder = Theme.New("Frame", { Name = "Meter", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -248), Size = UDim2.fromOffset(340, 70), BackgroundTransparency = 1, Visible = false, Parent = gui })
+	Theme.AutoScale(holder)
+	meter = holder
+	local inner = Theme.New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = holder })
+	Theme.New("UIScale", { Name = "Pop", Parent = inner })
+	meterText = Theme.Text({ Text = "", Size = UDim2.new(1, 0, 0, 36), Outline = 4, ZIndex = 3, Parent = inner })
+	local width = 340 / info.MegaEvery
+	for index = 1, info.MegaEvery do
+		steps[index] = Theme.New("Frame", {
+			Size = UDim2.fromOffset(width - 6, 20), Position = UDim2.fromOffset((index - 1) * width + 3, 44), BackgroundColor3 = Theme.Navy, BorderSizePixel = 0, ZIndex = 3, Parent = inner,
+		}, { Theme.Corner(8), Theme.Stroke(3) })
+	end
+
+	RunService.RenderStepped:Connect(function()
+		local phase = Workspace:GetAttribute("BossPhase") :: string?
+		local id = Workspace:GetAttribute("BossId")
+		local boss: any = nil
+		for _, entry in info.List do
+			boss = if entry.Id == id then entry else boss
+		end
+		if not boss then
+			phase = nil
+		end
+		if phase ~= shownPhase then
+			enter(phase, boss)
+		end
+		local fight = phase == "Fight"
+		bar.Visible = fight and not Panels.IsOpen()
+		meter.Visible = bar.Visible and count > 0
+		Hud.Lower(bar.Visible)
+		if not phase or not model then
+			return
+		end
+		local health = Workspace:GetAttribute("BossHealth") :: number? or 1
+		if health < lastHealth then
+			hitAt = os.clock()
+		end
+		lastHealth = health
+		local time = since();
+		((model :: Model).PrimaryPart :: BasePart).CFrame = pose(phase, time)
+		animate(phase, time)
+		updateLines(fight)
+		if fight then
+			fill.Size = UDim2.fromScale(math.max(health, 0.06), 1)
+			percentLabel.Text = `{math.ceil(health * 100)} %`
+			local left = math.max(0, (Workspace:GetAttribute("BossEnds") :: number? or 0) - Workspace:GetServerTimeNow())
+			timeLabel.Text = `{Workspace:GetAttribute("BossPullers") or 0} Angler · {Format.Time(math.ceil(left))}`
+			-- ab und zu schlägt er aufs Wasser
+			if os.clock() - splashAt > 3.5 then
+				splashAt = os.clock()
+				splash(2.5)
+			end
+		end
+	end)
+end
+
+return Boss
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="102">
           <Properties>
             <string name="Name">CastVisuals</string>
             <string name="Source"><![CDATA[--!strict
@@ -20175,7 +21069,7 @@ return CastVisuals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="99">
+        <Item class="ModuleScript" referent="103">
           <Properties>
             <string name="Name">ChatTitles</string>
             <string name="Source"><![CDATA[--!strict
@@ -20232,7 +21126,7 @@ return ChatTitles
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="100">
+        <Item class="ModuleScript" referent="104">
           <Properties>
             <string name="Name">EventFx</string>
             <string name="Source"><![CDATA[--!strict
@@ -20288,7 +21182,7 @@ return EventFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="101">
+        <Item class="ModuleScript" referent="105">
           <Properties>
             <string name="Name">FishingController</string>
             <string name="Source"><![CDATA[--!strict
@@ -20302,6 +21196,7 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Boss = require(script.Parent.Boss)
 local CastVisuals = require(script.Parent.CastVisuals)
 local Hotbar = require(script.Parent.Hotbar)
 local Sfx = require(script.Parent.Sfx)
@@ -20338,7 +21233,7 @@ end
 local function requestRound()
 	phase = "Requesting"
 	local ok, result = Net.Functions.StartBar:InvokeServer()
-	if ok and atShore() and not blocked() then
+	if ok and atShore() and not blocked() and not Boss.InFight() then
 		round = result
 		lastError = ""
 		phase = "Aiming"
@@ -20421,9 +21316,11 @@ local function throw()
 	phase = "Idle"
 end
 
--- Der grosse Knopf unten: am Ufer werfen, am Teich trainieren, sonst zum See reisen
+-- Der grosse Knopf unten: am Ufer werfen oder am Boss ziehen, am Teich trainieren, sonst zum See reisen
 function FishingController.Action()
-	if phase == "Aiming" then
+	if phase ~= "Casting" and Boss.InFight() and atShore() then
+		Boss.Pull()
+	elseif phase == "Aiming" then
 		throw()
 	elseif phase == "Idle" and (Training.IsOn() or Training.IsNear()) then
 		Training.Set(not Training.IsOn())
@@ -20437,6 +21334,10 @@ local function click(ray: Ray)
 	local sign = if blocked() then nil else UpgradeSigns.Hits(ray)
 	if sign then
 		UpgradeSigns.Upgrade(sign)
+	elseif phase ~= "Casting" and Boss.InFight() then
+		if atShore() and not blocked() then
+			Boss.Pull()
+		end
 	else
 		throw()
 	end
@@ -20452,7 +21353,11 @@ function FishingController.Start()
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
 			click((Workspace.CurrentCamera :: Camera):ScreenPointToRay(input.Position.X, input.Position.Y))
 		elseif input.KeyCode == Enum.KeyCode.ButtonR2 then
-			throw()
+			if Boss.InFight() and atShore() then
+				FishingController.Action()
+			else
+				throw()
+			end
 		end
 	end)
 	UserInputService.TouchTapInWorld:Connect(function(position, processed)
@@ -20472,7 +21377,7 @@ function FishingController.Start()
 		if phase == "Casting" then
 			Hud.SetAction(nil)
 		elseif atShore() then
-			Hud.SetAction("WERFEN!")
+			Hud.SetAction(if Boss.InFight() then "ZIEHEN!" else "WERFEN!")
 		elseif Training.IsOn() then
 			Hud.SetAction("AUFHÖREN")
 		elseif Training.IsNear() then
@@ -20480,14 +21385,14 @@ function FishingController.Start()
 		elseif Hotbar.IsHolding() then -- Pet oder Ei in der Hand: der Klick in die Welt zählt
 			Hud.SetAction(nil)
 		else
-			Hud.SetAction("ANGELN!")
+			Hud.SetAction(if Boss.InFight() then "ZUM BOSS!" else "ANGELN!")
 		end
 		if phase == "Idle" then
-			if os.clock() >= retryAt and not blocked() and atShore() then
+			if os.clock() >= retryAt and not blocked() and atShore() and not Boss.InFight() then
 				task.spawn(requestRound)
 			end
 		elseif phase == "Aiming" then
-			if blocked() or not atShore() then
+			if blocked() or not atShore() or Boss.InFight() then
 				cancel()
 			else
 				PowerBar.SetPointer(Formulas.BarPosition(Workspace:GetServerTimeNow() - round.Start, round.Period))
@@ -20500,7 +21405,7 @@ return FishingController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="102">
+        <Item class="ModuleScript" referent="106">
           <Properties>
             <string name="Name">Freeze</string>
             <string name="Source"><![CDATA[--!strict
@@ -20573,7 +21478,7 @@ return Freeze
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="103">
+        <Item class="ModuleScript" referent="107">
           <Properties>
             <string name="Name">FusionMachine</string>
             <string name="Source"><![CDATA[--!strict
@@ -20877,7 +21782,7 @@ return FusionMachine
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="104">
+        <Item class="ModuleScript" referent="108">
           <Properties>
             <string name="Name">Hotbar</string>
             <string name="Source"><![CDATA[--!strict
@@ -21230,7 +22135,7 @@ return Hotbar
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="105">
+        <Item class="LocalScript" referent="109">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -21257,6 +22162,7 @@ local WorldAnimator = require(Client.WorldAnimator)
 local AdminTools = require(Client.AdminTools)
 local ChatTitles = require(Client.ChatTitles)
 local ShowFx = require(Client.ShowFx)
+local Boss = require(Client.Boss)
 local EventFx = require(Client.EventFx)
 local FusionMachine = require(Client.FusionMachine)
 local Tutorial = require(Client.Tutorial)
@@ -21276,6 +22182,7 @@ FishingController.Start()
 UpgradeSigns.Start()
 Training.Start()
 AdminTools.Start(Panels.Open)
+Boss.Start()
 EventFx.Start()
 ShowFx.Start()
 ChatTitles.Start()
@@ -21330,7 +22237,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="106">
+        <Item class="ModuleScript" referent="110">
           <Properties>
             <string name="Name">Sfx</string>
             <string name="Source"><![CDATA[--!strict
@@ -21361,7 +22268,7 @@ return Sfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="107">
+        <Item class="ModuleScript" referent="111">
           <Properties>
             <string name="Name">ShowFx</string>
             <string name="Source"><![CDATA[--!strict
@@ -21555,7 +22462,7 @@ return ShowFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="108">
+        <Item class="ModuleScript" referent="112">
           <Properties>
             <string name="Name">State</string>
             <string name="Source"><![CDATA[--!strict
@@ -21616,7 +22523,7 @@ return State
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="109">
+        <Item class="ModuleScript" referent="113">
           <Properties>
             <string name="Name">Training</string>
             <string name="Source"><![CDATA[--!strict
@@ -21853,7 +22760,7 @@ return Training
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="110">
+        <Item class="ModuleScript" referent="114">
           <Properties>
             <string name="Name">Tutorial</string>
             <string name="Source"><![CDATA[--!strict
@@ -22119,11 +23026,11 @@ return Tutorial
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="111">
+        <Item class="Folder" referent="115">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="112">
+          <Item class="ModuleScript" referent="116">
             <Properties>
               <string name="Name">AdminPanel</string>
               <string name="Source"><![CDATA[--!strict
@@ -22762,7 +23669,7 @@ function tabs.Welt(page, kit)
 	heading(page, "Shows für alle", 0, 276, 300)
 	row(page, 306, 56, {
 		{ "Feuerwerk" :: any, Theme.Purple, "Show", "Fireworks" }, { "Meteore" :: any, Theme.Orange, "Show", "Meteors" },
-		{ "Gold-Eier-Regen" :: any, Theme.Yellow, "Rain", "Gold" }, { "Geld-Regen" :: any, Theme.Mint, "Rain", "Money" },
+		{ "Gold-Eier-Regen" :: any, Theme.Yellow, "Rain", "Gold" }, { "Geld-Regen" :: any, Theme.Mint, "Rain", "Money" }, { "BOSS!" :: any, Theme.Red, "Boss" },
 	})
 end
 
@@ -22902,13 +23809,14 @@ return AdminPanel
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="113">
+          <Item class="ModuleScript" referent="117">
             <Properties>
               <string name="Name">Hud</string>
               <string name="Source"><![CDATA[--!strict
 -- Dauerhafte Anzeige: Menü links, Pets und Eier rechts, Aktionen unten, Geld & Kraft unten links.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
@@ -22978,6 +23886,11 @@ function Hud.Cover(cover: boolean)
 	gui.Enabled = shown and not covered
 end
 
+-- Meldungen rücken nach unten, solange oben der Boss-Balken steht
+function Hud.Lower(lower: boolean)
+	toasts.Position = UDim2.new(0.5, 0, 0, if lower then 106 else 16)
+end
+
 local banner: Frame? = nil
 
 -- Grosse Meldung für alle: Titel mit Zusatz, verschwindet von selbst
@@ -23015,6 +23928,11 @@ local function showEvents()
 		if left > 0 then
 			Theme.Pill(`{event.Factor}x {info.Name} {Format.Time(left)}`, info.Color, { Size = UDim2.fromOffset(148, 30), LayoutOrder = order, Parent = events })
 		end
+	end
+	local phase, nextBoss = Workspace:GetAttribute("BossPhase"), Workspace:GetAttribute("BossNext") :: number?
+	if phase or nextBoss then
+		local text = if phase then "BOSS IST DA!" else `Boss in {Format.Time((nextBoss :: number) - Workspace:GetServerTimeNow())}`
+		Theme.Pill(text, if phase then Theme.Red else Theme.Purple, { Name = "Boss", Size = UDim2.fromOffset(148, 30), LayoutOrder = 0, Parent = events })
 	end
 end
 
@@ -23181,9 +24099,7 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 		while true do
 			local data = State.Data
 			local now = os.time()
-			if next(data.Passes.Events or {}) then
-				showEvents() -- Restzeit
-			end
+			showEvents() -- Restzeiten
 			Hud.Badge("Daily", data.Daily.Day < Formulas.Day(now))
 			local reward = false
 			for index, entry in Config.Rewards.Playtime do
@@ -23222,7 +24138,7 @@ return Hud
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="114">
+          <Item class="ModuleScript" referent="118">
             <Properties>
               <string name="Name">Panels</string>
               <string name="Source"><![CDATA[--!strict
@@ -24648,7 +25564,7 @@ return Panels
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="115">
+          <Item class="ModuleScript" referent="119">
             <Properties>
               <string name="Name">PowerBar</string>
               <string name="Source"><![CDATA[--!strict
@@ -24774,7 +25690,7 @@ return PowerBar
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="116">
+          <Item class="ModuleScript" referent="120">
             <Properties>
               <string name="Name">Reveal</string>
               <string name="Source"><![CDATA[--!strict
@@ -25208,7 +26124,7 @@ return Reveal
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="117">
+          <Item class="ModuleScript" referent="121">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--!strict
@@ -25527,7 +26443,7 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="118">
+          <Item class="ModuleScript" referent="122">
             <Properties>
               <string name="Name">Thumb</string>
               <string name="Source"><![CDATA[--!strict
@@ -25632,7 +26548,7 @@ return Thumb
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="119">
+        <Item class="ModuleScript" referent="123">
           <Properties>
             <string name="Name">UpgradeSigns</string>
             <string name="Source"><![CDATA[--!strict
@@ -25771,7 +26687,7 @@ return UpgradeSigns
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="120">
+        <Item class="ModuleScript" referent="124">
           <Properties>
             <string name="Name">WorldAnimator</string>
             <string name="Source"><![CDATA[--!strict
@@ -26043,7 +26959,7 @@ return WorldAnimator
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="121">
+  <Item class="Workspace" referent="125">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="FallenPartsDestroyHeight">-45</float>

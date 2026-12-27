@@ -2,6 +2,7 @@
 -- Dauerhafte Anzeige: Menü links, Pets und Eier rechts, Aktionen unten, Geld & Kraft unten links.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
@@ -71,6 +72,11 @@ function Hud.Cover(cover: boolean)
 	gui.Enabled = shown and not covered
 end
 
+-- Meldungen rücken nach unten, solange oben der Boss-Balken steht
+function Hud.Lower(lower: boolean)
+	toasts.Position = UDim2.new(0.5, 0, 0, if lower then 106 else 16)
+end
+
 local banner: Frame? = nil
 
 -- Grosse Meldung für alle: Titel mit Zusatz, verschwindet von selbst
@@ -108,6 +114,11 @@ local function showEvents()
 		if left > 0 then
 			Theme.Pill(`{event.Factor}x {info.Name} {Format.Time(left)}`, info.Color, { Size = UDim2.fromOffset(148, 30), LayoutOrder = order, Parent = events })
 		end
+	end
+	local phase, nextBoss = Workspace:GetAttribute("BossPhase"), Workspace:GetAttribute("BossNext") :: number?
+	if phase or nextBoss then
+		local text = if phase then "BOSS IST DA!" else `Boss in {Format.Time((nextBoss :: number) - Workspace:GetServerTimeNow())}`
+		Theme.Pill(text, if phase then Theme.Red else Theme.Purple, { Name = "Boss", Size = UDim2.fromOffset(148, 30), LayoutOrder = 0, Parent = events })
 	end
 end
 
@@ -274,9 +285,7 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 		while true do
 			local data = State.Data
 			local now = os.time()
-			if next(data.Passes.Events or {}) then
-				showEvents() -- Restzeit
-			end
+			showEvents() -- Restzeiten
 			Hud.Badge("Daily", data.Daily.Day < Formulas.Day(now))
 			local reward = false
 			for index, entry in Config.Rewards.Playtime do
