@@ -3,6 +3,7 @@
 local Config = require(script.Parent.Parent.Config)
 local Creature = require(script.Parent.Creature)
 local PetParts = require(script.Parent.PetParts)
+local PetVisible = require(script.Parent.PetVisible)
 local Sculpt = require(script.Parent.Sculpt)
 
 local PetBuilder = {}
@@ -44,10 +45,10 @@ local function split(key: string): (string, string?)
 end
 
 -- Fertige Figur in Spielgrösse, mittig und mit dem tiefsten Punkt auf dem Boden
-function PetBuilder.Sculpt(key: string, smooth: boolean?): Sculpt.Sculpt
+function PetBuilder.Sculpt(key: string, smooth: boolean?, rough: boolean?): Sculpt.Sculpt
 	local petId, grade = split(key)
 	local pet = Config.Pets[petId]
-	local v = Sculpt.new(smooth)
+	local v = Sculpt.new(smooth, rough)
 	BUILDERS[petId](v, {
 		P = pet.Primary, S = pet.Secondary, A = pet.Accent,
 		Dark = Sculpt.Shade(pet.Primary, -0.55), Light = Sculpt.Shade(pet.Secondary, 0.3),
@@ -73,44 +74,76 @@ function PetBuilder.Sculpt(key: string, smooth: boolean?): Sculpt.Sculpt
 	return v
 end
 
-function PetBuilder.Build(key: string, scale: number?): Model
+-- Runde Figur ohne die Teile, die man nicht sieht. far: gröbere Fassung mit wenigen Teilen
+function PetBuilder.Round(key: string, far: boolean?): Sculpt.Sculpt
+	local v = PetBuilder.Sculpt(key, true, far)
+	local visible = PetVisible[(split(key))]
+	local mask, index = if far then visible.Far else visible.Near, 0
+	for _, group in v.Groups do
+		local kept = {}
+		for _, piece in group.Pieces do
+			local digit = tonumber(mask:sub(index // 4 + 1, index // 4 + 1), 16) or 0
+			if bit32.btest(digit, bit32.lshift(1, index % 4)) then
+				table.insert(kept, piece)
+			end
+			index += 1
+		end
+		group.Pieces = kept
+	end
+	return v
+end
+
+-- Funkeln und Licht für seltene, goldene und Regenbogen-Pets
+function PetBuilder.Aura(model: Model, key: string, scale: number)
 	local petId, grade = split(key)
 	local pet = Config.Pets[petId]
 	local rarity = Config.Rarities[pet.Rarity]
-	local model = Creature.Build(key, function()
-		return PetBuilder.Sculpt(key)
-	end, scale or 1)
+	local size = scale * rarity.Scale
 	if rarity.Particles > 0 then
-		local size = (scale or 1) * rarity.Scale
 		Creature.Aura(model, Vector3.new(0, 2.4, 0) * size, 2.5 * size, pet.Accent, rarity.Particles, 8 + rarity.Order, 1)
 	end
-	if grade then
-		local size = (scale or 1) * rarity.Scale
-		local center = Vector3.new(0, 2.2, 0) * size
-		if grade == "Rainbow" then
-			local points = {}
-			for index = 0, 6 do
-				table.insert(points, ColorSequenceKeypoint.new(index / 6, Color3.fromHSV(index / 7, 0.75, 1)))
-			end
-			Creature.Aura(model, center, 3.2 * size, Color3.fromRGB(255, 150, 240), 16, 12, 1.4).Color = ColorSequence.new(points)
-		else
-			Creature.Aura(model, center, 3 * size, Color3.fromRGB(255, 214, 70), 9, 9, 1)
+	local center = Vector3.new(0, 2.2, 0) * size
+	if grade == "Rainbow" then
+		local points = {}
+		for index = 0, 6 do
+			table.insert(points, ColorSequenceKeypoint.new(index / 6, Color3.fromHSV(index / 7, 0.75, 1)))
 		end
+		Creature.Aura(model, center, 3.2 * size, Color3.fromRGB(255, 150, 240), 16, 12, 1.4).Color = ColorSequence.new(points)
+	elseif grade then
+		Creature.Aura(model, center, 3 * size, Color3.fromRGB(255, 214, 70), 9, 9, 1)
+	end
+end
+
+-- Fertiges Pet mit Aura; mit far aus wenigen Teilen und ohne Aura
+function PetBuilder.Build(key: string, scale: number?, far: boolean?): Model
+	local model = Creature.Build((if far then "Far" else "Near") .. key, function()
+		return PetBuilder.Round(key, far)
+	end, scale or 1, math.huge)
+	model.Name = key
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and (far or part.Size.Magnitude < 1) then
+			part.CastShadow = false -- spart viel Rechenzeit, der Umriss bleibt gleich
+		end
+	end
+	if not far then
+		PetBuilder.Aura(model, key, scale or 1)
 	end
 	return model
 end
 
--- Runde, glatte Fassung für die Grossaufnahme beim Schlüpfen. pieces: Obergrenze, für Umrisse reichen wenige
-function PetBuilder.Smooth(petId: string, scale: number, pieces: number): Model
-	local pet = Config.Pets[petId]
-	local rarity = Config.Rarities[pet.Rarity]
-	local model = Creature.Build(`Smooth{pieces}{petId}`, function()
-		return PetBuilder.Sculpt(petId, true)
-	end, scale, pieces)
-	if rarity.Particles > 0 then
-		local size = scale * rarity.Scale
-		Creature.Aura(model, Vector3.new(0, 2.4, 0) * size, 2.5 * size, pet.Accent, rarity.Particles, 8 + rarity.Order, 1)
-	end
+-- Nur ein unsichtbarer Ursprung: so schickt der Server Pets im Gehege, die Figur baut jeder Client selbst (WorldAnimator)
+function PetBuilder.Shell(key: string, scale: number): Model
+	local model, root = Instance.new("Model"), Instance.new("Part")
+	model.Name = "Pet"
+	root.Name = "Root"
+	root.Size = Vector3.new(0.2, 0.2, 0.2)
+	root.Transparency = 1
+	root.Anchored = true
+	root.CanCollide, root.CanTouch, root.CanQuery = false, false, false
+	root.Parent = model
+	model.PrimaryPart = root
+	model:SetAttribute("Key", key)
+	model:SetAttribute("Scale", scale)
 	return model
 end
 

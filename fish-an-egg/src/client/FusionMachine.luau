@@ -166,7 +166,7 @@ local function play(own: boolean, item: any, gradeId: string, count: number)
 		while #pets < due do
 			local index = #pets + 1
 			local pod = ORIGIN * FusionBuilder.Pods[(index - 1) % #FusionBuilder.Pods + 1]
-			local pet = PetBuilder.Build(Formulas.PetKey(item), scale)
+			local pet = PetBuilder.Build(Formulas.PetKey(item), scale, true)
 			pet:PivotTo(pod * CFrame.new(0, 0.1, 0))
 			pet.Parent = folder
 			table.insert(pets, pet)

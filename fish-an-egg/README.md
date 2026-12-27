@@ -45,7 +45,7 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
   Das häufigste Pet eines Eis steht als „Häufig“ da, alle anderen mindestens mit „1 zu 12“. Die angezeigten Zahlen sind die echten Chancen.
 - **Grössen:** `Config/Sizes.luau` (Normal, Gross, Huge, Mega, Giga, Titan) mit Chance, Modellgrösse und Geld-Multiplikator. Sie wird getrennt vom Pet
   ausgelost; die Schlupf-Animation zeigt beide Chancen malgenommen. Das häufigste Pet zeigt stattdessen seine Glückszahl, den gewürfelten Wert.
-- **Schlupf-Animation:** Die grosse Zahl besteht aus plastischen Ziffern (`UI/OddsCounter.luau`), ihre Farbe wandert mit der Höhe (Tabelle `HEAT`). Die Pets erscheinen dort in einer runden Fassung (`PetBuilder.Smooth`). Jede Welt hat ihren eigenen kleinen Film mit eigenem Ort und eigener Kamerafahrt, dazu einer für goldene Eier: ein Modul je Film in `client/Films`, Werkzeugkasten in `client/Films/Kit.luau` (Formen, Gelände, Himmel, Nebel, Funken, Kamera). Ein Film ist eine Liste von Einstellungen; `Step(p, t)` läuft jedes Bild, `From` gibt an, ab welcher Stufe eine Einstellung gezeigt wird. Ablauf, Zahl und Schlussbild in `client/UI/Reveal.luau`, Funken, Strahlen und Kinolicht in `client/RevealFx.luau`, Kulissen in `shared/Builders/ShowBuilder.luau`, Filmlängen in `Config/Game.luau` unter `Reveal.Film`. Sie läuft hoch über der Insel.
+- **Schlupf-Animation:** Die grosse Zahl besteht aus plastischen Ziffern (`UI/OddsCounter.luau`), ihre Farbe wandert mit der Höhe (Tabelle `HEAT`). Jede Welt hat ihren eigenen kleinen Film mit eigenem Ort und eigener Kamerafahrt, dazu einer für goldene Eier: ein Modul je Film in `client/Films`, Werkzeugkasten in `client/Films/Kit.luau` (Formen, Gelände, Himmel, Nebel, Funken, Kamera). Ein Film ist eine Liste von Einstellungen; `Step(p, t)` läuft jedes Bild, `From` gibt an, ab welcher Stufe eine Einstellung gezeigt wird. Ablauf, Zahl und Schlussbild in `client/UI/Reveal.luau`, Funken, Strahlen und Kinolicht in `client/RevealFx.luau`, Kulissen in `shared/Builders/ShowBuilder.luau`, Filmlängen in `Config/Game.luau` unter `Reveal.Film`. Sie läuft hoch über der Insel.
 - **Einführung:** Schritte, Texte und Belohnung in `Config/Tutorial.luau`, geprüft wird in `server/TutorialService.luau`, Karte und Pfeile zeichnet
   `client/Tutorial.luau`. Admins können sie unter „Ich“ noch einmal ansehen.
 - **Eiermarkt und Tauschen:** Ware, Preise und Grenzen in `Config/Market.luau`, Ablauf in `server/MarketService.luau` und `server/TradeService.luau`, Stand in `server/MarketStand.luau`.
@@ -71,12 +71,15 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
   - `blender/MapModels.blend` ist zum Weiterbearbeiten. Neu erzeugen: `lune run tests/export blender`, dann
     `python blender/build_models.py blender/kits.json blender/MapModels` (braucht `pip install bpy numpy`).
 - **Eier und Pets:** Formen in `Builders/EggBuilder.luau` und `Builders/Pets/<Welt>.luau`, gemeinsame Teile (Augen, Beine,
-  Flügel) in `Builders/PetParts.luau`, Baukasten in `Builders/Sculpt.luau`. `src/server/CreatureBake.luau` verschmilzt jede Figur nach dem Start im Hintergrund zu wenigen
+  Flügel) in `Builders/PetParts.luau`, Baukasten in `Builders/Sculpt.luau`. `src/server/CreatureBake.luau` verschmilzt Eier, Angeln, Gehege und Teiche nach dem Start im Hintergrund zu wenigen
   Bauteilen. Bis eine Figur fertig ist, zeigt das Spiel eine gröbere Fassung.
-  - Optional mit Kantenfasen und weichen Schatten: `blender/EggModels.fbx` und `blender/PetModels1.fbx` bis `PetModels3.fbx` sowie `blender/RodModels.fbx` und `blender/PenModels1.fbx` bis `PenModels4.fbx`
+- **Runde Pets:** Pets baut jeder Client selbst aus Kugeln und Stäben, der Server schickt nur einen unsichtbaren Ursprung (`PetBuilder.Shell`).
+  Es gibt zwei Fassungen: nah (im Schnitt 335 Teile) und fern (112). `client/WorldAnimator.luau` wechselt je nach Entfernung; ruckelt es, oben in der
+  Datei `NEAR_COUNT` und `FAR_COUNT` senken. Nach Änderungen an `Builders/Pets` einmal `lune run tests/petparts` starten, das berechnet neu,
+  welche Teile man sieht (`Builders/PetVisible.luau`).
+  - Optional mit Kantenfasen und weichen Schatten: `blender/EggModels.fbx`, `blender/RodModels.fbx` und `blender/PenModels1.fbx` bis `PenModels4.fbx`
     importieren und nach `ServerStorage` ziehen, Namen nicht ändern. `Turn` funktioniert wie bei der Map.
-  - Neu erzeugen: `python blender/build_models.py blender/eggs.json blender/EggModels` und
-    `python blender/build_models.py blender/pets.json blender/PetModels1 1/3` (ebenso `2/3` und `3/3`), Angeln: `blender/rods.json blender/RodModels`,
+  - Neu erzeugen: `python blender/build_models.py blender/eggs.json blender/EggModels`, Angeln: `blender/rods.json blender/RodModels`,
     Gehege: `blender/pens.json blender/PenModels1 1/4` (bis `4/4`).
 - **Gehege:** Preis, Plätze und Größe je Stufe in `Config/Pen.luau`, das Aussehen unter derselben Id in `Builders/PenShapes.luau`.
   Vorne bleibt das Gehege stehen, es wächst nach hinten und zur Seite (höchstens 60 Studs, sonst berührt es den Teich daneben).
@@ -115,5 +118,5 @@ Benötigt [Lune](https://github.com/lune-org/lune) (0.10.x):
 ```
 lune run tests/logic    # Formeln, Chancen, Balancing-Bot
 lune run tests/server   # Server-Ablauf inkl. Speichern, Lock, Käufe; schneller in vier Teilen gleichzeitig: welt, extras, ablauf, admin
-lune run tests/client   # jedes UI-Fenster und die Schlupf-Animation
+lune run tests/client   # jedes UI-Fenster und die Schlupf-Animation; schneller in zwei Teilen gleichzeitig: reveal, rest
 ```

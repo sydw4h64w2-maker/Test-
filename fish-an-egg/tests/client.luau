@@ -82,7 +82,7 @@ local plot = roblox.Instance.new("Folder")
 plot.Parent = plots
 plot:SetAttribute("OwnerId", 1)
 plot:SetAttribute("Index", 3)
-petModel = h.Require(h.Shared.Builders.PetBuilder).Build("Fox")
+petModel = h.Require(h.Shared.Builders.PetBuilder).Shell("Fox", 1)
 petModel.Parent = plot
 for name, value in { PetId = "Fox", Plot = 3, Level = 3, X = 4, Z = 20, Since = 100, Seed = 5 } do
 	petModel:SetAttribute(name, value)
@@ -167,7 +167,15 @@ local function dump(instance)
 	end
 	return node
 end
-local target = process.args[1]
+local half = if process.args[1] == "reveal" or process.args[1] == "rest" then process.args[1] else nil
+local target = if half then nil else process.args[1]
+local runTest = test
+test = function(name, body) -- in zwei Hälften gleichzeitig, der Start läuft in beiden
+	local reveal = name:find("^Reveal") ~= nil
+	if not half or name == "Client startet" or reveal == (half == "reveal") then
+		runTest(name, body)
+	end
+end
 local function snapshot(name: string)
 	if target then
 		fs.writeFile(`{target}/ui-{name}.json`, serde.encode("json", dump(gui)))
@@ -255,6 +263,24 @@ test("Pet läuft im Gehege herum", function()
 		last = at
 	end
 	assert(far > 5, `Pet bleibt stehen ({far})`)
+end)
+test("Pets im Gehege: nah voll ausgebaut, weit weg einfach, ganz weit weg unsichtbar", function()
+	local origin = Config.Map.PlotCFrame(3)
+	local function parts(distance)
+		camera.CFrame = origin * roblox.CFrame.new(0, 5, -distance)
+		task.wait(0.5)
+		serverNow += 1 / 30
+		for _ = 1, 3 do frame:Fire(1 / 30) end
+		local skin = petModel:FindFirstChildWhichIsA("Model")
+		if not skin then return 0 end
+		assert((skin.PrimaryPart.CFrame.Position - petModel.PrimaryPart.CFrame.Position).Magnitude < 0.01, "Figur läuft nicht mit")
+		assert(skin:FindFirstChild("Joint", true), "Figur hat keine Gelenke")
+		return #skin:GetDescendants()
+	end
+	local near, far = parts(5), parts(100)
+	assert(near > far * 1.5 and far > 50, `nah {near}, fern {far}`)
+	equal(parts(400), 0)
+	assert(parts(5) == near, "kommt nicht zurück")
 end)
 test("Hotbar: auswählen, ins Gehege klicken, fertig", function()
 	local Hotbar, PetPath = h.Require(client.Hotbar), h.Require(h.Shared.PetPath)
@@ -784,8 +810,28 @@ test("Reveal: jedes Pet hat eine runde Fassung ohne Würfel", function()
 		local a, b = Creature.Bounds(blocky)
 		assert(math.abs(low.Y) < 0.01 and (high - low).Magnitude / (b - a).Magnitude > 0.7, id .. ": falsche Grösse")
 	end
-	local model = PetBuilder.Smooth("Fox", 1, 260)
-	assert(model:FindFirstChildWhichIsA("SpecialMesh", true), "keine runden Teile")
+	local function count(model)
+		local parts, spheres = 0, 0
+		for _, item in model:GetDescendants() do
+			parts += if item:IsA("BasePart") then 1 else 0
+			spheres += if item:IsA("SpecialMesh") then 1 else 0
+		end
+		return parts, spheres
+	end
+	local visible = h.Require(h.Shared.Builders.PetVisible)
+	for id in Config.Pets do -- veraltet? `lune run tests/petparts` erzeugt die Liste neu
+		for name, rough in { Near = false, Far = true } do
+			local total = 0
+			for _, group in PetBuilder.Sculpt(id, true, rough).Groups do total += #group.Pieces end
+			equal(#visible[id][name], math.ceil(total / 4), `{id} {name}`)
+		end
+	end
+	for id in Config.Pets do
+		local near, round = count(PetBuilder.Build(id, 1))
+		local far = count(PetBuilder.Build(id, 1, true))
+		assert(round > 20 and near < 1100, `{id}: {near} Teile`)
+		assert(far <= math.min(near, 170), `{id}: ferne Fassung hat {far} Teile`)
+	end
 end)
 test("Reveal: jede Welt hat ihren eigenen Film, am Ende verdeckt nichts das Pet", function()
 	local Films = h.Require(client.Films)

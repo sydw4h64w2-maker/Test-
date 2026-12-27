@@ -90,7 +90,7 @@ end
 render = function()
 	local parts = {}
 	for _, stack in stacks do
-		table.insert(parts, `{keyOf(stack)}x{#stack.Uids}{Creature.IsFine(Formulas.PetKey(stack))}`)
+		table.insert(parts, `{keyOf(stack)}x{#stack.Uids}{Creature.IsFine(stack.Id)}`)
 	end
 	local now = table.concat(parts, ",") .. "|" .. (if selected then keyOf(selected) else "")
 	if now == signature then
@@ -224,11 +224,18 @@ local function preview()
 	end
 	local plot = Config.Map.PlotCFrame(ownPlot() :: number)
 	if not ghost then
-		local model = if stack.Kind == "Pet" then PetBuilder.Build(Formulas.PetKey(stack), Formulas.Size(stack).Scale) else EggBuilder.Build(stack.Id, 1.05)
+		local model = if stack.Kind == "Pet" then PetBuilder.Build(Formulas.PetKey(stack), Formulas.Size(stack).Scale, true) else EggBuilder.Build(stack.Id, 1.05)
 		model.Name = "HotbarGhost"
-		for _, part in model:GetDescendants() do
-			if part:IsA("BasePart") and part.Transparency < 1 then
-				part.Transparency = 0.45
+		if stack.Kind == "Pet" then
+			-- runde Pets haben innen viele Teile, durchsichtig sähe das unordentlich aus: heller Schimmer statt dessen
+			local glow = Instance.new("Highlight")
+			glow.FillColor, glow.FillTransparency = Color3.new(1, 1, 1), 0.55
+			glow.Parent = model
+		else
+			for _, part in model:GetDescendants() do
+				if part:IsA("BasePart") and part.Transparency < 1 then
+					part.Transparency = 0.45
+				end
 			end
 		end
 		model.Parent = Workspace

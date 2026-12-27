@@ -183,7 +183,7 @@ local function play(result: any)
 		local id = if who <= 0 or #shapes == 0 then result.Pet else shapes[(who - 1) % #shapes + 1]
 		local key = `{id}{scale}`
 		if not dark[key] then
-			dark[key] = PetBuilder.Smooth(id, 0.9 / Config.Rarities[Config.Pets[id].Rarity].Scale * scale, 260)
+			dark[key] = PetBuilder.Build(id, 0.9 / Config.Rarities[Config.Pets[id].Rarity].Scale * scale)
 			darken(dark[key], film.Glow)
 		end
 		return dark[key]
@@ -192,7 +192,7 @@ local function play(result: any)
 		if pets then
 			pets:Destroy()
 		end
-		local pose = PetBuilder.Smooth(result.Pet, 0.9 / rarity.Scale * scale, 1200)
+		local pose = PetBuilder.Build(result.Pet, 0.9 / rarity.Scale * scale)
 		local low, high = Creature.Extents(pose)
 		tall, middle = math.max(high.Y - low.Y, 3.5 * scale), (low.Y + high.Y) / 2
 		pose:PivotTo(origin * film.Stand)

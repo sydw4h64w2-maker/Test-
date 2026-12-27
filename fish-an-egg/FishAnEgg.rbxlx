@@ -530,7 +530,7 @@ local function buildCoarse(id: string, figure: Sculpt.Sculpt, pieces: number): M
 	table.sort(volumes, function(a, b)
 		return a > b
 	end)
-	local limit = volumes[math.min(pieces, #volumes)]
+	local limit = if pieces >= #volumes then 0 else volumes[pieces]
 	return Creature.Assemble(id, figure, function(section)
 		local parts: { BasePart } = {}
 		for index, piece in section.Pieces do
@@ -3508,6 +3508,7 @@ return Shapes
 local Config = require(script.Parent.Parent.Config)
 local Creature = require(script.Parent.Creature)
 local PetParts = require(script.Parent.PetParts)
+local PetVisible = require(script.Parent.PetVisible)
 local Sculpt = require(script.Parent.Sculpt)
 
 local PetBuilder = {}
@@ -3549,10 +3550,10 @@ local function split(key: string): (string, string?)
 end
 
 -- Fertige Figur in Spielgrösse, mittig und mit dem tiefsten Punkt auf dem Boden
-function PetBuilder.Sculpt(key: string, smooth: boolean?): Sculpt.Sculpt
+function PetBuilder.Sculpt(key: string, smooth: boolean?, rough: boolean?): Sculpt.Sculpt
 	local petId, grade = split(key)
 	local pet = Config.Pets[petId]
-	local v = Sculpt.new(smooth)
+	local v = Sculpt.new(smooth, rough)
 	BUILDERS[petId](v, {
 		P = pet.Primary, S = pet.Secondary, A = pet.Accent,
 		Dark = Sculpt.Shade(pet.Primary, -0.55), Light = Sculpt.Shade(pet.Secondary, 0.3),
@@ -3578,44 +3579,76 @@ function PetBuilder.Sculpt(key: string, smooth: boolean?): Sculpt.Sculpt
 	return v
 end
 
-function PetBuilder.Build(key: string, scale: number?): Model
+-- Runde Figur ohne die Teile, die man nicht sieht. far: gröbere Fassung mit wenigen Teilen
+function PetBuilder.Round(key: string, far: boolean?): Sculpt.Sculpt
+	local v = PetBuilder.Sculpt(key, true, far)
+	local visible = PetVisible[(split(key))]
+	local mask, index = if far then visible.Far else visible.Near, 0
+	for _, group in v.Groups do
+		local kept = {}
+		for _, piece in group.Pieces do
+			local digit = tonumber(mask:sub(index // 4 + 1, index // 4 + 1), 16) or 0
+			if bit32.btest(digit, bit32.lshift(1, index % 4)) then
+				table.insert(kept, piece)
+			end
+			index += 1
+		end
+		group.Pieces = kept
+	end
+	return v
+end
+
+-- Funkeln und Licht für seltene, goldene und Regenbogen-Pets
+function PetBuilder.Aura(model: Model, key: string, scale: number)
 	local petId, grade = split(key)
 	local pet = Config.Pets[petId]
 	local rarity = Config.Rarities[pet.Rarity]
-	local model = Creature.Build(key, function()
-		return PetBuilder.Sculpt(key)
-	end, scale or 1)
+	local size = scale * rarity.Scale
 	if rarity.Particles > 0 then
-		local size = (scale or 1) * rarity.Scale
 		Creature.Aura(model, Vector3.new(0, 2.4, 0) * size, 2.5 * size, pet.Accent, rarity.Particles, 8 + rarity.Order, 1)
 	end
-	if grade then
-		local size = (scale or 1) * rarity.Scale
-		local center = Vector3.new(0, 2.2, 0) * size
-		if grade == "Rainbow" then
-			local points = {}
-			for index = 0, 6 do
-				table.insert(points, ColorSequenceKeypoint.new(index / 6, Color3.fromHSV(index / 7, 0.75, 1)))
-			end
-			Creature.Aura(model, center, 3.2 * size, Color3.fromRGB(255, 150, 240), 16, 12, 1.4).Color = ColorSequence.new(points)
-		else
-			Creature.Aura(model, center, 3 * size, Color3.fromRGB(255, 214, 70), 9, 9, 1)
+	local center = Vector3.new(0, 2.2, 0) * size
+	if grade == "Rainbow" then
+		local points = {}
+		for index = 0, 6 do
+			table.insert(points, ColorSequenceKeypoint.new(index / 6, Color3.fromHSV(index / 7, 0.75, 1)))
 		end
+		Creature.Aura(model, center, 3.2 * size, Color3.fromRGB(255, 150, 240), 16, 12, 1.4).Color = ColorSequence.new(points)
+	elseif grade then
+		Creature.Aura(model, center, 3 * size, Color3.fromRGB(255, 214, 70), 9, 9, 1)
+	end
+end
+
+-- Fertiges Pet mit Aura; mit far aus wenigen Teilen und ohne Aura
+function PetBuilder.Build(key: string, scale: number?, far: boolean?): Model
+	local model = Creature.Build((if far then "Far" else "Near") .. key, function()
+		return PetBuilder.Round(key, far)
+	end, scale or 1, math.huge)
+	model.Name = key
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and (far or part.Size.Magnitude < 1) then
+			part.CastShadow = false -- spart viel Rechenzeit, der Umriss bleibt gleich
+		end
+	end
+	if not far then
+		PetBuilder.Aura(model, key, scale or 1)
 	end
 	return model
 end
 
--- Runde, glatte Fassung für die Grossaufnahme beim Schlüpfen. pieces: Obergrenze, für Umrisse reichen wenige
-function PetBuilder.Smooth(petId: string, scale: number, pieces: number): Model
-	local pet = Config.Pets[petId]
-	local rarity = Config.Rarities[pet.Rarity]
-	local model = Creature.Build(`Smooth{pieces}{petId}`, function()
-		return PetBuilder.Sculpt(petId, true)
-	end, scale, pieces)
-	if rarity.Particles > 0 then
-		local size = scale * rarity.Scale
-		Creature.Aura(model, Vector3.new(0, 2.4, 0) * size, 2.5 * size, pet.Accent, rarity.Particles, 8 + rarity.Order, 1)
-	end
+-- Nur ein unsichtbarer Ursprung: so schickt der Server Pets im Gehege, die Figur baut jeder Client selbst (WorldAnimator)
+function PetBuilder.Shell(key: string, scale: number): Model
+	local model, root = Instance.new("Model"), Instance.new("Part")
+	model.Name = "Pet"
+	root.Name = "Root"
+	root.Size = Vector3.new(0.2, 0.2, 0.2)
+	root.Transparency = 1
+	root.Anchored = true
+	root.CanCollide, root.CanTouch, root.CanQuery = false, false, false
+	root.Parent = model
+	model.PrimaryPart = root
+	model:SetAttribute("Key", key)
+	model:SetAttribute("Scale", scale)
 	return model
 end
 
@@ -3976,11 +4009,85 @@ return K
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="18">
+        <Item class="ModuleScript" referent="18">
+          <Properties>
+            <string name="Name">PetVisible</string>
+            <string name="Source"><![CDATA[--!strict
+-- Erzeugt mit `lune run tests/petparts`, nicht von Hand ändern. Nach Änderungen an Builders/Pets neu erzeugen.
+-- Je Pet eine Bitmaske über alle Teile der runden Fassung (in Reihenfolge der Gruppen, 4 Teile je Zeichen):
+-- Near = von aussen sichtbar, Far = die grössten sichtbaren Teile der gröberen Fassung für die Ferne.
+local PetVisible: { [string]: { Near: string, Far: string } } = {
+	Alien = { Near = "ffffffffffffffffffffffcf74ef32", Far = "ffffffffffffffffffdde2" },
+	AmethystRam = { Near = "ffffffffffffffffffffffffffffffff9fef7ebff9feff3fffffffffffffffffffff7", Far = "529429429429429429429429429429eaabaeaa7cef3bbffff309ffff042" },
+	AstroMonkey = { Near = "fffffffffffffffffffffffffffffffffffffffffffffff3", Far = "7cffffebfffdffc7fe10cfffffffffff1" },
+	AuroraManta = { Near = "ffffffffffffbffffffdffffffffffffffffffffffffffffffffffffffffefffff7ffffffffffffffffffffffffffffffffffffffffffffffffffffffff1", Far = "30ed3fed1f2501362900050a043860d0ed3fed1fe501322800050a143860d06040e1a000afff1" },
+	BlossomDragon = { Near = "ffffffffffffffffffffffffffffffe6fffffffffff77106ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", Far = "fffffff700111000000011111111100000001153040043040046bd29ff5fafe629429429429414000250100800000000000000" },
+	Bunny = { Near = "ffffffffffffffffffffffffff7ffffffffffffff3", Far = "fffebfb7eeff988efff7bdfffe5f7ffff" },
+	CakeKing = { Near = "ffffffbfefffbfebfebfffffbfebfebfebffffffffbfebfebfefffbfffffffff76fffffff7c9ffffffffffffffffffffffffff3", Far = "fff782816080206810aff70081608020401086b514014094214014addb1e76ffcfc000000000000000000000ffff3" },
+	Camel = { Near = "ffffff7555df5555ffffffffff7fdff7fdff7fdff7fdffffff7fffffffff555dffff3", Far = "fff3000cf0000f555faaaf75c75c75c75cf7bd6bd1f0f000cb7" },
+	CandyUnicorn = { Near = "ffffffffffffffffff7fdffd7ffffffffffffffffdffffdffffdffffdffffdffffcffff8fffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffff7ffffffffffffffffffffffffffffff", Far = "ffdad6de75f5dfec3c00410340030002010142942942942942800000834294a942942940800000834f1070030a14e1000000000" },
+	CapSpider = { Near = "fffffbaefdeffff6ffff7bffffbdffffdeffff6ffff7bffffbdffffffffffffffffffffffffff1", Far = "f00008aedee677bbbdddee677bbbddffff9ee9eaaaaaa0" },
+	CelestialCrane = { Near = "fffefffffffffffffff3fffffffdfffff7fffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7", Far = "fe0000000000000000000050000008ffb1810009d6bd6bd6bd61009408008100000000c72bd6bd6bd6bd30029400001000000008f4300000000000004300000000000000000000" },
+	Cerberus = { Near = "fffff08aeffffffff30ffffc7fff7ebfff3fdfff9fefff8f28affffffffffffff8f2aeffffffffffff8fb8affffffffffffffffffff1", Far = "ff0000000000000000f518fa0c750eb207000000effa759954c1000008fb86446e7000000effa75995df731" },
+	CottonSheep = { Near = "fffffffffffffffffffffffffffffffffff", Far = "ffffffffffffffffffffffffff" },
+	Crab = { Near = "ffffffffffffff39ffff9cffff5effff2ffff79ffffbcffffffffffffffffff", Far = "fa2a20aaacfb77b9bdcdee677bbbdd77f7ffbbebe" },
+	CrystalKnight = { Near = "ffffffffffffffffffffffffffffff8fffffffffff7effeffffffff7", Far = "7ffb8ff7fd7fffff67b7eaaae3808dff700c140ceb00888880" },
+	DiamondRex = { Near = "ffff53aa618ffffffffeffffffffffffdffffffffffffffffffffffff77ffffffffffffffffffffffffff3", Far = "f70000006bd6bdfe20000e7710000fcfffffff700ecc1024801ef555551333333" },
+	EmberBoar = { Near = "3f00ffffffffafffbaffffffffffff3fdffc7ff3fdffc7fffffffffffffffffffffffffffff3", Far = "350000555155055000fd6fd6bd0cf75f5d75f5d7ef7fb06df28500" },
+	ForestSpirit = { Near = "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffdb7fffffffffffff7f8fff1f79fff3ef2fff7efdffffcfbffff9f7ffffffffb7cfff8fbcfff1f79fff3ffefff7efdffffcfbffffff7fffdff7fffdfffffffffdff3fffdff7fffffffffff7", Far = "00000004003c50455455555555555555555555d57555d000000000000000000ff7801fff404ff308610d20a504b0863000008000100200400810000000400000000180402010" },
+	Fox = { Near = "fffffaaffffffff5ff00a2ff97efffd3fff7e9fff7fcffffffffffffffffffffffffffdff7cffffffffffffffffffffff", Far = "ff00005555550410000f920f4187a0c35008aa82efa7baaaaff3290090090084284294294294294290" },
+	FrostGriffin = { Near = "ffffffffffffffffffffff002008fffffffffeffff7fffffbfefffd7ffffdbaaaaaebaaaaffb8af7fffffffffffffffffffffffff7b5bfffff39efffffffffffffffffff5afffff79effffffffffff7efffffffff1", Far = "ff100008a2a02002000000000000000e0007008fa0c750e300000000000000000800708409029c6bd6bd0000000000000000d1946bd6bd60000000000000008e8ef9aaa8888880" },
+	GaiaButterfly = { Near = "fffffeaaaaaeffdffff3ceffff1ef5effff2fffff7ffffffffffffffffffffffffffffffffffff", Far = "d7000008364f3bf900000cb7deda7b1b6da79fdb7fedbd95b6dbc94294290" },
+	GalaxyWhale = { Near = "fffffffffffffbffe5fffffffffffffffffffffffffff1", Far = "ffffbaa300000000fff3dffffffffffffcffff31" },
+	GemHedgehog = { Near = "ffffffffffffffffff3cddfffff3", Far = "ffffffffffffffffff3cddfffff3" },
+	GingerMan = { Near = "fffffffffffffffffffffffffffffffff", Far = "ffffffe7fffffffff7df9ffffffff" },
+	GlowFrog = { Near = "f1efff3fffffffffffffcfffffffffffff3", Far = "f1ef7fffffffdfffffffff3" },
+	GummyBear = { Near = "fffffffff", Far = "fffffffff" },
+	HammerShark = { Near = "ffffffffffff7bdeffffffffffffffffffffffffffffffff1", Far = "fff394294200cf7c6bd6bd6bd6ffffff78108fffff1" },
+	IceWolf = { Near = "fffffebffffffffffffffffffffff3cffafffffffffebfff3fdfffbfefffc7fffff42942942940000000000009429000cfffffffffffffffffffffffffffffffffffffffffff3", Far = "ff0000000001515505545045450041000036c8ba0c750ea20f518700000000000000000000000000000cff462218044204210094084214294a94294294294200" },
+	InfernoLord = { Near = "ffffffffffff2ffffff7efffffffffffffffffffffffffffffffff9fff7fffbffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff1", Far = "0000000c00c7ef8100c366600820040000065d9f955feaaaaaa6329029400830102140003010014080a002294014a0142940963290294008301029400030100140803000294004a014294280402010" },
+	JackalGuardian = { Near = "ffffffff7000000000000000008ab08aa8ffebffffd7fffffffffffffff3ffffffff9fffff0ffffffff3ffffffffffffff1", Far = "ffffef10000000000000000000000008ba0c7518ffbb510f750cf7f6fef430cd308bfaaa0" },
+	Jellyfish = { Near = "30000fffffffffffffff7ffffffefffffefffffefffffefffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3", Far = "30000bfbfbfbfbfbf0c858aaaa08aaaa08aaaa08aaaa08208208608208208208208208208208208208f3" },
+	Kitsune = { Near = "fffff55145df505fff14ffd70d7ff55ffffffffffffffffffffffbaffbaffbaffbaffbaffbaffbafffffffffffff3", Far = "ff000000000000000000000021004477ee763000000ff708ef08ef08ef08ef08ef08ef08af0ff740201800" },
+	Koi = { Near = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f7f6fefffefededffffff3", Far = "fff1000000861420800000bd6bd6bd6bd6bd6bd6bd6bd608b70000e08080000c10101000886392" },
+	Kraken = { Near = "7ffffffff9eeffffffffffffffff1ffffffffffbffffffffff7fffffffffff0efffffffff1cfffffffffbffffffffff7fffffffffff8fffffffff7", Far = "7ff1000effff3cff000ef0000f70008f3000cf1000ef0000f70008ff300cf7f70000" },
+	Leviathan = { Near = "fffeffffffffffffffffffffff9ceffffffffffffffffffffffffffffd6bfffffffffffffffff7ffbdffffffffffffffff7fffdffffffffffffffffffdff7fffffffffffffffbfffffbfffffffff", Far = "0000cfdffbb9bbbb9bfff0000000c3e0000000fff729000000450040000000000000fffae553310000000000000000000000000000000afb000000000" },
+	LollySnail = { Near = "fffffffffffffffffffffffffffffffffffffffffffffffffff1efffff7ff7bffbff3", Far = "df7000af008ff300eff008ffb008ff300eff008ffbffff30ff547bb360" },
+	LuckyCat = { Near = "fffffffffffffffffefffffffff7", Far = "fffffffffffffffffff7" },
+	MagmaDragon = { Near = "fffffff78fffff7fffffffffffdfffffffffffffffffffffffffffffffffffffffffffffeffbfffeffbfffeffffffffffbfffeffbfffeffbfffffffffffff7ffffffffffff3", Far = "ff5100555d55001007510400c70cffae550440040002647008100600810062080003af1d10060081006008110200c8eff00000000040140" },
+	MagmaGolem = { Near = "f5d377fffff7db7dbfffbbb9fffdddcfffffffffff1", Far = "f5d377bfbf505b7dbffebbb9f7fdddcfb82ef30" },
+	Mammoth = { Near = "ffd6bd6bd6bd6bfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3beaf3ffffedfffffb7fffbffffbffffbfff7bd6ffff7ffffffffffffdffffffffffffffffffffffff", Far = "7294200000004294200000000000094200000000000094200000200000094294290094214290000000549ed853ea3eb3ea3eb360000030c6000de000dff700000000" },
+	Meerkat = { Near = "fffffffffffffffffffffffffffff", Far = "fff7ffffffffffffff" },
+	MossDeer = { Near = "fffffafffffffa2ffff73ff7555df7fdffd7ff7fdffd7ffffffffffff7cffdffeffef7ff7ffbffbfffffdfffffffffff5ff7ffbffbffdffdffeffeffff7fff1", Far = "ff0555555500aaa24f5451d75f5d75f5dd34a3c57940a420529a2947946aff57140a0205208284714e0" },
+	MyceliumChameleon = { Near = "fffffffff3efffedffffffffffffffffffffffffffffffffff7fffff3ffffffffff1", Far = "fff3736cfff30455559b675eacffffdf5f7ffffff70940" },
+	NovaLion = { Near = "fffffffffffffffffffffffffffbfffffffffffffffffffffffffffffffffffffffff3ffffffffffffffff7", Far = "ff7c0000000083000000fb8f2aaaaaaaaaaaaaaaaeeeeeeee68bb0df3111170083000e7000" },
+	Penguin = { Near = "fffffffffffffffffffffffffffffffff3ffffff1", Far = "f2afffdfefffffffffffffff76b73ff0" },
+	PrismHummingbird = { Near = "ff7cffffffffffffffbe79e7cf3dffffffffdfffffffffffffffffffffffffffffffffffff7", Far = "045556caff00100000000000000800800c3c42fff7b2fbd202fff7b2ffd202fff7" },
+	Salamander = { Near = "fffffff3b5ad6fffffffffffffffffffffffffffffffffff7", Far = "fffc604bdf7ff7ff7ff7ffffffffffcf1" },
+	Scorpion = { Near = "ffffffffffbdffffdeffff6ffff7bffffbdffffdeffff6ffff7bfffffffffffffffffffffffffffffffffffffffffbfff7", Far = "7ec937ecfa54d2a20518a0450a615b8bbff6343cfd6868fd6bd6b11" },
+	SeaTurtle = { Near = "fffffffffbffffffffffffffefffffffffffffff", Far = "fffffffffbbeaaaaffbffff55557555dff3" },
+	Shroomling = { Near = "ffffaaaaaaaffffffffffffaaaa7", Far = "ffffaaaaaaafffffffffaaaa7" },
+	SnowOwl = { Near = "fffff7d5dfff55555f555555d555555d555055dd5d157ffffffffffffffffffffcfffcffffffffffffffffffffffffffffffffffffffffffff", Far = "f7c851000000000000000000000000000000000000000000000000000000111000eb0000fd6bdffff956bd6102046bdffff942396102042942" },
+	Sphinx = { Near = "ff7fffffffff10000000aa08a2effaaeffff3afffffffffffbfffffffffffffffffffeffffffffffffff7ffffff72", Far = "30000f1f8f100000000000000000000ea200e0ef4ffffff30fd6bd63908400008d6bd6bd404200004ff2" },
+	SporeWitch = { Near = "fffffffffffffffffffffffffffffffffffffff8fffffffffffffffffffffffffff7ffff3ffffff1ff", Far = "00000007551005555555555555ffbe7df7efff7fbf18380080000b13010000df10e3" },
+	StagBeetle = { Near = "fc7effffffffffffffffffffffffffffffffbcffff5effff2ffff79ffffbcffff5eff1", Far = "7c3effffff7dbfff7dbbdddee677bbbddde0" },
+	StarRobot = { Near = "fffffffffeffffffffffff1", Far = "fffffffffeffffffffffff1" },
+	SunPhoenix = { Near = "fffffffffffffffffffff7fde9fefffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", Far = "10000000000200000000000000000005100000000c318100842042810b061c2850b061c28503060c08101221400000000021c0810b061c2850b061c08103060c0801902200000000323030320220001000000000303030704020303030" },
+	TempleKeeper = { Near = "fffffffffffffffffffffffffffffffbfaeafffffffffffffffffffffffffd6bfffdffffffffffffffffff7bde1", Far = "7f775d59aaaaa26554501402000080000000f1aaaaaaed5f4297294ff00002aff7ff0ff000020" },
+	Treant = { Near = "fffffffffffffff0ef38ff0ff3cffff70ff1cf78ff1efffffffffcf7ef3ffff78fffffff9ffcf7ef7ff0bfbffbfbff8fff1c7", Far = "fffffbf94494e31800cc7201089ff5100a8ffb20a43bfbfbbfb2416" },
+	VoidColossus = { Near = "ffffffffffffffffffffffffffffff70ffffffff38fffffffbfffffffffffffffffffffffffffffffffffffffffff7", Far = "fff0f1e8ff7cc76555510cd555d80dea06484750008cef76ff380280280280280000000000082a80" },
+	Yeti = { Near = "baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaefffffffffffffffffffffffffffffffffffff3efff351aa551055104510451005ff8ffff458a655045500550055004dffffffffffffffffffffffffffff1", Far = "920a0020802a8228822a8a2a8aaa8aaa802a802aa20a820a802a88280080000c70000e3f30000000000000000000000bacf0000000000000000000000ca200000000008dee700000" },
+}
+
+return PetVisible
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="Folder" referent="19">
           <Properties>
             <string name="Name">Pets</string>
           </Properties>
-          <Item class="ModuleScript" referent="19">
+          <Item class="ModuleScript" referent="20">
             <Properties>
               <string name="Name">Candy</string>
               <string name="Source"><![CDATA[--!strict
@@ -4318,7 +4425,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="20">
+          <Item class="ModuleScript" referent="21">
             <Properties>
               <string name="Name">Cosmos</string>
               <string name="Source"><![CDATA[--!strict
@@ -4743,7 +4850,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="21">
+          <Item class="ModuleScript" referent="22">
             <Properties>
               <string name="Name">Crystal</string>
               <string name="Source"><![CDATA[--!strict
@@ -5128,7 +5235,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="22">
+          <Item class="ModuleScript" referent="23">
             <Properties>
               <string name="Name">Desert</string>
               <string name="Source"><![CDATA[--!strict
@@ -5502,7 +5609,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="23">
+          <Item class="ModuleScript" referent="24">
             <Properties>
               <string name="Name">Meadow</string>
               <string name="Source"><![CDATA[--!strict
@@ -5844,7 +5951,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="24">
+          <Item class="ModuleScript" referent="25">
             <Properties>
               <string name="Name">Mushroom</string>
               <string name="Source"><![CDATA[--!strict
@@ -6179,7 +6286,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="25">
+          <Item class="ModuleScript" referent="26">
             <Properties>
               <string name="Name">Reef</string>
               <string name="Source"><![CDATA[--!strict
@@ -6545,7 +6652,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="26">
+          <Item class="ModuleScript" referent="27">
             <Properties>
               <string name="Name">Sakura</string>
               <string name="Source"><![CDATA[--!strict
@@ -6889,7 +6996,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="27">
+          <Item class="ModuleScript" referent="28">
             <Properties>
               <string name="Name">Snow</string>
               <string name="Source"><![CDATA[--!strict
@@ -7218,7 +7325,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="28">
+          <Item class="ModuleScript" referent="29">
             <Properties>
               <string name="Name">Volcano</string>
               <string name="Source"><![CDATA[--!strict
@@ -7606,7 +7713,7 @@ return Pets
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="29">
+        <Item class="ModuleScript" referent="30">
           <Properties>
             <string name="Name">PondBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -7683,7 +7790,7 @@ return PondBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="30">
+        <Item class="ModuleScript" referent="31">
           <Properties>
             <string name="Name">PondGuardians</string>
             <string name="Source"><![CDATA[--!strict
@@ -8927,7 +9034,7 @@ end
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="31">
+        <Item class="ModuleScript" referent="32">
           <Properties>
             <string name="Name">PondShapes</string>
             <string name="Source"><![CDATA[--!strict
@@ -10309,7 +10416,7 @@ return Shapes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="32">
+        <Item class="ModuleScript" referent="33">
           <Properties>
             <string name="Name">RodBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -10467,7 +10574,7 @@ return RodBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="33">
+        <Item class="ModuleScript" referent="34">
           <Properties>
             <string name="Name">RodShapes</string>
             <string name="Source"><![CDATA[--!strict
@@ -11256,7 +11363,7 @@ return Shapes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="34">
+        <Item class="ModuleScript" referent="35">
           <Properties>
             <string name="Name">Sculpt</string>
             <string name="Source"><![CDATA[--!strict
@@ -11269,7 +11376,7 @@ Sculpt.__index = Sculpt
 
 export type Piece = { Size: Vector3, At: CFrame, Color: Color3, Neon: boolean, Keep: boolean, Round: ("Ball" | "Rod")? }
 export type Group = { Name: string, Pivot: CFrame, Spin: number, Pieces: { Piece } }
-type Fields = { Groups: { Group }, Current: Group, Keep: boolean, Smooth: boolean }
+type Fields = { Groups: { Group }, Current: Group, Keep: boolean, Smooth: boolean, Rough: boolean }
 export type Sculpt = typeof(setmetatable({} :: Fields, Sculpt))
 
 local vec = Vector3.new
@@ -11308,9 +11415,10 @@ function Sculpt.Bezier(points: { Vector3 }, t: number): Vector3
 	return list[1]
 end
 
-function Sculpt.new(smooth: boolean?): Sculpt
+-- rough: glatt, aber mit weniger Teilen (Pets in der Ferne)
+function Sculpt.new(smooth: boolean?, rough: boolean?): Sculpt
 	local body: Group = { Name = "Body", Pivot = CFrame.identity, Spin = 0, Pieces = {} }
-	return setmetatable({ Groups = { body }, Current = body, Keep = false, Smooth = smooth == true } :: Fields, Sculpt)
+	return setmetatable({ Groups = { body }, Current = body, Keep = false, Smooth = smooth == true, Rough = rough == true } :: Fields, Sculpt)
 end
 
 -- Beginnt eine bewegliche Gruppe; ohne Drehpunkt geht es an der Gruppe dieses Namens weiter, ohne Namen am Körper.
@@ -11349,11 +11457,11 @@ end
 
 -- Glatter Schlauch: kurze Stäbe, an beiden Enden abgerundet; `look` liefert Farbe und Leuchten
 function Sculpt.Hose(self: Sculpt, points: { Vector3 }, count: number, width: (t: number) -> number, look: (index: number, t: number) -> (Color3, boolean?))
-	local fine = 3
+	local fine = if self.Rough then 1 else 3
 	self:Path(points, count * fine, function(at, t, index, length)
 		local wide = width(t)
 		local color, neon = look(math.ceil(index / fine), t)
-		self:Rod(wide, length + wide * 0.12, at, color, neon)
+		self:Rod(wide, length + wide * (if self.Rough then 0.3 else 0.12), at, color, neon)
 		if index == 1 or index == count * fine then
 			self:Round(vec(wide, wide * 0.8, wide), at * CFrame.new(0, if index == 1 then -length / 2 else length / 2, 0), color, neon)
 		end
@@ -11496,7 +11604,7 @@ return Sculpt
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="35">
+        <Item class="ModuleScript" referent="36">
           <Properties>
             <string name="Name">ShapeKit</string>
             <string name="Source"><![CDATA[--!strict
@@ -11571,7 +11679,7 @@ return Kit
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="36">
+        <Item class="ModuleScript" referent="37">
           <Properties>
             <string name="Name">ShowBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -11974,7 +12082,7 @@ return ShowBuilder
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="37">
+      <Item class="ModuleScript" referent="38">
         <Properties>
           <string name="Name">Config</string>
           <string name="Source"><![CDATA[--!strict
@@ -12007,7 +12115,7 @@ return {
 }
 ]]></string>
         </Properties>
-        <Item class="ModuleScript" referent="38">
+        <Item class="ModuleScript" referent="39">
           <Properties>
             <string name="Name">Admin</string>
             <string name="Source"><![CDATA[--!strict
@@ -12077,7 +12185,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="39">
+        <Item class="ModuleScript" referent="40">
           <Properties>
             <string name="Name">Boss</string>
             <string name="Source"><![CDATA[--!strict
@@ -12116,7 +12224,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="40">
+        <Item class="ModuleScript" referent="41">
           <Properties>
             <string name="Name">Eggs</string>
             <string name="Source"><![CDATA[--!strict
@@ -12192,7 +12300,7 @@ return Eggs
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="41">
+        <Item class="ModuleScript" referent="42">
           <Properties>
             <string name="Name">Friends</string>
             <string name="Source"><![CDATA[--!strict
@@ -12204,7 +12312,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="42">
+        <Item class="ModuleScript" referent="43">
           <Properties>
             <string name="Name">Fusion</string>
             <string name="Source"><![CDATA[--!strict
@@ -12236,7 +12344,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="43">
+        <Item class="ModuleScript" referent="44">
           <Properties>
             <string name="Name">Game</string>
             <string name="Source"><![CDATA[--!strict
@@ -12319,7 +12427,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="44">
+        <Item class="ModuleScript" referent="45">
           <Properties>
             <string name="Name">Hatchery</string>
             <string name="Source"><![CDATA[--!strict
@@ -12351,7 +12459,7 @@ return Hatchery
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="45">
+        <Item class="ModuleScript" referent="46">
           <Properties>
             <string name="Name">IndexRewards</string>
             <string name="Source"><![CDATA[--!strict
@@ -12370,7 +12478,7 @@ return Steps
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="46">
+        <Item class="ModuleScript" referent="47">
           <Properties>
             <string name="Name">Map</string>
             <string name="Source"><![CDATA[--!strict
@@ -12472,7 +12580,7 @@ return Map
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="47">
+        <Item class="ModuleScript" referent="48">
           <Properties>
             <string name="Name">Market</string>
             <string name="Source"><![CDATA[--!strict
@@ -12507,7 +12615,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="48">
+        <Item class="ModuleScript" referent="49">
           <Properties>
             <string name="Name">Movement</string>
             <string name="Source"><![CDATA[--!strict
@@ -12545,7 +12653,7 @@ return { Gaits = Gaits, Pets = Pets }
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="49">
+        <Item class="ModuleScript" referent="50">
           <Properties>
             <string name="Name">Pen</string>
             <string name="Source"><![CDATA[--!strict
@@ -12578,7 +12686,7 @@ return Levels
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="50">
+        <Item class="ModuleScript" referent="51">
           <Properties>
             <string name="Name">Pets</string>
             <string name="Source"><![CDATA[--!strict
@@ -12692,7 +12800,7 @@ return Pets
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="51">
+        <Item class="ModuleScript" referent="52">
           <Properties>
             <string name="Name">Ponds</string>
             <string name="Source"><![CDATA[--!strict
@@ -12735,7 +12843,7 @@ return Ponds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="52">
+        <Item class="ModuleScript" referent="53">
           <Properties>
             <string name="Name">Quests</string>
             <string name="Source"><![CDATA[--!strict
@@ -12775,7 +12883,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="53">
+        <Item class="ModuleScript" referent="54">
           <Properties>
             <string name="Name">Ranks</string>
             <string name="Source"><![CDATA[--!strict
@@ -12807,7 +12915,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="54">
+        <Item class="ModuleScript" referent="55">
           <Properties>
             <string name="Name">Rarities</string>
             <string name="Source"><![CDATA[--!strict
@@ -12835,7 +12943,7 @@ return Rarities
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="55">
+        <Item class="ModuleScript" referent="56">
           <Properties>
             <string name="Name">Rewards</string>
             <string name="Source"><![CDATA[--!strict
@@ -12866,7 +12974,7 @@ return Rewards
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="56">
+        <Item class="ModuleScript" referent="57">
           <Properties>
             <string name="Name">Rods</string>
             <string name="Source"><![CDATA[--!strict
@@ -12908,7 +13016,7 @@ return Rods
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="57">
+        <Item class="ModuleScript" referent="58">
           <Properties>
             <string name="Name">Sizes</string>
             <string name="Source"><![CDATA[--!strict
@@ -12936,7 +13044,7 @@ return { List = List, ById = ById }
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="58">
+        <Item class="ModuleScript" referent="59">
           <Properties>
             <string name="Name">Sounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -12960,7 +13068,7 @@ return Sounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="59">
+        <Item class="ModuleScript" referent="60">
           <Properties>
             <string name="Name">Store</string>
             <string name="Source"><![CDATA[--!strict
@@ -13026,7 +13134,7 @@ return { ShopRod = Store.ShopRod, Passes = Store.Passes, Products = Store.Produc
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="60">
+        <Item class="ModuleScript" referent="61">
           <Properties>
             <string name="Name">Tutorial</string>
             <string name="Source"><![CDATA[--!strict
@@ -13048,7 +13156,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="61">
+        <Item class="ModuleScript" referent="62">
           <Properties>
             <string name="Name">Zones</string>
             <string name="Source"><![CDATA[--!strict
@@ -13125,7 +13233,7 @@ return Zones
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="62">
+      <Item class="ModuleScript" referent="63">
         <Properties>
           <string name="Name">Format</string>
           <string name="Source"><![CDATA[--!strict
@@ -13212,7 +13320,7 @@ return Format
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="63">
+      <Item class="ModuleScript" referent="64">
         <Properties>
           <string name="Name">Formulas</string>
           <string name="Source"><![CDATA[--!strict
@@ -13549,7 +13657,7 @@ return Formulas
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="64">
+      <Item class="ModuleScript" referent="65">
         <Properties>
           <string name="Name">Net</string>
           <string name="Source"><![CDATA[--!strict
@@ -13623,7 +13731,7 @@ return Net
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="65">
+      <Item class="ModuleScript" referent="66">
         <Properties>
           <string name="Name">PetPath</string>
           <string name="Source"><![CDATA[--!strict
@@ -13970,7 +14078,7 @@ return PetPath
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="66">
+      <Item class="ModuleScript" referent="67">
         <Properties>
           <string name="Name">TextFont</string>
           <string name="Source"><![CDATA[--!strict
@@ -13981,15 +14089,15 @@ return Font.new("rbxasset://fonts/families/FredokaOne.json")
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="67">
+  <Item class="ServerScriptService" referent="68">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="68">
+    <Item class="Folder" referent="69">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="69">
+      <Item class="ModuleScript" referent="70">
         <Properties>
           <string name="Name">AdminService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15039,7 +15147,7 @@ return AdminService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="70">
+      <Item class="ModuleScript" referent="71">
         <Properties>
           <string name="Name">Bake</string>
           <string name="Source"><![CDATA[--!strict
@@ -15193,7 +15301,7 @@ return Bake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="71">
+      <Item class="ModuleScript" referent="72">
         <Properties>
           <string name="Name">BossService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15377,7 +15485,7 @@ return BossService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="72">
+      <Item class="ModuleScript" referent="73">
         <Properties>
           <string name="Name">CharacterService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15494,7 +15602,7 @@ return CharacterService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="73">
+      <Item class="ModuleScript" referent="74">
         <Properties>
           <string name="Name">CodeService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15805,13 +15913,14 @@ return CodeService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="74">
+      <Item class="ModuleScript" referent="75">
         <Properties>
           <string name="Name">CreatureBake</string>
           <string name="Source"><![CDATA[--!strict
--- Legt für jedes Ei, Pet und jede Angel, jedes Gehege, jeden Teich und jede Bühnenkulisse eine fertige, fein gebaute Vorlage in ReplicatedStorage.Creatures ab.
+-- Legt für jedes Ei, jede Angel, jedes Gehege, jeden Teich und jede Bühnenkulisse eine fertige, fein gebaute Vorlage in ReplicatedStorage.Creatures ab.
+-- Pets baut jeder Client selbst aus runden Teilen (PetBuilder).
 -- Läuft nach dem Serverstart im Hintergrund, die der ersten Welten zuerst.
--- Quelle sind die Blender-Modelle (ServerStorage: EggModels, PetModels1 bis PetModels3, RodModels, PenModels, PondModels) oder verschmolzene Teile.
+-- Quelle sind die Blender-Modelle (ServerStorage: EggModels, RodModels, PenModels, PondModels) oder verschmolzene Teile.
 local GeometryService = game:GetService("GeometryService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -15823,7 +15932,6 @@ local BossBuilder = require(Shared.Builders.BossBuilder)
 local EggBuilder = require(Shared.Builders.EggBuilder)
 local FusionBuilder = require(Shared.Builders.FusionBuilder)
 local HatcheryBuilder = require(Shared.Builders.HatcheryBuilder)
-local PetBuilder = require(Shared.Builders.PetBuilder)
 local PenBuilder = require(Shared.Builders.PenBuilder)
 local PondBuilder = require(Shared.Builders.PondBuilder)
 local RodBuilder = require(Shared.Builders.RodBuilder)
@@ -15837,7 +15945,6 @@ local MAX_FAILURES = 4 -- danach bleibt es bei den groben Fassungen
 
 type Entry = { Id: string, Order: number, Sculpt: () -> Sculpt.Sculpt }
 local queue: { Entry } = {}
-local requested: { [string]: boolean } = {}
 local folder: Folder? = nil
 local ready: ((id: string) -> ())? = nil
 local running, failures = 0, 0
@@ -15846,7 +15953,7 @@ local meshes: { [string]: { Part: MeshPart, Turn: CFrame } } = {}
 
 local function findBlenderModels()
 	for _, folder in ServerStorage:GetChildren() do
-		if folder.Name:match("^EggModels") or folder.Name:match("^PetModels") or folder.Name:match("^RodModels") or folder.Name:match("^PenModels") or folder.Name:match("^PondModels") then
+		if folder.Name:match("^EggModels") or folder.Name:match("^RodModels") or folder.Name:match("^PenModels") or folder.Name:match("^PondModels") then
 			local turn = CFrame.Angles(0, math.rad(folder:GetAttribute("Turn") :: number? or 0), 0)
 			for _, item in folder:GetDescendants() do
 				if item:IsA("MeshPart") then
@@ -15951,11 +16058,6 @@ function CreatureBake.Start(onReady: (id: string) -> ())
 			return EggBuilder.Sculpt(id)
 		end })
 	end
-	for id, pet in Config.Pets do
-		table.insert(queue, { Id = id, Order = pet.Order, Sculpt = function()
-			return PetBuilder.Sculpt(id)
-		end })
-	end
 	for index, rod in Config.Rods do
 		table.insert(queue, { Id = RodBuilder.TemplateId(rod.Id), Order = index * 3 - 2.2, Sculpt = function()
 			return RodBuilder.Sculpt(rod.Id)
@@ -15992,25 +16094,11 @@ function CreatureBake.Start(onReady: (id: string) -> ())
 	work()
 end
 
--- Goldene und Regenbogen-Pets entstehen erst, wenn sie jemand hat (key: Formulas.PetKey)
-function CreatureBake.RequestPet(key: string)
-	if requested[key] or not key:find(":") then
-		return
-	end
-	requested[key] = true
-	table.insert(queue, 1, { Id = key, Order = -1, Sculpt = function()
-		return PetBuilder.Sculpt(key)
-	end })
-	if folder then
-		work()
-	end
-end
-
 return CreatureBake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="75">
+      <Item class="ModuleScript" referent="76">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[--!strict
@@ -16414,7 +16502,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="76">
+      <Item class="ModuleScript" referent="77">
         <Properties>
           <string name="Name">EconomyService</string>
           <string name="Source"><![CDATA[--!strict
@@ -16624,7 +16712,7 @@ return EconomyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="77">
+      <Item class="ModuleScript" referent="78">
         <Properties>
           <string name="Name">FishingService</string>
           <string name="Source"><![CDATA[--!strict
@@ -16792,7 +16880,7 @@ return FishingService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="78">
+      <Item class="ModuleScript" referent="79">
         <Properties>
           <string name="Name">FriendService</string>
           <string name="Source"><![CDATA[--!strict
@@ -16882,7 +16970,7 @@ return FriendService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="79">
+      <Item class="ModuleScript" referent="80">
         <Properties>
           <string name="Name">FusionService</string>
           <string name="Source"><![CDATA[--!strict
@@ -16892,7 +16980,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Net = require(ReplicatedStorage.Shared.Net)
-local CreatureBake = require(script.Parent.CreatureBake)
 local DataService = require(script.Parent.DataService)
 local QuestLog = require(script.Parent.QuestLog)
 local Remotes = require(script.Parent.Remotes)
@@ -16939,7 +17026,6 @@ local function fuse(profile: Profile, key: any, times: any): (boolean, any?)
 	end
 	DataService.Mark(profile, "Pets")
 	QuestLog.Add(profile, "Fuse", count)
-	CreatureBake.RequestPet(Formulas.PetKey({ Id = pet.Id, Grade = grade.Id }))
 	Net.Events.Fused:FireAllClients(profile.Player.UserId, { Id = pet.Id, Size = pet.Size, Grade = pet.Grade }, grade.Id, count)
 	return true, count
 end
@@ -16952,7 +17038,7 @@ return FusionService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="80">
+      <Item class="ModuleScript" referent="81">
         <Properties>
           <string name="Name">FusionStand</string>
           <string name="Source"><![CDATA[--!strict
@@ -17061,7 +17147,7 @@ return FusionStand
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="81">
+      <Item class="ModuleScript" referent="82">
         <Properties>
           <string name="Name">IndexService</string>
           <string name="Source"><![CDATA[--!strict
@@ -17116,7 +17202,7 @@ return IndexService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="82">
+      <Item class="ModuleScript" referent="83">
         <Properties>
           <string name="Name">Loot</string>
           <string name="Source"><![CDATA[--!strict
@@ -17151,7 +17237,7 @@ return Loot
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="83">
+      <Item class="Script" referent="84">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -17224,7 +17310,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="84">
+      <Item class="ModuleScript" referent="85">
         <Properties>
           <string name="Name">MapBuilder</string>
           <string name="Source"><![CDATA[--!strict
@@ -17816,7 +17902,7 @@ return MapBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="85">
+      <Item class="ModuleScript" referent="86">
         <Properties>
           <string name="Name">MarketService</string>
           <string name="Source"><![CDATA[--!strict
@@ -17995,7 +18081,7 @@ return MarketService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="86">
+      <Item class="ModuleScript" referent="87">
         <Properties>
           <string name="Name">MarketStand</string>
           <string name="Source"><![CDATA[--!strict
@@ -18191,7 +18277,7 @@ return MarketStand
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="87">
+      <Item class="ModuleScript" referent="88">
         <Properties>
           <string name="Name">PenService</string>
           <string name="Source"><![CDATA[--!strict
@@ -18211,7 +18297,6 @@ local HatcheryBuilder = require(Shared.Builders.HatcheryBuilder)
 local PenBuilder = require(Shared.Builders.PenBuilder)
 local PetBuilder = require(Shared.Builders.PetBuilder)
 local PetPath = require(Shared.PetPath)
-local CreatureBake = require(script.Parent.CreatureBake)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local Loot = require(script.Parent.Loot)
@@ -18462,8 +18547,7 @@ local function render(profile: Profile)
 			CollectionService:AddTag(model, "NestEgg")
 		else
 			local pet = data.Pets[uid]
-			CreatureBake.RequestPet(Formulas.PetKey(pet))
-			model = PetBuilder.Build(Formulas.PetKey(pet), Formulas.Size(pet).Scale)
+			model = PetBuilder.Shell(Formulas.PetKey(pet), Formulas.Size(pet).Scale)
 			local spot = petSpot(data.PenLevel, pet)
 			plot.Since[uid] = plot.Since[uid] or Workspace:GetServerTimeNow()
 			model:PivotTo(origin * CFrame.new(spot.X, PetPath.Floor, spot.Z))
@@ -18780,7 +18864,7 @@ return PenService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="88">
+      <Item class="ModuleScript" referent="89">
         <Properties>
           <string name="Name">PlotParts</string>
           <string name="Source"><![CDATA[--!strict
@@ -18870,7 +18954,7 @@ return PlotParts
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="89">
+      <Item class="ModuleScript" referent="90">
         <Properties>
           <string name="Name">PondService</string>
           <string name="Source"><![CDATA[--!strict
@@ -19077,7 +19161,7 @@ return PondService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="90">
+      <Item class="ModuleScript" referent="91">
         <Properties>
           <string name="Name">QuestLog</string>
           <string name="Source"><![CDATA[--!strict
@@ -19160,7 +19244,7 @@ return QuestLog
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="91">
+      <Item class="ModuleScript" referent="92">
         <Properties>
           <string name="Name">QuestService</string>
           <string name="Source"><![CDATA[--!strict
@@ -19230,7 +19314,7 @@ return QuestService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="92">
+      <Item class="ModuleScript" referent="93">
         <Properties>
           <string name="Name">RankBoards</string>
           <string name="Source"><![CDATA[--!strict
@@ -19374,7 +19458,7 @@ return RankBoards
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="93">
+      <Item class="ModuleScript" referent="94">
         <Properties>
           <string name="Name">RankService</string>
           <string name="Source"><![CDATA[--!strict
@@ -19659,7 +19743,7 @@ return RankService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="94">
+      <Item class="ModuleScript" referent="95">
         <Properties>
           <string name="Name">Remotes</string>
           <string name="Source"><![CDATA[--!strict
@@ -19713,7 +19797,7 @@ return Remotes
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="95">
+      <Item class="ModuleScript" referent="96">
         <Properties>
           <string name="Name">RewardService</string>
           <string name="Source"><![CDATA[--!strict
@@ -19802,7 +19886,7 @@ return RewardService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="96">
+      <Item class="ModuleScript" referent="97">
         <Properties>
           <string name="Name">RodStand</string>
           <string name="Source"><![CDATA[--!strict
@@ -20026,7 +20110,7 @@ return RodStand
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="97">
+      <Item class="ModuleScript" referent="98">
         <Properties>
           <string name="Name">Scenery</string>
           <string name="Source"><![CDATA[--!strict
@@ -21162,7 +21246,7 @@ return Scenery
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="98">
+      <Item class="ModuleScript" referent="99">
         <Properties>
           <string name="Name">StoreService</string>
           <string name="Source"><![CDATA[--!strict
@@ -21249,7 +21333,7 @@ return StoreService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="99">
+      <Item class="ModuleScript" referent="100">
         <Properties>
           <string name="Name">TradeService</string>
           <string name="Source"><![CDATA[--!strict
@@ -21550,7 +21634,7 @@ return TradeService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="100">
+      <Item class="ModuleScript" referent="101">
         <Properties>
           <string name="Name">TutorialService</string>
           <string name="Source"><![CDATA[--!strict
@@ -21687,7 +21771,7 @@ return TutorialService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="101">
+      <Item class="ModuleScript" referent="102">
         <Properties>
           <string name="Name">UpgradeSign</string>
           <string name="Source"><![CDATA[--!strict
@@ -21768,26 +21852,26 @@ end
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="102">
+  <Item class="SoundService" referent="103">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="103">
+  <Item class="StarterPlayer" referent="104">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <float name="CharacterWalkSpeed">26</float>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="104">
+    <Item class="StarterPlayerScripts" referent="105">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="105">
+      <Item class="Folder" referent="106">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="106">
+        <Item class="ModuleScript" referent="107">
           <Properties>
             <string name="Name">AdminTools</string>
             <string name="Source"><![CDATA[--!strict
@@ -21943,7 +22027,7 @@ return AdminTools
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="107">
+        <Item class="ModuleScript" referent="108">
           <Properties>
             <string name="Name">Ambience</string>
             <string name="Source"><![CDATA[--!strict
@@ -22031,7 +22115,7 @@ return Ambience
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="108">
+        <Item class="ModuleScript" referent="109">
           <Properties>
             <string name="Name">Boss</string>
             <string name="Source"><![CDATA[--!strict
@@ -22351,7 +22435,7 @@ return Boss
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="109">
+        <Item class="ModuleScript" referent="110">
           <Properties>
             <string name="Name">CastVisuals</string>
             <string name="Source"><![CDATA[--!strict
@@ -22570,7 +22654,7 @@ return CastVisuals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="110">
+        <Item class="ModuleScript" referent="111">
           <Properties>
             <string name="Name">ChatTitles</string>
             <string name="Source"><![CDATA[--!strict
@@ -22627,7 +22711,7 @@ return ChatTitles
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="111">
+        <Item class="ModuleScript" referent="112">
           <Properties>
             <string name="Name">EventFx</string>
             <string name="Source"><![CDATA[--!strict
@@ -22683,7 +22767,7 @@ return EventFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="112">
+        <Item class="ModuleScript" referent="113">
           <Properties>
             <string name="Name">Films</string>
             <string name="Source"><![CDATA[--!strict
@@ -22707,7 +22791,7 @@ end
 return Films
 ]]></string>
           </Properties>
-          <Item class="ModuleScript" referent="113">
+          <Item class="ModuleScript" referent="114">
             <Properties>
               <string name="Name">Candy</string>
               <string name="Source"><![CDATA[--!strict
@@ -22929,7 +23013,7 @@ end
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="114">
+          <Item class="ModuleScript" referent="115">
             <Properties>
               <string name="Name">Cosmos</string>
               <string name="Source"><![CDATA[--!strict
@@ -23184,7 +23268,7 @@ end
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="115">
+          <Item class="ModuleScript" referent="116">
             <Properties>
               <string name="Name">Crystal</string>
               <string name="Source"><![CDATA[--!strict
@@ -23397,7 +23481,7 @@ end
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="116">
+          <Item class="ModuleScript" referent="117">
             <Properties>
               <string name="Name">Desert</string>
               <string name="Source"><![CDATA[--!strict
@@ -23680,7 +23764,7 @@ end
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="117">
+          <Item class="ModuleScript" referent="118">
             <Properties>
               <string name="Name">Golden</string>
               <string name="Source"><![CDATA[--!strict
@@ -23955,7 +24039,7 @@ end
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="118">
+          <Item class="ModuleScript" referent="119">
             <Properties>
               <string name="Name">Kit</string>
               <string name="Source"><![CDATA[--!strict
@@ -24388,7 +24472,7 @@ return Kit
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="119">
+          <Item class="ModuleScript" referent="120">
             <Properties>
               <string name="Name">Meadow</string>
               <string name="Source"><![CDATA[--!strict
@@ -24619,7 +24703,7 @@ end
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="120">
+          <Item class="ModuleScript" referent="121">
             <Properties>
               <string name="Name">Mushroom</string>
               <string name="Source"><![CDATA[--!strict
@@ -24922,7 +25006,7 @@ end
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="121">
+          <Item class="ModuleScript" referent="122">
             <Properties>
               <string name="Name">Reef</string>
               <string name="Source"><![CDATA[--!strict
@@ -25236,7 +25320,7 @@ end
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="122">
+          <Item class="ModuleScript" referent="123">
             <Properties>
               <string name="Name">Sakura</string>
               <string name="Source"><![CDATA[--!strict
@@ -25498,7 +25582,7 @@ end
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="123">
+          <Item class="ModuleScript" referent="124">
             <Properties>
               <string name="Name">Snow</string>
               <string name="Source"><![CDATA[--!strict
@@ -25783,7 +25867,7 @@ end
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="124">
+          <Item class="ModuleScript" referent="125">
             <Properties>
               <string name="Name">Volcano</string>
               <string name="Source"><![CDATA[--!strict
@@ -26006,7 +26090,7 @@ end
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="125">
+        <Item class="ModuleScript" referent="126">
           <Properties>
             <string name="Name">FishingController</string>
             <string name="Source"><![CDATA[--!strict
@@ -26229,7 +26313,7 @@ return FishingController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="126">
+        <Item class="ModuleScript" referent="127">
           <Properties>
             <string name="Name">Freeze</string>
             <string name="Source"><![CDATA[--!strict
@@ -26302,7 +26386,7 @@ return Freeze
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="127">
+        <Item class="ModuleScript" referent="128">
           <Properties>
             <string name="Name">FusionMachine</string>
             <string name="Source"><![CDATA[--!strict
@@ -26473,7 +26557,7 @@ local function play(own: boolean, item: any, gradeId: string, count: number)
 		while #pets < due do
 			local index = #pets + 1
 			local pod = ORIGIN * FusionBuilder.Pods[(index - 1) % #FusionBuilder.Pods + 1]
-			local pet = PetBuilder.Build(Formulas.PetKey(item), scale)
+			local pet = PetBuilder.Build(Formulas.PetKey(item), scale, true)
 			pet:PivotTo(pod * CFrame.new(0, 0.1, 0))
 			pet.Parent = folder
 			table.insert(pets, pet)
@@ -26606,7 +26690,7 @@ return FusionMachine
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="128">
+        <Item class="ModuleScript" referent="129">
           <Properties>
             <string name="Name">Hotbar</string>
             <string name="Source"><![CDATA[--!strict
@@ -26701,7 +26785,7 @@ end
 render = function()
 	local parts = {}
 	for _, stack in stacks do
-		table.insert(parts, `{keyOf(stack)}x{#stack.Uids}{Creature.IsFine(Formulas.PetKey(stack))}`)
+		table.insert(parts, `{keyOf(stack)}x{#stack.Uids}{Creature.IsFine(stack.Id)}`)
 	end
 	local now = table.concat(parts, ",") .. "|" .. (if selected then keyOf(selected) else "")
 	if now == signature then
@@ -26835,11 +26919,18 @@ local function preview()
 	end
 	local plot = Config.Map.PlotCFrame(ownPlot() :: number)
 	if not ghost then
-		local model = if stack.Kind == "Pet" then PetBuilder.Build(Formulas.PetKey(stack), Formulas.Size(stack).Scale) else EggBuilder.Build(stack.Id, 1.05)
+		local model = if stack.Kind == "Pet" then PetBuilder.Build(Formulas.PetKey(stack), Formulas.Size(stack).Scale, true) else EggBuilder.Build(stack.Id, 1.05)
 		model.Name = "HotbarGhost"
-		for _, part in model:GetDescendants() do
-			if part:IsA("BasePart") and part.Transparency < 1 then
-				part.Transparency = 0.45
+		if stack.Kind == "Pet" then
+			-- runde Pets haben innen viele Teile, durchsichtig sähe das unordentlich aus: heller Schimmer statt dessen
+			local glow = Instance.new("Highlight")
+			glow.FillColor, glow.FillTransparency = Color3.new(1, 1, 1), 0.55
+			glow.Parent = model
+		else
+			for _, part in model:GetDescendants() do
+				if part:IsA("BasePart") and part.Transparency < 1 then
+					part.Transparency = 0.45
+				end
 			end
 		end
 		model.Parent = Workspace
@@ -26959,7 +27050,7 @@ return Hotbar
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="129">
+        <Item class="LocalScript" referent="130">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -27065,7 +27156,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="130">
+        <Item class="ModuleScript" referent="131">
           <Properties>
             <string name="Name">RevealFx</string>
             <string name="Source"><![CDATA[--!strict
@@ -27270,7 +27361,7 @@ return Fx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="131">
+        <Item class="ModuleScript" referent="132">
           <Properties>
             <string name="Name">Sfx</string>
             <string name="Source"><![CDATA[--!strict
@@ -27301,7 +27392,7 @@ return Sfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="132">
+        <Item class="ModuleScript" referent="133">
           <Properties>
             <string name="Name">ShowFx</string>
             <string name="Source"><![CDATA[--!strict
@@ -27495,7 +27586,7 @@ return ShowFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="133">
+        <Item class="ModuleScript" referent="134">
           <Properties>
             <string name="Name">State</string>
             <string name="Source"><![CDATA[--!strict
@@ -27556,7 +27647,7 @@ return State
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="134">
+        <Item class="ModuleScript" referent="135">
           <Properties>
             <string name="Name">Trading</string>
             <string name="Source"><![CDATA[--!strict
@@ -27649,7 +27740,7 @@ return Trading
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="135">
+        <Item class="ModuleScript" referent="136">
           <Properties>
             <string name="Name">Training</string>
             <string name="Source"><![CDATA[--!strict
@@ -27886,7 +27977,7 @@ return Training
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="136">
+        <Item class="ModuleScript" referent="137">
           <Properties>
             <string name="Name">Tutorial</string>
             <string name="Source"><![CDATA[--!strict
@@ -28152,11 +28243,11 @@ return Tutorial
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="137">
+        <Item class="Folder" referent="138">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="138">
+          <Item class="ModuleScript" referent="139">
             <Properties>
               <string name="Name">AdminPanel</string>
               <string name="Source"><![CDATA[--!strict
@@ -28935,7 +29026,7 @@ return AdminPanel
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="139">
+          <Item class="ModuleScript" referent="140">
             <Properties>
               <string name="Name">Hud</string>
               <string name="Source"><![CDATA[--!strict
@@ -29279,7 +29370,7 @@ return Hud
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="140">
+          <Item class="ModuleScript" referent="141">
             <Properties>
               <string name="Name">MarketPanel</string>
               <string name="Source"><![CDATA[--!strict
@@ -29482,7 +29573,7 @@ return MarketPanel
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="141">
+          <Item class="ModuleScript" referent="142">
             <Properties>
               <string name="Name">OddsCounter</string>
               <string name="Source"><![CDATA[--!strict
@@ -29776,7 +29867,7 @@ return Counter
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="142">
+          <Item class="ModuleScript" referent="143">
             <Properties>
               <string name="Name">Panels</string>
               <string name="Source"><![CDATA[--!strict
@@ -31302,7 +31393,7 @@ return Panels
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="143">
+          <Item class="ModuleScript" referent="144">
             <Properties>
               <string name="Name">PowerBar</string>
               <string name="Source"><![CDATA[--!strict
@@ -31428,7 +31519,7 @@ return PowerBar
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="144">
+          <Item class="ModuleScript" referent="145">
             <Properties>
               <string name="Name">Reveal</string>
               <string name="Source"><![CDATA[--!strict
@@ -31616,7 +31707,7 @@ local function play(result: any)
 		local id = if who <= 0 or #shapes == 0 then result.Pet else shapes[(who - 1) % #shapes + 1]
 		local key = `{id}{scale}`
 		if not dark[key] then
-			dark[key] = PetBuilder.Smooth(id, 0.9 / Config.Rarities[Config.Pets[id].Rarity].Scale * scale, 260)
+			dark[key] = PetBuilder.Build(id, 0.9 / Config.Rarities[Config.Pets[id].Rarity].Scale * scale)
 			darken(dark[key], film.Glow)
 		end
 		return dark[key]
@@ -31625,7 +31716,7 @@ local function play(result: any)
 		if pets then
 			pets:Destroy()
 		end
-		local pose = PetBuilder.Smooth(result.Pet, 0.9 / rarity.Scale * scale, 1200)
+		local pose = PetBuilder.Build(result.Pet, 0.9 / rarity.Scale * scale)
 		local low, high = Creature.Extents(pose)
 		tall, middle = math.max(high.Y - low.Y, 3.5 * scale), (low.Y + high.Y) / 2
 		pose:PivotTo(origin * film.Stand)
@@ -31953,7 +32044,7 @@ return Reveal
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="145">
+          <Item class="ModuleScript" referent="146">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--!strict
@@ -32272,7 +32363,7 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="146">
+          <Item class="ModuleScript" referent="147">
             <Properties>
               <string name="Name">Thumb</string>
               <string name="Source"><![CDATA[--!strict
@@ -32291,14 +32382,27 @@ local Thumb = {}
 
 local FOV = 36
 local FRONTAL = { LuckyEggs = true, PirateEgg = true } -- Werbebilder: von vorn und grösser
+local BUDGET = 0.005 -- höchstens so viele Sekunden je Bild für neue Vorschaubilder
 local cache: { [string]: ViewportFrame } = {}
+local queue: { { View: ViewportFrame, Fill: () -> () } } = {}
+local working = false
 
-local function build(kind: string, id: string, silhouette: boolean?): ViewportFrame
-	local viewport = Instance.new("ViewportFrame")
+local function light(viewport: ViewportFrame, silhouette: boolean?)
 	viewport.BackgroundTransparency = 1
 	viewport.Ambient = Color3.fromRGB(190, 190, 205)
 	viewport.LightColor = Color3.fromRGB(255, 250, 240)
 	viewport.LightDirection = Vector3.new(0.6, -1, 0.9)
+	if silhouette then
+		viewport.Ambient = Color3.new()
+		viewport.LightColor = Color3.new()
+		viewport.ImageColor3 = Color3.fromRGB(0, 0, 0)
+		viewport.ImageTransparency = 0.35
+	end
+end
+
+local function build(kind: string, id: string, silhouette: boolean?, small: boolean?): ViewportFrame
+	local viewport = Instance.new("ViewportFrame")
+	light(viewport, silhouette)
 	local model: Model
 	if kind == "Egg" then
 		model = EggBuilder.Build(id)
@@ -32315,7 +32419,7 @@ local function build(kind: string, id: string, silhouette: boolean?): ViewportFr
 	elseif kind == "Rod" then
 		model = RodBuilder.Build(id)
 	else
-		model = PetBuilder.Build(id)
+		model = PetBuilder.Build(id, 1, small)
 	end
 	for _, part in model:GetDescendants() do
 		-- Partikel und Licht wirken in ViewportFrames nicht
@@ -32326,13 +32430,6 @@ local function build(kind: string, id: string, silhouette: boolean?): ViewportFr
 		end
 	end
 	model.Parent = viewport
-	if silhouette then
-		viewport.Ambient = Color3.new()
-		viewport.LightColor = Color3.new()
-		viewport.ImageColor3 = Color3.fromRGB(0, 0, 0)
-		viewport.ImageTransparency = 0.35
-	end
-
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = FOV
 	-- alles ist unterschiedlich gross: Abstand aus dem sichtbaren Umfang
@@ -32351,23 +32448,70 @@ local function build(kind: string, id: string, silhouette: boolean?): ViewportFr
 		distance *= 1 + math.max(0, math.max(size.X, size.Z) - 3.5) * 0.06 -- breite Angeln (Flügel, Harfe) passen sonst nicht
 		camera.CFrame = CFrame.lookAt(target + Vector3.new(-0.7, 0.1, -1).Unit * distance, target) * CFrame.Angles(0, 0, math.rad(38))
 	end
+	for _, item in model:GetDescendants() do -- im Bild bewegt sich nichts, das spart die Hälfte der Teile
+		if item:IsA("Weld") or (item:IsA("BasePart") and item.Transparency == 1 and item ~= model.PrimaryPart) then
+			item:Destroy()
+		end
+	end
 	camera.Parent = viewport
 	viewport.CurrentCamera = camera
 	return viewport
+end
+
+-- Arbeitet die bestellten Pet-Bilder ab, ohne dass das Spiel dabei stockt
+local function work()
+	if working then
+		return
+	end
+	working = true
+	task.spawn(function()
+		local start = os.clock()
+		while #queue > 0 do
+			local entry = table.remove(queue, 1) :: any
+			if entry.View.Parent then -- Fenster kann schon wieder zu sein
+				entry.Fill()
+			end
+			if os.clock() - start > BUDGET then
+				task.wait()
+				start = os.clock()
+			end
+		end
+		working = false
+	end)
 end
 
 -- Jede Vorschau wird nur einmal gebaut und danach geklont
 function Thumb.New(kind: string, id: string, props: { [string]: any }, silhouette: boolean?): ViewportFrame
 	-- sobald der Server die feine Fassung liefert, entsteht das Bild neu
 	local template = if kind == "Rod" then RodBuilder.TemplateId(id) else id
-	local key = kind .. id .. (if Creature.IsFine(template) then "Fine" else "") .. (if silhouette then "Hidden" else "")
-	if not cache[key] then
-		cache[key] = build(kind, id, silhouette)
+	-- kleinen Bildern reicht die gröbere Fassung
+	local size: UDim2? = props.Size
+	local small = kind == "Pet" and not (size and size.X.Offset >= 140)
+	local key = kind .. id .. (if Creature.IsFine(template) then "Fine" else "") .. (if silhouette then "Hidden" else "") .. (if small then "Small" else "")
+	local function get(): ViewportFrame
+		cache[key] = cache[key] or build(kind, id, silhouette, small)
+		return cache[key]
 	end
-	local viewport = cache[key]:Clone()
-	viewport.CurrentCamera = viewport:FindFirstChildOfClass("Camera")
+	local viewport: ViewportFrame
+	if kind == "Pet" then
+		-- Pets bestehen aus vielen Teilen: erst der leere Rahmen, der Inhalt folgt gleich
+		viewport = Instance.new("ViewportFrame")
+		light(viewport, silhouette)
+		table.insert(queue, { View = viewport, Fill = function()
+			for _, item in get():GetChildren() do
+				item:Clone().Parent = viewport
+			end
+			viewport.CurrentCamera = viewport:FindFirstChildOfClass("Camera")
+		end })
+	else
+		viewport = get():Clone()
+		viewport.CurrentCamera = viewport:FindFirstChildOfClass("Camera")
+	end
 	for name, value in props do
 		(viewport :: any)[name] = value
+	end
+	if kind == "Pet" then
+		work()
 	end
 	return viewport
 end
@@ -32376,7 +32520,7 @@ return Thumb
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="147">
+          <Item class="ModuleScript" referent="148">
             <Properties>
               <string name="Name">TradePanel</string>
               <string name="Source"><![CDATA[--!strict
@@ -32561,7 +32705,7 @@ return TradePanel
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="148">
+        <Item class="ModuleScript" referent="149">
           <Properties>
             <string name="Name">UpgradeSigns</string>
             <string name="Source"><![CDATA[--!strict
@@ -32700,7 +32844,7 @@ return UpgradeSigns
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="149">
+        <Item class="ModuleScript" referent="150">
           <Properties>
             <string name="Name">WorldAnimator</string>
             <string name="Source"><![CDATA[--!strict
@@ -32709,10 +32853,12 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
+local PetBuilder = require(ReplicatedStorage.Shared.Builders.PetBuilder)
 local PetPath = require(ReplicatedStorage.Shared.PetPath)
 local Theme = require(script.Parent.UI.Theme)
 
@@ -32720,10 +32866,18 @@ local WorldAnimator = {}
 
 local MAX_DISTANCE = 170
 
+-- Pets in der Nähe sind voll ausgebaut, die übrigen bestehen aus wenigen Teilen und bewegen sich seltener neu
+local TOUCH = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+local NEAR_COUNT, NEAR_DISTANCE = if TOUCH then 4 else 10, 45
+local FAR_COUNT = if TOUCH then 30 else 60
+local FAR_FRAMES = if TOUCH then 3 else 2 -- ferne Pets nur in jedem wievielten Bild bewegen
+
 type Joint = { Weld: Weld, Base: CFrame, Name: string, Spin: number, Axis: string }
 type Pet = {
 	Walk: PetPath.Walk, Leg: PetPath.Leg?, Gait: typeof(Config.Movement.Gaits.Walk), Plot: number, Origin: CFrame,
 	Yaw: number, -- Blickrichtung
+	Skin: Model?, Look: string?, -- sichtbare Figur: "Near", "Far" oder keine
+	Skip: number, -- Zeit seit der letzten Bewegung
 	Spot: Vector3, Push: Vector3, -- aktuelle Stelle und Ausweichen vor anderen Pets
 }
 type Entry = { Model: Model, Root: BasePart, Home: CFrame, Joints: { Joint }, Phase: number, Label: TextLabel?, Prompt: ProximityPrompt?, Pet: Pet? }
@@ -32732,11 +32886,7 @@ local pets: { [Instance]: Entry } = {}
 local eggs: { [Instance]: Entry } = {}
 local rods: { [Instance]: Entry } = {} -- Angeln und Gehege: hier drehen sich nur einzelne Teile
 
-local function makeEntry(model: Instance): Entry?
-	local root = (model :: Model).PrimaryPart
-	if not root then
-		return nil
-	end
+local function findJoints(model: Instance): { Joint }
 	local joints: { Joint } = {}
 	for _, weld in model:GetDescendants() do
 		if weld:IsA("Weld") and weld.Name == "Joint" and weld.Parent then
@@ -32747,7 +32897,15 @@ local function makeEntry(model: Instance): Entry?
 			})
 		end
 	end
-	return { Model = model :: Model, Root = root, Home = root.CFrame, Joints = joints, Phase = math.random() * 10 }
+	return joints
+end
+
+local function makeEntry(model: Instance): Entry?
+	local root = (model :: Model).PrimaryPart
+	if not root then
+		return nil
+	end
+	return { Model = model :: Model, Root = root, Home = root.CFrame, Joints = findJoints(model), Phase = math.random() * 10 }
 end
 
 local function track(tag: string, store: { [Instance]: Entry }, setup: ((Entry) -> ())?)
@@ -32802,8 +32960,53 @@ local function setupPet(entry: Entry)
 	entry.Pet = {
 		Walk = { Level = get("Level"), Radius = PetPath.Radius({ Id = get("PetId"), Size = get("Size") }), Seed = get("Seed"), X = get("X"), Z = get("Z"), Since = get("Since"), Speed = gait.Speed },
 		Gait = gait, Plot = get("Plot"), Origin = Config.Map.PlotCFrame(get("Plot")),
-		Yaw = 0, Spot = Vector3.new(get("X"), 0, get("Z")), Push = Vector3.zero,
+		Yaw = 0, Skip = math.random() * 0.03, Spot = Vector3.new(get("X"), 0, get("Z")), Push = Vector3.zero,
 	}
+end
+
+-- Zieht einem Pet die Figur für die gewünschte Entfernung an; true = es wurde etwas gebaut
+local function dress(entry: Entry, look: string?): boolean
+	local pet = entry.Pet
+	if not pet or pet.Look == look then
+		return false
+	end
+	pet.Look = look
+	local old = pet.Skin
+	pet.Skin, entry.Joints = nil, {}
+	if look then
+		local skin = PetBuilder.Build(entry.Model:GetAttribute("Key") :: string, entry.Model:GetAttribute("Scale") :: number, look == "Far")
+		entry.Joints = findJoints(skin);
+		(skin.PrimaryPart :: BasePart).CFrame = entry.Root.CFrame
+		skin.Parent = entry.Model -- verschwindet zusammen mit dem Pet
+		pet.Skin = skin
+	end
+	if old then
+		old:Destroy()
+	end
+	return look ~= nil
+end
+
+-- Verteilt die Fassungen: die nächsten Pets voll, dann die einfachen, ganz weit weg nichts
+local function dressAll(eye: Vector3)
+	local list: { { Entry: Entry, Distance: number } } = {}
+	for _, entry in pets do
+		if entry.Pet then
+			table.insert(list, { Entry = entry, Distance = (entry.Root.CFrame.Position - eye).Magnitude })
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.Distance < b.Distance
+	end)
+	for rank, item in list do
+		-- wer schon voll ausgebaut ist, bleibt es etwas länger, sonst flackert es an der Grenze
+		local spare = if (item.Entry.Pet :: Pet).Look == "Near" then 1 else 0
+		local look = if rank <= NEAR_COUNT + spare * 2 and item.Distance < NEAR_DISTANCE + spare * 10 then "Near"
+			elseif rank <= FAR_COUNT and item.Distance < MAX_DISTANCE then "Far"
+			else nil
+		if item.Entry.Model.Parent and dress(item.Entry, look) then
+			task.wait() -- höchstens eine neue Figur je Bild
+		end
+	end
 end
 
 -- Pets weichen einander aus, statt durcheinander hindurch zu laufen
@@ -32838,6 +33041,11 @@ local function animatePet(entry: Entry, time: number, delta: number)
 	if not pet then
 		return
 	end
+	pet.Skip += delta
+	if pet.Look ~= "Near" and pet.Skip < delta * (FAR_FRAMES - 0.5) then
+		return
+	end
+	delta, pet.Skip = math.min(pet.Skip, 0.1), 0
 	local t, gait = time + entry.Phase, pet.Gait
 	local now = Workspace:GetServerTimeNow()
 	local index = PetPath.LegIndex(pet.Walk, now)
@@ -32881,6 +33089,9 @@ local function animatePet(entry: Entry, time: number, delta: number)
 	end
 	pet.Yaw = turn(pet.Yaw, goal, 1 - math.exp(-delta * 7))
 	entry.Root.CFrame = pet.Origin * CFrame.new(pet.Spot.X, PetPath.Floor + lift, pet.Spot.Z) * CFrame.Angles(0, pet.Yaw + spin, 0) * CFrame.Angles(pitch, 0, sway)
+	if pet.Skin then
+		(pet.Skin.PrimaryPart :: BasePart).CFrame = entry.Root.CFrame
+	end
 
 	local step = 0.06 + pace * 0.55
 	local swing = t * gait.Steps
@@ -32957,6 +33168,12 @@ function WorldAnimator.Start()
 	end)
 	task.spawn(function()
 		while true do
+			dressAll((Workspace.CurrentCamera :: Camera).CFrame.Position)
+			task.wait(0.3)
+		end
+	end)
+	task.spawn(function()
+		while true do
 			for _, entry in eggs do
 				updateEggText(entry)
 			end
@@ -32972,7 +33189,7 @@ return WorldAnimator
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="150">
+  <Item class="Workspace" referent="151">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="FallenPartsDestroyHeight">-45</float>

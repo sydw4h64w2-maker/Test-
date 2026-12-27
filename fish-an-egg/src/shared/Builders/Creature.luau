@@ -128,7 +128,7 @@ local function buildCoarse(id: string, figure: Sculpt.Sculpt, pieces: number): M
 	table.sort(volumes, function(a, b)
 		return a > b
 	end)
-	local limit = volumes[math.min(pieces, #volumes)]
+	local limit = if pieces >= #volumes then 0 else volumes[pieces]
 	return Creature.Assemble(id, figure, function(section)
 		local parts: { BasePart } = {}
 		for index, piece in section.Pieces do

@@ -4,10 +4,12 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
+local PetBuilder = require(ReplicatedStorage.Shared.Builders.PetBuilder)
 local PetPath = require(ReplicatedStorage.Shared.PetPath)
 local Theme = require(script.Parent.UI.Theme)
 
@@ -15,10 +17,18 @@ local WorldAnimator = {}
 
 local MAX_DISTANCE = 170
 
+-- Pets in der Nähe sind voll ausgebaut, die übrigen bestehen aus wenigen Teilen und bewegen sich seltener neu
+local TOUCH = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+local NEAR_COUNT, NEAR_DISTANCE = if TOUCH then 4 else 10, 45
+local FAR_COUNT = if TOUCH then 30 else 60
+local FAR_FRAMES = if TOUCH then 3 else 2 -- ferne Pets nur in jedem wievielten Bild bewegen
+
 type Joint = { Weld: Weld, Base: CFrame, Name: string, Spin: number, Axis: string }
 type Pet = {
 	Walk: PetPath.Walk, Leg: PetPath.Leg?, Gait: typeof(Config.Movement.Gaits.Walk), Plot: number, Origin: CFrame,
 	Yaw: number, -- Blickrichtung
+	Skin: Model?, Look: string?, -- sichtbare Figur: "Near", "Far" oder keine
+	Skip: number, -- Zeit seit der letzten Bewegung
 	Spot: Vector3, Push: Vector3, -- aktuelle Stelle und Ausweichen vor anderen Pets
 }
 type Entry = { Model: Model, Root: BasePart, Home: CFrame, Joints: { Joint }, Phase: number, Label: TextLabel?, Prompt: ProximityPrompt?, Pet: Pet? }
@@ -27,11 +37,7 @@ local pets: { [Instance]: Entry } = {}
 local eggs: { [Instance]: Entry } = {}
 local rods: { [Instance]: Entry } = {} -- Angeln und Gehege: hier drehen sich nur einzelne Teile
 
-local function makeEntry(model: Instance): Entry?
-	local root = (model :: Model).PrimaryPart
-	if not root then
-		return nil
-	end
+local function findJoints(model: Instance): { Joint }
 	local joints: { Joint } = {}
 	for _, weld in model:GetDescendants() do
 		if weld:IsA("Weld") and weld.Name == "Joint" and weld.Parent then
@@ -42,7 +48,15 @@ local function makeEntry(model: Instance): Entry?
 			})
 		end
 	end
-	return { Model = model :: Model, Root = root, Home = root.CFrame, Joints = joints, Phase = math.random() * 10 }
+	return joints
+end
+
+local function makeEntry(model: Instance): Entry?
+	local root = (model :: Model).PrimaryPart
+	if not root then
+		return nil
+	end
+	return { Model = model :: Model, Root = root, Home = root.CFrame, Joints = findJoints(model), Phase = math.random() * 10 }
 end
 
 local function track(tag: string, store: { [Instance]: Entry }, setup: ((Entry) -> ())?)
@@ -97,8 +111,53 @@ local function setupPet(entry: Entry)
 	entry.Pet = {
 		Walk = { Level = get("Level"), Radius = PetPath.Radius({ Id = get("PetId"), Size = get("Size") }), Seed = get("Seed"), X = get("X"), Z = get("Z"), Since = get("Since"), Speed = gait.Speed },
 		Gait = gait, Plot = get("Plot"), Origin = Config.Map.PlotCFrame(get("Plot")),
-		Yaw = 0, Spot = Vector3.new(get("X"), 0, get("Z")), Push = Vector3.zero,
+		Yaw = 0, Skip = math.random() * 0.03, Spot = Vector3.new(get("X"), 0, get("Z")), Push = Vector3.zero,
 	}
+end
+
+-- Zieht einem Pet die Figur für die gewünschte Entfernung an; true = es wurde etwas gebaut
+local function dress(entry: Entry, look: string?): boolean
+	local pet = entry.Pet
+	if not pet or pet.Look == look then
+		return false
+	end
+	pet.Look = look
+	local old = pet.Skin
+	pet.Skin, entry.Joints = nil, {}
+	if look then
+		local skin = PetBuilder.Build(entry.Model:GetAttribute("Key") :: string, entry.Model:GetAttribute("Scale") :: number, look == "Far")
+		entry.Joints = findJoints(skin);
+		(skin.PrimaryPart :: BasePart).CFrame = entry.Root.CFrame
+		skin.Parent = entry.Model -- verschwindet zusammen mit dem Pet
+		pet.Skin = skin
+	end
+	if old then
+		old:Destroy()
+	end
+	return look ~= nil
+end
+
+-- Verteilt die Fassungen: die nächsten Pets voll, dann die einfachen, ganz weit weg nichts
+local function dressAll(eye: Vector3)
+	local list: { { Entry: Entry, Distance: number } } = {}
+	for _, entry in pets do
+		if entry.Pet then
+			table.insert(list, { Entry = entry, Distance = (entry.Root.CFrame.Position - eye).Magnitude })
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.Distance < b.Distance
+	end)
+	for rank, item in list do
+		-- wer schon voll ausgebaut ist, bleibt es etwas länger, sonst flackert es an der Grenze
+		local spare = if (item.Entry.Pet :: Pet).Look == "Near" then 1 else 0
+		local look = if rank <= NEAR_COUNT + spare * 2 and item.Distance < NEAR_DISTANCE + spare * 10 then "Near"
+			elseif rank <= FAR_COUNT and item.Distance < MAX_DISTANCE then "Far"
+			else nil
+		if item.Entry.Model.Parent and dress(item.Entry, look) then
+			task.wait() -- höchstens eine neue Figur je Bild
+		end
+	end
 end
 
 -- Pets weichen einander aus, statt durcheinander hindurch zu laufen
@@ -133,6 +192,11 @@ local function animatePet(entry: Entry, time: number, delta: number)
 	if not pet then
 		return
 	end
+	pet.Skip += delta
+	if pet.Look ~= "Near" and pet.Skip < delta * (FAR_FRAMES - 0.5) then
+		return
+	end
+	delta, pet.Skip = math.min(pet.Skip, 0.1), 0
 	local t, gait = time + entry.Phase, pet.Gait
 	local now = Workspace:GetServerTimeNow()
 	local index = PetPath.LegIndex(pet.Walk, now)
@@ -176,6 +240,9 @@ local function animatePet(entry: Entry, time: number, delta: number)
 	end
 	pet.Yaw = turn(pet.Yaw, goal, 1 - math.exp(-delta * 7))
 	entry.Root.CFrame = pet.Origin * CFrame.new(pet.Spot.X, PetPath.Floor + lift, pet.Spot.Z) * CFrame.Angles(0, pet.Yaw + spin, 0) * CFrame.Angles(pitch, 0, sway)
+	if pet.Skin then
+		(pet.Skin.PrimaryPart :: BasePart).CFrame = entry.Root.CFrame
+	end
 
 	local step = 0.06 + pace * 0.55
 	local swing = t * gait.Steps
@@ -249,6 +316,12 @@ function WorldAnimator.Start()
 		each(pets, animatePet)
 		each(eggs, animateEgg)
 		each(rods, spinJoints)
+	end)
+	task.spawn(function()
+		while true do
+			dressAll((Workspace.CurrentCamera :: Camera).CFrame.Position)
+			task.wait(0.3)
+		end
 	end)
 	task.spawn(function()
 		while true do

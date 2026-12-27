@@ -1,7 +1,8 @@
 --!strict
--- Legt für jedes Ei, Pet und jede Angel, jedes Gehege, jeden Teich und jede Bühnenkulisse eine fertige, fein gebaute Vorlage in ReplicatedStorage.Creatures ab.
+-- Legt für jedes Ei, jede Angel, jedes Gehege, jeden Teich und jede Bühnenkulisse eine fertige, fein gebaute Vorlage in ReplicatedStorage.Creatures ab.
+-- Pets baut jeder Client selbst aus runden Teilen (PetBuilder).
 -- Läuft nach dem Serverstart im Hintergrund, die der ersten Welten zuerst.
--- Quelle sind die Blender-Modelle (ServerStorage: EggModels, PetModels1 bis PetModels3, RodModels, PenModels, PondModels) oder verschmolzene Teile.
+-- Quelle sind die Blender-Modelle (ServerStorage: EggModels, RodModels, PenModels, PondModels) oder verschmolzene Teile.
 local GeometryService = game:GetService("GeometryService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -13,7 +14,6 @@ local BossBuilder = require(Shared.Builders.BossBuilder)
 local EggBuilder = require(Shared.Builders.EggBuilder)
 local FusionBuilder = require(Shared.Builders.FusionBuilder)
 local HatcheryBuilder = require(Shared.Builders.HatcheryBuilder)
-local PetBuilder = require(Shared.Builders.PetBuilder)
 local PenBuilder = require(Shared.Builders.PenBuilder)
 local PondBuilder = require(Shared.Builders.PondBuilder)
 local RodBuilder = require(Shared.Builders.RodBuilder)
@@ -27,7 +27,6 @@ local MAX_FAILURES = 4 -- danach bleibt es bei den groben Fassungen
 
 type Entry = { Id: string, Order: number, Sculpt: () -> Sculpt.Sculpt }
 local queue: { Entry } = {}
-local requested: { [string]: boolean } = {}
 local folder: Folder? = nil
 local ready: ((id: string) -> ())? = nil
 local running, failures = 0, 0
@@ -36,7 +35,7 @@ local meshes: { [string]: { Part: MeshPart, Turn: CFrame } } = {}
 
 local function findBlenderModels()
 	for _, folder in ServerStorage:GetChildren() do
-		if folder.Name:match("^EggModels") or folder.Name:match("^PetModels") or folder.Name:match("^RodModels") or folder.Name:match("^PenModels") or folder.Name:match("^PondModels") then
+		if folder.Name:match("^EggModels") or folder.Name:match("^RodModels") or folder.Name:match("^PenModels") or folder.Name:match("^PondModels") then
 			local turn = CFrame.Angles(0, math.rad(folder:GetAttribute("Turn") :: number? or 0), 0)
 			for _, item in folder:GetDescendants() do
 				if item:IsA("MeshPart") then
@@ -141,11 +140,6 @@ function CreatureBake.Start(onReady: (id: string) -> ())
 			return EggBuilder.Sculpt(id)
 		end })
 	end
-	for id, pet in Config.Pets do
-		table.insert(queue, { Id = id, Order = pet.Order, Sculpt = function()
-			return PetBuilder.Sculpt(id)
-		end })
-	end
 	for index, rod in Config.Rods do
 		table.insert(queue, { Id = RodBuilder.TemplateId(rod.Id), Order = index * 3 - 2.2, Sculpt = function()
 			return RodBuilder.Sculpt(rod.Id)
@@ -180,20 +174,6 @@ function CreatureBake.Start(onReady: (id: string) -> ())
 	end)
 
 	work()
-end
-
--- Goldene und Regenbogen-Pets entstehen erst, wenn sie jemand hat (key: Formulas.PetKey)
-function CreatureBake.RequestPet(key: string)
-	if requested[key] or not key:find(":") then
-		return
-	end
-	requested[key] = true
-	table.insert(queue, 1, { Id = key, Order = -1, Sculpt = function()
-		return PetBuilder.Sculpt(key)
-	end })
-	if folder then
-		work()
-	end
 end
 
 return CreatureBake

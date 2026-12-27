@@ -454,7 +454,7 @@ test("Figuren: grobe Fassung bleibt klein und skaliert mit", function()
 	local builders = h.Shared.Builders
 	local Creature, PetBuilder = h.Require(builders.Creature), h.Require(builders.PetBuilder)
 	for id in Config.Pets do
-		local model = PetBuilder.Build(id)
+		local model = PetBuilder.Build(id, 1, true)
 		local count = 0
 		for _, part in model:GetDescendants() do
 			count += if part:IsA("BasePart") then 1 else 0
@@ -466,7 +466,7 @@ test("Figuren: grobe Fassung bleibt klein und skaliert mit", function()
 	near((highB - lowB).Y, (highA - lowA).Y * 2, 0.01)
 end)
 
-test("Figuren: Server verschmilzt alle Eier, Pets, Angeln, Gehege und Teiche, Blender-Teile haben Vorrang", function()
+test("Figuren: Server verschmilzt alle Eier, Angeln, Gehege und Teiche, Blender-Teile haben Vorrang", function()
 	local store = roblox.Instance.new("Folder")
 	local shared = { }
 	local h = Harness.new({
@@ -480,7 +480,7 @@ test("Figuren: Server verschmilzt alle Eier, Pets, Angeln, Gehege und Teiche, Bl
 		ServerStorage = store,
 	})
 	local pack, mesh = roblox.Instance.new("Folder"), roblox.Instance.new("MeshPart")
-	pack.Name, mesh.Name = "PetModels1", "Fox_Head-solid"
+	pack.Name, mesh.Name = "EggModels", "MeadowEgg_Body-solid"
 	mesh.Parent = pack
 	pack.Parent = store
 	local models = {}
@@ -505,15 +505,16 @@ test("Figuren: Server verschmilzt alle Eier, Pets, Angeln, Gehege und Teiche, Bl
 	local ready = 0
 	h.Require(h.Tree("src/server", "Server").CreatureBake).Start(function() ready += 1 end)
 	local start = os.clock()
-	while ready < 148 and os.clock() - start < 40 do
+	while ready < 88 and os.clock() - start < 40 do
 		task.wait()
 	end
-	equal(ready, 148)
+	equal(ready, 88)
 	assert(models.RodWood and models.PondPuddle and models.FusionMachine and models.BossAbyss, "Angeln, Teiche, Reaktor oder Boss fehlen")
-	local head = models.Fox:FindFirstChild("Head-solid")
-	assert(head:IsA("MeshPart") and head.Size.Y > 1, "Blender-Kopf fehlt")
-	assert(models.Fox:FindFirstChild("Body-solid"):IsA("UnionOperation"))
-	assert(models.Fox:GetAttribute("Items") == #models.Fox:GetDescendants())
+	local body = models.MeadowEgg:FindFirstChild("Body-solid")
+	assert(body:IsA("MeshPart") and body.Size.Y > 1, "Blender-Ei fehlt")
+	assert(models.DesertEgg:FindFirstChild("Body-solid"):IsA("UnionOperation"))
+	assert(not models.Fox, "Pets baut jeder Client selbst")
+	assert(models.MeadowEgg:GetAttribute("Items") == #models.MeadowEgg:GetDescendants())
 end)
 
 section("extras")

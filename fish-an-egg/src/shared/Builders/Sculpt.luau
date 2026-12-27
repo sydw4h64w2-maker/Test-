@@ -8,7 +8,7 @@ Sculpt.__index = Sculpt
 
 export type Piece = { Size: Vector3, At: CFrame, Color: Color3, Neon: boolean, Keep: boolean, Round: ("Ball" | "Rod")? }
 export type Group = { Name: string, Pivot: CFrame, Spin: number, Pieces: { Piece } }
-type Fields = { Groups: { Group }, Current: Group, Keep: boolean, Smooth: boolean }
+type Fields = { Groups: { Group }, Current: Group, Keep: boolean, Smooth: boolean, Rough: boolean }
 export type Sculpt = typeof(setmetatable({} :: Fields, Sculpt))
 
 local vec = Vector3.new
@@ -47,9 +47,10 @@ function Sculpt.Bezier(points: { Vector3 }, t: number): Vector3
 	return list[1]
 end
 
-function Sculpt.new(smooth: boolean?): Sculpt
+-- rough: glatt, aber mit weniger Teilen (Pets in der Ferne)
+function Sculpt.new(smooth: boolean?, rough: boolean?): Sculpt
 	local body: Group = { Name = "Body", Pivot = CFrame.identity, Spin = 0, Pieces = {} }
-	return setmetatable({ Groups = { body }, Current = body, Keep = false, Smooth = smooth == true } :: Fields, Sculpt)
+	return setmetatable({ Groups = { body }, Current = body, Keep = false, Smooth = smooth == true, Rough = rough == true } :: Fields, Sculpt)
 end
 
 -- Beginnt eine bewegliche Gruppe; ohne Drehpunkt geht es an der Gruppe dieses Namens weiter, ohne Namen am Körper.
@@ -88,11 +89,11 @@ end
 
 -- Glatter Schlauch: kurze Stäbe, an beiden Enden abgerundet; `look` liefert Farbe und Leuchten
 function Sculpt.Hose(self: Sculpt, points: { Vector3 }, count: number, width: (t: number) -> number, look: (index: number, t: number) -> (Color3, boolean?))
-	local fine = 3
+	local fine = if self.Rough then 1 else 3
 	self:Path(points, count * fine, function(at, t, index, length)
 		local wide = width(t)
 		local color, neon = look(math.ceil(index / fine), t)
-		self:Rod(wide, length + wide * 0.12, at, color, neon)
+		self:Rod(wide, length + wide * (if self.Rough then 0.3 else 0.12), at, color, neon)
 		if index == 1 or index == count * fine then
 			self:Round(vec(wide, wide * 0.8, wide), at * CFrame.new(0, if index == 1 then -length / 2 else length / 2, 0), color, neon)
 		end
