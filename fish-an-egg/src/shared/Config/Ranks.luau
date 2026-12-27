@@ -20,7 +20,7 @@ return {
 		{ Color = rgb(245, 250, 255), Fade = rgb(140, 164, 200) },
 		{ Color = rgb(255, 190, 130), Fade = rgb(190, 96, 40) },
 	},
-	ShowAdmins = true, -- false: wer Admin ist, steht nicht auf den Tafeln
+	ShowAdmins = false, -- Admins stehen nicht auf den Tafeln und bekommen keinen Tag (nur beim Testen in Studio sieht man sie)
 	RefreshSeconds = 60, -- Abgleich mit allen Servern
 	LocalSeconds = 3, -- Werte der Spieler auf diesem Server
 }

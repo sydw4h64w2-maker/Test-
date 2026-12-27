@@ -5,6 +5,7 @@
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
@@ -126,7 +127,8 @@ local function ranking(id: string): { Entry }
 	for _, profile in DataService.All() do
 		here[profile.Player.UserId] = true
 		local value = READ[id](profile.Data)
-		if value > 0 and counts(profile) then
+		-- in Studio ist jeder Admin: dort anzeigen, aber nie für alle speichern
+		if value > 0 and (counts(profile) or RunService:IsStudio()) then
 			table.insert(list, { UserId = profile.Player.UserId, Value = value })
 		end
 	end

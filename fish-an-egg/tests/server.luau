@@ -103,6 +103,7 @@ local function boot(player)
 	local tree = h.Tree("src/server", "Server")
 	local data = h.Require(tree.DataService)
 	local ranking = h.Require(h.Shared.Config).Ranks
+	ranking.ShowAdmins = true -- der Testspieler ist Admin
 	ranking.RefreshSeconds, ranking.LocalSeconds = 1, 1 -- sonst dauert der Test eine Minute
 	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "FusionService", "RewardService", "StoreService", "CharacterService", "AdminService", "TutorialService", "CodeService", "RankService" } do
 		h.Require(tree[name]).Start()
@@ -533,6 +534,13 @@ test("Bestenlisten: Tags für die ersten drei, über alle Server", function()
 	data.Stats.BestDistance = 0
 	equal((tags()), "💰 #1 GELD")
 	equal(stores.Distance["1"], nil)
+	-- Admins stehen nicht in der Liste, auch alte Einträge verschwinden
+	assert(stores.Money["1"])
+	game1.Config.Ranks.ShowAdmins = false
+	equal((tags()), "", "Admin hat noch einen Tag")
+	equal(player:GetAttribute("Rank"), nil)
+	for id, values in stores do equal(values["1"], nil, id) end
+	assert(stores.Money["101"], "andere Spieler gelöscht")
 	assert(game1.Call("Admin", "Title", 1, ""))
 	for _, values in stores do table.clear(values) end
 	data.Money, data.Strength, data.Stats.BestDistance = money, strength, best

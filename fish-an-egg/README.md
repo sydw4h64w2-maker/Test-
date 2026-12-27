@@ -49,7 +49,7 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
 - **Einführung:** Schritte, Texte und Belohnung in `Config/Tutorial.luau`, geprüft wird in `server/TutorialService.luau`, Karte und Pfeile zeichnet
   `client/Tutorial.luau`. Admins können sie unter „Ich“ noch einmal ansehen.
 - **Bestenlisten:** Tafeln, Medaillen und Abstände in `Config/Ranks.luau`, gezählt wird in `server/RankService.luau` (über alle Server), das Tor baut
-  `server/RankBoards.luau`. `ShowAdmins = false` nimmt Admins heraus.
+  `server/RankBoards.luau`. Admins zählen nicht mit (`ShowAdmins`), nur in Studio sieht man sich zum Testen selbst.
 - **Codes:** Im Admin-Panel unter „Codes“ anlegen (Geld, Kraft, Eier oder Pet, mit Ablaufzeit und Höchstzahl), Spieler lösen sie links über „Codes“ ein.
   Sie gelten auf allen Servern (`server/CodeService.luau`, gespeichert unter `Shared_Codes`), Grenzen stehen in `Config/Admin.luau`.
 - **Fusions-Reaktor:** 5 gleiche Pets werden zu einem goldenen, 5 goldene zu einem Regenbogen-Pet. Anzahl, Geld-Multiplikator und Dauer der Show in

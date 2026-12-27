@@ -11699,7 +11699,7 @@ return {
 		{ Color = rgb(245, 250, 255), Fade = rgb(140, 164, 200) },
 		{ Color = rgb(255, 190, 130), Fade = rgb(190, 96, 40) },
 	},
-	ShowAdmins = true, -- false: wer Admin ist, steht nicht auf den Tafeln
+	ShowAdmins = false, -- Admins stehen nicht auf den Tafeln und bekommen keinen Tag (nur beim Testen in Studio sieht man sie)
 	RefreshSeconds = 60, -- Abgleich mit allen Servern
 	LocalSeconds = 3, -- Werte der Spieler auf diesem Server
 }
@@ -17226,6 +17226,7 @@ return RankBoards
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
@@ -17347,7 +17348,8 @@ local function ranking(id: string): { Entry }
 	for _, profile in DataService.All() do
 		here[profile.Player.UserId] = true
 		local value = READ[id](profile.Data)
-		if value > 0 and counts(profile) then
+		-- in Studio ist jeder Admin: dort anzeigen, aber nie für alle speichern
+		if value > 0 and (counts(profile) or RunService:IsStudio()) then
 			table.insert(list, { UserId = profile.Player.UserId, Value = value })
 		end
 	end
