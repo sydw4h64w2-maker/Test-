@@ -508,10 +508,10 @@ test("Figuren: Server verschmilzt alle Eier, Angeln, Gehege und Teiche, Blender-
 	local ready = 0
 	h.Require(h.Tree("src/server", "Server").CreatureBake).Start(function() ready += 1 end)
 	local start = os.clock()
-	while ready < 90 and os.clock() - start < 40 do
+	while ready < 91 and os.clock() - start < 40 do
 		task.wait()
 	end
-	equal(ready, 90)
+	equal(ready, 91)
 	assert(models.RodWood and models.PondPuddle and models.FusionMachine and models.BossAbyss, "Angeln, Teiche, Reaktor oder Boss fehlen")
 	local body = models.MeadowEgg:FindFirstChild("Body-solid")
 	assert(body:IsA("MeshPart") and body.Size.Y > 1, "Blender-Ei fehlt")

@@ -79,5 +79,16 @@ Eggs.PirateEgg = {
 		{ Id = "CursedShip", OneIn = 2_500 },
 	},
 }
+Eggs.LuckyEgg = {
+	Name = "Glücks-Ei", Zone = "Lucky", Rarity = "Mythic", HatchTime = 90, Shop = true,
+	Base = rgb(126, 92, 236), Pattern = rgb(60, 206, 92), Accent = rgb(255, 206, 60), Neon = false, Order = 22,
+	Pets = {
+		{ Id = "LuckyBug", Weight = 1 },
+		{ Id = "CoinPig", OneIn = 10 },
+		{ Id = "PotImp", OneIn = 50 },
+		{ Id = "RainbowPeacock", OneIn = 400 },
+		{ Id = "WishGenie", OneIn = 5_000 },
+	},
+}
 
 return Eggs

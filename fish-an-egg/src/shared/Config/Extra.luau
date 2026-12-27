@@ -4,6 +4,7 @@
 local Extra: { [string]: { Name: string, IncomeBase: number, From: string, Paid: boolean? } } = {
 	Boss = { Name = "Boss", IncomeBase = 35, From = "Boss-Kampf" }, -- dazu kommt ihr Gehege-Bonus (Config/Boss.luau)
 	Pirate = { Name = "Piraten", IncomeBase = 550, From = "Nur im Shop", Paid = true }, -- nur aus dem Piraten-Ei im Shop
+	Lucky = { Name = "Glück", IncomeBase = 2_000, From = "Nur im Shop", Paid = true }, -- nur aus dem Glücks-Ei im Shop
 }
 
 return Extra

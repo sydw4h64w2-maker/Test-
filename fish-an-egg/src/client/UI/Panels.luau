@@ -360,17 +360,23 @@ local function renderBanner(parent: Instance)
 end
 
 -- Breite Karte: Ei links, mögliche Pets in der Mitte, Kaufliste rechts
-local function renderLimited(parent: Instance, y: number)
-	local limited = Config.Store.Shop.Limited
-	local egg = Config.Eggs[limited.Egg]
-	local brown = Color3.fromRGB(112, 58, 20)
-	local card = banner(parent, UDim2.fromOffset(1000, 256), UDim2.fromOffset(0, y), { Color3.fromRGB(255, 232, 60), Color3.fromRGB(255, 216, 34), Color3.fromRGB(255, 186, 28), Color3.fromRGB(255, 112, 20) })
+local function renderLimited(parent: Instance, y: number, eggId: string)
+	local limited = Config.Store.Shop.Eggs[eggId]
+	local egg = Config.Eggs[eggId]
+	local brown = limited.Dark
+	local offers = {}
+	for _, pack in Config.Store.EggPacks do
+		if pack.Egg == eggId then
+			table.insert(offers, pack)
+		end
+	end
+	local card = banner(parent, UDim2.fromOffset(1000, 256), UDim2.fromOffset(0, y), limited.Colors)
 	Theme.Dots(card, 44, Theme.White, 0.45)
 	local showcase = Theme.Box(brown, { Size = UDim2.fromOffset(218, 234), Position = UDim2.fromOffset(11, 11), Parent = card }, 16, 3)
 	Theme.Rays(showcase, 206, UDim2.fromOffset(109, 100), Theme.Yellow, 0.84)
-	Thumb.New("Egg", limited.Egg, { Size = UDim2.fromOffset(214, 214), Position = UDim2.fromOffset(2, -8), ZIndex = 2, Parent = showcase })
+	Thumb.New("Egg", eggId, { Size = UDim2.fromOffset(214, 214), Position = UDim2.fromOffset(2, -8), ZIndex = 2, Parent = showcase })
 	Theme.Pill(`Brütet {egg.HatchTime} s`, brown, { Size = UDim2.fromOffset(184, 32), Position = UDim2.fromOffset(17, 192), ZIndex = 3, Parent = showcase })
-	ribbon(card, "LIMITIERT!", Theme.Pink, UDim2.fromOffset(2, 8), 116)
+	ribbon(card, limited.Ribbon, Theme.Pink, UDim2.fromOffset(2, 8), 116)
 
 	local width = math.min(260, utf8.len(egg.Name) :: number * 25)
 	Theme.Title({ Text = egg.Name, Size = UDim2.fromOffset(width, 54), Position = UDim2.fromOffset(246, 8), TextXAlignment = LEFT, Outline = 5, Parent = card })
@@ -393,7 +399,7 @@ local function renderLimited(parent: Instance, y: number)
 
 	local eggs: { string } = {}
 	for uid, item in State.Data.Eggs do
-		if item.Id == limited.Egg and not item.Nest then
+		if item.Id == eggId and not item.Nest then
 			table.insert(eggs, uid)
 		end
 	end
@@ -401,16 +407,16 @@ local function renderLimited(parent: Instance, y: number)
 	Theme.Text({ Text = `Du hast {#eggs}`, Size = UDim2.fromOffset(104, 24), Position = UDim2.fromOffset(12, 14), TextXAlignment = LEFT, Parent = have })
 	button(have, "Ausbrüten", if #eggs > 0 then Theme.Cyan else Theme.Gray, UDim2.fromOffset(106, 38), UDim2.fromOffset(124, 7), function()
 		if #eggs == 0 then
-			Hud.Toast("Du hast gerade kein Piraten-Ei", "Info")
+			Hud.Toast(`Du hast gerade kein {egg.Name}`, "Info")
 		elseif Hud.Call("PlaceEgg", eggs[1]) then
 			Hud.Toast("Liegt am Brutplatz!", "Success")
 		end
 	end)
-	for index, offer in limited.Offers do
+	for index, offer in offers do
 		local line = Theme.New("Frame", { Size = UDim2.fromOffset(236, 53), Position = UDim2.fromOffset(752, 11 + index * 60), BackgroundColor3 = Theme.White, Parent = card }, { Theme.Corner(14), Theme.Stroke(3) })
 		Theme.Text({ Text = offer.Name, Size = UDim2.fromOffset(104, 25), Position = UDim2.fromOffset(14, 14), TextXAlignment = LEFT, TextColor3 = Theme.Ink, Outline = false, Parent = line })
 		robuxButton(line, offer, false, UDim2.fromOffset(104, 40), UDim2.fromOffset(124, 6))
-		if index == #limited.Offers then
+		if index == #offers then
 			Theme.Pill("BESTER PREIS", Theme.Yellow, { Size = UDim2.fromOffset(112, 22), Position = UDim2.fromOffset(8, -13), ZIndex = 4, Parent = line })
 		end
 	end
@@ -466,7 +472,7 @@ definitions.Shop = {
 					ribbon(frame, side.Ribbon, Theme.Red, UDim2.fromOffset(-14, -10), 74)
 				end
 			end
-			renderLimited(parent, 302)
+			renderLimited(parent, 302, store.Shop.Limited)
 			-- Banner blättert von selbst weiter
 			local ticks = 0
 			table.insert(live, function()
@@ -481,8 +487,9 @@ definitions.Shop = {
 
 		local items: { any }, isPass, colors = {}, false, { Theme.Cyan, Theme.Pink, Theme.Mint, Theme.Yellow, Theme.Orange, Theme.Purple }
 		if tab.Shop == "Eier" then
-			renderLimited(parent, 76)
-			items = store.Shop.Eggs
+			renderLimited(parent, 76, "LuckyEgg")
+			renderLimited(parent, 344, "PirateEgg")
+			return
 		elseif tab.Shop == "Pässe" then
 			local rod = store.ShopRod
 			items = { { Key = rod.Key, Id = rod.Id, Name = rod.Name, Text = rod.Text, Kind = "Rod", Picture = rod.Rod }, store.Passes[1], store.Passes[2] }
@@ -490,8 +497,8 @@ definitions.Shop = {
 		else
 			items, colors = store.Products, { Theme.Yellow, Theme.Cyan, Theme.Mint, Theme.Pink, Theme.Orange, Theme.Purple }
 		end
-		for index = 1, if tab.Shop == "Eier" then 3 else 6 do
-			offerCard(parent, index, if tab.Shop == "Eier" then 350 else 76, items[index], isPass, colors[index])
+		for index = 1, 6 do
+			offerCard(parent, index, 76, items[index], isPass, colors[index])
 		end
 	end,
 }
@@ -970,11 +977,10 @@ local function bossIndex(parent: Instance, data: any)
 	end
 end
 
--- Pets aus dem Piraten-Ei
-local PIRATE_TAB = Config.Extra.Pirate.Name
-local function pirateIndex(parent: Instance, data: any)
-	local egg = Config.Eggs[Config.Store.Shop.Limited.Egg]
-	local box = Theme.Box(Theme.Purple, { Name = "PirateInfo", Size = UDim2.fromOffset(672, 84), LayoutOrder = 3, Parent = parent }, 20, 4)
+-- Pets aus einem Shop-Ei
+local function shopIndex(parent: Instance, data: any, eggId: string)
+	local egg = Config.Eggs[eggId]
+	local box = Theme.Box(Theme.Purple, { Name = "ShopInfo", Size = UDim2.fromOffset(672, 84), LayoutOrder = 3, Parent = parent }, 20, 4)
 	Theme.Dots(box, 14, Theme.White, 0.75)
 	Theme.Text({ Text = `Nur aus dem {egg.Name} im Shop`, Size = UDim2.fromOffset(480, 30), Position = UDim2.fromOffset(16, 12), TextXAlignment = LEFT, Outline = 3.5, ZIndex = 3, Parent = box })
 	Theme.Text({ Text = "Die Chancen gelten mit deinem Glück", Size = UDim2.fromOffset(480, 21), Position = UDim2.fromOffset(16, 47), TextXAlignment = LEFT, TextColor3 = Theme.Yellow, Outline = 2.5, ZIndex = 3, Parent = box })
@@ -1017,7 +1023,7 @@ definitions.Index = {
 			end
 		end
 		local special: any = nil
-		for index, extra in { { BOSS_TAB, Theme.Red, bossIndex }, { PIRATE_TAB, Theme.Purple, pirateIndex } } :: { { any } } do
+		for index, extra in { { BOSS_TAB, Theme.Red, bossIndex }, { Config.Extra.Pirate.Name, Theme.Purple, shopIndex, "PirateEgg" }, { Config.Extra.Lucky.Name, Theme.Purple, shopIndex, "LuckyEgg" } } :: { { any } } do
 			Theme.Button({
 				Text = extra[1], Color = if tab.Index == extra[1] then Theme.Green else extra[2], Radius = 18, LayoutOrder = #Config.Zones + index, Parent = selector,
 				OnClick = function()
@@ -1025,10 +1031,10 @@ definitions.Index = {
 					queueRender()
 				end,
 			})
-			special = if tab.Index == extra[1] then extra[3] else special
+			special = if tab.Index == extra[1] then extra else special
 		end
 		if special then
-			special(parent, data)
+			special[3](parent, data, special[4])
 			return
 		end
 		local zoneId = ""

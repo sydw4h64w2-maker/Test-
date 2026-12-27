@@ -140,6 +140,29 @@ test("Training: 20 Teiche, jeder besser als der vorige", function()
 	equal(Formulas.TrainStrength(1, Config.Rods[1].Multiplier), 20, "Angel 1 gibt 20 Kraft je Durchgang")
 	near(Formulas.TrainStrength(2, 3), Config.Ponds[2].Strength * 3, 1e-9)
 end)
+test("Jedes Shop-Ei hat eine Karte und drei Pakete mit eigenen Schlüsseln", function()
+	local keys, cards = {}, 0
+	for id, egg in Config.Eggs do
+		if egg.Shop then
+			cards += 1
+			assert(Config.Store.Shop.Eggs[id], id .. ": keine Karte im Shop")
+			local packs = 0
+			for _, pack in Config.Store.EggPacks do
+				if pack.Egg == id then
+					packs += 1
+					assert(not keys[pack.Key], pack.Key .. " doppelt")
+					keys[pack.Key] = true
+				end
+			end
+			equal(packs, 3, id)
+			assert(Formulas.IsPaid("Egg", id) and Formulas.IsPaid("Pet", egg.Pets[1].Id), id .. ": nicht geschützt")
+			for _, zone in Config.Zones do
+				for _, entry in zone.Eggs do assert(entry.Id ~= id, id .. " liegt im See") end
+			end
+		end
+	end
+	equal(cards, 2)
+end)
 test("Keine mickrigen Chancen: alles ist Häufig oder mindestens 1 zu 10, Grössen lohnen sich", function()
 	for id, egg in Config.Eggs do
 		local small = 0

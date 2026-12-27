@@ -19,6 +19,7 @@ local PetVisible: { [string]: { Near: string, Far: string } } = {
 	CelestialCrane = { Near = "fffefffffffffffffff3fffffffdfffff7fffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7", Far = "fe0000000000000000000050000008ffb1810009d6bd6bd6bd61009408008100000000c72bd6bd6bd6bd30029400001000000008f4300000000000004300000000000000000000" },
 	Cerberus = { Near = "fffff08aeffffffff30ffffc7fff7ebfff3fdfff9fefff8f28affffffffffffff8f2aeffffffffffff8fb8affffffffffffffffffff1", Far = "ff0000000000000000f518fa0c750eb207000000effa759954c1000008fb86446e7000000effa75995df731" },
 	ChestMimic = { Near = "ffffffffffffffffffff3ffffff7efffff7dfffff7effffffff7", Far = "fffff7f5dcbfffffcfffdff1e0078fff7732220" },
+	CoinPig = { Near = "fffffffdffffdffffff755f5dffffffffffffffffffffffffffffffffffffdffffffffdfffff7", Far = "fd6bfffcfcf551000043d42b4290a9743d42b4390897410e2afee2afee1" },
 	CottonSheep = { Near = "fffffffffffffffffffffffffffffffffff", Far = "ffffffffffffffffffffffffff" },
 	Crab = { Near = "ffffffffffffff39ffff9cffff5effff2ffff79ffffbcffffffffffffffffff", Far = "fa2a20aaacfb77b9bdcdee677bbbdd77f7ffbbebe" },
 	CrystalKnight = { Near = "ffffffffffffffffffffffffffffff8fffffffffff7effeffffffff7", Far = "7ffb8ff7fd7fffff67b7eaaae3808dff700c140ceb00888880" },
@@ -45,6 +46,7 @@ local PetVisible: { [string]: { Near: string, Far: string } } = {
 	Kraken = { Near = "7ffffffff9eeffffffffffffffff1ffffffffffbffffffffff7fffffffffff0efffffffff1cfffffffffbffffffffff7fffffffffff8fffffffff7", Far = "7ff1000effff3cff000ef0000f70008f3000cf1000ef0000f70008ff300cf7f70000" },
 	Leviathan = { Near = "fffeffffffffffffffffffffff9ceffffffffffffffffffffffffffffd6bfffffffffffffffff7ffbdffffffffffffffff7fffdffffffffffffffffffdff7fffffffffffffffbfffffbfffffffff", Far = "0000cfdffbb9bbbb9bfff0000000c3e0000000fff729000000450040000000000000fffae553310000000000000000000000000000000afb000000000" },
 	LollySnail = { Near = "fffffffffffffffffffffffffffffffffffffffffffffffffff1efffff7ff7bffbff3", Far = "df7000af008ff300eff008ffb008ff300eff008ffbffff30ff547bb360" },
+	LuckyBug = { Near = "b16ff1043cef308fffffffffff7ffffcbfff7effffff5effff2ffff39ffff9cffff5effff2fff", Far = "b16f60043ced008efefdef7fdbfefddd6e637b9bdcd6e63" },
 	LuckyCat = { Near = "fffffffffffffffffefffffffff7", Far = "fffffffffffffffffff7" },
 	MagmaDragon = { Near = "fffffff78fffff7fffffffffffdfffffffffffffffffffffffffffffffffffffffffffffeffbfffeffbfffeffffffffffbfffeffbfffeffbfffffffffffff7ffffffffffff3", Far = "ff5100555d55001007510400c70cffae550440040002647008100600810062080003af1d10060081006008110200c8eff00000000040140" },
 	MagmaGolem = { Near = "f5d377fffff7db7dbfffbbb9fffdddcfffffffffff1", Far = "f5d377bfbf505b7dbffebbb9f7fdddcfb82ef30" },
@@ -55,7 +57,9 @@ local PetVisible: { [string]: { Near: string, Far: string } } = {
 	NovaLion = { Near = "fffffffffffffffffffffffffffbfffffffffffffffffffffffffffffffffffffffff3ffffffffffffffff7", Far = "ff7c0000000083000000fb8f2aaaaaaaaaaaaaaaaeeeeeeee68bb0df3111170083000e7000" },
 	Penguin = { Near = "fffffffffffffffffffffffffffffffff3ffffff1", Far = "f2afffdfefffffffffffffff76b73ff0" },
 	PirateParrot = { Near = "ffffbfffffffffffffffffffffffffffffffffffffffffffffffffff", Far = "305fbfffffc6bfff7a942bc394390294e49629c2f42d4284293cf" },
+	PotImp = { Near = "fffffffffffffffffffbfebffffffffffffffffffffffffffdfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7", Far = "fffff7000000000000400085575d00101020e9ef7dffaff5ffb8f7dff42" },
 	PrismHummingbird = { Near = "ff7cffffffffffffffbe79e7cf3dffffffffdfffffffffffffffffffffffffffffffffffff7", Far = "045556caff00100000000000000800800c3c42fff7b2fbd202fff7b2ffd202fff7" },
+	RainbowPeacock = { Near = "1ffffffffffffbfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7", Far = "1000000000000af3f99fff8280401c02c148380701e02c148380701e028140380605c0009042090420904209042090400104001040090400104001040010000200000000000020000000880" },
 	Salamander = { Near = "fffffff3b5ad6fffffffffffffffffffffffffffffffffff7", Far = "fffc604bdf7ff7ff7ff7ffffffffffcf1" },
 	Scorpion = { Near = "ffffffffffbdffffdeffff6ffff7bffffbdffffdeffff6ffff7bfffffffffffffffffffffffffffffffffffffffffbfff7", Far = "7ec937ecfa54d2a20518a0450a615b8bbff6343cfd6868fd6bd6b11" },
 	SeaTurtle = { Near = "fffffffffbffffffffffffffefffffffffffffff", Far = "fffffffffbbeaaaaffbffff55557555dff3" },
@@ -70,6 +74,7 @@ local PetVisible: { [string]: { Near: string, Far: string } } = {
 	TempleKeeper = { Near = "fffffffffffffffffffffffffffffffbfaeafffffffffffffffffffffffffd6bfffdffffffffffffffffff7bde1", Far = "7f775d59aaaaa26554501402000080000000f1aaaaaaed5f4297294ff00002aff7ff0ff000020" },
 	Treant = { Near = "fffffffffffffff0ef38ff0ff3cffff70ff1cf78ff1efffffffffcf7ef3ffff78fffffff9ffcf7ef7ff0bfbffbfbff8fff1c7", Far = "fffffbf94494e31800cc7201089ff5100a8ffb20a43bfbfbbfb2416" },
 	VoidColossus = { Near = "ffffffffffffffffffffffffffffff70ffffffff38fffffffbfffffffffffffffffffffffffffffffffffffffffff7", Far = "fff0f1e8ff7cc76555510cd555d80dea06484750008cef76ff380280280280280000000000082a80" },
+	WishGenie = { Near = "beffff7fffffffe00000089fffffdffffffffff7fffffbfffffdfffffefffffffffffffffffdf7defffffffffdffffffffffffffffffffffffffffffffffffff", Far = "b600000018113060c08103860c308500300000fbeffdf5fbbebfd5fd18ff29cfff" },
 	Yeti = { Near = "baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaefffffffffffffffffffffffffffffffffffff3efff351aa551055104510451005ff8ffff458a655045500550055004dffffffffffffffffffffffffffff1", Far = "920a0020802a8228822a8a2a8aaa8aaa802a802aa20a820a802a88280080000c70000e3f30000000000000000000000bacf0000000000000000000000ca200000000008dee700000" },
 }
 

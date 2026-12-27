@@ -645,6 +645,68 @@ THEMES.Pirate = {
 	end,
 }
 
+-- Glücks-Ei aus dem Shop: Regenbogen windet sich um die Schale, vorn ein Kleeblatt, oben ein grosses Kleeblatt unter Regenbogen und Hufeisen
+local BOW = { rgb(255, 62, 86), rgb(255, 146, 36), rgb(255, 224, 54), rgb(76, 224, 108), rgb(52, 194, 255), rgb(92, 104, 255), rgb(204, 84, 255) }
+THEMES.Lucky = {
+	Skin = function(egg)
+		return function(angle, height, _, dice)
+			local x, y = angle / 30, (height - 0.47) / 0.2
+			if math.abs(x) < 1.1 and math.abs(y) < 1.1 then -- vier runde Blätter
+				local leaf = math.sqrt((math.abs(x) - 0.42) ^ 2 + (math.abs(y) - 0.42) ^ 2)
+				if math.abs(x) < 0.1 and math.abs(y) < 0.1 then
+					return egg.Accent, true
+				elseif leaf < 0.42 then
+					return if dice > 0.6 then rgb(120, 240, 120) else egg.Pattern, true
+				elseif leaf < 0.62 then
+					return rgb(20, 104, 56)
+				end
+			end
+			if dice > 0.985 then
+				return rgb(255, 255, 255), true
+			end
+			local band = math.floor((height * 9 + (angle + 180) / 360 * 7) % 7) + 1
+			return if dice < 0.2 then BOW[band]:Lerp(rgb(255, 255, 255), 0.18) else BOW[band]
+		end
+	end,
+	Top = function(v, egg)
+		for leaf = 0, 3 do -- stehendes Kleeblatt, Blätter als Herzen aus Würfeln
+			local a = leaf * 90 + 45
+			local arm = CFrame.new(0, 28 * G, 0) * rot(0, 0, a)
+			for row, wide in { 1, 3, 5, 7, 7 } do
+				v:Box(vec(wide * G, 1.02 * G, 2.4 * G), arm * CFrame.new(0, (row + 0.4) * G, 0), if row % 2 == 0 then egg.Pattern else shade(egg.Pattern, 0.12))
+			end
+			for side = -1, 1, 2 do
+				v:Box(vec(2.8 * G, 1.4 * G, 2.4 * G), arm * CFrame.new(side * 1.9 * G, 6.5 * G, 0), shade(egg.Pattern, 0.25))
+			end
+			v:Box(vec(0.8 * G, 4 * G, 2.9 * G), arm * CFrame.new(0, 3 * G, 0), rgb(190, 255, 150), true)
+		end
+		cube(v, 0, 28, 0, egg.Accent, true, 3)
+		limb(v, { vec(0, 20, 0), vec(1, 23, 0), vec(0, 27, 0) }, 2, 2, function()
+			return rgb(40, 150, 70)
+		end)
+		for band = 1, 6 do -- Regenbogen hinter dem Ei
+			local r = 19.4 - band * 1.15
+			for index = 0, 18 do
+				local a = index / 18 * math.pi
+				v:Box(vec(1.2 * G, 3.6 * G * r / 19, 1.6 * G), CFrame.new(math.cos(a) * r * G, (10 + math.sin(a) * r) * G, 7 * G) * rot(0, 0, math.deg(a)), BOW[band], true)
+			end
+		end
+		sides(v, function() -- Hufeisen aus Gold hält das Ei
+			limb(v, { vec(9, 14, 0), vec(13, 5, -1), vec(6, -1, -2), vec(0, 0, -7) }, 4, 4, function(t)
+				return if t < 0.12 then rgb(255, 240, 150) else egg.Accent, t < 0.12
+			end)
+			for index = 0, 2 do
+				cube(v, 11 - index * 2, 9 - index * 3, -3, BOW[index * 2 + 1], true, 1.6)
+			end
+			for index = 0, 1 do -- Wolken an den Enden des Regenbogens
+				v:Box(vec((7 - index * 2) * G, 3 * G, (5 - index) * G), CFrame.new((16 + index) * G, (9 + index * 2.4) * G, 7 * G), rgb(255, 255, 255))
+			end
+		end)
+		ring(v, "RingA", 4, 14, rot(8, 0, -8), egg.Accent, rgb(255, 255, 255), 0.08)
+		floaters(v, 10, 15, { BOW[1], BOW[3], BOW[5], BOW[7] }, true)
+	end,
+}
+
 -- Höhe der schwebenden Krone, knapp über dem Aufsatz (in Würfeln)
 local CROWN: { [string]: number } = { Meadow = 31, Sakura = 32, Desert = 39, Candy = 34, Reef = 36, Mushroom = 31, Volcano = 34 }
 

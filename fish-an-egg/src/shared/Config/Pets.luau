@@ -115,5 +115,11 @@ add("ChestMimic", "Schnappkiste", "Pirate", "Epic", rgb(158, 90, 46), rgb(255, 1
 add("CannonBeast", "Donnerbüchse", "Pirate", "Legendary", rgb(82, 92, 122), rgb(255, 130, 110), rgb(255, 120, 30))
 add("GhostCaptain", "Geisterkapitän", "Pirate", "Mythic", rgb(58, 62, 110), rgb(96, 44, 122), rgb(80, 255, 190))
 add("CursedShip", "Fluchschiff", "Pirate", "Secret", rgb(74, 58, 104), rgb(206, 214, 236), rgb(70, 255, 160))
+-- Nur aus dem Glücks-Ei im Shop
+add("LuckyBug", "Glückskrabbler", "Lucky", "Rare", rgb(240, 48, 56), rgb(255, 226, 90), rgb(255, 214, 60))
+add("CoinPig", "Goldschwein", "Lucky", "Epic", rgb(255, 150, 184), rgb(255, 205, 80), rgb(120, 240, 255))
+add("PotImp", "Topfwichtel", "Lucky", "Legendary", rgb(255, 205, 164), rgb(56, 48, 70), rgb(255, 112, 36))
+add("RainbowPeacock", "Regenbogenpfau", "Lucky", "Mythic", rgb(44, 90, 226), rgb(56, 214, 232), rgb(255, 120, 220))
+add("WishGenie", "Wunschgeist", "Lucky", "Secret", rgb(150, 82, 240), rgb(255, 96, 170), rgb(255, 226, 90))
 
 return Pets
