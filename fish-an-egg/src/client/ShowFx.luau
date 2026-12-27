@@ -108,6 +108,18 @@ function bodies.Spin(_, root)
 	end)
 end
 
+function bodies.Confetti(_, root)
+	local spot = block(Vector3.one, root.Position + Vector3.new(0, 5, 0), Theme.White, Workspace)
+	spot.Transparency = 1
+	for _, color in COLORS do
+		burst(spot, color, 22, 30)
+	end
+	Sfx.Play("Reveal", 1.2)
+	task.delay(3, function()
+		spot:Destroy()
+	end)
+end
+
 function bodies.Dance(character)
 	-- Tänze aus dem Standard-Skript von Roblox
 	local animate = character:FindFirstChild("Animate")

@@ -20,6 +20,7 @@ local AdminTools = {
 	Invisible = false, -- macht der Server
 	Perfect = false, -- ebenso
 	Zoom = false,
+	Watch = nil :: Player?, -- diesem Spieler schaut die Kamera zu
 }
 
 local character: Model? = nil
@@ -72,6 +73,26 @@ local function fly(root: BasePart, humanoid: Humanoid)
 	end
 end
 
+local watching = false
+
+-- Kamera hinter einen anderen Spieler hängen, bis man es ausschaltet oder er geht
+local function watch()
+	local target = AdminTools.Watch
+	if target and target.Parent == nil then
+		AdminTools.Watch, target = nil, nil
+	end
+	if not target and not watching then
+		return
+	end
+	local character = (target or Players.LocalPlayer).Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local camera = Workspace.CurrentCamera :: Camera
+	if humanoid and camera.CameraSubject ~= humanoid then
+		camera.CameraSubject = humanoid
+	end
+	watching = target ~= nil
+end
+
 local function step()
 	local current = Players.LocalPlayer.Character
 	local humanoid = current and current:FindFirstChildOfClass("Humanoid")
@@ -115,6 +136,7 @@ function AdminTools.Start(open: (string) -> ())
 	RunService.PreSimulation:Connect(function()
 		if State.Data.Passes.Admin then
 			step()
+			watch()
 		end
 	end)
 	UserInputService.InputBegan:Connect(function(input, processed)

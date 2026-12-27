@@ -10766,6 +10766,32 @@ return {
             <string name="Source"><![CDATA[--!strict
 -- Admin-Panel. Admin ist automatisch, wem das Spiel gehört (bei Gruppen: wem die Gruppe gehört), und in Studio jeder Tester.
 -- Weitere Admins hier mit ihrer UserId eintragen, zum Beispiel: UserIds = { 1234567, 7654321 }.
+export type Title = { Name: string, Icon: string, Color: Color3, Fade: Color3 }
+local rgb = Color3.fromRGB
+
+-- Titel über dem Kopf und im Chat, von oben (Color) nach unten (Fade) gefärbt. Neue Zeile = neuer Titel.
+local Titles: { Title } = {
+	{ Name = "OG", Icon = "🔥", Color = rgb(255, 170, 50), Fade = rgb(255, 60, 40) },
+	{ Name = "VIP", Icon = "👑", Color = rgb(255, 236, 110), Fade = rgb(255, 170, 20) },
+	{ Name = "STREAMER", Icon = "🎥", Color = rgb(200, 130, 255), Fade = rgb(120, 60, 255) },
+	{ Name = "LEGENDE", Icon = "⚡", Color = rgb(120, 255, 235), Fade = rgb(20, 150, 255) },
+	{ Name = "MILLIONÄR", Icon = "💰", Color = rgb(190, 255, 110), Fade = rgb(40, 190, 70) },
+	{ Name = "GLÜCKSPILZ", Icon = "🍀", Color = rgb(255, 150, 215), Fade = rgb(255, 60, 150) },
+	{ Name = "ADMIN", Icon = "🛡️", Color = rgb(255, 120, 130), Fade = rgb(230, 30, 60) },
+	{ Name = "KÖNIG", Icon = "🏰", Color = rgb(225, 165, 255), Fade = rgb(160, 60, 220) },
+	{ Name = "PRO", Icon = "🎯", Color = rgb(130, 220, 255), Fade = rgb(40, 130, 255) },
+}
+
+-- Aussehen eines Titels; selbst geschriebene bekommen Sterne und Silber
+local function titleOf(name: string): Title
+	for _, title in Titles do
+		if title.Name == name then
+			return title
+		end
+	end
+	return { Name = name, Icon = "⭐", Color = rgb(255, 255, 255), Fade = rgb(170, 190, 225) }
+end
+
 return {
 	UserIds = {} :: { number },
 	Key = Enum.KeyCode.P, -- öffnet das Panel am PC
@@ -10784,13 +10810,10 @@ return {
 	Times = { { Name = "Morgen", Clock = 7 }, { Name = "Mittag", Clock = 14 }, { Name = "Abend", Clock = 17.8 }, { Name = "Nacht", Clock = 0 } },
 	Weather = { { Name = "Normal", Id = "" }, { Name = "Regen", Id = "Rain" }, { Name = "Schnee", Id = "Snow" }, { Name = "Goldstaub", Id = "Gold" } },
 	Scales = { { Name = "Mini", Scale = 0.4 }, { Name = "Normal", Scale = 1 }, { Name = "Gross", Scale = 2 }, { Name = "Riesig", Scale = 4 }, { Name = "TITAN", Scale = 7 } },
-	-- Titel über dem Kopf
-	Titles = {
-		{ Name = "ADMIN", Color = Color3.fromRGB(255, 70, 90) },
-		{ Name = "VIP", Color = Color3.fromRGB(255, 214, 40) },
-		{ Name = "KÖNIG", Color = Color3.fromRGB(190, 100, 255) },
-		{ Name = "PRO", Color = Color3.fromRGB(60, 200, 255) },
-	},
+	Titles = Titles,
+	TitleOf = titleOf,
+	MaxTitle = 16, -- Zeichen eines selbst geschriebenen Titels
+	Speeds = { { Name = "Schnecke", Factor = 0.3 }, { Name = "Normal", Factor = 1 }, { Name = "2x", Factor = 2 }, { Name = "4x", Factor = 4 }, { Name = "8x", Factor = 8 } },
 	MoneyDrop = { Seconds = 30, Min = 500 }, -- ein Geldpaket aus dem Geld-Regen: so viele Sekunden Einkommen
 	MoonGravity = 45,
 }
@@ -12345,6 +12368,7 @@ local CollectionService = game:GetService("CollectionService")
 local GroupService = game:GetService("GroupService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
 local Workspace = game:GetService("Workspace")
 
@@ -12375,7 +12399,7 @@ local AdminService = {}
 local MAX_VALUE = 1e300
 local random = Random.new()
 local events: { [string]: { Factor: number, Ends: number } } = {}
-local titles: { [Profile]: { Name: string, Color: Color3 } } = {}
+local history: { string } = {} -- letzte Aktionen, neueste zuerst
 local rain: { { Model: Model, Give: (Profile) -> boolean, Position: Vector3, From: number, Until: number } } = {}
 
 local function checkAdmin(player: Player): boolean
@@ -12406,6 +12430,25 @@ end
 -- Ganze Zahl von 1 bis MaxGift
 local function giftOf(value: any): number
 	return math.clamp(math.floor(amountOf(value) or 1), 1, Config.Admin.MaxGift)
+end
+
+local NO_FILTER = "Roblox konnte den Text nicht prüfen, versuche es nochmal"
+
+-- Text von Spielern darf nur gefiltert an andere gehen
+local function filter(admin: Profile, text: string): string?
+	local ok, clean = pcall(function()
+		return TextService:FilterStringAsync(text, admin.Player.UserId):GetNonChatStringForBroadcastAsync()
+	end)
+	return if ok then clean else nil
+end
+
+local function goldEgg(zoneId: string): string
+	for eggId, egg in Config.Eggs do
+		if egg.Zone == zoneId and egg.Rarity ~= "Common" then
+			return eggId
+		end
+	end
+	return "MeadowRareEgg"
 end
 
 local function rootOf(profile: Profile): BasePart?
@@ -12586,11 +12629,12 @@ local function showTitle(profile: Profile)
 	if old then
 		old:Destroy()
 	end
-	local title = titles[profile]
-	if title then
+	local name = profile.Data.Title
+	if name ~= "" then
+		local title = Config.Admin.TitleOf(name)
 		local gui = Instance.new("BillboardGui")
 		gui.Name = "AdminTitle"
-		gui.Size = UDim2.fromScale(6, 1.5)
+		gui.Size = UDim2.fromScale(8, 1.5)
 		gui.StudsOffsetWorldSpace = Vector3.new(0, 3.4, 0)
 		gui.MaxDistance = 120
 		gui.LightInfluence = 0
@@ -12599,8 +12643,12 @@ local function showTitle(profile: Profile)
 		label.BackgroundTransparency = 1
 		label.FontFace = TextFont
 		label.TextScaled = true
-		label.Text = title.Name
-		label.TextColor3 = title.Color
+		label.Text = `{title.Icon} {name}`
+		label.TextColor3 = Color3.new(1, 1, 1)
+		local gradient = Instance.new("UIGradient")
+		gradient.Color = ColorSequence.new(title.Color, title.Fade)
+		gradient.Rotation = 90
+		gradient.Parent = label
 		local stroke = Instance.new("UIStroke")
 		stroke.Thickness = 3
 		stroke.Parent = label
@@ -12609,16 +12657,80 @@ local function showTitle(profile: Profile)
 	end
 end
 
--- Bleibt auch nach einem Respawn, bis der Spieler geht; "" nimmt den Titel weg
+local function setTitle(profile: Profile, name: string)
+	profile.Data.Title = name
+	profile.Player:SetAttribute("Title", if name ~= "" then name else nil) -- für Chat und Spielerliste
+	DataService.Mark(profile, "Title")
+	showTitle(profile)
+end
+
+-- Bleibt im Spielstand gespeichert; "" nimmt den Titel weg
 function actions.Title(_, target, name: any)
-	titles[target] = nil
+	if name == "" then
+		setTitle(target, "")
+		return true, "Titel entfernt"
+	end
 	for _, entry in Config.Admin.Titles do
 		if entry.Name == name then
-			titles[target] = entry
+			setTitle(target, name)
+			return true, `Titel: {entry.Icon} {name}`
 		end
 	end
-	showTitle(target)
-	return true, if titles[target] then `Titel: {name}` else "Titel entfernt"
+	return false, "Unbekannter Titel"
+end
+
+-- Selbst geschriebener Titel, muss durch den Textfilter
+function actions.OwnTitle(admin, target, text: any)
+	if type(text) ~= "string" or not text:find("%S") or (utf8.len(text) or 99) > Config.Admin.MaxTitle then
+		return false, `Schreibe einen Titel (höchstens {Config.Admin.MaxTitle} Zeichen)`
+	end
+	local clean = filter(admin, text)
+	if not clean then
+		return false, NO_FILTER
+	elseif clean:find("##") then
+		return false, "Diesen Titel erlaubt Roblox nicht"
+	end
+	setTitle(target, clean)
+	return true, `Titel: {clean}`
+end
+
+function actions.Speed(_, target, factor: any)
+	local character = target.Player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	for _, entry in Config.Admin.Speeds do
+		if entry.Factor == factor and humanoid then
+			humanoid.WalkSpeed = StarterPlayer.CharacterWalkSpeed * factor
+			return true, `Tempo: {entry.Name}`
+		end
+	end
+	return false, NO_BODY
+end
+
+-- Kleines Zufallsgeschenk
+function actions.Surprise(_, target)
+	local kind = random:NextInteger(1, 3)
+	local text
+	if kind == 1 then
+		local amount = math.max(5000, EconomyService.Income(target) * 300)
+		EconomyService.AddMoney(target, amount)
+		text = Format.Money(amount)
+	elseif kind == 2 then
+		local amount = math.max(200, target.Data.Strength * 0.1)
+		EconomyService.AddStrength(target, amount)
+		text = `{Format.Short(amount)} Kraft`
+	else
+		if count(target.Data.Eggs) >= Config.Game.Limits.MaxEggs then
+			return false, "Eier-Rucksack ist voll"
+		end
+		-- Gold-Ei aus der weitesten Welt, die der Spieler erreicht
+		local zone = Formulas.ZoneAt(Formulas.ThrowDistance(target.Data.Strength, Config.Game.Throw.PerfectFactor))
+		local eggId = goldEgg(zone.Id)
+		FishingService.GiveEgg(target, eggId)
+		text = Config.Eggs[eggId].Name
+	end
+	Net.Events.Body:FireClient(target.Player, "Confetti")
+	Remotes.Notify(target.Player, `Überraschung: {text}!`, "Success")
+	return true, `Überraschung: {text}`
 end
 
 local EFFECTS: { [string]: (Model, BasePart) -> Instance } = {
@@ -12768,6 +12880,27 @@ function single.Reset(_, target)
 	return true, "Spielstand zurückgesetzt"
 end
 
+-- Werte für die Seite "Infos": { Name, Wert }
+function single.Info(_, target)
+	local data = target.Data
+	local rod = Formulas.Rod(data.EquippedRod)
+	local best: any, bestIncome = nil, -1
+	for _, pet in data.Pets do
+		if Formulas.PetIncome(pet) > bestIncome then
+			best, bestIncome = pet, Formulas.PetIncome(pet)
+		end
+	end
+	return true, {
+		{ "Geld", Format.Money(data.Money) }, { "Verdienst", Format.Money(EconomyService.Income(target)) .. "/s" },
+		{ "Kraft", Format.Short(data.Strength) }, { "Rebirths", tostring(data.Rebirths) },
+		{ "Angel", if rod then rod.Name else "-" }, { "Bestes Pet", if best then Formulas.PetName(best) else "-" },
+		{ "Pets", tostring(count(data.Pets)) }, { "Eier", tostring(count(data.Eggs)) },
+		{ "Gehege", `Stufe {data.PenLevel} von {#Config.Pen}` }, { "Brutplatz", `Stufe {data.HatchLevel} von {#Config.Hatchery}` },
+		{ "Teich", `Stufe {data.PondLevel} von {#Config.Ponds}` }, { "Titel", if data.Title ~= "" then data.Title else "-" },
+		{ "Würfe", Format.Grouped(data.Stats.Casts) }, { "Geschlüpft", Format.Grouped(data.Stats.Hatched) },
+	}
+end
+
 -- Eigener Schalter: jeder Wurf landet in der goldenen Zone
 function single.Perfect(admin, _, on: any)
 	admin.Passes.Perfect = on == true or nil
@@ -12836,16 +12969,13 @@ function global.Event(_, id: any, factor: any, minutes: any)
 	return true, `{factor}x {info.Name} läuft`
 end
 
--- Text von Spielern darf nur gefiltert an andere gehen
 function global.Say(admin, text: any)
 	if type(text) ~= "string" or not text:find("%S") or #text > 200 then
 		return false, "Schreibe zuerst einen Text (höchstens 200 Zeichen)"
 	end
-	local ok, clean = pcall(function()
-		return TextService:FilterStringAsync(text, admin.Player.UserId):GetNonChatStringForBroadcastAsync()
-	end)
-	if not ok then
-		return false, "Roblox konnte den Text nicht prüfen, versuche es nochmal"
+	local clean = filter(admin, text)
+	if not clean then
+		return false, NO_FILTER
 	end
 	Net.Events.Banner:FireAllClients(clean, `Nachricht von {admin.Player.DisplayName}`, Color3.fromRGB(44, 170, 255))
 	return true, "Gesendet"
@@ -12917,14 +13047,14 @@ function global.Rain(_, kind: any)
 	return startRain(if kind == "Gold" then "GOLD-EIER-REGEN!" else "EIER-REGEN!", function(reach)
 		local zone = Config.Zones[random:NextInteger(1, reach)]
 		if kind == "Gold" then
-			for eggId, egg in Config.Eggs do
-				if egg.Zone == zone.Id and egg.Rarity ~= "Common" then
-					return eggDrop(eggId)
-				end
-			end
+			return eggDrop(goldEgg(zone.Id))
 		end
 		return eggDrop((Loot.Roll(zone.Eggs, 1)))
 	end)
+end
+
+function global.Log()
+	return true, history
 end
 
 function global.Show(_, name: any)
@@ -13004,25 +13134,27 @@ end
 
 ----------------------------------------------------------------- Verteiler
 
--- target: UserId oder "All"
-local function handle(admin: Profile, name: any, target: any, ...: any): (boolean, any?)
+-- target: UserId, "All" oder "Others" (alle ausser dem Admin selbst)
+local function run(admin: Profile, name: any, target: any, ...: any): (boolean, any?)
 	if admin.Passes.Admin ~= true then
 		return false, "Das dürfen nur Admins"
 	end
 	if type(name) ~= "string" then
 		return false, "Unbekannte Aktion"
 	end
-	print(`[Admin] {admin.Player.Name}: {name} -> {target}`, ...)
 	if global[name] then
 		return global[name](admin, ...)
 	end
 	local action = actions[name]
-	if target == "All" then
+	if target == "All" or target == "Others" then
 		if not action then
 			return false, "Wähle dafür links einen einzelnen Spieler"
 		end
 		local done, lastText: any = 0, "Niemand da"
 		for _, profile in table.clone(DataService.All()) :: any do
+			if target == "Others" and profile == admin then
+				continue
+			end
 			local ok, text = action(admin, profile, ...)
 			done += if ok then 1 else 0
 			lastText = text
@@ -13041,6 +13173,25 @@ local function handle(admin: Profile, name: any, target: any, ...: any): (boolea
 	return false, "Dieser Spieler ist nicht mehr da"
 end
 
+local SILENT = { Info = true, Log = true } -- nur Nachsehen, kein Eintrag im Protokoll
+
+local function handle(admin: Profile, name: any, target: any, ...: any): (boolean, any?)
+	local ok, result = run(admin, name, target, ...)
+	if ok and not SILENT[name] then
+		local who = if global[name] then "" elseif target == "All" then " > Alle" elseif target == "Others" then " > Alle anderen" else ""
+		for _, profile in DataService.All() do
+			if not global[name] and profile.Player.UserId == target then
+				who = ` > {profile.Player.DisplayName}`
+			end
+		end
+		local line = `{admin.Player.DisplayName}{who}: {result}`
+		print("[Admin]", line)
+		table.insert(history, 1, `{os.date("!%H:%M", os.time())}  {line}`)
+		history[31] = nil
+	end
+	return ok, result
+end
+
 function AdminService.Start()
 	normalGravity = Workspace.Gravity
 	Remotes.Handle("Admin", 0.1, handle)
@@ -13050,9 +13201,9 @@ function AdminService.Start()
 		local spawned = profile.Player.CharacterAppearanceLoaded:Connect(function()
 			showTitle(profile)
 		end)
+		setTitle(profile, profile.Data.Title)
 		table.insert(profile.OnRelease, function()
 			spawned:Disconnect()
-			titles[profile] = nil
 		end)
 		DataService.Mark(profile, "Passes") -- damit erscheint der Admin-Knopf
 	end)
@@ -13553,6 +13704,7 @@ local function template(): any
 		NextUid = 1,
 		Index = {}, -- [petId] = Anzahl geschlüpft
 		Rebirths = 0,
+		Title = "", -- vom Admin-Panel vergeben, "" = keiner
 		Daily = { Day = 0, Streak = 0 },
 		Playtime = { Day = 0, Seconds = 0, Claimed = {} },
 		Receipts = {}, -- [PurchaseId] = Zeitpunkt
@@ -13735,11 +13887,12 @@ function DataService.NewUid(profile: Profile): string
 	return "u" .. id
 end
 
--- Setzt den Spielstand auf Anfang. Quittungen bleiben, damit kein Robux-Kauf doppelt gutgeschrieben wird.
+-- Setzt den Spielstand auf Anfang. Der Titel bleibt, Quittungen auch, damit kein Robux-Kauf doppelt gutgeschrieben wird.
 function DataService.Reset(profile: Profile)
 	local fresh = template()
 	fresh.Receipts = profile.Data.Receipts
 	fresh.NextUid = profile.Data.NextUid
+	fresh.Title = profile.Data.Title
 	for field, value in fresh do
 		profile.Data[field] = value
 		if field ~= "Receipts" then
@@ -17481,6 +17634,7 @@ local AdminTools = {
 	Invisible = false, -- macht der Server
 	Perfect = false, -- ebenso
 	Zoom = false,
+	Watch = nil :: Player?, -- diesem Spieler schaut die Kamera zu
 }
 
 local character: Model? = nil
@@ -17533,6 +17687,26 @@ local function fly(root: BasePart, humanoid: Humanoid)
 	end
 end
 
+local watching = false
+
+-- Kamera hinter einen anderen Spieler hängen, bis man es ausschaltet oder er geht
+local function watch()
+	local target = AdminTools.Watch
+	if target and target.Parent == nil then
+		AdminTools.Watch, target = nil, nil
+	end
+	if not target and not watching then
+		return
+	end
+	local character = (target or Players.LocalPlayer).Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local camera = Workspace.CurrentCamera :: Camera
+	if humanoid and camera.CameraSubject ~= humanoid then
+		camera.CameraSubject = humanoid
+	end
+	watching = target ~= nil
+end
+
 local function step()
 	local current = Players.LocalPlayer.Character
 	local humanoid = current and current:FindFirstChildOfClass("Humanoid")
@@ -17576,6 +17750,7 @@ function AdminTools.Start(open: (string) -> ())
 	RunService.PreSimulation:Connect(function()
 		if State.Data.Passes.Admin then
 			step()
+			watch()
 		end
 	end)
 	UserInputService.InputBegan:Connect(function(input, processed)
@@ -17898,6 +18073,47 @@ return CastVisuals
         </Item>
         <Item class="ModuleScript" referent="84">
           <Properties>
+            <string name="Name">ChatTitles</string>
+            <string name="Source"><![CDATA[--!strict
+-- Zeigt vergebene Titel (Admin-Panel) auch im Chat vor dem Namen: "[👑 VIP] Name: ..."
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextChatService = game:GetService("TextChatService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local ChatTitles = {}
+
+-- Text vor dem Namen, nil ohne Titel. Sonderzeichen dürfen die Formatierung nicht stören.
+function ChatTitles.Prefix(player: Player?): string?
+	local name = player and player:GetAttribute("Title")
+	if type(name) ~= "string" or name == "" then
+		return nil
+	end
+	local title = Config.Admin.TitleOf(name)
+	local safe = name:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")
+	return `<font color="#{title.Color:ToHex()}">[{title.Icon} {safe}]</font> `
+end
+
+function ChatTitles.Start()
+	TextChatService.OnIncomingMessage = function(message: TextChatMessage): TextChatMessageProperties?
+		local source = message.TextSource
+		local prefix = source and ChatTitles.Prefix(Players:GetPlayerByUserId(source.UserId))
+		if not prefix then
+			return nil
+		end
+		local properties = Instance.new("TextChatMessageProperties")
+		properties.PrefixText = prefix .. message.PrefixText
+		return properties
+	end
+end
+
+return ChatTitles
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="85">
+          <Properties>
             <string name="Name">EventFx</string>
             <string name="Source"><![CDATA[--!strict
 -- Eier-Regen: Der Server hängt die Eier in den Himmel, hier fallen sie zur festgelegten Zeit herunter und hüpfen am Boden.
@@ -17952,7 +18168,7 @@ return EventFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="85">
+        <Item class="ModuleScript" referent="86">
           <Properties>
             <string name="Name">FishingController</string>
             <string name="Source"><![CDATA[--!strict
@@ -18164,7 +18380,7 @@ return FishingController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="86">
+        <Item class="ModuleScript" referent="87">
           <Properties>
             <string name="Name">Freeze</string>
             <string name="Source"><![CDATA[--!strict
@@ -18237,7 +18453,7 @@ return Freeze
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="87">
+        <Item class="ModuleScript" referent="88">
           <Properties>
             <string name="Name">Hotbar</string>
             <string name="Source"><![CDATA[--!strict
@@ -18577,7 +18793,7 @@ return Hotbar
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="88">
+        <Item class="LocalScript" referent="89">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -18602,6 +18818,7 @@ local Training = require(Client.Training)
 local FishingController = require(Client.FishingController)
 local WorldAnimator = require(Client.WorldAnimator)
 local AdminTools = require(Client.AdminTools)
+local ChatTitles = require(Client.ChatTitles)
 local ShowFx = require(Client.ShowFx)
 local EventFx = require(Client.EventFx)
 local Ambience = require(Client.Ambience)
@@ -18621,6 +18838,7 @@ Training.Start()
 AdminTools.Start(Panels.Open)
 EventFx.Start()
 ShowFx.Start()
+ChatTitles.Start()
 
 Net.Events.Notify.OnClientEvent:Connect(Hud.Toast)
 Net.Events.Banner.OnClientEvent:Connect(Hud.Banner)
@@ -18671,7 +18889,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="89">
+        <Item class="ModuleScript" referent="90">
           <Properties>
             <string name="Name">Sfx</string>
             <string name="Source"><![CDATA[--!strict
@@ -18702,7 +18920,7 @@ return Sfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="90">
+        <Item class="ModuleScript" referent="91">
           <Properties>
             <string name="Name">ShowFx</string>
             <string name="Source"><![CDATA[--!strict
@@ -18815,6 +19033,18 @@ function bodies.Spin(_, root)
 	end)
 end
 
+function bodies.Confetti(_, root)
+	local spot = block(Vector3.one, root.Position + Vector3.new(0, 5, 0), Theme.White, Workspace)
+	spot.Transparency = 1
+	for _, color in COLORS do
+		burst(spot, color, 22, 30)
+	end
+	Sfx.Play("Reveal", 1.2)
+	task.delay(3, function()
+		spot:Destroy()
+	end)
+end
+
 function bodies.Dance(character)
 	-- Tänze aus dem Standard-Skript von Roblox
 	local animate = character:FindFirstChild("Animate")
@@ -18884,7 +19114,7 @@ return ShowFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="91">
+        <Item class="ModuleScript" referent="92">
           <Properties>
             <string name="Name">State</string>
             <string name="Source"><![CDATA[--!strict
@@ -18945,7 +19175,7 @@ return State
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="92">
+        <Item class="ModuleScript" referent="93">
           <Properties>
             <string name="Name">Training</string>
             <string name="Source"><![CDATA[--!strict
@@ -19182,11 +19412,11 @@ return Training
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="93">
+        <Item class="Folder" referent="94">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="94">
+          <Item class="ModuleScript" referent="95">
             <Properties>
               <string name="Name">AdminPanel</string>
               <string name="Source"><![CDATA[--!strict
@@ -19204,7 +19434,7 @@ local State = require(script.Parent.Parent.State)
 local Theme = require(script.Parent.Theme)
 local Thumb = require(script.Parent.Thumb)
 
-type Kit = { Scroller: (Instance, UDim2, UDim2) -> ScrollingFrame, Refresh: () -> (), Live: (() -> ()) -> (), Close: () -> () }
+type Kit = { Scroller: (Instance, UDim2, UDim2) -> ScrollingFrame, Refresh: () -> (), Live: (() -> ()) -> (), Close: () -> (), Open: (string) -> () }
 
 local AdminPanel = {}
 
@@ -19212,8 +19442,8 @@ local LEFT = Enum.TextXAlignment.Left
 local WIDTH = 724 -- rechte Seite
 
 -- Auswahl bleibt beim Umschalten und Schliessen erhalten
-local chosen: any = nil -- UserId oder "All"
-local amountText, sayText = "1M", ""
+local chosen: any = nil -- UserId, "All" oder "Others"
+local amountText, sayText, titleText = "1M", "", ""
 local mode = "Add"
 local gift, sizeId, show = 1, "Normal", false
 local minutes = 15
@@ -19278,17 +19508,22 @@ local function choices(kit: Kit, parent: Instance, entries: { { any } }, current
 	end
 end
 
------------------------------------------------------------------ Spielerliste
+----------------------------------------------------------------- Linke Leiste
 
+local function chosenPlayer(): Player?
+	return if type(chosen) == "number" then Players:GetPlayerByUserId(chosen) else nil
+end
+
+-- Oben: für wen die Aktionen gelten
 local function playerList(parent: Instance, kit: Kit)
-	local frame = Theme.Box(Theme.Navy, { Size = UDim2.fromOffset(200, 456), Parent = parent }, 18, 3)
+	local frame = Theme.Box(Theme.Navy, { Size = UDim2.fromOffset(200, 212), Parent = parent }, 18, 3)
 	local area = kit.Scroller(frame, UDim2.new(1, -8, 1, -12), UDim2.fromOffset(4, 6))
-	Theme.New("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder, Parent = area })
+	Theme.New("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = area })
 	local rows = Players:GetPlayers()
 	table.sort(rows, function(a, b)
 		return a == Players.LocalPlayer or b ~= Players.LocalPlayer and a.Name:lower() < b.Name:lower()
 	end)
-	local present = chosen == "All"
+	local present = chosen == "All" or chosen == "Others"
 	for _, player in rows do
 		present = present or player.UserId == chosen
 	end
@@ -19297,16 +19532,16 @@ local function playerList(parent: Instance, kit: Kit)
 	end
 	local function row(order: number, id: any, title: string, live: (() -> string)?)
 		local item = Theme.Button({
-			Text = title, Color = if chosen == id then Theme.Green else Theme.Purple, Size = UDim2.fromOffset(166, 58), LayoutOrder = order, Parent = area,
+			Text = title, Color = if chosen == id then Theme.Green else Theme.Purple, Size = UDim2.fromOffset(166, if live then 50 else 36), LayoutOrder = order, Parent = area,
 			OnClick = function()
-				chosen = id
+				chosen = if id == "Random" then rows[math.random(#rows)].UserId else id
 				kit.Refresh()
 			end,
 		})
 		item.Name = "Player" .. tostring(id)
 		if live then
 			local label = item:FindFirstChild("Label") :: TextLabel
-			label.Size, label.Position = UDim2.fromScale(0.9, 0.42), UDim2.fromScale(0.05, 0.1)
+			label.Size, label.Position = UDim2.fromScale(0.9, 0.44), UDim2.fromScale(0.05, 0.1)
 			local info = Theme.Text({ Text = live(), Size = UDim2.fromScale(0.9, 0.3), Position = UDim2.fromScale(0.05, 0.58), Outline = 2, ZIndex = 4, Parent = item })
 			kit.Live(function()
 				info.Text = live()
@@ -19314,12 +19549,48 @@ local function playerList(parent: Instance, kit: Kit)
 		end
 	end
 	row(1, "All", "Alle Spieler")
+	row(2, "Others", "Alle anderen")
+	row(3, "Random", "Zufall")
 	for index, player in rows do
-		row(index + 1, player.UserId, if player == Players.LocalPlayer then "Ich" else player.DisplayName, function()
+		local title = player:GetAttribute("Title")
+		local icon = if type(title) == "string" then Config.Admin.TitleOf(title).Icon .. " " else ""
+		row(index + 3, player.UserId, icon .. (if player == Players.LocalPlayer then "Ich" else player.DisplayName), function()
 			local stats: any = player:FindFirstChild("leaderstats")
 			return if stats then `{stats.Geld.Value}  ·  {stats.Kraft.Value}` else "lädt ..."
 		end)
 	end
+end
+
+-- Unten: weitere Seiten und schnelle Aktionen für die Auswahl
+local function extras(parent: Instance, kit: Kit, tab: string)
+	local frame = Theme.Box(Theme.Navy, { Size = UDim2.fromOffset(200, 236), Position = UDim2.fromOffset(0, 220), Parent = parent }, 18, 3)
+	local function entry(index: number, text: string, color: Color3, onClick: () -> ())
+		button(frame, text, color, 10, 9 + (index - 1) * 37, 180, 32, onClick)
+	end
+	for index, page in { "Titel", "Infos", "Protokoll" } do
+		entry(index, page, if tab == page then Theme.Green else Theme.Orange, function()
+			kit.Open(page)
+		end)
+	end
+	entry(4, "Überraschung", Theme.Pink, function()
+		send("Surprise")
+	end)
+	entry(5, if AdminTools.Watch then "Zuschauen: AN" else "Zuschauen", if AdminTools.Watch then Theme.Green else Theme.Blue, function()
+		local target = chosenPlayer()
+		if AdminTools.Watch then
+			AdminTools.Watch = nil
+			kit.Refresh()
+		elseif target and target ~= Players.LocalPlayer then
+			AdminTools.Watch = target
+			Hud.Toast(`Du schaust {target.DisplayName} zu. Zum Beenden hier nochmal drücken.`, "Info")
+			kit.Close()
+		else
+			Hud.Toast("Wähle oben einen anderen Spieler", "Error")
+		end
+	end)
+	entry(6, "Feuerwerk", Theme.Purple, function()
+		send("Show", "Fireworks")
+	end)
 end
 
 ----------------------------------------------------------------- Reiter
@@ -19502,7 +19773,7 @@ end
 
 function tabs.Spass(page)
 	heading(page, "Grösse", 0, 9, 100)
-	heading(page, "Titel", 0, 59, 100)
+	heading(page, "Tempo", 0, 59, 100)
 	heading(page, "Effekt", 0, 109, 100)
 	local function line(y: number, entries: { { any } })
 		local holder = Theme.New("Frame", { Size = UDim2.fromOffset(620, 42), Position = UDim2.fromOffset(104, y), BackgroundTransparency = 1, Parent = page })
@@ -19518,11 +19789,11 @@ function tabs.Spass(page)
 		table.insert(scales, { entry.Name :: any, Theme.Blue, "Scale", entry.Scale })
 	end
 	line(0, scales)
-	local titles: { { any } } = { { "Keiner" :: any, Theme.Gray, "Title", "" } }
-	for _, entry in Config.Admin.Titles do
-		table.insert(titles, { entry.Name :: any, entry.Color, "Title", entry.Name })
+	local speeds: { { any } } = {}
+	for _, entry in Config.Admin.Speeds do
+		table.insert(speeds, { entry.Name :: any, Theme.Teal, "Speed", entry.Factor })
 	end
-	line(50, titles)
+	line(50, speeds)
 	line(100, {
 		{ "Aus" :: any, Theme.Gray, "Effect", "None" }, { "Feuer" :: any, Theme.Orange, "Effect", "Fire" }, { "Glitzer" :: any, Theme.Yellow, "Effect", "Sparkles" },
 		{ "Regenbogen" :: any, Theme.Pink, "Effect", "Rainbow" }, { "Licht" :: any, Theme.Cyan, "Effect", "Light" },
@@ -19635,8 +19906,79 @@ function tabs.Welt(page, kit)
 	})
 end
 
+function tabs.Titel(page, kit)
+	heading(page, "Titel vergeben (bleibt gespeichert)", 0, 0, 500)
+	local function give(name: string, ...: any)
+		if send(name, ...) then
+			task.wait(0.15) -- der neue Titel kommt einen Moment später an
+			kit.Refresh()
+		end
+	end
+	local target = chosenPlayer()
+	local current = target and target:GetAttribute("Title") or ""
+	local function card(index: number, title: any, name: string)
+		local item = button(page, title.Name, if target and current == name then Theme.Green else title.Fade, (index - 1) % 5 * 146.4, 32 + (index - 1) // 5 * 124, 138, 114, function()
+			give("Title", name)
+		end)
+		local label = item:FindFirstChild("Label") :: TextLabel
+		label.Size, label.Position = UDim2.fromOffset(122, 28), UDim2.fromOffset(8, 76)
+		Theme.Text({ Text = title.Icon, Size = UDim2.fromOffset(122, 56), Position = UDim2.fromOffset(8, 14), Outline = false, ZIndex = 4, Parent = item })
+	end
+	for index, title in Config.Admin.Titles do
+		card(index, title, title.Name)
+	end
+	card(#Config.Admin.Titles + 1, { Name = "Keiner", Icon = "❌", Fade = Theme.Gray }, "")
+	heading(page, "Eigener Titel", 0, 292, 300)
+	input(page, titleText, `Höchstens {Config.Admin.MaxTitle} Zeichen`, 0, 324, 536, 50, function(text)
+		titleText = text
+	end)
+	button(page, "Vergeben", Theme.Green, 548, 324, 176, 50, function()
+		give("OwnTitle", titleText)
+	end)
+end
+
+function tabs.Infos(page)
+	local target = chosenPlayer()
+	if not target then
+		heading(page, "Wähle links einen einzelnen Spieler", 0, 0, 500)
+		return
+	end
+	heading(page, `Infos über {target.DisplayName}`, 0, 0, 500)
+	task.spawn(function()
+		local ok, values = Hud.Call("Admin", "Info", target.UserId)
+		if not ok or not page.Parent then
+			return
+		end
+		for index, entry in values :: any do
+			local item = Theme.Box(Theme.Deep, { Size = UDim2.fromOffset(356, 42), Position = UDim2.fromOffset((index - 1) % 2 * 368, 34 + (index - 1) // 2 * 50), Parent = page }, 14, 3)
+			Theme.Text({ Text = entry[1], Size = UDim2.fromOffset(130, 24), Position = UDim2.fromOffset(14, 9), TextXAlignment = LEFT, Outline = 2, TextColor3 = Theme.Yellow, ZIndex = 3, Parent = item })
+			Theme.Text({ Text = entry[2], Size = UDim2.fromOffset(190, 24), Position = UDim2.fromOffset(152, 9), TextXAlignment = Enum.TextXAlignment.Right, Outline = 2, ZIndex = 3, Parent = item })
+		end
+	end)
+end
+
+function tabs.Protokoll(page, kit)
+	heading(page, "Was Admins auf diesem Server gemacht haben (Weltzeit)", 0, 0, WIDTH)
+	local area = kit.Scroller(page, UDim2.fromOffset(WIDTH, 350), UDim2.fromOffset(0, 34))
+	Theme.New("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = area })
+	task.spawn(function()
+		local ok, lines = Hud.Call("Admin", "Log", "All")
+		if not ok or not page.Parent then
+			return
+		end
+		for index, text in lines :: any do
+			local item = Theme.Box(Theme.Deep, { Size = UDim2.fromOffset(696, 34), LayoutOrder = index, Parent = area }, 12, 2)
+			Theme.Text({ Text = text, Size = UDim2.fromOffset(668, 20), Position = UDim2.fromOffset(14, 7), TextXAlignment = LEFT, Outline = 2, ZIndex = 3, Parent = item })
+		end
+		if #(lines :: any) == 0 then
+			Theme.Text({ Text = "Noch nichts passiert", Size = UDim2.fromOffset(400, 26), Parent = area })
+		end
+	end)
+end
+
 function AdminPanel.Render(parent: Instance, tab: string, kit: Kit)
 	playerList(parent, kit)
+	extras(parent, kit, tab)
 	local page = Theme.New("Frame", { Name = "Page", Size = UDim2.fromOffset(WIDTH, 386), Position = UDim2.fromOffset(214, 70), BackgroundTransparency = 1, Parent = parent })
 	tabs[tab](page, kit)
 end
@@ -19645,7 +19987,7 @@ return AdminPanel
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="95">
+          <Item class="ModuleScript" referent="96">
             <Properties>
               <string name="Name">Hud</string>
               <string name="Source"><![CDATA[--!strict
@@ -19951,7 +20293,7 @@ return Hud
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="96">
+          <Item class="ModuleScript" referent="97">
             <Properties>
               <string name="Name">Panels</string>
               <string name="Source"><![CDATA[--!strict
@@ -20148,7 +20490,7 @@ local function capsule(parent: Instance, panel: string, entries: { { string } },
 		local picture, words = if small then 34 else 46, if small then 58 else 78
 		local left = (step - picture - words - 10) / 2
 		local label = item:FindFirstChild("Label") :: TextLabel
-		label.Size, label.Position, label.TextXAlignment = UDim2.fromOffset(words, 25), UDim2.fromOffset(left + picture + 4, 10), LEFT
+		label.Size, label.Position, label.TextXAlignment = UDim2.fromOffset(words, if small then 19 else 25), UDim2.fromOffset(left + picture + 4, if small then 13 else 10), LEFT
 		Thumb.New(entry[2], entry[3], { Size = UDim2.fromOffset(picture, picture), Position = UDim2.fromOffset(left + (if small then 0 else 4), (46 - picture) / 2), ZIndex = 3, Parent = item })
 	end
 end
@@ -20936,6 +21278,10 @@ definitions.Admin = {
 			Scroller = scroller,
 			Refresh = queueRender,
 			Close = closePanel,
+			Open = function(page: string)
+				tab.Admin = page
+				queueRender()
+			end,
 			Live = function(update: () -> ())
 				table.insert(live, update)
 			end,
@@ -21093,7 +21439,7 @@ return Panels
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="97">
+          <Item class="ModuleScript" referent="98">
             <Properties>
               <string name="Name">PowerBar</string>
               <string name="Source"><![CDATA[--!strict
@@ -21219,7 +21565,7 @@ return PowerBar
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="98">
+          <Item class="ModuleScript" referent="99">
             <Properties>
               <string name="Name">Reveal</string>
               <string name="Source"><![CDATA[--!strict
@@ -21653,7 +21999,7 @@ return Reveal
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="99">
+          <Item class="ModuleScript" referent="100">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--!strict
@@ -21972,7 +22318,7 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="100">
+          <Item class="ModuleScript" referent="101">
             <Properties>
               <string name="Name">Thumb</string>
               <string name="Source"><![CDATA[--!strict
@@ -22077,7 +22423,7 @@ return Thumb
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="101">
+        <Item class="ModuleScript" referent="102">
           <Properties>
             <string name="Name">UpgradeSigns</string>
             <string name="Source"><![CDATA[--!strict
@@ -22216,7 +22562,7 @@ return UpgradeSigns
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="102">
+        <Item class="ModuleScript" referent="103">
           <Properties>
             <string name="Name">WorldAnimator</string>
             <string name="Source"><![CDATA[--!strict
@@ -22488,7 +22834,7 @@ return WorldAnimator
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="103">
+  <Item class="Workspace" referent="104">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="FallenPartsDestroyHeight">-45</float>

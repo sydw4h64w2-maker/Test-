@@ -46,6 +46,7 @@ local function template(): any
 		NextUid = 1,
 		Index = {}, -- [petId] = Anzahl geschlüpft
 		Rebirths = 0,
+		Title = "", -- vom Admin-Panel vergeben, "" = keiner
 		Daily = { Day = 0, Streak = 0 },
 		Playtime = { Day = 0, Seconds = 0, Claimed = {} },
 		Receipts = {}, -- [PurchaseId] = Zeitpunkt
@@ -228,11 +229,12 @@ function DataService.NewUid(profile: Profile): string
 	return "u" .. id
 end
 
--- Setzt den Spielstand auf Anfang. Quittungen bleiben, damit kein Robux-Kauf doppelt gutgeschrieben wird.
+-- Setzt den Spielstand auf Anfang. Der Titel bleibt, Quittungen auch, damit kein Robux-Kauf doppelt gutgeschrieben wird.
 function DataService.Reset(profile: Profile)
 	local fresh = template()
 	fresh.Receipts = profile.Data.Receipts
 	fresh.NextUid = profile.Data.NextUid
+	fresh.Title = profile.Data.Title
 	for field, value in fresh do
 		profile.Data[field] = value
 		if field ~= "Receipts" then

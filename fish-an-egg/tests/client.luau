@@ -20,6 +20,7 @@ roblox.implementMethod("Workspace", "GetServerTimeNow", function() return server
 local player = roblox.Instance.new("Player")
 player.Name = "Tester"
 player.UserId = 1
+player.DisplayName = "Tester"
 local gui = roblox.Instance.new("PlayerGui")
 gui.Name = "PlayerGui"
 gui.Parent = player
@@ -53,6 +54,7 @@ local h = Harness.new({
 	TweenService = tween,
 	RunService = { RenderStepped = frame, PreSimulation = frame },
 	SoundService = roblox.Instance.new("Folder"),
+	TextChatService = {},
 	UserInputService = { InputBegan = Harness.signal(), InputChanged = Harness.signal(), TouchTapInWorld = Harness.signal() },
 	ProximityPromptService = { PromptTriggered = Harness.signal() },
 	MarketplaceService = {},
@@ -281,7 +283,12 @@ test("Admin-Panel: nur für Admins, alle Reiter und Knöpfe", function()
 	local AdminTools, Hud = h.Require(client.AdminTools), h.Require(client.UI.Hud)
 	assert(not gui.Hud.Side:FindFirstChild("Admin"), "Knopf ohne Admin-Rechte")
 	local sent = {}
-	serverNet.Functions.Admin.OnServerInvoke = function(_, ...) table.insert(sent, { ... }) return true, "ok" end
+	serverNet.Functions.Admin.OnServerInvoke = function(_, ...) local name = ...
+		if name == "Info" then return true, { { "Geld", "$2,34M" }, { "Verdienst", "$2,19M/s" }, { "Kraft", "45,3K" }, { "Rebirths", "1" }, { "Angel", "Goldangel" }, { "Bestes Pet", "HUGE Fuchs" }, { "Pets", "20" }, { "Eier", "14" }, { "Gehege", "Stufe 3 von 10" }, { "Brutplatz", "Stufe 3 von 10" }, { "Teich", "Stufe 13 von 20" }, { "Titel", "VIP" }, { "Würfe", "1.204" }, { "Geschlüpft", "310" } } end
+		if name == "Log" then return true, { "18:42  Tester > Alle: Titel: OG", "18:40  Tester: 10x Geld läuft" } end
+		table.insert(sent, { ... })
+		return true, "ok"
+	end
 	local events = { Money = { Factor = 10, Ends = os.time() + 754 }, Luck = { Factor = 100, Ends = os.time() + 3500 } }
 	clientNet.Events.StateChanged.OnClientEvent:Fire({ Passes = { Admin = true, Events = events } })
 	task.wait()
@@ -320,6 +327,32 @@ test("Admin-Panel: nur für Admins, alle Reiter und Knöpfe", function()
 		press(name)
 		snapshot("Admin" .. name)
 	end
+	-- linke Leiste
+	player:SetAttribute("Title", "VIP")
+	press("Zufall")
+	press("Titel")
+	snapshot("AdminTitel")
+	press("STREAMER")
+	equal(table.concat(sent[#sent], " "), "Title 1 STREAMER")
+	press("Infos")
+	local found = false
+	for _, item in gui.Panels:GetDescendants() do found = found or item:IsA("TextLabel") and item.Text == "HUGE Fuchs" end
+	assert(found, "Infos sind leer")
+	snapshot("AdminInfos")
+	press("Protokoll")
+	snapshot("AdminProtokoll")
+	press("Alle anderen")
+	press("Überraschung")
+	equal(table.concat(sent[#sent], " "), "Surprise Others")
+	press("Zuschauen")
+	assert(not AdminTools.Watch, "ohne Auswahl")
+	local Prefix = h.Require(client.ChatTitles).Prefix
+	assert(Prefix(player):find("VIP"), "Titel fehlt im Chat")
+	player:SetAttribute("Title", "<b>&")
+	assert(Prefix(player):find("&lt;b&gt;&amp;", 1, true), "Formatierung im Chat angreifbar")
+	player:SetAttribute("Title", nil)
+	equal(Prefix(player), nil)
+	press("Ich")
 	press("Fliegen: AUS")
 	assert(AdminTools.Fly, "fliegt nicht")
 	press("Fliegen: AN")

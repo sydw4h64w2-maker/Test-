@@ -5,6 +5,7 @@ local CollectionService = game:GetService("CollectionService")
 local GroupService = game:GetService("GroupService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
 local Workspace = game:GetService("Workspace")
 
@@ -35,7 +36,7 @@ local AdminService = {}
 local MAX_VALUE = 1e300
 local random = Random.new()
 local events: { [string]: { Factor: number, Ends: number } } = {}
-local titles: { [Profile]: { Name: string, Color: Color3 } } = {}
+local history: { string } = {} -- letzte Aktionen, neueste zuerst
 local rain: { { Model: Model, Give: (Profile) -> boolean, Position: Vector3, From: number, Until: number } } = {}
 
 local function checkAdmin(player: Player): boolean
@@ -66,6 +67,25 @@ end
 -- Ganze Zahl von 1 bis MaxGift
 local function giftOf(value: any): number
 	return math.clamp(math.floor(amountOf(value) or 1), 1, Config.Admin.MaxGift)
+end
+
+local NO_FILTER = "Roblox konnte den Text nicht prüfen, versuche es nochmal"
+
+-- Text von Spielern darf nur gefiltert an andere gehen
+local function filter(admin: Profile, text: string): string?
+	local ok, clean = pcall(function()
+		return TextService:FilterStringAsync(text, admin.Player.UserId):GetNonChatStringForBroadcastAsync()
+	end)
+	return if ok then clean else nil
+end
+
+local function goldEgg(zoneId: string): string
+	for eggId, egg in Config.Eggs do
+		if egg.Zone == zoneId and egg.Rarity ~= "Common" then
+			return eggId
+		end
+	end
+	return "MeadowRareEgg"
 end
 
 local function rootOf(profile: Profile): BasePart?
@@ -246,11 +266,12 @@ local function showTitle(profile: Profile)
 	if old then
 		old:Destroy()
 	end
-	local title = titles[profile]
-	if title then
+	local name = profile.Data.Title
+	if name ~= "" then
+		local title = Config.Admin.TitleOf(name)
 		local gui = Instance.new("BillboardGui")
 		gui.Name = "AdminTitle"
-		gui.Size = UDim2.fromScale(6, 1.5)
+		gui.Size = UDim2.fromScale(8, 1.5)
 		gui.StudsOffsetWorldSpace = Vector3.new(0, 3.4, 0)
 		gui.MaxDistance = 120
 		gui.LightInfluence = 0
@@ -259,8 +280,12 @@ local function showTitle(profile: Profile)
 		label.BackgroundTransparency = 1
 		label.FontFace = TextFont
 		label.TextScaled = true
-		label.Text = title.Name
-		label.TextColor3 = title.Color
+		label.Text = `{title.Icon} {name}`
+		label.TextColor3 = Color3.new(1, 1, 1)
+		local gradient = Instance.new("UIGradient")
+		gradient.Color = ColorSequence.new(title.Color, title.Fade)
+		gradient.Rotation = 90
+		gradient.Parent = label
 		local stroke = Instance.new("UIStroke")
 		stroke.Thickness = 3
 		stroke.Parent = label
@@ -269,16 +294,80 @@ local function showTitle(profile: Profile)
 	end
 end
 
--- Bleibt auch nach einem Respawn, bis der Spieler geht; "" nimmt den Titel weg
+local function setTitle(profile: Profile, name: string)
+	profile.Data.Title = name
+	profile.Player:SetAttribute("Title", if name ~= "" then name else nil) -- für Chat und Spielerliste
+	DataService.Mark(profile, "Title")
+	showTitle(profile)
+end
+
+-- Bleibt im Spielstand gespeichert; "" nimmt den Titel weg
 function actions.Title(_, target, name: any)
-	titles[target] = nil
+	if name == "" then
+		setTitle(target, "")
+		return true, "Titel entfernt"
+	end
 	for _, entry in Config.Admin.Titles do
 		if entry.Name == name then
-			titles[target] = entry
+			setTitle(target, name)
+			return true, `Titel: {entry.Icon} {name}`
 		end
 	end
-	showTitle(target)
-	return true, if titles[target] then `Titel: {name}` else "Titel entfernt"
+	return false, "Unbekannter Titel"
+end
+
+-- Selbst geschriebener Titel, muss durch den Textfilter
+function actions.OwnTitle(admin, target, text: any)
+	if type(text) ~= "string" or not text:find("%S") or (utf8.len(text) or 99) > Config.Admin.MaxTitle then
+		return false, `Schreibe einen Titel (höchstens {Config.Admin.MaxTitle} Zeichen)`
+	end
+	local clean = filter(admin, text)
+	if not clean then
+		return false, NO_FILTER
+	elseif clean:find("##") then
+		return false, "Diesen Titel erlaubt Roblox nicht"
+	end
+	setTitle(target, clean)
+	return true, `Titel: {clean}`
+end
+
+function actions.Speed(_, target, factor: any)
+	local character = target.Player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	for _, entry in Config.Admin.Speeds do
+		if entry.Factor == factor and humanoid then
+			humanoid.WalkSpeed = StarterPlayer.CharacterWalkSpeed * factor
+			return true, `Tempo: {entry.Name}`
+		end
+	end
+	return false, NO_BODY
+end
+
+-- Kleines Zufallsgeschenk
+function actions.Surprise(_, target)
+	local kind = random:NextInteger(1, 3)
+	local text
+	if kind == 1 then
+		local amount = math.max(5000, EconomyService.Income(target) * 300)
+		EconomyService.AddMoney(target, amount)
+		text = Format.Money(amount)
+	elseif kind == 2 then
+		local amount = math.max(200, target.Data.Strength * 0.1)
+		EconomyService.AddStrength(target, amount)
+		text = `{Format.Short(amount)} Kraft`
+	else
+		if count(target.Data.Eggs) >= Config.Game.Limits.MaxEggs then
+			return false, "Eier-Rucksack ist voll"
+		end
+		-- Gold-Ei aus der weitesten Welt, die der Spieler erreicht
+		local zone = Formulas.ZoneAt(Formulas.ThrowDistance(target.Data.Strength, Config.Game.Throw.PerfectFactor))
+		local eggId = goldEgg(zone.Id)
+		FishingService.GiveEgg(target, eggId)
+		text = Config.Eggs[eggId].Name
+	end
+	Net.Events.Body:FireClient(target.Player, "Confetti")
+	Remotes.Notify(target.Player, `Überraschung: {text}!`, "Success")
+	return true, `Überraschung: {text}`
 end
 
 local EFFECTS: { [string]: (Model, BasePart) -> Instance } = {
@@ -428,6 +517,27 @@ function single.Reset(_, target)
 	return true, "Spielstand zurückgesetzt"
 end
 
+-- Werte für die Seite "Infos": { Name, Wert }
+function single.Info(_, target)
+	local data = target.Data
+	local rod = Formulas.Rod(data.EquippedRod)
+	local best: any, bestIncome = nil, -1
+	for _, pet in data.Pets do
+		if Formulas.PetIncome(pet) > bestIncome then
+			best, bestIncome = pet, Formulas.PetIncome(pet)
+		end
+	end
+	return true, {
+		{ "Geld", Format.Money(data.Money) }, { "Verdienst", Format.Money(EconomyService.Income(target)) .. "/s" },
+		{ "Kraft", Format.Short(data.Strength) }, { "Rebirths", tostring(data.Rebirths) },
+		{ "Angel", if rod then rod.Name else "-" }, { "Bestes Pet", if best then Formulas.PetName(best) else "-" },
+		{ "Pets", tostring(count(data.Pets)) }, { "Eier", tostring(count(data.Eggs)) },
+		{ "Gehege", `Stufe {data.PenLevel} von {#Config.Pen}` }, { "Brutplatz", `Stufe {data.HatchLevel} von {#Config.Hatchery}` },
+		{ "Teich", `Stufe {data.PondLevel} von {#Config.Ponds}` }, { "Titel", if data.Title ~= "" then data.Title else "-" },
+		{ "Würfe", Format.Grouped(data.Stats.Casts) }, { "Geschlüpft", Format.Grouped(data.Stats.Hatched) },
+	}
+end
+
 -- Eigener Schalter: jeder Wurf landet in der goldenen Zone
 function single.Perfect(admin, _, on: any)
 	admin.Passes.Perfect = on == true or nil
@@ -496,16 +606,13 @@ function global.Event(_, id: any, factor: any, minutes: any)
 	return true, `{factor}x {info.Name} läuft`
 end
 
--- Text von Spielern darf nur gefiltert an andere gehen
 function global.Say(admin, text: any)
 	if type(text) ~= "string" or not text:find("%S") or #text > 200 then
 		return false, "Schreibe zuerst einen Text (höchstens 200 Zeichen)"
 	end
-	local ok, clean = pcall(function()
-		return TextService:FilterStringAsync(text, admin.Player.UserId):GetNonChatStringForBroadcastAsync()
-	end)
-	if not ok then
-		return false, "Roblox konnte den Text nicht prüfen, versuche es nochmal"
+	local clean = filter(admin, text)
+	if not clean then
+		return false, NO_FILTER
 	end
 	Net.Events.Banner:FireAllClients(clean, `Nachricht von {admin.Player.DisplayName}`, Color3.fromRGB(44, 170, 255))
 	return true, "Gesendet"
@@ -577,14 +684,14 @@ function global.Rain(_, kind: any)
 	return startRain(if kind == "Gold" then "GOLD-EIER-REGEN!" else "EIER-REGEN!", function(reach)
 		local zone = Config.Zones[random:NextInteger(1, reach)]
 		if kind == "Gold" then
-			for eggId, egg in Config.Eggs do
-				if egg.Zone == zone.Id and egg.Rarity ~= "Common" then
-					return eggDrop(eggId)
-				end
-			end
+			return eggDrop(goldEgg(zone.Id))
 		end
 		return eggDrop((Loot.Roll(zone.Eggs, 1)))
 	end)
+end
+
+function global.Log()
+	return true, history
 end
 
 function global.Show(_, name: any)
@@ -664,25 +771,27 @@ end
 
 ----------------------------------------------------------------- Verteiler
 
--- target: UserId oder "All"
-local function handle(admin: Profile, name: any, target: any, ...: any): (boolean, any?)
+-- target: UserId, "All" oder "Others" (alle ausser dem Admin selbst)
+local function run(admin: Profile, name: any, target: any, ...: any): (boolean, any?)
 	if admin.Passes.Admin ~= true then
 		return false, "Das dürfen nur Admins"
 	end
 	if type(name) ~= "string" then
 		return false, "Unbekannte Aktion"
 	end
-	print(`[Admin] {admin.Player.Name}: {name} -> {target}`, ...)
 	if global[name] then
 		return global[name](admin, ...)
 	end
 	local action = actions[name]
-	if target == "All" then
+	if target == "All" or target == "Others" then
 		if not action then
 			return false, "Wähle dafür links einen einzelnen Spieler"
 		end
 		local done, lastText: any = 0, "Niemand da"
 		for _, profile in table.clone(DataService.All()) :: any do
+			if target == "Others" and profile == admin then
+				continue
+			end
 			local ok, text = action(admin, profile, ...)
 			done += if ok then 1 else 0
 			lastText = text
@@ -701,6 +810,25 @@ local function handle(admin: Profile, name: any, target: any, ...: any): (boolea
 	return false, "Dieser Spieler ist nicht mehr da"
 end
 
+local SILENT = { Info = true, Log = true } -- nur Nachsehen, kein Eintrag im Protokoll
+
+local function handle(admin: Profile, name: any, target: any, ...: any): (boolean, any?)
+	local ok, result = run(admin, name, target, ...)
+	if ok and not SILENT[name] then
+		local who = if global[name] then "" elseif target == "All" then " > Alle" elseif target == "Others" then " > Alle anderen" else ""
+		for _, profile in DataService.All() do
+			if not global[name] and profile.Player.UserId == target then
+				who = ` > {profile.Player.DisplayName}`
+			end
+		end
+		local line = `{admin.Player.DisplayName}{who}: {result}`
+		print("[Admin]", line)
+		table.insert(history, 1, `{os.date("!%H:%M", os.time())}  {line}`)
+		history[31] = nil
+	end
+	return ok, result
+end
+
 function AdminService.Start()
 	normalGravity = Workspace.Gravity
 	Remotes.Handle("Admin", 0.1, handle)
@@ -710,9 +838,9 @@ function AdminService.Start()
 		local spawned = profile.Player.CharacterAppearanceLoaded:Connect(function()
 			showTitle(profile)
 		end)
+		setTitle(profile, profile.Data.Title)
 		table.insert(profile.OnRelease, function()
 			spawned:Disconnect()
-			titles[profile] = nil
 		end)
 		DataService.Mark(profile, "Passes") -- damit erscheint der Admin-Knopf
 	end)

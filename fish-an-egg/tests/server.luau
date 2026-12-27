@@ -68,7 +68,7 @@ local function boot(player)
 		HttpService = { GenerateGUID = function() return "guid" .. math.random() end },
 		RunService = { IsStudio = function() return false end, IsServer = function() return true end },
 		CollectionService = { AddTag = function() end },
-		CreatorId = 1, CreatorType = roblox.Enum.CreatorType.User, GroupService = {},
+		StarterPlayer = { CharacterWalkSpeed = 26 }, CreatorId = 1, CreatorType = roblox.Enum.CreatorType.User, GroupService = {},
 		TextService = { FilterStringAsync = function(_, text) return { GetNonChatStringForBroadcastAsync = function() return (text:gsub("Mist", "####")) end } end },
 		MarketplaceService = { PromptGamePassPurchaseFinished = Harness.signal() },
 		Players = {
@@ -847,8 +847,27 @@ test("Admin: Fremde werden abgewiesen, der Besitzer darf alles", function()
 	equal(character:GetAttribute("TestScale"), 4)
 	equal((admin("Scale", 1, 1e6)), false, "erfundene Grösse")
 	assert(admin("Title", 1, "VIP"))
-	equal(head.AdminTitle.TextLabel.Text, "VIP")
+	assert(head.AdminTitle.TextLabel.Text:find("VIP"))
+	equal(data.Title, "VIP", "nicht gespeichert")
+	for _, name in { "OG", "STREAMER", "LEGENDE", "MILLIONÄR", "GLÜCKSPILZ" } do
+		assert(admin("Title", 1, name), name)
+	end
+	equal((admin("Title", 1, "Quatsch")), false)
+	assert(admin("OwnTitle", 1, "Eierkönig"))
+	equal(player:GetAttribute("Title"), "Eierkönig")
+	equal((admin("OwnTitle", 1, "Mist")), false, "ungefiltert")
+	equal((admin("OwnTitle", 1, "viel zu langer Titel")), false)
+	equal((admin("Title", "Others", "OG")), false, "Admin selbst getroffen")
+	equal(data.Title, "Eierkönig")
 	assert(admin("Title", 1, ""))
+	assert(admin("Speed", 1, 2))
+	equal(character:FindFirstChildOfClass("Humanoid").WalkSpeed, 52)
+	assert(admin("Speed", 1, 1))
+	for _ = 1, 6 do assert(admin("Surprise", 1)) end
+	local _, info = admin("Info", 1)
+	equal(info[1][1], "Geld")
+	local _, log = admin("Log", 1)
+	assert(log[1]:find("Überraschung") and #log <= 30, "Protokoll fehlt")
 	equal(head:FindFirstChild("AdminTitle"), nil)
 	for _, effect in { "Fire", "Sparkles", "Rainbow", "Light" } do
 		assert(admin("Effect", "All", effect))

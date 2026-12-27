@@ -192,7 +192,7 @@ local function capsule(parent: Instance, panel: string, entries: { { string } },
 		local picture, words = if small then 34 else 46, if small then 58 else 78
 		local left = (step - picture - words - 10) / 2
 		local label = item:FindFirstChild("Label") :: TextLabel
-		label.Size, label.Position, label.TextXAlignment = UDim2.fromOffset(words, 25), UDim2.fromOffset(left + picture + 4, 10), LEFT
+		label.Size, label.Position, label.TextXAlignment = UDim2.fromOffset(words, if small then 19 else 25), UDim2.fromOffset(left + picture + 4, if small then 13 else 10), LEFT
 		Thumb.New(entry[2], entry[3], { Size = UDim2.fromOffset(picture, picture), Position = UDim2.fromOffset(left + (if small then 0 else 4), (46 - picture) / 2), ZIndex = 3, Parent = item })
 	end
 end
@@ -980,6 +980,10 @@ definitions.Admin = {
 			Scroller = scroller,
 			Refresh = queueRender,
 			Close = closePanel,
+			Open = function(page: string)
+				tab.Admin = page
+				queueRender()
+			end,
 			Live = function(update: () -> ())
 				table.insert(live, update)
 			end,
