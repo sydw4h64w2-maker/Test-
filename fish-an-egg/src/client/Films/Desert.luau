@@ -4,7 +4,7 @@ local Kit = require(script.Parent.Kit)
 
 local rgb, vec, cf, turn = Color3.fromRGB, Vector3.new, CFrame.new, CFrame.Angles
 local PI = math.pi
-local Smooth, Mix = Kit.Smooth, Kit.Mix
+local Smooth, Part01, Mix = Kit.Smooth, Kit.Part01, Kit.Mix
 local GOLD, STONE, TEAL = rgb(255, 200, 60), rgb(196, 150, 96), rgb(40, 200, 200)
 
 return function(k: Kit.Kit): Kit.Film
@@ -47,6 +47,41 @@ return function(k: Kit.Kit): Kit.Film
 	k:Ball(vec(40, 40, 3), cf(-120, 120, 280), rgb(255, 240, 190), { Neon = true })
 	local gust = k:Emit({ Kind = "Smoke", At = cf(0, 3, -60) * turn(0, PI / 2, 0), Area = vec(160, 8, 60), Rate = 26, Life = { 1.5, 3 }, Speed = { 20, 38 }, Spread = 6, Size = { { 0, 5 }, { 1, 15 } }, Fade = { { 0, 1 }, { 0.3, 0.8 }, { 1, 1 } }, Colors = { rgb(255, 214, 150) }, Glow = 0.2 })
 	local dust = k:Emit({ Kind = "Smoke", At = cf(), Area = vec(2, 0.5, 2), Rate = 40, Life = { 0.5, 1.1 }, Speed = { 4, 10 }, Spread = 60, Size = { { 0, 2 }, { 1, 6 } }, Fade = { { 0, 0.65 }, { 1, 1 } }, Colors = { rgb(255, 220, 160) }, Glow = 0.1 })
+
+	-- Riesiger Sandwurm: springt aus einer Düne, im Bogen über das Ei, und taucht wieder ab
+	local worm = {}
+	for index = 0, 27 do
+		local size = if index < 20 then 15 - math.abs(index - 6) * 0.12 else 15 - (index - 18) * 1.35
+		worm[index] = k:Model(function()
+			if index == 0 then
+				k:Rod(16, 9, turn(PI / 2, 0, 0), rgb(196, 120, 84))
+				k:Rod(18, 2.6, cf(0, 0, -4) * turn(PI / 2, 0, 0), rgb(150, 80, 70))
+				k:Rod(14.4, 0.8, cf(0, 0, -5) * turn(PI / 2, 0, 0), rgb(120, 20, 40))
+				k:Rod(9, 0.9, cf(0, 0, -5.2) * turn(PI / 2, 0, 0), rgb(255, 90, 30), { Neon = true })
+				k:Rod(4.4, 1, cf(0, 0, -5.4) * turn(PI / 2, 0, 0), rgb(255, 220, 110), { Neon = true })
+				for tooth = 0, 15 do
+					k:Ball(vec(1.5, 1.7, 6.4), turn(0, 0, tooth * PI / 8) * cf(0, 7, -6.6) * turn(0.42, 0, 0), rgb(255, 246, 220))
+				end
+				for eye = -1, 1, 2 do
+					k:Ball(vec(2.4, 2.4, 2.4), cf(eye * 5.4, 7, 0.4), rgb(120, 255, 220), { Neon = true })
+				end
+			else
+				k:Ball(vec(size, size, 9.6), cf(), rgb(214, 144, 96):Lerp(rgb(180, 100, 80), index % 2 * 0.45))
+				k:Ball(vec(size + 1.1, size + 1.1, 3), cf(), rgb(150, 82, 72))
+				k:Ball(vec(1.6, 5, 2.6), cf(0, size / 2 + 0.6, 0) * turn(0.6, 0, 0), rgb(120, 60, 62))
+			end
+		end)
+		k:Put(worm[index], cf(0, -900, 0))
+	end
+	local function arch(s: number): Vector3
+		local rise = math.sin(math.clamp(s, 0, 1) * PI) * 62
+		local under = math.max(0, -s, s - 1) * 150
+		return vec(Mix(-58, 52, s), rise - 16 - under, -92 + math.sin(s * 3) * 16)
+	end
+	local plumes = {}
+	for side = 0, 1 do
+		plumes[side] = k:Emit({ Kind = "Smoke", At = cf(arch(side) + vec(0, 14, 0)) * turn(PI / 2, 0, 0), Area = vec(16, 16, 2), Rate = 0, Life = { 0.8, 1.7 }, Speed = { 16, 44 }, Spread = 42, Pull = vec(0, -30, 0), Size = { { 0, 5 }, { 1, 15 } }, Fade = { { 0, 0.15 }, { 0.6, 0.5 }, { 1, 1 } }, Colors = { rgb(255, 214, 150), rgb(224, 164, 100) }, Glow = 0.1 })
+	end
 
 	-- Gang im Inneren
 	local deep = vec(0, -400, 0)
@@ -149,7 +184,7 @@ return function(k: Kit.Kit): Kit.Film
 	return {
 		Glow = GOLD, Say = "DAS SIEGEL BRICHT ...", Stand = cf(stand), Light = 0.1,
 		Shots = {
-			{ Weight = 2, Step = function(p, t) -- das Ei surft über die Dünen
+			{ Weight = 3.3, Step = function(p, t) -- Sandsturm, der Wurm springt über das Ei
 				local z = Mix(-250, 14, p ^ 1.25)
 				local x = math.sin(z * 0.03) * 16 * (1 - p)
 				local lead = math.min(z + 16, 31)
@@ -157,11 +192,28 @@ return function(k: Kit.Kit): Kit.Film
 				local egg = vec(ex, dune(ex, lead) + 0.6 + math.abs(math.sin(t * 5)) * 1.2, lead)
 				k:Egg(cf(egg) * turn(t * 7, 0, 0))
 				k:Put(dust.Parent, cf(egg - vec(0, 0.6, 0)))
-				k.Shake = 0.05
-				k:Cam(vec(x, math.max(dune(x, z), dune(x, z + 6)) + 3.4, z), egg + vec(0, 4 * (1 - p) + 2, 8), 72, math.sin(p * 6) * 0.2)
+				local head = Part01(p, 0.2, 0.74) * 2.05 - 0.12
+				for index, piece in worm do
+					local s = head - index * 0.034
+					k:Put(piece, CFrame.lookAt(arch(s), arch(s + 0.02)) * turn(0, 0, t * 0.6))
+				end
+				plumes[0].Rate = if head > -0.05 and head < 0.95 then 80 else 0
+				plumes[1].Rate = if head > 0.93 then 80 else 0
+				k:Put(gust.Parent, cf(0, 5, z + 46) * turn(0, PI / 2, 0))
+				local clear = Smooth(Part01(p, 0.66, 0.92)) -- hinter dem Sturm wartet die Pyramide
+				k:Fog(rgb(206, 138, 84):Lerp(rgb(250, 190, 120), clear), Mix(34, 60, clear), Mix(230, 520, clear))
+				k:Sky(rgb(206, 138, 84):Lerp(rgb(255, 180, 100), clear), rgb(120, 74, 70):Lerp(rgb(70, 110, 200), clear), rgb(240, 170, 100):Lerp(rgb(255, 230, 160), clear))
+				local awe = Smooth(Part01(p, 0.22, 0.36)) * (1 - Smooth(Part01(p, 0.62, 0.78)))
+				k.Shake = 0.05 + awe * 0.3
+				local look = (egg + vec(0, 4 * (1 - p) + 2, 8)):Lerp(arch(math.clamp(head - 0.1, 0.1, 0.85)), awe * 0.5)
+				k:Cam(vec(x, math.max(dune(x, z), dune(x, z + 6)) + 3.4, z), look, 72 + awe * 20, math.sin(p * 6) * 0.2)
 			end },
 			{ Weight = 1.9, Start = function()
 				gust.Enabled = false
+				for _, piece in worm do
+					k:Put(piece, cf(0, -900, 0))
+				end
+				plumes[0].Rate, plumes[1].Rate = 0, 0
 				dust.Rate = 60
 				k:Fog(rgb(50, 26, 18), 30, 190)
 			end, Step = function(p, t) -- die Kamera flieht rückwärts, dahinter Ei und Steinkugel

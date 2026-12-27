@@ -23406,7 +23406,7 @@ local Kit = require(script.Parent.Kit)
 
 local rgb, vec, cf, turn = Color3.fromRGB, Vector3.new, CFrame.new, CFrame.Angles
 local PI = math.pi
-local Smooth, Mix = Kit.Smooth, Kit.Mix
+local Smooth, Part01, Mix = Kit.Smooth, Kit.Part01, Kit.Mix
 local GOLD, STONE, TEAL = rgb(255, 200, 60), rgb(196, 150, 96), rgb(40, 200, 200)
 
 return function(k: Kit.Kit): Kit.Film
@@ -23449,6 +23449,41 @@ return function(k: Kit.Kit): Kit.Film
 	k:Ball(vec(40, 40, 3), cf(-120, 120, 280), rgb(255, 240, 190), { Neon = true })
 	local gust = k:Emit({ Kind = "Smoke", At = cf(0, 3, -60) * turn(0, PI / 2, 0), Area = vec(160, 8, 60), Rate = 26, Life = { 1.5, 3 }, Speed = { 20, 38 }, Spread = 6, Size = { { 0, 5 }, { 1, 15 } }, Fade = { { 0, 1 }, { 0.3, 0.8 }, { 1, 1 } }, Colors = { rgb(255, 214, 150) }, Glow = 0.2 })
 	local dust = k:Emit({ Kind = "Smoke", At = cf(), Area = vec(2, 0.5, 2), Rate = 40, Life = { 0.5, 1.1 }, Speed = { 4, 10 }, Spread = 60, Size = { { 0, 2 }, { 1, 6 } }, Fade = { { 0, 0.65 }, { 1, 1 } }, Colors = { rgb(255, 220, 160) }, Glow = 0.1 })
+
+	-- Riesiger Sandwurm: springt aus einer Düne, im Bogen über das Ei, und taucht wieder ab
+	local worm = {}
+	for index = 0, 27 do
+		local size = if index < 20 then 15 - math.abs(index - 6) * 0.12 else 15 - (index - 18) * 1.35
+		worm[index] = k:Model(function()
+			if index == 0 then
+				k:Rod(16, 9, turn(PI / 2, 0, 0), rgb(196, 120, 84))
+				k:Rod(18, 2.6, cf(0, 0, -4) * turn(PI / 2, 0, 0), rgb(150, 80, 70))
+				k:Rod(14.4, 0.8, cf(0, 0, -5) * turn(PI / 2, 0, 0), rgb(120, 20, 40))
+				k:Rod(9, 0.9, cf(0, 0, -5.2) * turn(PI / 2, 0, 0), rgb(255, 90, 30), { Neon = true })
+				k:Rod(4.4, 1, cf(0, 0, -5.4) * turn(PI / 2, 0, 0), rgb(255, 220, 110), { Neon = true })
+				for tooth = 0, 15 do
+					k:Ball(vec(1.5, 1.7, 6.4), turn(0, 0, tooth * PI / 8) * cf(0, 7, -6.6) * turn(0.42, 0, 0), rgb(255, 246, 220))
+				end
+				for eye = -1, 1, 2 do
+					k:Ball(vec(2.4, 2.4, 2.4), cf(eye * 5.4, 7, 0.4), rgb(120, 255, 220), { Neon = true })
+				end
+			else
+				k:Ball(vec(size, size, 9.6), cf(), rgb(214, 144, 96):Lerp(rgb(180, 100, 80), index % 2 * 0.45))
+				k:Ball(vec(size + 1.1, size + 1.1, 3), cf(), rgb(150, 82, 72))
+				k:Ball(vec(1.6, 5, 2.6), cf(0, size / 2 + 0.6, 0) * turn(0.6, 0, 0), rgb(120, 60, 62))
+			end
+		end)
+		k:Put(worm[index], cf(0, -900, 0))
+	end
+	local function arch(s: number): Vector3
+		local rise = math.sin(math.clamp(s, 0, 1) * PI) * 62
+		local under = math.max(0, -s, s - 1) * 150
+		return vec(Mix(-58, 52, s), rise - 16 - under, -92 + math.sin(s * 3) * 16)
+	end
+	local plumes = {}
+	for side = 0, 1 do
+		plumes[side] = k:Emit({ Kind = "Smoke", At = cf(arch(side) + vec(0, 14, 0)) * turn(PI / 2, 0, 0), Area = vec(16, 16, 2), Rate = 0, Life = { 0.8, 1.7 }, Speed = { 16, 44 }, Spread = 42, Pull = vec(0, -30, 0), Size = { { 0, 5 }, { 1, 15 } }, Fade = { { 0, 0.15 }, { 0.6, 0.5 }, { 1, 1 } }, Colors = { rgb(255, 214, 150), rgb(224, 164, 100) }, Glow = 0.1 })
+	end
 
 	-- Gang im Inneren
 	local deep = vec(0, -400, 0)
@@ -23551,7 +23586,7 @@ return function(k: Kit.Kit): Kit.Film
 	return {
 		Glow = GOLD, Say = "DAS SIEGEL BRICHT ...", Stand = cf(stand), Light = 0.1,
 		Shots = {
-			{ Weight = 2, Step = function(p, t) -- das Ei surft über die Dünen
+			{ Weight = 3.3, Step = function(p, t) -- Sandsturm, der Wurm springt über das Ei
 				local z = Mix(-250, 14, p ^ 1.25)
 				local x = math.sin(z * 0.03) * 16 * (1 - p)
 				local lead = math.min(z + 16, 31)
@@ -23559,11 +23594,28 @@ return function(k: Kit.Kit): Kit.Film
 				local egg = vec(ex, dune(ex, lead) + 0.6 + math.abs(math.sin(t * 5)) * 1.2, lead)
 				k:Egg(cf(egg) * turn(t * 7, 0, 0))
 				k:Put(dust.Parent, cf(egg - vec(0, 0.6, 0)))
-				k.Shake = 0.05
-				k:Cam(vec(x, math.max(dune(x, z), dune(x, z + 6)) + 3.4, z), egg + vec(0, 4 * (1 - p) + 2, 8), 72, math.sin(p * 6) * 0.2)
+				local head = Part01(p, 0.2, 0.74) * 2.05 - 0.12
+				for index, piece in worm do
+					local s = head - index * 0.034
+					k:Put(piece, CFrame.lookAt(arch(s), arch(s + 0.02)) * turn(0, 0, t * 0.6))
+				end
+				plumes[0].Rate = if head > -0.05 and head < 0.95 then 80 else 0
+				plumes[1].Rate = if head > 0.93 then 80 else 0
+				k:Put(gust.Parent, cf(0, 5, z + 46) * turn(0, PI / 2, 0))
+				local clear = Smooth(Part01(p, 0.66, 0.92)) -- hinter dem Sturm wartet die Pyramide
+				k:Fog(rgb(206, 138, 84):Lerp(rgb(250, 190, 120), clear), Mix(34, 60, clear), Mix(230, 520, clear))
+				k:Sky(rgb(206, 138, 84):Lerp(rgb(255, 180, 100), clear), rgb(120, 74, 70):Lerp(rgb(70, 110, 200), clear), rgb(240, 170, 100):Lerp(rgb(255, 230, 160), clear))
+				local awe = Smooth(Part01(p, 0.22, 0.36)) * (1 - Smooth(Part01(p, 0.62, 0.78)))
+				k.Shake = 0.05 + awe * 0.3
+				local look = (egg + vec(0, 4 * (1 - p) + 2, 8)):Lerp(arch(math.clamp(head - 0.1, 0.1, 0.85)), awe * 0.5)
+				k:Cam(vec(x, math.max(dune(x, z), dune(x, z + 6)) + 3.4, z), look, 72 + awe * 20, math.sin(p * 6) * 0.2)
 			end },
 			{ Weight = 1.9, Start = function()
 				gust.Enabled = false
+				for _, piece in worm do
+					k:Put(piece, cf(0, -900, 0))
+				end
+				plumes[0].Rate, plumes[1].Rate = 0, 0
 				dust.Rate = 60
 				k:Fog(rgb(50, 26, 18), 30, 190)
 			end, Step = function(p, t) -- die Kamera flieht rückwärts, dahinter Ei und Steinkugel
@@ -24262,6 +24314,7 @@ function Kit.Sky(self: Kit, low: Color3, high: Color3, glow: Color3)
 	if not self.Dome then
 		self.Dome = self:Model(function()
 			table.insert(self.Bands, { Part = self:Rod(DOME * 1.9, 2, cf(0, -DOME * 0.43, 0), high, { Shadow = false }), Share = 0 })
+			table.insert(self.Bands, { Part = self:Rod(DOME * 0.44, 2, cf(0, DOME * 0.985, 0), high, { Shadow = false }), Share = 1 }) -- Deckel
 			for side = 0, 15 do
 				for band = 0, 23 do
 					local lift = -0.42 + band * 0.081
@@ -24585,18 +24638,19 @@ return function(k: Kit.Kit): Kit.Film
 	k:Fog(rgb(30, 20, 70), 30, 170)
 
 	-- Riesenpilz; liefert die Höhe des Huts
-	local function shroom(at: CFrame, high: number, wide: number, tone: Color3)
+	local function shroom(at: CFrame, high: number, wide: number, tone: Color3, lit: boolean?): any
 		for part = 0, 3 do
 			k:Rod(wide * (0.24 - part * 0.025), high / 4 + 0.5, at * cf(math.sin(part) * wide * 0.02, high * (part + 0.5) / 4, 0), rgb(236, 222, 240):Lerp(tone, 0.18 + part * 0.05))
 		end
 		k:Ball(vec(wide * 0.42, high * 0.06, wide * 0.42), at * cf(0, high * 0.74, 0), rgb(250, 236, 250))
-		k:Ball(vec(wide, wide * 0.5, wide), at * cf(0, high, 0), tone)
+		local hat = k:Ball(vec(wide, wide * 0.5, wide), at * cf(0, high, 0), tone, if lit then { Neon = true } else nil)
 		k:Ball(vec(wide * 0.94, wide * 0.16, wide * 0.94), at * cf(0, high - wide * 0.09, 0), tone:Lerp(WHITE, 0.55), { Neon = true }) -- Lamellen leuchten
 		for index = 1, 11 do
 			local a, tilt = index * 2.4, 0.25 + index / 11 * 0.95
 			local size = wide * (0.17 - index * 0.006)
-			k:Ball(vec(size, size * 0.3, size), at * cf(0, high, 0) * turn(0, a, 0) * cf(0, wide * 0.245 * math.cos(tilt), wide * 0.49 * math.sin(tilt)) * turn(math.atan(math.tan(tilt) / 2), 0, 0), WHITE:Lerp(tone, 0.15), { Neon = index % 3 == 0 })
+			k:Ball(vec(size, size * 0.3, size), at * cf(0, high, 0) * turn(0, a, 0) * cf(0, wide * 0.245 * math.cos(tilt), wide * 0.49 * math.sin(tilt)) * turn(math.atan(math.tan(tilt) / 2), 0, 0), WHITE:Lerp(tone, 0.15), { Neon = index % 3 == 0 or lit == true })
 		end
+		return hat
 	end
 
 	-- das Loch: gedrehte Röhre mit Leuchtringen und Kram, der mitfällt
@@ -24644,19 +24698,44 @@ return function(k: Kit.Kit): Kit.Film
 	end
 
 	-- Wald: Hüte als Trittsteine
-	local steps = {}
+	local steps, hats, hops = {}, {}, {}
 	for index = 0, 6 do
 		steps[index] = vec(math.sin(index * 1.9) * 12, 16 + index * 5 + math.sin(index * 2.6) * 3, -110 + index * 25)
 		local wide = 15 + index % 3 * 3
-		shroom(cf(steps[index].X, -6, steps[index].Z), steps[index].Y + 6 - wide * 0.25, wide, CAPS[index % 5 + 1])
+		hops[index] = k:Model(function()
+			hats[index] = shroom(cf(steps[index].X, -6, steps[index].Z), steps[index].Y + 6 - wide * 0.25, wide, CAPS[index % 5 + 1])
+		end)
 	end
 	for index = 1, 46 do
 		local a = index * 2.4
 		local x, z = math.sin(a) * rnd:NextNumber(26, 78), -130 + index * 5
 		if math.abs(x) > 22 then
-			shroom(cf(x, -6, z) * turn(0, 0, rnd:NextNumber(-0.12, 0.12)), rnd:NextNumber(14, 58), rnd:NextNumber(10, 32), CAPS[index % 5 + 1])
+			shroom(cf(x, -6, z) * turn(0, 0, rnd:NextNumber(-0.12, 0.12)), rnd:NextNumber(14, 58), rnd:NextNumber(10, 32), CAPS[index % 5 + 1], index % 3 == 0)
 		end
 	end
+	shroom(cf(-26, -30, 128), 128, 120, rgb(60, 90, 220), true) -- der Urvater im Hintergrund
+	shroom(cf(74, -30, 150), 84, 70, rgb(200, 60, 190), true)
+	local crawler = {} -- leuchtende Riesenraupe
+	for index = 0, 13 do
+		crawler[index] = k:Model(function()
+			local tone = if index % 2 == 0 then LIME else rgb(60, 220, 160)
+			k:Ball(vec(13, 13, 11), cf(), tone, { Neon = index % 2 == 0 })
+			for side = -1, 1, 2 do
+				k:Rod(1.4, 6, cf(side * 4, -7, 0), rgb(90, 60, 140))
+			end
+			if index == 0 then
+				for side = -1, 1, 2 do
+					k:Ball(vec(5, 6, 3), cf(-5, 2.4, side * 3) * turn(0, PI / 2, 0), WHITE, { Neon = true })
+					k:Ball(vec(2.6, 3.4, 2), cf(-6.6, 2.4, side * 3) * turn(0, PI / 2, 0), rgb(20, 14, 40))
+					k:Bar(vec(-1, 6, side * 2), vec(-5, 13, side * 5), 0.7, rgb(90, 60, 140))
+					k:Ball(vec(2.4, 2.4, 2.4), cf(-5, 13, side * 5), PINK, { Neon = true })
+				end
+			end
+		end)
+	end
+	local wave = k:Ball(vec(1, 0.4, 1), cf(0, -900, 0), WHITE, { Neon = true, Fade = 0.4 }) -- Lichtwelle beim Landen
+	local pop = k:Emit({ Kind = "Spark", At = cf(), Area = vec(5, 5, 1), Rate = 0, Life = { 0.6, 1.3 }, Speed = { 8, 22 }, Spread = 70, Pull = vec(0, -14, 0), Size = { { 0, 1.5 }, { 1, 0 } }, Colors = { LIME, PINK } })
+	local landed = -1
 	k:Sheet(8, 11, function(i, j)
 		return vec((i - 4) * 28, Kit.Noise(i * 2, j * 3) * 5 - 9, -150 + j * 25)
 	end, function(i, j)
@@ -24672,7 +24751,7 @@ return function(k: Kit.Kit): Kit.Film
 	end
 	local spokes = {}
 	for index = 0, 11 do
-		spokes[index] = k:Ball(vec(2.6, 30, 0.8), cf(), WHITE, { Neon = true, Fade = 0.35 })
+		spokes[index] = k:Ball(vec(2.6, 30, 0.8), cf(disco), WHITE, { Neon = true, Fade = 0.35 })
 	end
 	k:Box(vec(160, 1, 80), cf(disco + vec(0, -0.5, 10)), rgb(34, 16, 60), { Shine = 0.2 })
 
@@ -24745,7 +24824,10 @@ return function(k: Kit.Kit): Kit.Film
 				k.Eye = CFrame.lookAt(eye, egg, vec(math.cos(p * 7), 0, math.sin(p * 7))) -- die Kamera rollt beim Fallen
 				k.Fov = 78 + p * 18
 			end },
-			{ Weight = 1.9, Step = function(p, t) -- hüpft von Hut zu Hut
+			{ Weight = 2.5, Start = function()
+				k:Sky(rgb(70, 40, 140), rgb(18, 12, 60), rgb(50, 210, 190))
+				k:Fog(rgb(46, 44, 120), 40, 330)
+			end, Step = function(p, t) -- nah dran: jeder Hut leuchtet auf, wenn das Ei landet
 				local walk = p * 5.99
 				local index = math.floor(walk)
 				local x = walk - index
@@ -24753,11 +24835,30 @@ return function(k: Kit.Kit): Kit.Film
 				local egg = from:Lerp(to, x) + vec(0, math.sin(x * PI) * 11, 0)
 				local squash = math.max(0, 1 - x * 7) + math.max(0, x * 7 - 6)
 				k:Egg(cf(egg) * turn(x * 2 * PI, 0, math.sin(t * 8) * 0.1))
-				local lazy = steps[0]:Lerp(steps[6], p)
-				k.Shake = squash * 0.12
-				k:Cam(vec(lazy.X + 14 - p * 26, egg.Y * 0.4 + lazy.Y * 0.6 + 6, lazy.Z - 23), egg + vec(0, 3, 6), 70, math.sin(p * 9) * 0.1)
+				if index ~= landed then
+					landed = index
+					hats[index].Material = Enum.Material.Neon
+					k:Put(pop.Parent, cf(from + vec(0, 1, 0)) * turn(PI / 2, 0, 0))
+					pop:Emit(26)
+				end
+				for number, hop in hops do -- der Hut federt nach
+					local since = walk - number
+					k:Put(hop, cf(0, if since > 0 and since < 1.4 then -2.6 * math.exp(-since * 4) * math.cos(since * 17) else 0, 0))
+				end
+				k:Set(wave, cf(from + vec(0, 0.5, 0)), vec(4 + x * 44, 0.3, 4 + x * 44), 0.35 + x * 0.65)
+				for number, piece in crawler do
+					local way = 46 - p * 84 + number * 9.4
+					k:Put(piece, cf(way, 47 + math.sin(number * 0.8 - t * 5) * 5, 52 + math.sin(number * 0.35) * 8))
+				end
+				local base = from:Lerp(to, Smooth(x)) + vec(0, math.sin(x * PI) * 6, 0)
+				local a = math.sin(p * 5) * 0.6
+				k.Shake = squash * 0.16
+				k:Cam(base + vec(math.sin(a) * 15, 5.5 + p * 2, -math.cos(a) * 15), egg:Lerp(base, 0.4) + vec(0, 3.4 + p * 3, 8), 74, math.sin(p * 9) * 0.12)
 			end },
-			{ Weight = 1.7, Guess = true, Step = function(p, t) -- Tanz vor kreisenden Farben
+			{ Weight = 1.7, Guess = true, Start = function()
+				k:Sky(rgb(46, 26, 92), rgb(14, 10, 44), rgb(60, 150, 140))
+				k:Fog(rgb(30, 20, 70), 30, 170)
+			end, Step = function(p, t) -- Tanz vor kreisenden Farben
 				for ring, part in rings do
 					part.Color = Color3.fromHSV((t * 0.28 + ring * 0.11) % 1, 0.75, 1)
 				end
@@ -25404,6 +25505,7 @@ end
 -- Schnee: das Ei wird zum Schneeball, eine Lawine jagt die Kamera, das Pet sprengt den gefrorenen See unter dem Nordlicht.
 local Kit = require(script.Parent.Kit)
 
+local Lighting = game:GetService("Lighting")
 local rgb, vec, cf, turn = Color3.fromRGB, Vector3.new, CFrame.new, CFrame.Angles
 local PI, WHITE = math.pi, Kit.White
 local Smooth, Mix = Kit.Smooth, Kit.Mix
@@ -25427,10 +25529,10 @@ return function(k: Kit.Kit): Kit.Film
 	local function lane(z: number): number
 		return math.sin(z * 0.045) * 9
 	end
-	for index = 1, 84 do -- verschneite Tannen
+	for index = 1, 74 do -- verschneite Tannen
 		local z = -30 + index * 4.5
 		local side = if index % 2 == 0 then 1 else -1
-		local x = lane(z) + side * rnd:NextNumber(9, 40)
+		local x = lane(z) + side * (if z > 84 then rnd:NextNumber(24, 58) else rnd:NextNumber(9, 40)) -- unten freie Sicht auf die Lawine
 		local size, at = rnd:NextNumber(0.8, 1.7), nil
 		at = cf(x, slope(x, z) - 0.5, z)
 		k:Rod(1.3 * size, 4 * size, at * cf(0, 1.6 * size, 0), rgb(96, 66, 52))
@@ -25454,10 +25556,22 @@ return function(k: Kit.Kit): Kit.Film
 		lumps[index] = k:Ball(vec(1, 1, 1), cf(), rgb(214, 234, 255), { Mat = Enum.Material.Snow })
 	end
 	local powder = k:Emit({ Kind = "Smoke", At = cf(), Area = vec(4, 1, 2), Rate = 60, Life = { 0.5, 1.2 }, Speed = { 5, 14 }, Spread = 70, Size = { { 0, 2 }, { 1, 7 } }, Fade = { { 0, 0.4 }, { 1, 1 } }, Colors = { WHITE }, Glow = 0.4 })
-	local slide = k:Emit({ Kind = "Smoke", At = cf(), Area = vec(70, 8, 6), Rate = 120, Life = { 1.2, 2.4 }, Speed = { 6, 20 }, Spread = 60, Size = { { 0, 9 }, { 1, 26 } }, Fade = { { 0, 0.25 }, { 0.6, 0.45 }, { 1, 1 } }, Colors = { WHITE, rgb(214, 234, 255) }, Glow = 0.3, On = false })
+	local slide = k:Emit({ Kind = "Smoke", At = cf(), Area = vec(120, 34, 8), Rate = 130, Life = { 1.2, 2.4 }, Speed = { 6, 20 }, Spread = 60, Size = { { 0, 9 }, { 1, 26 } }, Fade = { { 0, 0.25 }, { 0.6, 0.45 }, { 1, 1 } }, Colors = { WHITE, rgb(214, 234, 255) }, Glow = 0.3, On = false })
+	local before: { Color3 }? = nil
 	local wave = {}
 	for index = 1, 96 do
-		wave[index] = k:Ball(vec(1, 1, 1) * rnd:NextNumber(9, 19), cf(0, -500, 0), WHITE:Lerp(rgb(150, 196, 246), index % 4 * 0.25), { Mat = Enum.Material.Snow })
+		wave[index] = k:Ball(vec(1, 1, 1) * rnd:NextNumber(15, 25), cf(0, -500, 0), rgb(150, 200, 250):Lerp(WHITE, (index % 8 / 7) ^ 0.7), { Mat = Enum.Material.Snow, Shadow = false }) -- unten blau, oben weiss
+	end
+	local flung = {} -- Tannen, die die Lawine mitreisst
+	for index = 1, 9 do
+		flung[index] = k:Model(function()
+			k:Rod(1.4, 5, cf(0, -4, 0), rgb(96, 66, 52))
+			for layer = 0, 2 do
+				k:Ball(vec(9 - layer * 2.4, 3.4, 9 - layer * 2.4), cf(0, layer * 2.8, 0), rgb(34, 104, 96))
+				k:Ball(vec(7.6 - layer * 2, 2, 7.6 - layer * 2), cf(0, 0.9 + layer * 2.8, 0), rgb(240, 250, 255))
+			end
+		end)
+		k:Put(flung[index], cf(0, -500, 0))
 	end
 	local function roll(z: number, size: number, spin: number): Vector3
 		local x = lane(z)
@@ -25580,24 +25694,42 @@ return function(k: Kit.Kit): Kit.Film
 				k.Shake = 0.04 + p * 0.06
 				k:Cam(at + vec(19 - p * 5, 9 + p * 5, -9 - p * 13), at + vec(0, 0, 5), 62, -0.1)
 			end },
-			{ Weight = 1.9, Start = function()
+			{ Weight = 2.5, Start = function()
 				slide.Enabled = true
+				before = { Lighting.Ambient, Lighting.OutdoorAmbient }
+				Lighting.Ambient, Lighting.OutdoorAmbient = rgb(205, 214, 232), rgb(205, 214, 232) -- die Schneewand steht im Schatten
 			end, Step = function(p, t) -- die Lawine jagt die Kamera
-				local z = Mix(110, 318, p)
-				local at = roll(z - 26 + p * 5, 14, z / 6)
-				k:Put(slide.Parent, cf(at + vec(0, 18, -14)))
+				local z = Mix(104, 322, p)
+				local near = Mix(88, 4, p ^ 1.25) -- so weit ist die Wand noch weg
+				local wall = z - near
+				local at = roll(z - Mix(26, 15, p), 14, z / 6)
+				local ground = slope(0, wall)
 				for index, chunk in wave do
-					local row = index % 6 -- hinten türmt sie sich höher auf
-					local x = (index // 6 - 8) * 9 + math.sin(index * 9) * 4
-					local lag = z - 37 - row * 5 + p * 8
-					k:Put(chunk, cf(x + lane(z) * 0.5, slope(x, lag) + 1 + row * 5 + math.abs(math.sin(t * 5 + index)) * 7, lag) * turn(t * 4, index, 0))
+					local row, column = index % 8 / 7, (index - 1) // 8
+					local boil = math.sin(t * 6 + index * 2.1)
+					local spot = vec(
+						(column - 5.5) * 12 + math.sin(index * 5) * 4,
+						ground + 2 + row * (44 + p * 16) + boil * 2.4,
+						wall - 16 * math.sin(row * PI) + 26 * row ^ 3 -- oben kippt sie nach vorn über
+					)
+					k:Put(chunk, cf(spot) * turn(t * 5 + index, index, 0))
 				end
-				k.Shake = 0.16 + p * 0.2
+				for index, tree in flung do
+					local own = (t * 0.55 + index * 0.37) % 1
+					k:Put(tree, cf((index - 5) * 11, ground + 6 + math.sin(own * PI) * (34 + p * 14), wall + 8 + own * 12) * turn(t * 5 + index, index, t * 4))
+				end
+				k:Put(slide.Parent, cf(0, ground + 20, wall + 6))
+				local white = Kit.Part01(p, 0.86, 1) -- zuletzt verschluckt sie das Bild
+				k:Fog(rgb(206, 230, 252):Lerp(WHITE, white), Mix(60, 0, white), Mix(420, 10, white))
+				k.Shake = 0.12 + p * p * 0.75
 				local x = lane(z)
-				k:Cam(vec(x, slope(x, z) + 6, z), at + vec(0, 5, 0), 76, math.sin(t * 2) * 0.12)
+				k:Cam(vec(x, slope(x, z) + 5, z), at + vec(0, 6 + p * 15, 0), 74 + p * 18, math.sin(t * 2) * 0.14)
 			end },
 			{ Weight = 1.8, Guess = true, Start = function()
 				slide.Enabled = false
+				if before then
+					Lighting.Ambient, Lighting.OutdoorAmbient = before[1], before[2]
+				end
 				k:Fog(rgb(60, 140, 220), 30, 160)
 			end, Step = function(p, t) -- Fahrt an Eisblöcken vorbei
 				local x = Mix(-22, 22, Smooth(p))

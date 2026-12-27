@@ -354,6 +354,7 @@ function Kit.Sky(self: Kit, low: Color3, high: Color3, glow: Color3)
 	if not self.Dome then
 		self.Dome = self:Model(function()
 			table.insert(self.Bands, { Part = self:Rod(DOME * 1.9, 2, cf(0, -DOME * 0.43, 0), high, { Shadow = false }), Share = 0 })
+			table.insert(self.Bands, { Part = self:Rod(DOME * 0.44, 2, cf(0, DOME * 0.985, 0), high, { Shadow = false }), Share = 1 }) -- Deckel
 			for side = 0, 15 do
 				for band = 0, 23 do
 					local lift = -0.42 + band * 0.081

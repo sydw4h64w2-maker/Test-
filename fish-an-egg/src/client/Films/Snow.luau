@@ -2,6 +2,7 @@
 -- Schnee: das Ei wird zum Schneeball, eine Lawine jagt die Kamera, das Pet sprengt den gefrorenen See unter dem Nordlicht.
 local Kit = require(script.Parent.Kit)
 
+local Lighting = game:GetService("Lighting")
 local rgb, vec, cf, turn = Color3.fromRGB, Vector3.new, CFrame.new, CFrame.Angles
 local PI, WHITE = math.pi, Kit.White
 local Smooth, Mix = Kit.Smooth, Kit.Mix
@@ -25,10 +26,10 @@ return function(k: Kit.Kit): Kit.Film
 	local function lane(z: number): number
 		return math.sin(z * 0.045) * 9
 	end
-	for index = 1, 84 do -- verschneite Tannen
+	for index = 1, 74 do -- verschneite Tannen
 		local z = -30 + index * 4.5
 		local side = if index % 2 == 0 then 1 else -1
-		local x = lane(z) + side * rnd:NextNumber(9, 40)
+		local x = lane(z) + side * (if z > 84 then rnd:NextNumber(24, 58) else rnd:NextNumber(9, 40)) -- unten freie Sicht auf die Lawine
 		local size, at = rnd:NextNumber(0.8, 1.7), nil
 		at = cf(x, slope(x, z) - 0.5, z)
 		k:Rod(1.3 * size, 4 * size, at * cf(0, 1.6 * size, 0), rgb(96, 66, 52))
@@ -52,10 +53,22 @@ return function(k: Kit.Kit): Kit.Film
 		lumps[index] = k:Ball(vec(1, 1, 1), cf(), rgb(214, 234, 255), { Mat = Enum.Material.Snow })
 	end
 	local powder = k:Emit({ Kind = "Smoke", At = cf(), Area = vec(4, 1, 2), Rate = 60, Life = { 0.5, 1.2 }, Speed = { 5, 14 }, Spread = 70, Size = { { 0, 2 }, { 1, 7 } }, Fade = { { 0, 0.4 }, { 1, 1 } }, Colors = { WHITE }, Glow = 0.4 })
-	local slide = k:Emit({ Kind = "Smoke", At = cf(), Area = vec(70, 8, 6), Rate = 120, Life = { 1.2, 2.4 }, Speed = { 6, 20 }, Spread = 60, Size = { { 0, 9 }, { 1, 26 } }, Fade = { { 0, 0.25 }, { 0.6, 0.45 }, { 1, 1 } }, Colors = { WHITE, rgb(214, 234, 255) }, Glow = 0.3, On = false })
+	local slide = k:Emit({ Kind = "Smoke", At = cf(), Area = vec(120, 34, 8), Rate = 130, Life = { 1.2, 2.4 }, Speed = { 6, 20 }, Spread = 60, Size = { { 0, 9 }, { 1, 26 } }, Fade = { { 0, 0.25 }, { 0.6, 0.45 }, { 1, 1 } }, Colors = { WHITE, rgb(214, 234, 255) }, Glow = 0.3, On = false })
+	local before: { Color3 }? = nil
 	local wave = {}
 	for index = 1, 96 do
-		wave[index] = k:Ball(vec(1, 1, 1) * rnd:NextNumber(9, 19), cf(0, -500, 0), WHITE:Lerp(rgb(150, 196, 246), index % 4 * 0.25), { Mat = Enum.Material.Snow })
+		wave[index] = k:Ball(vec(1, 1, 1) * rnd:NextNumber(15, 25), cf(0, -500, 0), rgb(150, 200, 250):Lerp(WHITE, (index % 8 / 7) ^ 0.7), { Mat = Enum.Material.Snow, Shadow = false }) -- unten blau, oben weiss
+	end
+	local flung = {} -- Tannen, die die Lawine mitreisst
+	for index = 1, 9 do
+		flung[index] = k:Model(function()
+			k:Rod(1.4, 5, cf(0, -4, 0), rgb(96, 66, 52))
+			for layer = 0, 2 do
+				k:Ball(vec(9 - layer * 2.4, 3.4, 9 - layer * 2.4), cf(0, layer * 2.8, 0), rgb(34, 104, 96))
+				k:Ball(vec(7.6 - layer * 2, 2, 7.6 - layer * 2), cf(0, 0.9 + layer * 2.8, 0), rgb(240, 250, 255))
+			end
+		end)
+		k:Put(flung[index], cf(0, -500, 0))
 	end
 	local function roll(z: number, size: number, spin: number): Vector3
 		local x = lane(z)
@@ -178,24 +191,42 @@ return function(k: Kit.Kit): Kit.Film
 				k.Shake = 0.04 + p * 0.06
 				k:Cam(at + vec(19 - p * 5, 9 + p * 5, -9 - p * 13), at + vec(0, 0, 5), 62, -0.1)
 			end },
-			{ Weight = 1.9, Start = function()
+			{ Weight = 2.5, Start = function()
 				slide.Enabled = true
+				before = { Lighting.Ambient, Lighting.OutdoorAmbient }
+				Lighting.Ambient, Lighting.OutdoorAmbient = rgb(205, 214, 232), rgb(205, 214, 232) -- die Schneewand steht im Schatten
 			end, Step = function(p, t) -- die Lawine jagt die Kamera
-				local z = Mix(110, 318, p)
-				local at = roll(z - 26 + p * 5, 14, z / 6)
-				k:Put(slide.Parent, cf(at + vec(0, 18, -14)))
+				local z = Mix(104, 322, p)
+				local near = Mix(88, 4, p ^ 1.25) -- so weit ist die Wand noch weg
+				local wall = z - near
+				local at = roll(z - Mix(26, 15, p), 14, z / 6)
+				local ground = slope(0, wall)
 				for index, chunk in wave do
-					local row = index % 6 -- hinten türmt sie sich höher auf
-					local x = (index // 6 - 8) * 9 + math.sin(index * 9) * 4
-					local lag = z - 37 - row * 5 + p * 8
-					k:Put(chunk, cf(x + lane(z) * 0.5, slope(x, lag) + 1 + row * 5 + math.abs(math.sin(t * 5 + index)) * 7, lag) * turn(t * 4, index, 0))
+					local row, column = index % 8 / 7, (index - 1) // 8
+					local boil = math.sin(t * 6 + index * 2.1)
+					local spot = vec(
+						(column - 5.5) * 12 + math.sin(index * 5) * 4,
+						ground + 2 + row * (44 + p * 16) + boil * 2.4,
+						wall - 16 * math.sin(row * PI) + 26 * row ^ 3 -- oben kippt sie nach vorn über
+					)
+					k:Put(chunk, cf(spot) * turn(t * 5 + index, index, 0))
 				end
-				k.Shake = 0.16 + p * 0.2
+				for index, tree in flung do
+					local own = (t * 0.55 + index * 0.37) % 1
+					k:Put(tree, cf((index - 5) * 11, ground + 6 + math.sin(own * PI) * (34 + p * 14), wall + 8 + own * 12) * turn(t * 5 + index, index, t * 4))
+				end
+				k:Put(slide.Parent, cf(0, ground + 20, wall + 6))
+				local white = Kit.Part01(p, 0.86, 1) -- zuletzt verschluckt sie das Bild
+				k:Fog(rgb(206, 230, 252):Lerp(WHITE, white), Mix(60, 0, white), Mix(420, 10, white))
+				k.Shake = 0.12 + p * p * 0.75
 				local x = lane(z)
-				k:Cam(vec(x, slope(x, z) + 6, z), at + vec(0, 5, 0), 76, math.sin(t * 2) * 0.12)
+				k:Cam(vec(x, slope(x, z) + 5, z), at + vec(0, 6 + p * 15, 0), 74 + p * 18, math.sin(t * 2) * 0.14)
 			end },
 			{ Weight = 1.8, Guess = true, Start = function()
 				slide.Enabled = false
+				if before then
+					Lighting.Ambient, Lighting.OutdoorAmbient = before[1], before[2]
+				end
 				k:Fog(rgb(60, 140, 220), 30, 160)
 			end, Step = function(p, t) -- Fahrt an Eisblöcken vorbei
 				local x = Mix(-22, 22, Smooth(p))
