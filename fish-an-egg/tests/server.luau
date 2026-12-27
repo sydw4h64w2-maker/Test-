@@ -814,8 +814,10 @@ test("Admin: Fremde werden abgewiesen, der Besitzer darf alles", function()
 
 	-- Eier-Regen: einsammeln
 	data.Eggs = {}
+	local shower = game1.Config.Admin.Rain
+	shower.Seconds = 8
 	assert(admin("Rain", 1))
-	equal((admin("Rain", 1)), false, "regnet doppelt")
+	equal((admin("Rain", 1, "Money")), false, "regnet doppelt")
 	local drop
 	for _, item in game1.Workspace:GetChildren() do if item:GetAttribute("Falls") then drop = item end end
 	root.Position = drop.PrimaryPart.CFrame.Position - roblox.Vector3.new(0, Config.Admin.Rain.Height, 0)
@@ -835,6 +837,57 @@ test("Admin: Fremde werden abgewiesen, der Besitzer darf alles", function()
 	equal(game1.Workspace.Gravity, Config.Admin.MoonGravity)
 	assert(admin("Time", 1, -1) and admin("Moon", 1, false))
 	equal(game1.Workspace:GetAttribute("DayTime"), nil)
+
+	-- Spass mit Figuren
+	local character = player.Character
+	local head = roblox.Instance.new("Part")
+	head.Name = "Head"
+	head.Parent = character
+	assert(admin("Scale", 1, 4))
+	equal(character:GetAttribute("TestScale"), 4)
+	equal((admin("Scale", 1, 1e6)), false, "erfundene Grösse")
+	assert(admin("Title", 1, "VIP"))
+	equal(head.AdminTitle.TextLabel.Text, "VIP")
+	assert(admin("Title", 1, ""))
+	equal(head:FindFirstChild("AdminTitle"), nil)
+	for _, effect in { "Fire", "Sparkles", "Rainbow", "Light" } do
+		assert(admin("Effect", "All", effect))
+	end
+	assert(root:FindFirstChildOfClass("Fire") and character:FindFirstChildOfClass("Highlight"))
+	assert(admin("Effect", 1, "Fire"))
+	assert(not root:FindFirstChildOfClass("Fire"), "Feuer geht nicht aus")
+	assert(admin("Effect", 1, "None"))
+	assert(not character:FindFirstChildOfClass("Highlight"), "Effekt bleibt")
+	assert(admin("Body", 1, "Fling") and admin("Blast", 1))
+	equal((admin("Body", 1, "Quatsch")), false)
+	equal((admin("Freeze", 1, true)), false, "sich selbst eingefroren")
+	for _, place in { "Base", "Eggs", "Pond", "Lake", "Rods", "Sell", "Cosmos" } do
+		assert(admin("Place", 1, place), place)
+	end
+	local at = root.CFrame.Position -- in Lune folgt Position dem CFrame nicht
+	assert(at.Z > 465 and at.Z < 540, "nicht im Kosmos")
+	equal((admin("Place", 1, "Quatsch")), false)
+	assert(admin("Perfect", 1, true) and profile.Passes.Perfect)
+	assert(admin("Perfect", 1, false) and not profile.Passes.Perfect)
+	assert(admin("Weather", 1, "Snow") and admin("Disco", 1, true) and admin("Show", 1, "Meteors"))
+	equal(game1.Workspace:GetAttribute("Weather"), "Snow")
+	equal((admin("Weather", 1, "Quatsch")), false)
+	assert(admin("Weather", 1, "") and admin("Disco", 1, false))
+	equal(game1.Workspace:GetAttribute("Weather"), nil)
+
+	-- Geld-Regen, sobald der erste Regen vorbei ist
+	local function falling()
+		for _, item in game1.Workspace:GetChildren() do if item:GetAttribute("Falls") then return item end end
+		return nil
+	end
+	for _ = 1, 60 do if falling() then task.wait(0.2) end end
+	assert(not falling(), "Regen hört nicht auf")
+	shower.Eggs = 1
+	assert(admin("Rain", 1, "Money"))
+	root.Position = falling().PrimaryPart.CFrame.Position - roblox.Vector3.new(0, shower.Height, 0)
+	local wallet = data.Money
+	for _ = 1, 45 do if falling() then task.wait(0.2) end end
+	assert(not falling() and data.Money - wallet >= game1.Config.Admin.MoneyDrop.Min, "kein Geld eingesammelt")
 
 	-- Zurücksetzen lässt Kaufbelege stehen; danach alter Stand für die nächsten Prüfungen
 	local copy = table.clone(data)

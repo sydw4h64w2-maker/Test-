@@ -53,11 +53,8 @@ function CharacterService.RefreshRod(templateId: string)
 	end
 end
 
-local function teleport(profile: Profile, target: any): (boolean, any?)
-	local character = profile.Player.Character
-	if not character or not character.PrimaryPart then
-		return false, "Kein Charakter"
-	end
+-- Ziel einer Schnellreise
+function CharacterService.Destination(profile: Profile, target: any): CFrame?
 	local map = Config.Map
 	local destination: CFrame?
 	if target == "Base" then
@@ -72,6 +69,15 @@ local function teleport(profile: Profile, target: any): (boolean, any?)
 		local stand = map.Stands[target]
 		destination = stand * CFrame.new(0, 4, 7.5) -- Blick (-Z) auf den Tresen
 	end
+	return destination
+end
+
+local function teleport(profile: Profile, target: any): (boolean, any?)
+	local character = profile.Player.Character
+	if not character or not character.PrimaryPart then
+		return false, "Kein Charakter"
+	end
+	local destination = CharacterService.Destination(profile, target)
 	if not destination then
 		return false, "Ziel nicht verfügbar"
 	end

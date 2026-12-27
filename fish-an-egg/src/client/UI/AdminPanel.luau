@@ -13,7 +13,7 @@ local State = require(script.Parent.Parent.State)
 local Theme = require(script.Parent.Theme)
 local Thumb = require(script.Parent.Thumb)
 
-type Kit = { Scroller: (Instance, UDim2, UDim2) -> ScrollingFrame, Refresh: () -> (), Live: (() -> ()) -> () }
+type Kit = { Scroller: (Instance, UDim2, UDim2) -> ScrollingFrame, Refresh: () -> (), Live: (() -> ()) -> (), Close: () -> () }
 
 local AdminPanel = {}
 
@@ -299,49 +299,149 @@ function tabs.Events(page, kit)
 	end)
 end
 
-function tabs.Welt(page, kit)
+-- Mehrere gleich breite Knöpfe nebeneinander: { Text, Farbe, Aktion, Angabe }
+local function row(page: Instance, y: number, height: number, entries: { { any } })
+	local step = (WIDTH + 8) / #entries
+	for index, entry in entries do
+		button(page, entry[1], entry[2], (index - 1) * step, y, step - 8, height, function()
+			send(entry[3], entry[4])
+		end)
+	end
+end
+
+function tabs.Spass(page)
+	heading(page, "Grösse", 0, 9, 100)
+	heading(page, "Titel", 0, 59, 100)
+	heading(page, "Effekt", 0, 109, 100)
+	local function line(y: number, entries: { { any } })
+		local holder = Theme.New("Frame", { Size = UDim2.fromOffset(620, 42), Position = UDim2.fromOffset(104, y), BackgroundTransparency = 1, Parent = page })
+		local step = 628 / #entries
+		for index, entry in entries do
+			button(holder, entry[1], entry[2], (index - 1) * step, 0, step - 8, 42, function()
+				send(entry[3], entry[4])
+			end)
+		end
+	end
+	local scales: { { any } } = {}
+	for _, entry in Config.Admin.Scales do
+		table.insert(scales, { entry.Name :: any, Theme.Blue, "Scale", entry.Scale })
+	end
+	line(0, scales)
+	local titles: { { any } } = { { "Keiner" :: any, Theme.Gray, "Title", "" } }
+	for _, entry in Config.Admin.Titles do
+		table.insert(titles, { entry.Name :: any, entry.Color, "Title", entry.Name })
+	end
+	line(50, titles)
+	line(100, {
+		{ "Aus" :: any, Theme.Gray, "Effect", "None" }, { "Feuer" :: any, Theme.Orange, "Effect", "Fire" }, { "Glitzer" :: any, Theme.Yellow, "Effect", "Sparkles" },
+		{ "Regenbogen" :: any, Theme.Pink, "Effect", "Rainbow" }, { "Licht" :: any, Theme.Cyan, "Effect", "Light" },
+	})
+	heading(page, "Quatsch", 0, 158, 300)
+	row(page, 186, 46, { { "Hochschleudern" :: any, Theme.Orange, "Body", "Fling" }, { "Drehwurm" :: any, Theme.Purple, "Body", "Spin" }, { "Tanzen" :: any, Theme.Pink, "Body", "Dance" } })
+	row(page, 240, 46, { { "Explosion" :: any, Theme.Red, "Blast" }, { "Einfrieren" :: any, Theme.Cyan, "Freeze", true }, { "Auftauen" :: any, Theme.Green, "Freeze", false } })
+	heading(page, "Hinbringen", 0, 300, 300)
+	row(page, 328, 46, {
+		{ "Gehege" :: any, Theme.Blue, "Place", "Base" }, { "Brutplatz" :: any, Theme.Blue, "Place", "Eggs" }, { "Teich" :: any, Theme.Blue, "Place", "Pond" },
+		{ "See" :: any, Theme.Blue, "Place", "Lake" }, { "Angeln" :: any, Theme.Blue, "Place", "Rods" }, { "Verkauf" :: any, Theme.Blue, "Place", "Sell" },
+	})
+end
+
+function tabs.Ich(page, kit)
+	local me = Players.LocalPlayer
 	heading(page, "Tempo", 0, 9, 110)
 	choices(kit, page, { { "Normal", 1 :: any }, { "2x", 2 }, { "4x", 4 }, { "8x", 8 } }, AdminTools.Speed, 124, 0, 600, 42, function(value)
 		AdminTools.Speed = value
 	end)
-	heading(page, "Sprung", 0, 63, 110)
-	choices(kit, page, { { "Normal", 1 :: any }, { "2x", 2 }, { "5x", 5 }, { "12x", 12 } }, AdminTools.Jump, 124, 54, 600, 42, function(value)
+	heading(page, "Sprung", 0, 59, 110)
+	choices(kit, page, { { "Normal", 1 :: any }, { "2x", 2 }, { "5x", 5 }, { "12x", 12 } }, AdminTools.Jump, 124, 50, 600, 42, function(value)
 		AdminTools.Jump = value
 	end)
-	local function toggle(text: string, on: boolean, x: number, onClick: () -> ())
-		button(page, text .. (if on then ": AN" else ": AUS"), if on then Theme.Green else Theme.Gray, x, 114, 236, 54, function()
+	local function toggle(text: string, on: boolean, x: number, y: number, onClick: () -> ())
+		button(page, text .. (if on then ": AN" else ": AUS"), if on then Theme.Green else Theme.Gray, x, y, 236, 46, function()
 			onClick()
 			kit.Refresh()
 		end)
 	end
-	toggle("Fliegen", AdminTools.Fly, 0, function()
-		AdminTools.Fly = not AdminTools.Fly
-	end)
-	toggle("Durch Wände", AdminTools.Ghost, 244, function()
-		AdminTools.Ghost = not AdminTools.Ghost
-	end)
-	toggle("Unsichtbar", AdminTools.Invisible, 488, function()
-		local ok, text = Hud.Call("Admin", "Invisible", Players.LocalPlayer.UserId, not AdminTools.Invisible)
+	-- Schalter, den der Server umlegt
+	local function ask(name: string, on: boolean): boolean
+		local ok, text = Hud.Call("Admin", name, me.UserId, on)
 		if ok then
-			AdminTools.Invisible = not AdminTools.Invisible
 			Hud.Toast(tostring(text), "Success")
 		end
+		return ok
+	end
+	toggle("Fliegen", AdminTools.Fly, 0, 102, function()
+		AdminTools.Fly = not AdminTools.Fly
 	end)
+	toggle("Durch Wände", AdminTools.Ghost, 244, 102, function()
+		AdminTools.Ghost = not AdminTools.Ghost
+	end)
+	toggle("Unsichtbar", AdminTools.Invisible, 488, 102, function()
+		if ask("Invisible", not AdminTools.Invisible) then
+			AdminTools.Invisible = not AdminTools.Invisible
+		end
+	end)
+	toggle("Goldener Wurf", AdminTools.Perfect, 0, 156, function()
+		if ask("Perfect", not AdminTools.Perfect) then
+			AdminTools.Perfect = not AdminTools.Perfect
+		end
+	end)
+	toggle("Weite Kamera", AdminTools.Zoom, 244, 156, function()
+		AdminTools.Zoom = not AdminTools.Zoom
+		me.CameraMaxZoomDistance = if AdminTools.Zoom then 500 else 128
+	end)
+	button(page, "Video: 20 s ohne Knöpfe", Theme.Pink, 488, 156, 236, 46, function()
+		kit.Close()
+		Hud.SetVisible(false)
+		task.delay(20, Hud.SetVisible, true)
+	end)
+	heading(page, "Reise in eine Welt", 0, 220, 400)
+	for index, zone in Config.Zones do
+		local x, y = (index - 1) % 5 * 146.4, 250 + (index - 1) // 5 * 58
+		button(page, zone.Name, zone.Water, x, y, 138, 48, function()
+			local ok = Hud.Call("Admin", "Place", me.UserId, zone.Id)
+			if ok then
+				kit.Close()
+			end
+		end)
+	end
+end
 
-	heading(page, "Tageszeit für alle", 0, 190, 300)
+function tabs.Welt(page, kit)
+	heading(page, "Tageszeit", 0, 0, 300)
 	local times: { { any } } = { { "Normal" :: any, -1 } }
 	for _, entry in Config.Admin.Times do
 		table.insert(times, { entry.Name :: any, entry.Clock })
 	end
-	choices(kit, page, times, Workspace:GetAttribute("DayTime") or -1, 0, 220, WIDTH, 48, function(value)
+	choices(kit, page, times, Workspace:GetAttribute("DayTime") or -1, 0, 28, WIDTH, 46, function(value)
 		send("Time", value)
 		task.wait(0.15) -- der neue Wert kommt einen Moment später an
 	end)
-	heading(page, "Schwerkraft für alle", 0, 290, 300)
-	choices(kit, page, { { "Normal", false :: any }, { "Mond", true } }, Workspace.Gravity == Config.Admin.MoonGravity, 0, 320, 480, 48, function(value)
+	heading(page, "Wetter", 0, 92, 300)
+	local sky: { { any } } = {}
+	for _, entry in Config.Admin.Weather do
+		table.insert(sky, { entry.Name :: any, entry.Id })
+	end
+	choices(kit, page, sky, Workspace:GetAttribute("Weather") or "", 0, 120, WIDTH, 46, function(value)
+		send("Weather", value)
+		task.wait(0.15)
+	end)
+	heading(page, "Schwerkraft", 0, 184, 300)
+	choices(kit, page, { { "Normal", false :: any }, { "Mond", true } }, Workspace.Gravity == Config.Admin.MoonGravity, 0, 212, 480, 46, function(value)
 		send("Moon", value)
 		task.wait(0.15)
 	end)
+	local disco = Workspace:GetAttribute("Disco") == true
+	button(page, if disco then "Disco: AN" else "Disco: AUS", if disco then Theme.Green else Theme.Gray, 488, 212, 236, 46, function()
+		send("Disco", not disco)
+		task.wait(0.15)
+		kit.Refresh()
+	end)
+	heading(page, "Shows für alle", 0, 276, 300)
+	row(page, 306, 56, {
+		{ "Feuerwerk" :: any, Theme.Purple, "Show", "Fireworks" }, { "Meteore" :: any, Theme.Orange, "Show", "Meteors" },
+		{ "Gold-Eier-Regen" :: any, Theme.Yellow, "Rain", "Gold" }, { "Geld-Regen" :: any, Theme.Mint, "Rain", "Money" },
+	})
 end
 
 function AdminPanel.Render(parent: Instance, tab: string, kit: Kit)

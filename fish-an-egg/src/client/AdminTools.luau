@@ -18,6 +18,8 @@ local AdminTools = {
 	Fly = false,
 	Ghost = false,
 	Invisible = false, -- macht der Server
+	Perfect = false, -- ebenso
+	Zoom = false,
 }
 
 local character: Model? = nil

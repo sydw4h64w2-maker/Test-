@@ -14,7 +14,13 @@ local Format = require(Shared.Format)
 local Formulas = require(Shared.Formulas)
 local Net = require(Shared.Net)
 local EggBuilder = require(Shared.Builders.EggBuilder)
+local Creature = require(Shared.Builders.Creature)
+local IconShapes = require(Shared.Builders.IconShapes)
+local Sculpt = require(Shared.Builders.Sculpt)
+local TextFont = require(Shared.TextFont)
+local CharacterService = require(script.Parent.CharacterService)
 local DataService = require(script.Parent.DataService)
+local EconomyService = require(script.Parent.EconomyService)
 local FishingService = require(script.Parent.FishingService)
 local Loot = require(script.Parent.Loot)
 local PenService = require(script.Parent.PenService)
@@ -29,7 +35,8 @@ local AdminService = {}
 local MAX_VALUE = 1e300
 local random = Random.new()
 local events: { [string]: { Factor: number, Ends: number } } = {}
-local rain: { { Model: Model, Egg: string, Position: Vector3, From: number, Until: number } } = {}
+local titles: { [Profile]: { Name: string, Color: Color3 } } = {}
+local rain: { { Model: Model, Give: (Profile) -> boolean, Position: Vector3, From: number, Until: number } } = {}
 
 local function checkAdmin(player: Player): boolean
 	if RunService:IsStudio() or table.find(Config.Admin.UserIds, player.UserId) then
@@ -214,6 +221,175 @@ function actions.Save(_, target)
 	return true, "Gespeichert"
 end
 
+----------------------------------------------------------------- Spass mit Figuren
+
+local NO_BODY = "Gerade keine Figur da"
+
+function actions.Scale(_, target, scale: any)
+	local character = target.Player.Character
+	for _, entry in Config.Admin.Scales do
+		if entry.Scale == scale and character then
+			character:ScaleTo(scale)
+			return true, `Grösse: {entry.Name}`
+		end
+	end
+	return false, NO_BODY
+end
+
+local function showTitle(profile: Profile)
+	local character = profile.Player.Character
+	local head = character and character:FindFirstChild("Head")
+	if not head then
+		return
+	end
+	local old = head:FindFirstChild("AdminTitle")
+	if old then
+		old:Destroy()
+	end
+	local title = titles[profile]
+	if title then
+		local gui = Instance.new("BillboardGui")
+		gui.Name = "AdminTitle"
+		gui.Size = UDim2.fromScale(6, 1.5)
+		gui.StudsOffsetWorldSpace = Vector3.new(0, 3.4, 0)
+		gui.MaxDistance = 120
+		gui.LightInfluence = 0
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.fromScale(1, 1)
+		label.BackgroundTransparency = 1
+		label.FontFace = TextFont
+		label.TextScaled = true
+		label.Text = title.Name
+		label.TextColor3 = title.Color
+		local stroke = Instance.new("UIStroke")
+		stroke.Thickness = 3
+		stroke.Parent = label
+		label.Parent = gui
+		gui.Parent = head
+	end
+end
+
+-- Bleibt auch nach einem Respawn, bis der Spieler geht; "" nimmt den Titel weg
+function actions.Title(_, target, name: any)
+	titles[target] = nil
+	for _, entry in Config.Admin.Titles do
+		if entry.Name == name then
+			titles[target] = entry
+		end
+	end
+	showTitle(target)
+	return true, if titles[target] then `Titel: {name}` else "Titel entfernt"
+end
+
+local EFFECTS: { [string]: (Model, BasePart) -> Instance } = {
+	Fire = function(_, root)
+		local fire = Instance.new("Fire")
+		fire.Size, fire.Heat = 7, 8
+		fire.Parent = root
+		return fire
+	end,
+	Sparkles = function(_, root)
+		local sparkles = Instance.new("Sparkles")
+		sparkles.SparkleColor = Color3.fromRGB(255, 220, 90)
+		sparkles.Parent = root
+		return sparkles
+	end,
+	Rainbow = function(character)
+		local glow = Instance.new("Highlight")
+		glow.FillTransparency = 0.45
+		glow.OutlineColor = Color3.new(1, 1, 1)
+		glow.DepthMode = Enum.HighlightDepthMode.Occluded
+		glow.Parent = character
+		CollectionService:AddTag(glow, "RainbowFx") -- die Farbe wechselt client/ShowFx.luau
+		return glow
+	end,
+	Light = function(_, root)
+		local light = Instance.new("PointLight")
+		light.Range, light.Brightness = 26, 5
+		light.Color = Color3.fromRGB(255, 235, 170)
+		light.Parent = root
+		return light
+	end,
+}
+
+-- Nochmal gedrückt geht der Effekt wieder aus; "None" entfernt alle
+function actions.Effect(_, target, name: any)
+	local character, root = target.Player.Character, rootOf(target)
+	if not character or not root then
+		return false, NO_BODY
+	end
+	if type(name) ~= "string" or name ~= "None" and not EFFECTS[name] then
+		return false, "Unbekannter Effekt"
+	end
+	local had = false
+	for _, item in character:GetDescendants() do
+		local effect = item:GetAttribute("AdminEffect")
+		if effect and (name == "None" or effect == name) then
+			had = true
+			item:Destroy()
+		end
+	end
+	if name ~= "None" and not had then
+		EFFECTS[name](character, root):SetAttribute("AdminEffect", name)
+		return true, "Effekt an"
+	end
+	return true, "Effekt aus"
+end
+
+local BODY = { Fling = "Guten Flug!", Spin = "Drehwurm!", Dance = "Es wird getanzt" }
+
+function actions.Body(_, target, name: any)
+	local text = if type(name) == "string" then (BODY :: any)[name] else nil
+	if not text or not rootOf(target) then
+		return false, NO_BODY
+	end
+	Net.Events.Body:FireClient(target.Player, name)
+	return true, text
+end
+
+function actions.Blast(_, target)
+	local root = rootOf(target)
+	if not root then
+		return false, NO_BODY
+	end
+	local blast = Instance.new("Explosion")
+	blast.BlastPressure = 0 -- nur Optik, niemand wird verletzt
+	blast.DestroyJointRadiusPercent = 0
+	blast.Position = root.Position
+	blast.Parent = Workspace
+	Net.Events.Body:FireClient(target.Player, "Fling")
+	return true, "BUMM!"
+end
+
+function actions.Freeze(admin, target, on: any)
+	local root = rootOf(target)
+	if admin == target then
+		return false, "Dich selbst frierst du besser nicht ein"
+	end
+	if not root then
+		return false, NO_BODY
+	end
+	root.Anchored = on == true
+	return true, if on == true then "Eingefroren" else "Aufgetaut"
+end
+
+-- Bringt Spieler an einen Ort oder ans Ufer einer Welt
+function actions.Place(_, target, place: any)
+	local character = target.Player.Character
+	local goal = CharacterService.Destination(target, place)
+	for _, zone in Config.Zones do
+		if zone.Id == place then
+			local z = (zone.From + zone.To) / 2
+			goal = CFrame.lookAt(Vector3.new(Config.Map.LakeHalfWidth + 5, 7, z), Vector3.new(0, 7, z + 12))
+		end
+	end
+	if not character or not rootOf(target) or not goal then
+		return false, "Ziel nicht verfügbar"
+	end
+	character:PivotTo(goal)
+	return true, "Angekommen"
+end
+
 ----------------------------------------------------------------- Aktionen nur für einen einzelnen Spieler
 
 local single: { [string]: Action } = {}
@@ -250,6 +426,13 @@ function single.Reset(_, target)
 	DataService.Reset(target)
 	refresh(target)
 	return true, "Spielstand zurückgesetzt"
+end
+
+-- Eigener Schalter: jeder Wurf landet in der goldenen Zone
+function single.Perfect(admin, _, on: any)
+	admin.Passes.Perfect = on == true or nil
+	DataService.Mark(admin, "Passes")
+	return true, if on == true then "Jeder Wurf ist perfekt" else "Würfe wieder normal"
 end
 
 -- Blendet die Figur für alle aus oder wieder ein
@@ -328,10 +511,11 @@ function global.Say(admin, text: any)
 	return true, "Gesendet"
 end
 
-function global.Rain()
+-- Lässt einen Schauer vom Himmel fallen; give läuft für den, der das Stück einsammelt
+local function startRain(title: string, make: (reach: number) -> (Model, (Profile) -> boolean)): (boolean, any?)
 	local info = Config.Admin.Rain
 	if #rain > 0 then
-		return false, "Es regnet schon Eier"
+		return false, "Es regnet schon"
 	end
 	-- nur Welten, die der stärkste Spieler schon erreicht
 	local reach = 1
@@ -341,19 +525,89 @@ function global.Rain()
 	end
 	local now = os.clock()
 	for index = 1, info.Eggs do
-		local egg = Loot.Roll(Config.Zones[random:NextInteger(1, reach)].Eggs, 1)
+		local model, give = make(reach)
 		local position = Vector3.new(random:NextNumber(-13, 13), 0.6, -16 - 150 * (index - random:NextNumber()) / info.Eggs)
 		local wait = random:NextNumber(0, 5)
-		local model = EggBuilder.Build(egg, 0.9)
 		-- der Server stellt es in den Himmel, fallen lässt es jeder Client selbst (client/EventFx.luau)
 		model:PivotTo(CFrame.new(position + Vector3.new(0, info.Height, 0)))
 		model:SetAttribute("Falls", Workspace:GetServerTimeNow() + wait)
 		model.Parent = Workspace
 		CollectionService:AddTag(model, "RainEgg")
-		table.insert(rain, { Model = model, Egg = egg, Position = position, From = now + wait + info.Fall, Until = now + wait + info.Seconds })
+		table.insert(rain, { Model = model, Give = give, Position = position, From = now + wait + info.Fall, Until = now + wait + info.Seconds })
 	end
-	Net.Events.Banner:FireAllClients("EIER-REGEN!", "Lauf zum Weg und sammle sie ein", Color3.fromRGB(255, 78, 176))
-	return true, "Es regnet Eier"
+	Net.Events.Banner:FireAllClients(title, "Lauf zum Weg und sammle alles ein", Color3.fromRGB(255, 78, 176))
+	return true, title
+end
+
+local function eggDrop(eggId: string): (Model, (Profile) -> boolean)
+	return EggBuilder.Build(eggId, 0.9), function(profile)
+		if count(profile.Data.Eggs) >= Config.Game.Limits.MaxEggs then
+			return false
+		end
+		FishingService.GiveEgg(profile, eggId)
+		Remotes.Notify(profile.Player, `{Config.Eggs[eggId].Name} gefangen!`, "Success")
+		return true
+	end
+end
+
+-- Geldbündel aus dem Symbol der Anzeige
+local function moneyDrop(): (Model, (Profile) -> boolean)
+	local figure = Sculpt.new()
+	IconShapes.Money(figure)
+	local model = Creature.Assemble("MoneyDrop", figure, function(section)
+		local parts: { BasePart } = {}
+		for _, piece in section.Pieces do
+			table.insert(parts, Creature.Block(piece))
+		end
+		return parts
+	end)
+	return model, function(profile)
+		local info = Config.Admin.MoneyDrop
+		local amount = math.max(info.Min, EconomyService.Income(profile) * info.Seconds)
+		EconomyService.AddMoney(profile, amount)
+		Remotes.Notify(profile.Player, `+{Format.Money(amount)}`, "Success")
+		return true
+	end
+end
+
+function global.Rain(_, kind: any)
+	if kind == "Money" then
+		return startRain("GELD-REGEN!", moneyDrop)
+	end
+	return startRain(if kind == "Gold" then "GOLD-EIER-REGEN!" else "EIER-REGEN!", function(reach)
+		local zone = Config.Zones[random:NextInteger(1, reach)]
+		if kind == "Gold" then
+			for eggId, egg in Config.Eggs do
+				if egg.Zone == zone.Id and egg.Rarity ~= "Common" then
+					return eggDrop(eggId)
+				end
+			end
+		end
+		return eggDrop((Loot.Roll(zone.Eggs, 1)))
+	end)
+end
+
+function global.Show(_, name: any)
+	if name ~= "Fireworks" and name ~= "Meteors" then
+		return false, "Unbekannte Show"
+	end
+	Net.Events.Show:FireAllClients(name)
+	return true, "Schau nach oben!"
+end
+
+function global.Weather(_, id: any)
+	for _, entry in Config.Admin.Weather do
+		if entry.Id == id then
+			Workspace:SetAttribute("Weather", if id ~= "" then id else nil)
+			return true, `Wetter: {entry.Name}`
+		end
+	end
+	return false, "Unbekanntes Wetter"
+end
+
+function global.Disco(_, on: any)
+	Workspace:SetAttribute("Disco", on == true or nil)
+	return true, if on == true then "Disco läuft" else "Disco aus"
 end
 
 function global.Time(_, clock: any)
@@ -382,9 +636,7 @@ local function collectRain()
 		if not taken and now > drop.From then
 			for _, profile in DataService.All() do
 				local root = rootOf(profile)
-				if root and (root.Position - drop.Position).Magnitude < Config.Admin.Rain.Reach and count(profile.Data.Eggs) < Config.Game.Limits.MaxEggs then
-					FishingService.GiveEgg(profile, drop.Egg)
-					Remotes.Notify(profile.Player, `{Config.Eggs[drop.Egg].Name} gefangen!`, "Success")
+				if root and (root.Position - drop.Position).Magnitude < Config.Admin.Rain.Reach and drop.Give(profile) then
 					taken = true
 					break
 				end
@@ -455,6 +707,13 @@ function AdminService.Start()
 	DataService.OnLoaded(function(profile)
 		profile.Passes.Events = events
 		profile.Passes.Admin = checkAdmin(profile.Player) or nil
+		local spawned = profile.Player.CharacterAppearanceLoaded:Connect(function()
+			showTitle(profile)
+		end)
+		table.insert(profile.OnRelease, function()
+			spawned:Disconnect()
+			titles[profile] = nil
+		end)
 		DataService.Mark(profile, "Passes") -- damit erscheint der Admin-Knopf
 	end)
 	task.spawn(function()

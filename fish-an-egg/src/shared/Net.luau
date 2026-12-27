@@ -21,6 +21,8 @@ local EVENTS = {
 	"PetHatched", -- Server -> Client: Reveal-Animation
 	"Notify", -- Server -> Client: Hinweistext
 	"Banner", -- Server -> alle: grosse Meldung (Titel, Zusatz, Farbe)
+	"Show", -- Server -> alle: Feuerwerk oder Meteore
+	"Body", -- Server -> Client: Spass mit der eigenen Figur (hochschleudern, drehen, tanzen)
 	"Announce", -- Server -> alle: seltenes Pet geschlüpft
 }
 

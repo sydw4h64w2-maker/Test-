@@ -36,7 +36,7 @@ local tween = {
 		end }
 	end,
 }
-local lighting = { ClockTime = 14 }
+local lightingFolder = roblox.Instance.new("Lighting")
 local windmill = roblox.Instance.new("Model")
 local hub = roblox.Instance.new("Part")
 hub.Parent = windmill
@@ -47,7 +47,7 @@ windmill.Parent = workspaceFolder
 local turned
 local petModel
 local h = Harness.new({
-	Lighting = lighting,
+	Lighting = lightingFolder,
 	Workspace = workspaceFolder,
 	Players = { LocalPlayer = player, GetPlayerByUserId = function() return player end, GetPlayers = function() return { player } end, PlayerRemoving = Harness.signal() },
 	TweenService = tween,
@@ -316,13 +316,16 @@ test("Admin-Panel: nur für Admins, alle Reiter und Knöpfe", function()
 	press("Alle Spieler")
 	press("ALLES MAX")
 	equal(sent[3][2], "All")
-	for _, name in { "Eier", "Pets", "Events", "Welt" } do
+	for _, name in { "Eier", "Pets", "Events", "Spass", "Welt", "Ich" } do
 		press(name)
 		snapshot("Admin" .. name)
 	end
 	press("Fliegen: AUS")
 	assert(AdminTools.Fly, "fliegt nicht")
 	press("Fliegen: AN")
+	press("Goldener Wurf: AUS")
+	equal(sent[#sent][1], "Perfect")
+	assert(AdminTools.Perfect)
 	press("4x")
 	equal(AdminTools.Speed, 4)
 	press("Pets")
@@ -356,6 +359,22 @@ test("Admin-Panel: nur für Admins, alle Reiter und Knöpfe", function()
 	clientNet.Events.StateChanged.OnClientEvent:Fire({ Passes = {} })
 	task.wait()
 	gui.Hud.Side.Admin:Destroy()
+	-- Wetter, Disco und Shows
+	local events = clientNet.Events
+	workspaceFolder:SetAttribute("Weather", "Snow")
+	workspaceFolder:SetAttribute("Disco", true)
+	frame:Fire(1 / 60)
+	assert(workspaceFolder:FindFirstChild("Weather") and lightingFolder:FindFirstChild("Disco"), "Wetter oder Disco fehlt")
+	workspaceFolder:SetAttribute("Weather", nil)
+	workspaceFolder:SetAttribute("Disco", nil)
+	frame:Fire(1 / 60)
+	assert(not workspaceFolder:FindFirstChild("Weather") and not lightingFolder:FindFirstChild("Disco"), "hört nicht auf")
+	local parts = #workspaceFolder:GetChildren()
+	events.Show.OnClientEvent:Fire("Fireworks")
+	events.Show.OnClientEvent:Fire("Meteors")
+	events.Body.OnClientEvent:Fire("Dance")
+	task.wait(1.6)
+	assert(#workspaceFolder:GetChildren() > parts, "keine Rakete")
 	-- Eier-Regen: fällt aus der Höhe und bleibt über dem Boden
 	local EventFx = h.Require(client.EventFx)
 	equal(EventFx.Height(0), Config.Admin.Rain.Height)
@@ -500,12 +519,12 @@ test("In den hinteren Welten wird es Nacht, vorn wieder Tag", function()
 	for _ = 1, 120 do
 		frame:Fire(1 / 20)
 	end
-	assert(lighting.ClockTime > 23, "bleibt hell")
+	assert(lightingFolder.ClockTime > 23, "bleibt hell")
 	camera.CFrame = roblox.CFrame.new(0, 20, 0)
 	for _ = 1, 120 do
 		frame:Fire(1 / 20)
 	end
-	assert(math.abs(lighting.ClockTime - 14) < 0.1, "bleibt dunkel")
+	assert(math.abs(lightingFolder.ClockTime - 14) < 0.1, "bleibt dunkel")
 	turned = select(4, hub.CFrame:GetComponents())
 	task.wait(0.2)
 	frame:Fire(1 / 20)

@@ -10782,6 +10782,16 @@ return {
 	},
 	Rain = { Eggs = 30, Seconds = 60, Fall = 2.2, Height = 90, Reach = 6 }, -- Eier-Regen auf dem Weg
 	Times = { { Name = "Morgen", Clock = 7 }, { Name = "Mittag", Clock = 14 }, { Name = "Abend", Clock = 17.8 }, { Name = "Nacht", Clock = 0 } },
+	Weather = { { Name = "Normal", Id = "" }, { Name = "Regen", Id = "Rain" }, { Name = "Schnee", Id = "Snow" }, { Name = "Goldstaub", Id = "Gold" } },
+	Scales = { { Name = "Mini", Scale = 0.4 }, { Name = "Normal", Scale = 1 }, { Name = "Gross", Scale = 2 }, { Name = "Riesig", Scale = 4 }, { Name = "TITAN", Scale = 7 } },
+	-- Titel über dem Kopf
+	Titles = {
+		{ Name = "ADMIN", Color = Color3.fromRGB(255, 70, 90) },
+		{ Name = "VIP", Color = Color3.fromRGB(255, 214, 40) },
+		{ Name = "KÖNIG", Color = Color3.fromRGB(190, 100, 255) },
+		{ Name = "PRO", Color = Color3.fromRGB(60, 200, 255) },
+	},
+	MoneyDrop = { Seconds = 30, Min = 500 }, -- ein Geldpaket aus dem Geld-Regen: so viele Sekunden Einkommen
 	MoonGravity = 45,
 }
 ]]></string>
@@ -11922,6 +11932,8 @@ local EVENTS = {
 	"PetHatched", -- Server -> Client: Reveal-Animation
 	"Notify", -- Server -> Client: Hinweistext
 	"Banner", -- Server -> alle: grosse Meldung (Titel, Zusatz, Farbe)
+	"Show", -- Server -> alle: Feuerwerk oder Meteore
+	"Body", -- Server -> Client: Spass mit der eigenen Figur (hochschleudern, drehen, tanzen)
 	"Announce", -- Server -> alle: seltenes Pet geschlüpft
 }
 
@@ -12342,7 +12354,13 @@ local Format = require(Shared.Format)
 local Formulas = require(Shared.Formulas)
 local Net = require(Shared.Net)
 local EggBuilder = require(Shared.Builders.EggBuilder)
+local Creature = require(Shared.Builders.Creature)
+local IconShapes = require(Shared.Builders.IconShapes)
+local Sculpt = require(Shared.Builders.Sculpt)
+local TextFont = require(Shared.TextFont)
+local CharacterService = require(script.Parent.CharacterService)
 local DataService = require(script.Parent.DataService)
+local EconomyService = require(script.Parent.EconomyService)
 local FishingService = require(script.Parent.FishingService)
 local Loot = require(script.Parent.Loot)
 local PenService = require(script.Parent.PenService)
@@ -12357,7 +12375,8 @@ local AdminService = {}
 local MAX_VALUE = 1e300
 local random = Random.new()
 local events: { [string]: { Factor: number, Ends: number } } = {}
-local rain: { { Model: Model, Egg: string, Position: Vector3, From: number, Until: number } } = {}
+local titles: { [Profile]: { Name: string, Color: Color3 } } = {}
+local rain: { { Model: Model, Give: (Profile) -> boolean, Position: Vector3, From: number, Until: number } } = {}
 
 local function checkAdmin(player: Player): boolean
 	if RunService:IsStudio() or table.find(Config.Admin.UserIds, player.UserId) then
@@ -12542,6 +12561,175 @@ function actions.Save(_, target)
 	return true, "Gespeichert"
 end
 
+----------------------------------------------------------------- Spass mit Figuren
+
+local NO_BODY = "Gerade keine Figur da"
+
+function actions.Scale(_, target, scale: any)
+	local character = target.Player.Character
+	for _, entry in Config.Admin.Scales do
+		if entry.Scale == scale and character then
+			character:ScaleTo(scale)
+			return true, `Grösse: {entry.Name}`
+		end
+	end
+	return false, NO_BODY
+end
+
+local function showTitle(profile: Profile)
+	local character = profile.Player.Character
+	local head = character and character:FindFirstChild("Head")
+	if not head then
+		return
+	end
+	local old = head:FindFirstChild("AdminTitle")
+	if old then
+		old:Destroy()
+	end
+	local title = titles[profile]
+	if title then
+		local gui = Instance.new("BillboardGui")
+		gui.Name = "AdminTitle"
+		gui.Size = UDim2.fromScale(6, 1.5)
+		gui.StudsOffsetWorldSpace = Vector3.new(0, 3.4, 0)
+		gui.MaxDistance = 120
+		gui.LightInfluence = 0
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.fromScale(1, 1)
+		label.BackgroundTransparency = 1
+		label.FontFace = TextFont
+		label.TextScaled = true
+		label.Text = title.Name
+		label.TextColor3 = title.Color
+		local stroke = Instance.new("UIStroke")
+		stroke.Thickness = 3
+		stroke.Parent = label
+		label.Parent = gui
+		gui.Parent = head
+	end
+end
+
+-- Bleibt auch nach einem Respawn, bis der Spieler geht; "" nimmt den Titel weg
+function actions.Title(_, target, name: any)
+	titles[target] = nil
+	for _, entry in Config.Admin.Titles do
+		if entry.Name == name then
+			titles[target] = entry
+		end
+	end
+	showTitle(target)
+	return true, if titles[target] then `Titel: {name}` else "Titel entfernt"
+end
+
+local EFFECTS: { [string]: (Model, BasePart) -> Instance } = {
+	Fire = function(_, root)
+		local fire = Instance.new("Fire")
+		fire.Size, fire.Heat = 7, 8
+		fire.Parent = root
+		return fire
+	end,
+	Sparkles = function(_, root)
+		local sparkles = Instance.new("Sparkles")
+		sparkles.SparkleColor = Color3.fromRGB(255, 220, 90)
+		sparkles.Parent = root
+		return sparkles
+	end,
+	Rainbow = function(character)
+		local glow = Instance.new("Highlight")
+		glow.FillTransparency = 0.45
+		glow.OutlineColor = Color3.new(1, 1, 1)
+		glow.DepthMode = Enum.HighlightDepthMode.Occluded
+		glow.Parent = character
+		CollectionService:AddTag(glow, "RainbowFx") -- die Farbe wechselt client/ShowFx.luau
+		return glow
+	end,
+	Light = function(_, root)
+		local light = Instance.new("PointLight")
+		light.Range, light.Brightness = 26, 5
+		light.Color = Color3.fromRGB(255, 235, 170)
+		light.Parent = root
+		return light
+	end,
+}
+
+-- Nochmal gedrückt geht der Effekt wieder aus; "None" entfernt alle
+function actions.Effect(_, target, name: any)
+	local character, root = target.Player.Character, rootOf(target)
+	if not character or not root then
+		return false, NO_BODY
+	end
+	if type(name) ~= "string" or name ~= "None" and not EFFECTS[name] then
+		return false, "Unbekannter Effekt"
+	end
+	local had = false
+	for _, item in character:GetDescendants() do
+		local effect = item:GetAttribute("AdminEffect")
+		if effect and (name == "None" or effect == name) then
+			had = true
+			item:Destroy()
+		end
+	end
+	if name ~= "None" and not had then
+		EFFECTS[name](character, root):SetAttribute("AdminEffect", name)
+		return true, "Effekt an"
+	end
+	return true, "Effekt aus"
+end
+
+local BODY = { Fling = "Guten Flug!", Spin = "Drehwurm!", Dance = "Es wird getanzt" }
+
+function actions.Body(_, target, name: any)
+	local text = if type(name) == "string" then (BODY :: any)[name] else nil
+	if not text or not rootOf(target) then
+		return false, NO_BODY
+	end
+	Net.Events.Body:FireClient(target.Player, name)
+	return true, text
+end
+
+function actions.Blast(_, target)
+	local root = rootOf(target)
+	if not root then
+		return false, NO_BODY
+	end
+	local blast = Instance.new("Explosion")
+	blast.BlastPressure = 0 -- nur Optik, niemand wird verletzt
+	blast.DestroyJointRadiusPercent = 0
+	blast.Position = root.Position
+	blast.Parent = Workspace
+	Net.Events.Body:FireClient(target.Player, "Fling")
+	return true, "BUMM!"
+end
+
+function actions.Freeze(admin, target, on: any)
+	local root = rootOf(target)
+	if admin == target then
+		return false, "Dich selbst frierst du besser nicht ein"
+	end
+	if not root then
+		return false, NO_BODY
+	end
+	root.Anchored = on == true
+	return true, if on == true then "Eingefroren" else "Aufgetaut"
+end
+
+-- Bringt Spieler an einen Ort oder ans Ufer einer Welt
+function actions.Place(_, target, place: any)
+	local character = target.Player.Character
+	local goal = CharacterService.Destination(target, place)
+	for _, zone in Config.Zones do
+		if zone.Id == place then
+			local z = (zone.From + zone.To) / 2
+			goal = CFrame.lookAt(Vector3.new(Config.Map.LakeHalfWidth + 5, 7, z), Vector3.new(0, 7, z + 12))
+		end
+	end
+	if not character or not rootOf(target) or not goal then
+		return false, "Ziel nicht verfügbar"
+	end
+	character:PivotTo(goal)
+	return true, "Angekommen"
+end
+
 ----------------------------------------------------------------- Aktionen nur für einen einzelnen Spieler
 
 local single: { [string]: Action } = {}
@@ -12578,6 +12766,13 @@ function single.Reset(_, target)
 	DataService.Reset(target)
 	refresh(target)
 	return true, "Spielstand zurückgesetzt"
+end
+
+-- Eigener Schalter: jeder Wurf landet in der goldenen Zone
+function single.Perfect(admin, _, on: any)
+	admin.Passes.Perfect = on == true or nil
+	DataService.Mark(admin, "Passes")
+	return true, if on == true then "Jeder Wurf ist perfekt" else "Würfe wieder normal"
 end
 
 -- Blendet die Figur für alle aus oder wieder ein
@@ -12656,10 +12851,11 @@ function global.Say(admin, text: any)
 	return true, "Gesendet"
 end
 
-function global.Rain()
+-- Lässt einen Schauer vom Himmel fallen; give läuft für den, der das Stück einsammelt
+local function startRain(title: string, make: (reach: number) -> (Model, (Profile) -> boolean)): (boolean, any?)
 	local info = Config.Admin.Rain
 	if #rain > 0 then
-		return false, "Es regnet schon Eier"
+		return false, "Es regnet schon"
 	end
 	-- nur Welten, die der stärkste Spieler schon erreicht
 	local reach = 1
@@ -12669,19 +12865,89 @@ function global.Rain()
 	end
 	local now = os.clock()
 	for index = 1, info.Eggs do
-		local egg = Loot.Roll(Config.Zones[random:NextInteger(1, reach)].Eggs, 1)
+		local model, give = make(reach)
 		local position = Vector3.new(random:NextNumber(-13, 13), 0.6, -16 - 150 * (index - random:NextNumber()) / info.Eggs)
 		local wait = random:NextNumber(0, 5)
-		local model = EggBuilder.Build(egg, 0.9)
 		-- der Server stellt es in den Himmel, fallen lässt es jeder Client selbst (client/EventFx.luau)
 		model:PivotTo(CFrame.new(position + Vector3.new(0, info.Height, 0)))
 		model:SetAttribute("Falls", Workspace:GetServerTimeNow() + wait)
 		model.Parent = Workspace
 		CollectionService:AddTag(model, "RainEgg")
-		table.insert(rain, { Model = model, Egg = egg, Position = position, From = now + wait + info.Fall, Until = now + wait + info.Seconds })
+		table.insert(rain, { Model = model, Give = give, Position = position, From = now + wait + info.Fall, Until = now + wait + info.Seconds })
 	end
-	Net.Events.Banner:FireAllClients("EIER-REGEN!", "Lauf zum Weg und sammle sie ein", Color3.fromRGB(255, 78, 176))
-	return true, "Es regnet Eier"
+	Net.Events.Banner:FireAllClients(title, "Lauf zum Weg und sammle alles ein", Color3.fromRGB(255, 78, 176))
+	return true, title
+end
+
+local function eggDrop(eggId: string): (Model, (Profile) -> boolean)
+	return EggBuilder.Build(eggId, 0.9), function(profile)
+		if count(profile.Data.Eggs) >= Config.Game.Limits.MaxEggs then
+			return false
+		end
+		FishingService.GiveEgg(profile, eggId)
+		Remotes.Notify(profile.Player, `{Config.Eggs[eggId].Name} gefangen!`, "Success")
+		return true
+	end
+end
+
+-- Geldbündel aus dem Symbol der Anzeige
+local function moneyDrop(): (Model, (Profile) -> boolean)
+	local figure = Sculpt.new()
+	IconShapes.Money(figure)
+	local model = Creature.Assemble("MoneyDrop", figure, function(section)
+		local parts: { BasePart } = {}
+		for _, piece in section.Pieces do
+			table.insert(parts, Creature.Block(piece))
+		end
+		return parts
+	end)
+	return model, function(profile)
+		local info = Config.Admin.MoneyDrop
+		local amount = math.max(info.Min, EconomyService.Income(profile) * info.Seconds)
+		EconomyService.AddMoney(profile, amount)
+		Remotes.Notify(profile.Player, `+{Format.Money(amount)}`, "Success")
+		return true
+	end
+end
+
+function global.Rain(_, kind: any)
+	if kind == "Money" then
+		return startRain("GELD-REGEN!", moneyDrop)
+	end
+	return startRain(if kind == "Gold" then "GOLD-EIER-REGEN!" else "EIER-REGEN!", function(reach)
+		local zone = Config.Zones[random:NextInteger(1, reach)]
+		if kind == "Gold" then
+			for eggId, egg in Config.Eggs do
+				if egg.Zone == zone.Id and egg.Rarity ~= "Common" then
+					return eggDrop(eggId)
+				end
+			end
+		end
+		return eggDrop((Loot.Roll(zone.Eggs, 1)))
+	end)
+end
+
+function global.Show(_, name: any)
+	if name ~= "Fireworks" and name ~= "Meteors" then
+		return false, "Unbekannte Show"
+	end
+	Net.Events.Show:FireAllClients(name)
+	return true, "Schau nach oben!"
+end
+
+function global.Weather(_, id: any)
+	for _, entry in Config.Admin.Weather do
+		if entry.Id == id then
+			Workspace:SetAttribute("Weather", if id ~= "" then id else nil)
+			return true, `Wetter: {entry.Name}`
+		end
+	end
+	return false, "Unbekanntes Wetter"
+end
+
+function global.Disco(_, on: any)
+	Workspace:SetAttribute("Disco", on == true or nil)
+	return true, if on == true then "Disco läuft" else "Disco aus"
 end
 
 function global.Time(_, clock: any)
@@ -12710,9 +12976,7 @@ local function collectRain()
 		if not taken and now > drop.From then
 			for _, profile in DataService.All() do
 				local root = rootOf(profile)
-				if root and (root.Position - drop.Position).Magnitude < Config.Admin.Rain.Reach and count(profile.Data.Eggs) < Config.Game.Limits.MaxEggs then
-					FishingService.GiveEgg(profile, drop.Egg)
-					Remotes.Notify(profile.Player, `{Config.Eggs[drop.Egg].Name} gefangen!`, "Success")
+				if root and (root.Position - drop.Position).Magnitude < Config.Admin.Rain.Reach and drop.Give(profile) then
 					taken = true
 					break
 				end
@@ -12783,6 +13047,13 @@ function AdminService.Start()
 	DataService.OnLoaded(function(profile)
 		profile.Passes.Events = events
 		profile.Passes.Admin = checkAdmin(profile.Player) or nil
+		local spawned = profile.Player.CharacterAppearanceLoaded:Connect(function()
+			showTitle(profile)
+		end)
+		table.insert(profile.OnRelease, function()
+			spawned:Disconnect()
+			titles[profile] = nil
+		end)
 		DataService.Mark(profile, "Passes") -- damit erscheint der Admin-Knopf
 	end)
 	task.spawn(function()
@@ -13016,11 +13287,8 @@ function CharacterService.RefreshRod(templateId: string)
 	end
 end
 
-local function teleport(profile: Profile, target: any): (boolean, any?)
-	local character = profile.Player.Character
-	if not character or not character.PrimaryPart then
-		return false, "Kein Charakter"
-	end
+-- Ziel einer Schnellreise
+function CharacterService.Destination(profile: Profile, target: any): CFrame?
 	local map = Config.Map
 	local destination: CFrame?
 	if target == "Base" then
@@ -13035,6 +13303,15 @@ local function teleport(profile: Profile, target: any): (boolean, any?)
 		local stand = map.Stands[target]
 		destination = stand * CFrame.new(0, 4, 7.5) -- Blick (-Z) auf den Tresen
 	end
+	return destination
+end
+
+local function teleport(profile: Profile, target: any): (boolean, any?)
+	local character = profile.Player.Character
+	if not character or not character.PrimaryPart then
+		return false, "Kein Charakter"
+	end
+	local destination = CharacterService.Destination(profile, target)
 	if not destination then
 		return false, "Ziel nicht verfügbar"
 	end
@@ -13884,7 +14161,8 @@ local function stopBar(profile: Profile, roundId: any, clickTime: any): (boolean
 	local now = Workspace:GetServerTimeNow()
 	local maxDelay = math.min(profile.Player:GetNetworkPing() * 2 + 0.15, Config.Game.Bar.MaxLatency)
 	local clicked = math.max(math.clamp(clickTime, now - maxDelay, now), round.Start)
-	local pointer = Formulas.BarPosition(clicked - round.Start, round.Period)
+	-- Passes.Perfect: Schalter "Immer goldener Wurf" im Admin-Panel
+	local pointer = if profile.Passes.Perfect then round.Center else Formulas.BarPosition(clicked - round.Start, round.Period)
 
 	local factor, rating = Formulas.Timing(pointer, round.Center)
 	local data = profile.Data
@@ -17201,6 +17479,8 @@ local AdminTools = {
 	Fly = false,
 	Ghost = false,
 	Invisible = false, -- macht der Server
+	Perfect = false, -- ebenso
+	Zoom = false,
 }
 
 local character: Model? = nil
@@ -18322,6 +18602,7 @@ local Training = require(Client.Training)
 local FishingController = require(Client.FishingController)
 local WorldAnimator = require(Client.WorldAnimator)
 local AdminTools = require(Client.AdminTools)
+local ShowFx = require(Client.ShowFx)
 local EventFx = require(Client.EventFx)
 local Ambience = require(Client.Ambience)
 
@@ -18339,6 +18620,7 @@ UpgradeSigns.Start()
 Training.Start()
 AdminTools.Start(Panels.Open)
 EventFx.Start()
+ShowFx.Start()
 
 Net.Events.Notify.OnClientEvent:Connect(Hud.Toast)
 Net.Events.Banner.OnClientEvent:Connect(Hud.Banner)
@@ -18422,6 +18704,188 @@ return Sfx
         </Item>
         <Item class="ModuleScript" referent="90">
           <Properties>
+            <string name="Name">ShowFx</string>
+            <string name="Source"><![CDATA[--!strict
+-- Alles, was das Admin-Panel sichtbar macht: Wetter, Disco, Feuerwerk, Meteore, Regenbogen-Spieler und Spass mit der eigenen Figur.
+-- Nur Optik: Hier entsteht kein Geld und nichts, was der Server glauben müsste.
+local CollectionService = game:GetService("CollectionService")
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Net = require(ReplicatedStorage.Shared.Net)
+local Sfx = require(script.Parent.Sfx)
+local Theme = require(script.Parent.UI.Theme)
+
+local ShowFx = {}
+
+local rgb = Color3.fromRGB
+local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
+local COLORS = { rgb(255, 80, 90), rgb(255, 210, 60), rgb(90, 230, 120), rgb(70, 180, 255), rgb(200, 100, 255), rgb(255, 120, 200) }
+local random = Random.new()
+
+local WEATHER: { [string]: { [string]: any } } = {
+	Rain = { Color = ColorSequence.new(rgb(150, 200, 255)), Size = NumberSequence.new(0.45), Squash = NumberSequence.new(2.5), Speed = NumberRange.new(80, 95), Lifetime = NumberRange.new(0.6), Rate = 450, Orientation = Enum.ParticleOrientation.VelocityParallel },
+	Snow = { Color = ColorSequence.new(rgb(255, 255, 255)), Size = NumberSequence.new(0.6), Speed = NumberRange.new(9, 15), Lifetime = NumberRange.new(4), Rate = 260, SpreadAngle = Vector2.new(25, 25) },
+	Gold = { Color = ColorSequence.new(rgb(255, 205, 70)), Size = NumberSequence.new(0.8), Speed = NumberRange.new(6, 11), Lifetime = NumberRange.new(5), Rate = 170, SpreadAngle = Vector2.new(35, 35), LightEmission = 0.7 },
+}
+
+local cloud: BasePart? = nil
+local weather: string? = nil
+local tint: ColorCorrectionEffect? = nil
+
+local function block(size: Vector3, position: Vector3, color: Color3, parent: Instance): BasePart
+	local part = Instance.new("Part")
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Material = Enum.Material.Neon
+	part.Color = color
+	part.Size = size
+	part.CFrame = CFrame.new(position)
+	part.Parent = parent
+	return part
+end
+
+local function burst(part: BasePart, color: Color3, amount: number, speed: number)
+	local sparks = Theme.New("ParticleEmitter", {
+		Texture = SPARK, Color = ColorSequence.new(color, Theme.White), LightEmission = 1, Rate = 0, Lifetime = NumberRange.new(1, 1.9), Speed = NumberRange.new(speed * 0.5, speed),
+		SpreadAngle = Vector2.new(180, 180), Acceleration = Vector3.new(0, -18, 0), Drag = 1.4,
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.6), NumberSequenceKeypoint.new(1, 0) }), Parent = part,
+	})
+	sparks:Emit(amount)
+end
+
+local shows: { [string]: () -> () } = {}
+
+function shows.Fireworks()
+	for index = 1, 18 do
+		task.delay(index * 0.45 + random:NextNumber(0, 0.3), function()
+			local color = COLORS[random:NextInteger(1, #COLORS)]
+			local from = Vector3.new(random:NextNumber(-40, 40), 1, random:NextNumber(-170, 10))
+			local rocket = block(Vector3.new(0.7, 2.4, 0.7), from, color, Workspace)
+			Theme.Tween(rocket, 1, { CFrame = CFrame.new(from + Vector3.new(0, random:NextNumber(45, 75), 0)) })
+			task.wait(1)
+			rocket.Transparency = 1
+			burst(rocket, color, 90, 46)
+			Sfx.Play("Flash", random:NextNumber(0.6, 1.1))
+			task.wait(2)
+			rocket:Destroy()
+		end)
+	end
+end
+
+function shows.Meteors()
+	for index = 1, 14 do
+		task.delay(index * 0.5, function()
+			local goal = Vector3.new(random:NextNumber(-14, 14), 0.5, random:NextNumber(-170, -10))
+			local rock = block(Vector3.one * random:NextNumber(3, 5.5), goal + Vector3.new(50, 130, 30), rgb(255, 120, 30), Workspace)
+			Theme.New("Fire", { Size = 16, Heat = 12, Parent = rock })
+			Theme.Tween(rock, 1.3, { CFrame = CFrame.new(goal) * CFrame.Angles(3, 5, 2) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			task.wait(1.3)
+			burst(rock, rgb(255, 150, 40), 60, 40)
+			Sfx.Play("Splash", 0.5)
+			Theme.Tween(rock, 0.8, { Transparency = 1, Size = Vector3.one * 0.2 })
+			task.wait(2)
+			rock:Destroy()
+		end)
+	end
+end
+
+-- Der Server darf fremde Figuren nicht direkt bewegen, deshalb macht es der Client des Spielers selbst
+local bodies: { [string]: (Model, BasePart, Humanoid) -> () } = {}
+
+function bodies.Fling(_, root, humanoid)
+	humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
+	root.AssemblyLinearVelocity = Vector3.new(random:NextNumber(-20, 20), 200, random:NextNumber(-20, 20))
+end
+
+function bodies.Spin(_, root)
+	local attachment = Theme.New("Attachment", { Parent = root })
+	local spin = Theme.New("AngularVelocity", {
+		Attachment0 = attachment, AngularVelocity = Vector3.new(0, 28, 0), MaxTorque = math.huge, RelativeTo = Enum.ActuatorRelativeTo.World, Parent = root,
+	})
+	task.delay(4, function()
+		spin:Destroy()
+		attachment:Destroy()
+	end)
+end
+
+function bodies.Dance(character)
+	-- Tänze aus dem Standard-Skript von Roblox
+	local animate = character:FindFirstChild("Animate")
+	local play: any = animate and animate:FindFirstChild("PlayEmote")
+	if play then
+		play:Invoke("dance" .. ({ "", "2", "3" })[random:NextInteger(1, 3)])
+	end
+end
+
+local function setWeather(name: string?)
+	weather = name
+	if cloud then
+		cloud:Destroy()
+		cloud = nil
+	end
+	local info = if name then WEATHER[name] else nil
+	if info then
+		local part = block(Vector3.new(110, 1, 110), Vector3.zero, Theme.White, Workspace)
+		part.Name = "Weather"
+		part.Transparency = 1
+		local emitter = Theme.New("ParticleEmitter", info)
+		emitter.Texture = SPARK
+		emitter.EmissionDirection = Enum.NormalId.Bottom
+		emitter.Parent = part
+		cloud = part
+	end
+end
+
+function ShowFx.Start()
+	Net.Events.Show.OnClientEvent:Connect(function(name: string)
+		if shows[name] then
+			shows[name]()
+		end
+	end)
+	Net.Events.Body.OnClientEvent:Connect(function(name: string)
+		local character = Players.LocalPlayer.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if character and root and humanoid and bodies[name] then
+			bodies[name](character, root, humanoid)
+		end
+	end)
+	RunService.RenderStepped:Connect(function()
+		local wanted = Workspace:GetAttribute("Weather") :: string?
+		if wanted ~= weather then
+			setWeather(wanted)
+		end
+		if cloud then
+			cloud.CFrame = CFrame.new((Workspace.CurrentCamera :: Camera).CFrame.Position + Vector3.new(0, 32, 0))
+		end
+		local time = os.clock()
+		if Workspace:GetAttribute("Disco") then
+			tint = tint or Theme.New("ColorCorrectionEffect", { Name = "Disco", Parent = Lighting })
+			-- langsamer Farbwechsel statt Blitzen, das vertragen alle Augen
+			;(tint :: ColorCorrectionEffect).TintColor = Color3.fromHSV(time / 6 % 1, 0.45, 1)
+		elseif tint then
+			tint:Destroy()
+			tint = nil
+		end
+		for _, glow in CollectionService:GetTagged("RainbowFx") do
+			(glow :: Highlight).FillColor = Color3.fromHSV(time / 3 % 1, 0.8, 1)
+		end
+	end)
+end
+
+return ShowFx
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="91">
+          <Properties>
             <string name="Name">State</string>
             <string name="Source"><![CDATA[--!strict
 -- Lokale, nur lesbare Kopie des eigenen Spielstands.
@@ -18481,7 +18945,7 @@ return State
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="91">
+        <Item class="ModuleScript" referent="92">
           <Properties>
             <string name="Name">Training</string>
             <string name="Source"><![CDATA[--!strict
@@ -18718,11 +19182,11 @@ return Training
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="92">
+        <Item class="Folder" referent="93">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="93">
+          <Item class="ModuleScript" referent="94">
             <Properties>
               <string name="Name">AdminPanel</string>
               <string name="Source"><![CDATA[--!strict
@@ -18740,7 +19204,7 @@ local State = require(script.Parent.Parent.State)
 local Theme = require(script.Parent.Theme)
 local Thumb = require(script.Parent.Thumb)
 
-type Kit = { Scroller: (Instance, UDim2, UDim2) -> ScrollingFrame, Refresh: () -> (), Live: (() -> ()) -> () }
+type Kit = { Scroller: (Instance, UDim2, UDim2) -> ScrollingFrame, Refresh: () -> (), Live: (() -> ()) -> (), Close: () -> () }
 
 local AdminPanel = {}
 
@@ -19026,49 +19490,149 @@ function tabs.Events(page, kit)
 	end)
 end
 
-function tabs.Welt(page, kit)
+-- Mehrere gleich breite Knöpfe nebeneinander: { Text, Farbe, Aktion, Angabe }
+local function row(page: Instance, y: number, height: number, entries: { { any } })
+	local step = (WIDTH + 8) / #entries
+	for index, entry in entries do
+		button(page, entry[1], entry[2], (index - 1) * step, y, step - 8, height, function()
+			send(entry[3], entry[4])
+		end)
+	end
+end
+
+function tabs.Spass(page)
+	heading(page, "Grösse", 0, 9, 100)
+	heading(page, "Titel", 0, 59, 100)
+	heading(page, "Effekt", 0, 109, 100)
+	local function line(y: number, entries: { { any } })
+		local holder = Theme.New("Frame", { Size = UDim2.fromOffset(620, 42), Position = UDim2.fromOffset(104, y), BackgroundTransparency = 1, Parent = page })
+		local step = 628 / #entries
+		for index, entry in entries do
+			button(holder, entry[1], entry[2], (index - 1) * step, 0, step - 8, 42, function()
+				send(entry[3], entry[4])
+			end)
+		end
+	end
+	local scales: { { any } } = {}
+	for _, entry in Config.Admin.Scales do
+		table.insert(scales, { entry.Name :: any, Theme.Blue, "Scale", entry.Scale })
+	end
+	line(0, scales)
+	local titles: { { any } } = { { "Keiner" :: any, Theme.Gray, "Title", "" } }
+	for _, entry in Config.Admin.Titles do
+		table.insert(titles, { entry.Name :: any, entry.Color, "Title", entry.Name })
+	end
+	line(50, titles)
+	line(100, {
+		{ "Aus" :: any, Theme.Gray, "Effect", "None" }, { "Feuer" :: any, Theme.Orange, "Effect", "Fire" }, { "Glitzer" :: any, Theme.Yellow, "Effect", "Sparkles" },
+		{ "Regenbogen" :: any, Theme.Pink, "Effect", "Rainbow" }, { "Licht" :: any, Theme.Cyan, "Effect", "Light" },
+	})
+	heading(page, "Quatsch", 0, 158, 300)
+	row(page, 186, 46, { { "Hochschleudern" :: any, Theme.Orange, "Body", "Fling" }, { "Drehwurm" :: any, Theme.Purple, "Body", "Spin" }, { "Tanzen" :: any, Theme.Pink, "Body", "Dance" } })
+	row(page, 240, 46, { { "Explosion" :: any, Theme.Red, "Blast" }, { "Einfrieren" :: any, Theme.Cyan, "Freeze", true }, { "Auftauen" :: any, Theme.Green, "Freeze", false } })
+	heading(page, "Hinbringen", 0, 300, 300)
+	row(page, 328, 46, {
+		{ "Gehege" :: any, Theme.Blue, "Place", "Base" }, { "Brutplatz" :: any, Theme.Blue, "Place", "Eggs" }, { "Teich" :: any, Theme.Blue, "Place", "Pond" },
+		{ "See" :: any, Theme.Blue, "Place", "Lake" }, { "Angeln" :: any, Theme.Blue, "Place", "Rods" }, { "Verkauf" :: any, Theme.Blue, "Place", "Sell" },
+	})
+end
+
+function tabs.Ich(page, kit)
+	local me = Players.LocalPlayer
 	heading(page, "Tempo", 0, 9, 110)
 	choices(kit, page, { { "Normal", 1 :: any }, { "2x", 2 }, { "4x", 4 }, { "8x", 8 } }, AdminTools.Speed, 124, 0, 600, 42, function(value)
 		AdminTools.Speed = value
 	end)
-	heading(page, "Sprung", 0, 63, 110)
-	choices(kit, page, { { "Normal", 1 :: any }, { "2x", 2 }, { "5x", 5 }, { "12x", 12 } }, AdminTools.Jump, 124, 54, 600, 42, function(value)
+	heading(page, "Sprung", 0, 59, 110)
+	choices(kit, page, { { "Normal", 1 :: any }, { "2x", 2 }, { "5x", 5 }, { "12x", 12 } }, AdminTools.Jump, 124, 50, 600, 42, function(value)
 		AdminTools.Jump = value
 	end)
-	local function toggle(text: string, on: boolean, x: number, onClick: () -> ())
-		button(page, text .. (if on then ": AN" else ": AUS"), if on then Theme.Green else Theme.Gray, x, 114, 236, 54, function()
+	local function toggle(text: string, on: boolean, x: number, y: number, onClick: () -> ())
+		button(page, text .. (if on then ": AN" else ": AUS"), if on then Theme.Green else Theme.Gray, x, y, 236, 46, function()
 			onClick()
 			kit.Refresh()
 		end)
 	end
-	toggle("Fliegen", AdminTools.Fly, 0, function()
-		AdminTools.Fly = not AdminTools.Fly
-	end)
-	toggle("Durch Wände", AdminTools.Ghost, 244, function()
-		AdminTools.Ghost = not AdminTools.Ghost
-	end)
-	toggle("Unsichtbar", AdminTools.Invisible, 488, function()
-		local ok, text = Hud.Call("Admin", "Invisible", Players.LocalPlayer.UserId, not AdminTools.Invisible)
+	-- Schalter, den der Server umlegt
+	local function ask(name: string, on: boolean): boolean
+		local ok, text = Hud.Call("Admin", name, me.UserId, on)
 		if ok then
-			AdminTools.Invisible = not AdminTools.Invisible
 			Hud.Toast(tostring(text), "Success")
 		end
+		return ok
+	end
+	toggle("Fliegen", AdminTools.Fly, 0, 102, function()
+		AdminTools.Fly = not AdminTools.Fly
 	end)
+	toggle("Durch Wände", AdminTools.Ghost, 244, 102, function()
+		AdminTools.Ghost = not AdminTools.Ghost
+	end)
+	toggle("Unsichtbar", AdminTools.Invisible, 488, 102, function()
+		if ask("Invisible", not AdminTools.Invisible) then
+			AdminTools.Invisible = not AdminTools.Invisible
+		end
+	end)
+	toggle("Goldener Wurf", AdminTools.Perfect, 0, 156, function()
+		if ask("Perfect", not AdminTools.Perfect) then
+			AdminTools.Perfect = not AdminTools.Perfect
+		end
+	end)
+	toggle("Weite Kamera", AdminTools.Zoom, 244, 156, function()
+		AdminTools.Zoom = not AdminTools.Zoom
+		me.CameraMaxZoomDistance = if AdminTools.Zoom then 500 else 128
+	end)
+	button(page, "Video: 20 s ohne Knöpfe", Theme.Pink, 488, 156, 236, 46, function()
+		kit.Close()
+		Hud.SetVisible(false)
+		task.delay(20, Hud.SetVisible, true)
+	end)
+	heading(page, "Reise in eine Welt", 0, 220, 400)
+	for index, zone in Config.Zones do
+		local x, y = (index - 1) % 5 * 146.4, 250 + (index - 1) // 5 * 58
+		button(page, zone.Name, zone.Water, x, y, 138, 48, function()
+			local ok = Hud.Call("Admin", "Place", me.UserId, zone.Id)
+			if ok then
+				kit.Close()
+			end
+		end)
+	end
+end
 
-	heading(page, "Tageszeit für alle", 0, 190, 300)
+function tabs.Welt(page, kit)
+	heading(page, "Tageszeit", 0, 0, 300)
 	local times: { { any } } = { { "Normal" :: any, -1 } }
 	for _, entry in Config.Admin.Times do
 		table.insert(times, { entry.Name :: any, entry.Clock })
 	end
-	choices(kit, page, times, Workspace:GetAttribute("DayTime") or -1, 0, 220, WIDTH, 48, function(value)
+	choices(kit, page, times, Workspace:GetAttribute("DayTime") or -1, 0, 28, WIDTH, 46, function(value)
 		send("Time", value)
 		task.wait(0.15) -- der neue Wert kommt einen Moment später an
 	end)
-	heading(page, "Schwerkraft für alle", 0, 290, 300)
-	choices(kit, page, { { "Normal", false :: any }, { "Mond", true } }, Workspace.Gravity == Config.Admin.MoonGravity, 0, 320, 480, 48, function(value)
+	heading(page, "Wetter", 0, 92, 300)
+	local sky: { { any } } = {}
+	for _, entry in Config.Admin.Weather do
+		table.insert(sky, { entry.Name :: any, entry.Id })
+	end
+	choices(kit, page, sky, Workspace:GetAttribute("Weather") or "", 0, 120, WIDTH, 46, function(value)
+		send("Weather", value)
+		task.wait(0.15)
+	end)
+	heading(page, "Schwerkraft", 0, 184, 300)
+	choices(kit, page, { { "Normal", false :: any }, { "Mond", true } }, Workspace.Gravity == Config.Admin.MoonGravity, 0, 212, 480, 46, function(value)
 		send("Moon", value)
 		task.wait(0.15)
 	end)
+	local disco = Workspace:GetAttribute("Disco") == true
+	button(page, if disco then "Disco: AN" else "Disco: AUS", if disco then Theme.Green else Theme.Gray, 488, 212, 236, 46, function()
+		send("Disco", not disco)
+		task.wait(0.15)
+		kit.Refresh()
+	end)
+	heading(page, "Shows für alle", 0, 276, 300)
+	row(page, 306, 56, {
+		{ "Feuerwerk" :: any, Theme.Purple, "Show", "Fireworks" }, { "Meteore" :: any, Theme.Orange, "Show", "Meteors" },
+		{ "Gold-Eier-Regen" :: any, Theme.Yellow, "Rain", "Gold" }, { "Geld-Regen" :: any, Theme.Mint, "Rain", "Money" },
+	})
 end
 
 function AdminPanel.Render(parent: Instance, tab: string, kit: Kit)
@@ -19081,7 +19645,7 @@ return AdminPanel
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="94">
+          <Item class="ModuleScript" referent="95">
             <Properties>
               <string name="Name">Hud</string>
               <string name="Source"><![CDATA[--!strict
@@ -19387,7 +19951,7 @@ return Hud
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="95">
+          <Item class="ModuleScript" referent="96">
             <Properties>
               <string name="Name">Panels</string>
               <string name="Source"><![CDATA[--!strict
@@ -19579,10 +20143,13 @@ local function capsule(parent: Instance, panel: string, entries: { { string } },
 				(item:FindFirstChild(name) :: Frame):Destroy()
 			end
 		end
-		local left = (step - 134) / 2
+		-- bei vielen Reitern rücken Bild und Schrift zusammen
+		local small = step < 134
+		local picture, words = if small then 34 else 46, if small then 58 else 78
+		local left = (step - picture - words - 10) / 2
 		local label = item:FindFirstChild("Label") :: TextLabel
-		label.Size, label.Position, label.TextXAlignment = UDim2.fromOffset(78, 25), UDim2.fromOffset(left + 50, 10), LEFT
-		Thumb.New(entry[2], entry[3], { Size = UDim2.fromOffset(46, 46), Position = UDim2.fromOffset(left + 4, 0), ZIndex = 3, Parent = item })
+		label.Size, label.Position, label.TextXAlignment = UDim2.fromOffset(words, 25), UDim2.fromOffset(left + picture + 4, 10), LEFT
+		Thumb.New(entry[2], entry[3], { Size = UDim2.fromOffset(picture, picture), Position = UDim2.fromOffset(left + (if small then 0 else 4), (46 - picture) / 2), ZIndex = 3, Parent = item })
 	end
 end
 
@@ -20364,10 +20931,11 @@ definitions.Admin = {
 			return -- der Server lehnt Fremde ohnehin ab
 		end
 		pill("Taste " .. Config.Admin.Key.Name)
-		capsule(parent, "Admin", { { "Spieler", "Icon", "Crown" }, { "Eier", "Icon", "Eggs" }, { "Pets", "Pet", "Penguin" }, { "Events", "Icon", "Star" }, { "Welt", "Icon", "Rewards" } }, 724, { Position = UDim2.fromOffset(214, 0) })
+		capsule(parent, "Admin", { { "Spieler", "Icon", "Crown" }, { "Eier", "Icon", "Eggs" }, { "Pets", "Pet", "Penguin" }, { "Events", "Icon", "Star" }, { "Spass", "Icon", "Daily" }, { "Ich", "Pet", "AstroMonkey" }, { "Welt", "Icon", "Rewards" } }, 724, { Position = UDim2.fromOffset(214, 0) })
 		AdminPanel.Render(parent, tab.Admin, {
 			Scroller = scroller,
 			Refresh = queueRender,
+			Close = closePanel,
 			Live = function(update: () -> ())
 				table.insert(live, update)
 			end,
@@ -20525,7 +21093,7 @@ return Panels
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="96">
+          <Item class="ModuleScript" referent="97">
             <Properties>
               <string name="Name">PowerBar</string>
               <string name="Source"><![CDATA[--!strict
@@ -20651,7 +21219,7 @@ return PowerBar
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="97">
+          <Item class="ModuleScript" referent="98">
             <Properties>
               <string name="Name">Reveal</string>
               <string name="Source"><![CDATA[--!strict
@@ -21085,7 +21653,7 @@ return Reveal
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="98">
+          <Item class="ModuleScript" referent="99">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--!strict
@@ -21404,7 +21972,7 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="99">
+          <Item class="ModuleScript" referent="100">
             <Properties>
               <string name="Name">Thumb</string>
               <string name="Source"><![CDATA[--!strict
@@ -21509,7 +22077,7 @@ return Thumb
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="100">
+        <Item class="ModuleScript" referent="101">
           <Properties>
             <string name="Name">UpgradeSigns</string>
             <string name="Source"><![CDATA[--!strict
@@ -21648,7 +22216,7 @@ return UpgradeSigns
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="101">
+        <Item class="ModuleScript" referent="102">
           <Properties>
             <string name="Name">WorldAnimator</string>
             <string name="Source"><![CDATA[--!strict
@@ -21920,7 +22488,7 @@ return WorldAnimator
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="102">
+  <Item class="Workspace" referent="103">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="FallenPartsDestroyHeight">-45</float>

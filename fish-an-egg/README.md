@@ -89,7 +89,8 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
 - **Eigene Sounds:** `Config/Sounds.luau`, z. B. `rbxassetid://123`.
 - **Admin-Panel:** Knopf rechts im Spiel oder Taste P. Admin ist, wem das Spiel (oder die Gruppe) gehört, dazu die `UserIds` in `Config/Admin.luau`;
   in Studio ist es jeder. Der Server prüft das bei jeder Aktion (`server/AdminService.luau`). Events, Tageszeit und Schwerkraft gelten nur für den
-  Server, auf dem man gerade ist. Fenster: `client/UI/AdminPanel.luau`, Fliegen und Tempo: `client/AdminTools.luau`, Eier-Regen: `client/EventFx.luau`.
+  Server, auf dem man gerade ist. Fenster: `client/UI/AdminPanel.luau`, Fliegen und Tempo: `client/AdminTools.luau`, Eier-Regen: `client/EventFx.luau`,
+  Wetter, Disco, Feuerwerk und Meteore: `client/ShowFx.luau`. Titel, Grössen, Wetter und Faktoren stehen in `Config/Admin.luau`.
 - **Spielstände zurücksetzen:** einzelne Spieler im Admin-Panel, alle zusammen: `StoreName` in `Config/Game.luau` ändern.
 
 ## Tests

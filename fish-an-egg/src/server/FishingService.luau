@@ -99,7 +99,8 @@ local function stopBar(profile: Profile, roundId: any, clickTime: any): (boolean
 	local now = Workspace:GetServerTimeNow()
 	local maxDelay = math.min(profile.Player:GetNetworkPing() * 2 + 0.15, Config.Game.Bar.MaxLatency)
 	local clicked = math.max(math.clamp(clickTime, now - maxDelay, now), round.Start)
-	local pointer = Formulas.BarPosition(clicked - round.Start, round.Period)
+	-- Passes.Perfect: Schalter "Immer goldener Wurf" im Admin-Panel
+	local pointer = if profile.Passes.Perfect then round.Center else Formulas.BarPosition(clicked - round.Start, round.Period)
 
 	local factor, rating = Formulas.Timing(pointer, round.Center)
 	local data = profile.Data
