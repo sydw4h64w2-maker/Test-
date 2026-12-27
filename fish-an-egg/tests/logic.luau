@@ -99,7 +99,7 @@ test("Alle Tabellen verweisen auf vorhandene Eier/Pets, Chancen summieren zu 1",
 		near(sum, 1, 1e-9)
 	end
 	for id in Config.Pets do
-		assert(seen[id], id .. " ist in keinem Ei")
+		assert((seen[id] ~= nil) ~= (Config.Boss.ByPet[id] ~= nil), id .. ": entweder aus einem Ei oder vom Boss")
 	end
 end)
 test("Seltenstes Pet: exakt 1 zu 1.000.000.000", function()

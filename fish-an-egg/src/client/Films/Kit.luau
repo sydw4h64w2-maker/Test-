@@ -43,6 +43,7 @@ export type Kit = typeof(setmetatable({} :: {
 	EggAt: CFrame?, PetAt: CFrame?, Ghosts: { { Who: number, At: CFrame, Scale: number } },
 	Dome: Model?, Bands: { { Part: BasePart, Share: number } }, Stars: { BasePart }, DomeKey: string,
 	Boom: any, Random: Random,
+	Subject: string, -- nur im Boss-Film: Id des Bosses
 }, Kit))
 
 ---------------------------------------------------------------- Rechnen
@@ -94,7 +95,7 @@ function Kit.new(origin: CFrame, name: string): Kit
 	folder.Parent = Workspace
 	return setmetatable({
 		Folder = folder, Into = folder :: Instance, Origin = origin, Time = 0, Eye = cf(), Fov = 60, Shake = 0, EggAt = nil :: CFrame?, PetAt = nil :: CFrame?, Ghosts = {},
-		Dome = nil :: Model?, Bands = {}, Stars = {}, DomeKey = "", Boom = nil :: any, Random = Random.new(5),
+		Dome = nil :: Model?, Bands = {}, Stars = {}, DomeKey = "", Boom = nil :: any, Random = Random.new(5), Subject = "",
 	}, Kit) :: any
 end
 

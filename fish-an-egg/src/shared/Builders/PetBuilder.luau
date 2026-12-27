@@ -14,6 +14,9 @@ for _, zone in Config.Zones do
 		BUILDERS[id] = build
 	end
 end
+for id, build in require(script.Parent.Pets.Boss) do
+	BUILDERS[id] = build
+end
 PetBuilder.Builders = BUILDERS
 
 local TARGET = 4.7 -- Grösse eines seltenen Pets in Studs, gewöhnliche sind kleiner, geheime grösser

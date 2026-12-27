@@ -10,6 +10,7 @@ local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Net = require(ReplicatedStorage.Shared.Net)
 local DataService = require(script.Parent.DataService)
 local FishingService = require(script.Parent.FishingService)
+local Loot = require(script.Parent.Loot)
 local Remotes = require(script.Parent.Remotes)
 local RewardService = require(script.Parent.RewardService)
 
@@ -61,6 +62,36 @@ function BossService.Spawn(): (boolean, any?)
 	return true, `{boss.Name} kommt`
 end
 
+-- Das Boss-Pet: Grundchance bei jedem Sieg, nach Config.Boss.PetSure Siegen ohne Pet ist es sicher
+local function rollPet(profile: Profile, boss: any)
+	local data = profile.Data
+	data.BossWins += 1
+	if data.BossWins < info.PetSure and random:NextNumber() * info.PetOneIn >= 1 then
+		DataService.Mark(profile, "BossWins")
+		return
+	end
+	data.BossWins = 0
+	local sizeId, sizeChance = Loot.Roll(Config.Sizes.List, Formulas.PetLuck(data.Rebirths, profile.Passes))
+	local size = Config.Sizes.ById[sizeId]
+	local chance = sizeChance / info.PetOneIn
+	local isNew = not data.Index[boss.Pet]
+	-- gewonnen ist gewonnen: das Pet kommt auch in einen vollen Rucksack
+	data.Pets[DataService.NewUid(profile)] = { Id = boss.Pet, Size = if size.Order > 1 then sizeId else nil }
+	data.Index[boss.Pet] = (data.Index[boss.Pet] or 0) + 1
+	DataService.Mark(profile, "BossWins", "Pets", "Index")
+	local _, _, seconds = Formulas.RevealTimes(chance, size.Order, Config.Rarities[Config.Pets[boss.Pet].Rarity].Order)
+	task.delay(info.PetDelay, function()
+		if profile.Released then
+			return
+		end
+		Net.Events.PetHatched:FireClient(profile.Player, { Pet = boss.Pet, Size = sizeId, Chance = chance, New = isNew, Placed = false })
+		task.wait(seconds)
+		if not profile.Released then
+			Net.Events.Announce:FireAllClients(profile.Player.DisplayName, boss.Pet, chance, sizeId)
+		end
+	end)
+end
+
 local function reward(profile: Profile, best: boolean)
 	local data = profile.Data
 	local money = Formulas.RewardText(info.Reward, data, profile.Passes)
@@ -93,6 +124,7 @@ local function finish(won: boolean)
 		if not profile.Released and puller.Count >= info.MinPulls then
 			if won then
 				reward(profile, profile == best)
+				rollPet(profile, boss)
 			else
 				Remotes.Notify(profile.Player, `Trostpreis: {Formulas.RewardText(info.Consolation, profile.Data, profile.Passes)}`, "Info")
 				RewardService.Grant(profile, info.Consolation)

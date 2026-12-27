@@ -17,10 +17,11 @@ export type Pet = {
 local rgb = Color3.fromRGB
 local Pets: { [string]: Pet } = {}
 local order = 0
+local BOSS_BASE = 35 -- Grundwert der Boss-Pets, dazu kommt ihr Gehege-Bonus (Config/Boss.luau)
 
 local function add(id: string, name: string, zone: string, rarity: string, primary: Color3, secondary: Color3, accent: Color3)
 	order += 1
-	local base = 1
+	local base = if zone == "Boss" then BOSS_BASE else 1
 	for _, entry in Zones do
 		if entry.Id == zone then
 			base = entry.IncomeBase
@@ -104,5 +105,9 @@ add("StarRobot", "Sternenroboter", "Cosmos", "Rare", rgb(235, 240, 252), rgb(95,
 add("GalaxyWhale", "Galaxiewal", "Cosmos", "Epic", rgb(45, 40, 115), rgb(170, 120, 250), rgb(255, 235, 150))
 add("NovaLion", "Novalöwe", "Cosmos", "Legendary", rgb(70, 40, 130), rgb(255, 120, 195), rgb(255, 205, 80))
 add("VoidColossus", "Leerenkoloss", "Cosmos", "Secret", rgb(34, 26, 64), rgb(105, 70, 215), rgb(70, 255, 230))
+-- Nur vom Boss im See, nie aus einem Ei
+add("AbyssLantern", "Tiefenlicht", "Boss", "Mythic", rgb(104, 66, 206), rgb(172, 130, 245), rgb(90, 255, 235))
+add("CarpPrince", "Karpfenprinz", "Boss", "Mythic", rgb(255, 172, 34), rgb(226, 44, 62), rgb(80, 225, 255))
+add("SpikeBomb", "Stachelbombe", "Boss", "Mythic", rgb(226, 70, 52), rgb(255, 150, 70), rgb(255, 206, 60))
 
 return Pets

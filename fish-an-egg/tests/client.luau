@@ -108,6 +108,7 @@ for id, egg in Config.Eggs do
 	eggs["u" .. n] = { Id = id, Nest = if egg.Order <= 3 then egg.Order else nil, ReadyAt = if egg.Order <= 3 then os.time() + (egg.Order - 1) * 40 else nil }
 end
 local data = {
+	BossWins = 3,
 	Quests = { Day = 1, Egg = "CandyRareEgg", Bonus = false, List = {
 		{ Id = "Catch", Goal = 10, Have = 10 }, { Id = "Distance", Goal = 140, Have = 96 }, { Id = "Hatch", Goal = 5, Have = 5, Claimed = true }, { Id = "Train", Goal = 30, Have = 0 },
 	} },
@@ -578,6 +579,25 @@ test("Index: Belohnungen einer Welt abholen", function()
 	for _, need in { 3, 4, 5, 6 } do Harness.SignalOf(rewards["Step" .. need], "Activated"):Fire() end
 	task.wait(0.05)
 	equal(table.concat(got, ","), "Meadow4")
+	-- eigener Reiter für die Boss-Pets
+	for _, item in gui.Panels:GetDescendants() do
+		if item:IsA("TextButton") and item.Label.Text == "Boss" then Harness.SignalOf(item, "Activated"):Fire() break end
+	end
+	task.wait(0.1)
+	local box = gui.Panels:FindFirstChild("BossInfo", true)
+	assert(box, "Boss-Reiter leer")
+	local names = 0
+	for _, item in box.Parent:GetDescendants() do
+		if item:IsA("TextLabel") then
+			for _, boss in Config.Boss.List do names += if item.Text == boss.Name then 1 else 0 end
+		end
+	end
+	equal(names, 3, "Karten der Boss-Pets")
+	snapshot("IndexBoss")
+	for _, item in gui.Panels:GetDescendants() do
+		if item:IsA("TextButton") and item.Label.Text == Config.Zones[1].Name then Harness.SignalOf(item, "Activated"):Fire() break end
+	end
+	task.wait(0.1)
 	Panels.Close()
 	serverNet.Events.StateChanged:FireClient(player, { Index = index, IndexRewards = {} })
 	task.wait(0.05)
@@ -836,9 +856,9 @@ end)
 test("Reveal: jede Welt hat ihren eigenen Film, am Ende verdeckt nichts das Pet", function()
 	local Films = h.Require(client.Films)
 	local cf, vec = roblox.CFrame.new, roblox.Vector3.new
-	local names, says, blocked = { "Golden" }, {}, {}
+	local names, says, blocked = { "Golden", "Boss" }, {}, {}
 	for _, zone in Config.Zones do table.insert(names, zone.Id) end
-	equal(#names, 11)
+	equal(#names, 12)
 	for _, name in names do
 		assert(Films.List[name], name .. " hat keinen Film")
 		local kit = Films.Kit.new(cf(), "FilmTest")
@@ -866,6 +886,8 @@ test("Reveal: jede Welt hat ihren eigenen Film, am Ende verdeckt nichts das Pet"
 		assert(guess and ghosts >= 6 and common >= 3 and #film.Shots >= 4, name .. ": Einstellungen fehlen")
 		local parts = 0
 		for _, item in kit.Folder:GetDescendants() do if item:IsA("BasePart") then parts += 1 end end
+		local figure = kit.Folder:FindFirstChild("BossAbyss") -- im Spiel vom Server zu wenigen Teilen verschmolzen
+		for _, item in if figure then figure:GetDescendants() else {} do if item:IsA("BasePart") then parts -= 1 end end
 		assert(parts > 500 and parts < 4200, `{name}: {parts} Teile`)
 		-- Schlussbild: freie Sicht von der Kamera auf das Pet
 		for look = 0, 17 do
@@ -916,8 +938,16 @@ test("Reveal: Überspringen zeigt sofort das Ergebnis, häufige Pets ohne grosse
 	local begin = os.clock()
 	hatch(Config.Eggs.MeadowEgg.Pets[1].Id, 0.9)
 	while Reveal.Active do task.wait() end
-	running = false
 	assert(os.clock() - begin < 6.6, "häufiges Pet dauert zu lange")
+	-- Boss-Pet: ohne Ei, mit dem Boss-Film
+	serverNet.Events.PetHatched:FireClient(player, { Pet = "SpikeBomb", Size = "Normal", Chance = 1 / 12, New = true, Placed = false })
+	task.wait(0.5)
+	assert(workspaceFolder:FindFirstChild("BossPuffer", true), "der eigene Boss fehlt im Film")
+	Harness.SignalOf(info, "Activated"):Fire()
+	task.wait(0.4)
+	equal(gui.Reveal:FindFirstChild("Odds", true):GetAttribute("Text"), "1 ZU 12")
+	while Reveal.Active do task.wait() end
+	running = false
 	assert(not workspaceFolder:FindFirstChild("RevealStage"))
 end)
 test("Eiermarkt: Angebote kaufen, eigenen Preis einstellen", function()

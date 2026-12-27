@@ -27,6 +27,7 @@ local Pets: { [string]: string } = {
 	Shroomling = "Waddle", GlowFrog = "Hop", CapSpider = "Crawl", SporeWitch = "Fly", MyceliumChameleon = "Walk", ForestSpirit = "Float",
 	GemHedgehog = "Waddle", PrismHummingbird = "Fly", AmethystRam = "Walk", AuroraManta = "Fly", CrystalKnight = "Walk", DiamondRex = "Stomp",
 	Alien = "Float", AstroMonkey = "Waddle", StarRobot = "Slide", GalaxyWhale = "Float", NovaLion = "Hop", VoidColossus = "Float",
+	AbyssLantern = "Float", CarpPrince = "Waddle", SpikeBomb = "Hop",
 }
 
 return { Gaits = Gaits, Pets = Pets }

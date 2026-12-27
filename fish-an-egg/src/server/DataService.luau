@@ -48,6 +48,7 @@ local function template(): any
 		NextUid = 1,
 		Index = {}, -- [petId] = Anzahl geschlüpft
 		IndexRewards = {}, -- ["Meadow3"] = true, siehe IndexService
+		BossWins = 0, -- Siege seit dem letzten Boss-Pet, siehe BossService
 		Rebirths = 0,
 		Title = "", -- vom Admin-Panel vergeben, "" = keiner
 		Daily = { Day = 0, Streak = 0 },

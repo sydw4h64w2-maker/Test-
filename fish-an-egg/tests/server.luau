@@ -698,11 +698,33 @@ test("Boss: kommt, zählt faire Züge, belohnt nur wer mitzieht", function()
 	equal(second, boss.Burst * 2)
 	near(world:GetAttribute("BossHealth"), 1 - (boss.Burst * 2 + boss.MegaPower - 1) / boss.Pulls, 1e-6, "Mega-Zug")
 	local money, before = data.Money, eggs()
+	data.BossWins = boss.PetSure - 1
 	for _ = 1, 40 do
 		if phase() ~= "Fight" then break end
 		pull(6)
 	end
 	equal(phase(), "Won")
+	-- Boss-Pet: beim 25. Sieg ohne eins ist es sicher, und zwar das dieses Bosses
+	local prize
+	for _, entry in boss.List do prize = if entry.Id == first then entry.Pet else prize end
+	local won
+	for uid, pet in data.Pets do won = if pet.Id == prize then uid else won end
+	assert(won and data.Index[prize] and data.BossWins == 0, "kein Boss-Pet")
+	local item = data.Pets[won]
+	equal(Formulas.BossBonus(data), 1, "Bonus nur im Gehege")
+	item.Slot = 999
+	near(Formulas.BossBonus(data), 1 + boss.PetBonus, 1e-9)
+	data.Pets.zwilling = { Id = prize, Slot = 998 }
+	near(Formulas.BossBonus(data), 1 + boss.PetBonus, 1e-9, "gleiche zählen einmal")
+	data.Pets.zwilling, data.Pets[won] = nil, nil
+	-- reine Weltklasse im Gehege: das Boss-Pet gehört wegen des Bonus trotzdem zu den besten
+	local mine, level = data.Pets, data.PenLevel
+	data.Pets, data.PenLevel = { boss = { Id = prize } }, #game1.Config.Pen
+	for index = 1, game1.Config.Pen[#game1.Config.Pen].Slots do data.Pets["w" .. index] = { Id = "NovaLion" } end
+	task.wait(0.52)
+	assert(game1.Call("PlaceBestPets"))
+	assert(data.Pets.boss.Slot, "Best Pets vergisst den Bonus")
+	data.Pets, data.PenLevel = mine, level
 	equal(eggs(), before + 2, "bester Angler bekommt zwei Eier")
 	assert(data.Money >= money + boss.Reward.Min, "kein Geld")
 	equal((pull(5)), false, "schon besiegt")

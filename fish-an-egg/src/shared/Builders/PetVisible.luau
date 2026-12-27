@@ -3,6 +3,7 @@
 -- Je Pet eine Bitmaske über alle Teile der runden Fassung (in Reihenfolge der Gruppen, 4 Teile je Zeichen):
 -- Near = von aussen sichtbar, Far = die grössten sichtbaren Teile der gröberen Fassung für die Ferne.
 local PetVisible: { [string]: { Near: string, Far: string } } = {
+	AbyssLantern = { Near = "fffffffffffffffffffffffffffc7fcfffffffff7ef7b7b7b7fff7b7b7b7ffffb7b7b7bfbff7", Far = "7000008aaaefdffffc7fcfeddfb75060e0e0425060e0e062f06040406066f1" },
 	Alien = { Near = "ffffffffffffffffffffffcf74ef32", Far = "ffffffffffffffffffdde2" },
 	AmethystRam = { Near = "ffffffffffffffffffffffffffffffff9fef7ebff9feff3fffffffffffffffffffff7", Far = "529429429429429429429429429429eaabaeaa7cef3bbffff309ffff042" },
 	AstroMonkey = { Near = "fffffffffffffffffffffffffffffffffffffffffffffff3", Far = "7cffffebfffdffc7fe10cfffffffffff1" },
@@ -13,6 +14,7 @@ local PetVisible: { [string]: { Near: string, Far: string } } = {
 	Camel = { Near = "ffffff7555df5555ffffffffff7fdff7fdff7fdff7fdffffff7fffffffff555dffff3", Far = "fff3000cf0000f555faaaf75c75c75c75cf7bd6bd1f0f000cb7" },
 	CandyUnicorn = { Near = "ffffffffffffffffff7fdffd7ffffffffffffffffdffffdffffdffffdffffdffffcffff8fffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffff7ffffffffffffffffffffffffffffff", Far = "ffdad6de75f5dfec3c00410340030002010142942942942942800000834294a942942940800000834f1070030a14e1000000000" },
 	CapSpider = { Near = "fffffbaefdeffff6ffff7bffffbdffffdeffff6ffff7bffffbdffffffffffffffffffffffffff1", Far = "f00008aedee677bbbdddee677bbbddffff9ee9eaaaaaa0" },
+	CarpPrince = { Near = "ff918ffffffffffffffffffffffffffffffffffffff7b7b7b7fff6f6f6fefffedededeffffffff3effff", Far = "30000effff6bd6bd7d93fd78e70fedb7f2000000000000000000704040404072b6655bb" },
 	CelestialCrane = { Near = "fffefffffffffffffff3fffffffdfffff7fffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7", Far = "fe0000000000000000000050000008ffb1810009d6bd6bd6bd61009408008100000000c72bd6bd6bd6bd30029400001000000008f4300000000000004300000000000000000000" },
 	Cerberus = { Near = "fffff08aeffffffff30ffffc7fff7ebfff3fdfff9fefff8f28affffffffffffff8f2aeffffffffffff8fb8affffffffffffffffffff1", Far = "ff0000000000000000f518fa0c750eb207000000effa759954c1000008fb86446e7000000effa75995df731" },
 	CottonSheep = { Near = "fffffffffffffffffffffffffffffffffff", Far = "ffffffffffffffffffffffffff" },
@@ -55,6 +57,7 @@ local PetVisible: { [string]: { Near: string, Far: string } } = {
 	Shroomling = { Near = "ffffaaaaaaaffffffffffffaaaa7", Far = "ffffaaaaaaafffffffffaaaa7" },
 	SnowOwl = { Near = "fffff7d5dfff55555f555555d555555d555055dd5d157ffffffffffffffffffffcfffcffffffffffffffffffffffffffffffffffffffffffff", Far = "f7c851000000000000000000000000000000000000000000000000000000111000eb0000fd6bdffff956bd6102046bdffff942396102042942" },
 	Sphinx = { Near = "ff7fffffffff10000000aa08a2effaaeffff3afffffffffffbfffffffffffffffffffeffffffffffffff7ffffff72", Far = "30000f1f8f100000000000000000000ea200e0ef4ffffff30fd6bd63908400008d6bd6bd404200004ff2" },
+	SpikeBomb = { Near = "fffffffffffffffffff3cffffff8fffffffffffffffffffffffffffffbfff30fff6f6f6feffdedededffbdbdbdbdfff1", Far = "f5777dd55ddd577000000000000000ffbfb68eb7c7a0c0c1c0a4181838149707070707b80" },
 	SporeWitch = { Near = "fffffffffffffffffffffffffffffffffffffff8fffffffffffffffffffffffffff7ffff3ffffff1ff", Far = "00000007551005555555555555ffbe7df7efff7fbf18380080000b13010000df10e3" },
 	StagBeetle = { Near = "fc7effffffffffffffffffffffffffffffffbcffff5effff2ffff79ffffbcffff5eff1", Far = "7c3effffff7dbfff7dbbdddee677bbbddde0" },
 	StarRobot = { Near = "fffffffffeffffffffffff1", Far = "fffffffffeffffffffffff1" },

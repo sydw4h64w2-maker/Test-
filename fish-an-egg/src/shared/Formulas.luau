@@ -214,6 +214,18 @@ function Formulas.PetName(pet: any): string
 	return (if grade.Order > 1 then grade.Name .. " " else "") .. (if size.Order > 1 then size.Name .. " " else "") .. Config.Pets[pet.Id].Name
 end
 
+-- Faktor auf das ganze Gehege: jedes verschiedene Boss-Pet darin zählt einmal
+function Formulas.BossBonus(data: any): number
+	local found, factor = {}, 1
+	for _, pet in data.Pets do
+		if pet.Slot and Config.Boss.ByPet[pet.Id] and not found[pet.Id] then
+			found[pet.Id] = true
+			factor += Config.Boss.PetBonus
+		end
+	end
+	return factor
+end
+
 -- Geld pro Sekunde aller im Gehege platzierten Pets
 function Formulas.Income(data: any, passes: any): number
 	local sum = 0
@@ -223,7 +235,7 @@ function Formulas.Income(data: any, passes: any): number
 			sum += Formulas.PetIncome(pet)
 		end
 	end
-	return sum * Formulas.MoneyMultiplier(data, passes)
+	return sum * Formulas.BossBonus(data) * Formulas.MoneyMultiplier(data, passes)
 end
 
 -- Kraft am Teich je Durchgang (alle Game.Training.Seconds Sekunden)

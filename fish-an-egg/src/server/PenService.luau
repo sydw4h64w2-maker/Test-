@@ -474,15 +474,31 @@ local function placeBest(profile: Profile): (boolean, any?)
 	for _, pet in profile.Data.Pets do
 		table.insert(list, pet)
 	end
+	local slots = Config.Pen[profile.Data.PenLevel].Slots
 	table.sort(list, function(a, b)
-		local x, y = Formulas.PetIncome(a), Formulas.PetIncome(b)
+		return Formulas.PetIncome(a) > Formulas.PetIncome(b)
+	end)
+	-- das beste Exemplar jedes Boss-Pets zählt mindestens so viel wie sein Bonus auf das ganze Gehege
+	local sum, bonus = 0, {}
+	for index = 1, math.min(slots, #list) do
+		sum += Formulas.PetIncome(list[index])
+	end
+	for _, pet in list do
+		if Config.Boss.ByPet[pet.Id] and not bonus[pet.Id] then
+			bonus[pet.Id] = pet
+		end
+	end
+	local function worth(pet: any): number
+		return Formulas.PetIncome(pet) + (if bonus[pet.Id] == pet then sum * Config.Boss.PetBonus else 0)
+	end
+	table.sort(list, function(a, b)
+		local x, y = worth(a), worth(b)
 		if x ~= y then
 			return x > y
 		end
 		-- bereits Platzierte bevorzugen, damit nicht unnötig getauscht wird
 		return (a.Slot or math.huge) < (b.Slot or math.huge)
 	end)
-	local slots = Config.Pen[profile.Data.PenLevel].Slots
 	for index, pet in list do
 		if index > slots then
 			pet.Slot, pet.Spot = nil, nil

@@ -15,7 +15,9 @@ local CastVisuals = require(script.Parent.CastVisuals)
 local Sfx = require(script.Parent.Sfx)
 local Hud = require(script.Parent.UI.Hud)
 local Panels = require(script.Parent.UI.Panels)
+local State = require(script.Parent.State)
 local Theme = require(script.Parent.UI.Theme)
+local Thumb = require(script.Parent.UI.Thumb)
 
 local Boss = {}
 
@@ -37,6 +39,7 @@ local hitAt, splashAt = 0, 0
 
 local gui: ScreenGui
 local bar: Frame
+local prize: Frame -- das Pet, das es nur hier gibt
 local fill: Frame
 local nameLabel: TextLabel
 local percentLabel: TextLabel
@@ -240,6 +243,11 @@ local function enter(phase: string?, boss: any)
 		splash(3)
 	end
 	nameLabel.Text = boss.Name
+	local old = prize:FindFirstChild("Pet")
+	if old then
+		old:Destroy()
+	end
+	Thumb.New("Pet", boss.Pet, { Name = "Pet", Size = UDim2.fromOffset(66, 66), Position = UDim2.fromOffset(9, -4), ZIndex = 4, Parent = prize }, State.Data.Index[boss.Pet] == nil)
 end
 
 function Boss.Start()
@@ -249,6 +257,8 @@ function Boss.Start()
 	})
 	bar = Theme.Box(Theme.Deep, { Name = "Bar", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12), Size = UDim2.fromOffset(560, 84), Visible = false, Parent = gui }, 24, 4)
 	Theme.AutoScale(bar)
+	prize = Theme.Box(Theme.Purple, { Name = "Prize", Size = UDim2.fromOffset(84, 84), Position = UDim2.fromOffset(568, 0), Parent = bar }, 20, 4)
+	Theme.Text({ Text = `1 zu {info.PetOneIn}`, Size = UDim2.new(1, -8, 0, 20), Position = UDim2.new(0, 4, 1, -23), Outline = 3, ZIndex = 6, Parent = prize })
 	nameLabel = Theme.Text({ Text = "", Size = UDim2.fromOffset(360, 34), Position = UDim2.fromOffset(18, 5), TextXAlignment = Enum.TextXAlignment.Left, Outline = 4, ZIndex = 4, Parent = bar })
 	timeLabel = Theme.Text({ Text = "", Size = UDim2.fromOffset(160, 26), Position = UDim2.fromOffset(382, 10), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Theme.Yellow, Outline = 3, ZIndex = 4, Parent = bar })
 	local track = Theme.New("Frame", { Size = UDim2.fromOffset(528, 32), Position = UDim2.fromOffset(16, 42), BackgroundColor3 = Color3.fromRGB(60, 14, 32), BorderSizePixel = 0, ZIndex = 3, Parent = bar }, { Theme.Corner(16), Theme.Stroke(3) })

@@ -40,16 +40,17 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
 ## Anpassen
 
 - **Neues Pet:** Zeile in `Config/Pets.luau`, gleichnamige Funktion in `Builders/Pets/<Welt>.luau`, dann in einem Ei in
-  `Config/Eggs.luau` eintragen. Jedes der 60 Pets hat eine eigene Bauform; ein Test prüft das.
+  `Config/Eggs.luau` eintragen. Jedes der 63 Pets hat eine eigene Bauform; ein Test prüft das.
 - **Chancen:** `OneIn = 5000` heisst „1 zu 5.000“; `Weight`-Einträge teilen sich den Rest.
   Das häufigste Pet eines Eis steht als „Häufig“ da, alle anderen mindestens mit „1 zu 12“. Die angezeigten Zahlen sind die echten Chancen.
 - **Grössen:** `Config/Sizes.luau` (Normal, Gross, Huge, Mega, Giga, Titan) mit Chance, Modellgrösse und Geld-Multiplikator. Sie wird getrennt vom Pet
   ausgelost; die Schlupf-Animation zeigt beide Chancen malgenommen. Das häufigste Pet zeigt stattdessen seine Glückszahl, den gewürfelten Wert.
-- **Schlupf-Animation:** Die grosse Zahl besteht aus plastischen Ziffern (`UI/OddsCounter.luau`), ihre Farbe wandert mit der Höhe (Tabelle `HEAT`). Jede Welt hat ihren eigenen kleinen Film mit eigenem Ort und eigener Kamerafahrt, dazu einer für goldene Eier: ein Modul je Film in `client/Films`, Werkzeugkasten in `client/Films/Kit.luau` (Formen, Gelände, Himmel, Nebel, Funken, Kamera). Ein Film ist eine Liste von Einstellungen; `Step(p, t)` läuft jedes Bild, `From` gibt an, ab welcher Stufe eine Einstellung gezeigt wird. Ablauf, Zahl und Schlussbild in `client/UI/Reveal.luau`, Funken, Strahlen und Kinolicht in `client/RevealFx.luau`, Kulissen in `shared/Builders/ShowBuilder.luau`, Filmlängen in `Config/Game.luau` unter `Reveal.Film`. Sie läuft hoch über der Insel.
+- **Schlupf-Animation:** Die grosse Zahl besteht aus plastischen Ziffern (`UI/OddsCounter.luau`), ihre Farbe wandert mit der Höhe (Tabelle `HEAT`). Jede Welt hat ihren eigenen kleinen Film mit eigenem Ort und eigener Kamerafahrt, dazu einer für goldene Eier und einer für Boss-Pets: ein Modul je Film in `client/Films`, Werkzeugkasten in `client/Films/Kit.luau` (Formen, Gelände, Himmel, Nebel, Funken, Kamera). Ein Film ist eine Liste von Einstellungen; `Step(p, t)` läuft jedes Bild, `From` gibt an, ab welcher Stufe eine Einstellung gezeigt wird. Ablauf, Zahl und Schlussbild in `client/UI/Reveal.luau`, Funken, Strahlen und Kinolicht in `client/RevealFx.luau`, Kulissen in `shared/Builders/ShowBuilder.luau`, Filmlängen in `Config/Game.luau` unter `Reveal.Film`. Sie läuft hoch über der Insel.
 - **Einführung:** Schritte, Texte und Belohnung in `Config/Tutorial.luau`, geprüft wird in `server/TutorialService.luau`, Karte und Pfeile zeichnet
   `client/Tutorial.luau`. Admins können sie unter „Ich“ noch einmal ansehen.
 - **Eiermarkt und Tauschen:** Ware, Preise und Grenzen in `Config/Market.luau`, Ablauf in `server/MarketService.luau` und `server/TradeService.luau`, Stand in `server/MarketStand.luau`.
 - **Freunde-Bonus:** Bonus je Freund und Höchstzahl in `Config/Friends.luau`, Ablauf in `server/FriendService.luau`.
+- **Boss-Pets:** je Boss ein eigenes Pet (`Pet` in `Config/Boss.luau`), nie aus einem Ei. Chance `PetOneIn` je Sieg, nach `PetSure` Siegen ohne Pet sicher; jedes andere Boss-Pet im Gehege bringt `PetBonus` mehr Geld auf alles. Formen in `Builders/Pets/Boss.luau`, Film in `client/Films/Boss.luau`.
 - **Boss:** Zeiten, Stärke und Belohnung in `Config/Boss.luau`, Ablauf in `server/BossService.luau`, Figuren in `Builders/BossBuilder.luau`, Anzeige in `client/Boss.luau`.
 - **Index-Belohnungen:** Stufen und Boni in `Config/IndexRewards.luau`, abgeholt wird in `server/IndexService.luau`.
 - **Aufgaben:** Liste, Ziele und Belohnungen in `Config/Quests.luau`, gezählt wird in `server/QuestLog.luau`, abgeholt in `server/QuestService.luau`.

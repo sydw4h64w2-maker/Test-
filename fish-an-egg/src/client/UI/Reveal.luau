@@ -60,27 +60,30 @@ function Reveal.Confetti(parent: Instance, origin: CFrame, colors: { Color3 }, a
 	end
 end
 
--- Karte unten links: aus welchem Ei das Pet stammt und mit welchem Glück
-local function fillEggCard(eggId: string)
+-- Karte unten links: aus welchem Ei das Pet stammt und mit welchem Glück, oder von welchem Boss
+local function fillCard(eggId: string?, boss: any)
 	for _, child in eggCard:GetChildren() do
 		if child:IsA("GuiObject") then
 			child:Destroy()
 		end
 	end
-	local egg = Config.Eggs[eggId]
-	local zoneName = ""
-	for _, zone in Config.Zones do
-		if zone.Id == egg.Zone then
-			zoneName = zone.Name
-		end
-	end
 	local picture = Theme.Box(Theme.Yellow, { Size = UDim2.fromOffset(84, 84), Position = UDim2.fromOffset(12, 12), Parent = eggCard })
-	Thumb.New("Egg", eggId, { Size = UDim2.fromScale(1, 1), ZIndex = 2, Parent = picture })
-	Theme.Text({ Text = egg.Name, Size = UDim2.fromOffset(192, 30), Position = UDim2.fromOffset(108, 12), TextXAlignment = Enum.TextXAlignment.Left, Parent = eggCard })
+	local title, place, note = boss and boss.Name, "Boss-Kampf", "Gewonnen!"
+	if eggId then
+		local egg = Config.Eggs[eggId]
+		title, note = egg.Name, `x{Format.Short(Formulas.PetLuck(State.Data.Rebirths, State.Data.Passes))} Glück`
+		for _, zone in Config.Zones do
+			place = if zone.Id == egg.Zone then zone.Name else place
+		end
+		Thumb.New("Egg", eggId, { Size = UDim2.fromScale(1, 1), ZIndex = 2, Parent = picture })
+	else
+		Thumb.New("Rod", State.Data.EquippedRod, { Size = UDim2.fromScale(1, 1), ZIndex = 2, Parent = picture })
+	end
+	Theme.Text({ Text = title, Size = UDim2.fromOffset(192, 30), Position = UDim2.fromOffset(108, 12), TextXAlignment = Enum.TextXAlignment.Left, Parent = eggCard })
 	local chip = Theme.Box(Theme.Orange, { Size = UDim2.fromOffset(130, 26), Position = UDim2.fromOffset(108, 46), Parent = eggCard }, 14, 2.5)
-	Theme.Text({ Text = zoneName, Size = UDim2.fromScale(0.9, 0.62), Position = UDim2.fromScale(0.05, 0.14), Outline = 2, Parent = chip })
+	Theme.Text({ Text = place, Size = UDim2.fromScale(0.9, 0.62), Position = UDim2.fromScale(0.05, 0.14), Outline = 2, Parent = chip })
 	Theme.Text({
-		Text = `x{Format.Short(Formulas.PetLuck(State.Data.Rebirths, State.Data.Passes))} Glück`, Size = UDim2.fromOffset(192, 28), Position = UDim2.fromOffset(108, 80),
+		Text = note, Size = UDim2.fromOffset(192, 28), Position = UDim2.fromOffset(108, 80),
 		TextXAlignment = Enum.TextXAlignment.Left, Parent = eggCard,
 	})
 end
@@ -124,12 +127,13 @@ local function play(result: any)
 	local camera = Workspace.CurrentCamera :: Camera
 	local character = Players.LocalPlayer.Character
 	local settings = Config.Game.Reveal
-	local pet, egg = Config.Pets[result.Pet], Config.Eggs[result.Egg]
+	-- Boss-Pets kommen ohne Ei
+	local pet, egg, boss = Config.Pets[result.Pet], if result.Egg then Config.Eggs[result.Egg] else nil, Config.Boss.ByPet[result.Pet]
 	local rarity = Config.Rarities[pet.Rarity]
 	local item = { Id = result.Pet, Size = result.Size }
 	local size = Formulas.Size(item)
 	local climbSeconds, growSeconds = Formulas.RevealTimes(result.Chance, size.Order, rarity.Order)
-	local golden = result.Egg:find("RareEgg$") ~= nil
+	local golden = egg ~= nil and result.Egg:find("RareEgg$") ~= nil
 	local tier = Formulas.RevealTier(rarity.Order, size.Order)
 	local ground = result.Origin or (if character then character:GetPivot() else CFrame.new(0, 5, 0))
 	local origin: CFrame = CFrame.new(ground.Position + Vector3.new(0, STAGE_HEIGHT, 0))
@@ -138,11 +142,12 @@ local function play(result: any)
 	skipButton.Visible = true
 	Freeze.Set("Reveal", true) -- während der Animation bleibt die Figur stehen
 	Hud.SetVisible(false)
-	fillEggCard(result.Egg)
+	fillCard(result.Egg, boss)
 	cinema.Visible = true
 	RevealFx.Save()
 	local kit = Films.Kit.new(origin, "RevealStage")
-	local film = Films.Play(if golden then "Golden" else egg.Zone, kit)
+	kit.Subject = if boss then boss.Id else ""
+	local film = Films.Play(if golden then "Golden" elseif egg then egg.Zone else "Boss", kit)
 	local fx = RevealFx.new(kit.Folder, origin * film.Stand, film.Glow, film.Light or 0)
 	kit.Boom = function(power: number, tone: Color3, at: Vector3, big: boolean?)
 		fx:Move(origin * CFrame.new(at))
@@ -169,12 +174,20 @@ local function play(result: any)
 	local began = os.clock()
 
 	-- Darsteller: das Ei, dunkle Umrisse aus demselben Ei und das Pet
-	local model: Model = EggBuilder.Build(result.Egg, 1.25)
+	local model: Model? = if egg then EggBuilder.Build(result.Egg, 1.25) else nil
 	local shapes: { string } = {}
-	for _, entry in egg.Pets do
-		if entry.Id ~= result.Pet then
+	if egg then
+		for _, entry in egg.Pets do
 			table.insert(shapes, entry.Id)
 		end
+	else
+		for id in Config.Boss.ByPet do
+			table.insert(shapes, id)
+		end
+	end
+	local own = table.find(shapes, result.Pet)
+	if own then
+		table.remove(shapes, own)
 	end
 	local dark: { [string]: Model } = {}
 	local pets: Model? = nil
@@ -251,9 +264,11 @@ local function play(result: any)
 			table.clear(kit.Ghosts)
 			shot.Step(progress, time)
 			local at = kit.EggAt :: CFrame?
-			model.Parent = if at then kit.Folder else nil
-			if at then
-				model:PivotTo(origin * at)
+			if model then
+				model.Parent = if at then kit.Folder else nil
+				if at then
+					model:PivotTo(origin * at)
+				end
 			end
 			local used: { [Model]: boolean } = {}
 			for _, ghost in kit.Ghosts do
@@ -285,7 +300,9 @@ local function play(result: any)
 		end)
 	end
 	awaken.Visible = false
-	model:Destroy()
+	if model then
+		model:Destroy()
+	end
 	for _, other in dark do
 		other:Destroy()
 	end
@@ -322,7 +339,7 @@ local function play(result: any)
 
 	-- 3. Darüber klettert die Zahl
 	local oneIn = 1 / result.Chance
-	local isCommon = oneIn < settings.OddsFrom
+	local isCommon = egg ~= nil and oneIn < settings.OddsFrom
 	local lucky = result.Lucky or 1
 	local loud = math.min(1, math.log10(oneIn) / 8)
 	odds:Reset()
@@ -400,7 +417,7 @@ local function play(result: any)
 	rarityLabel.TextColor3 = rarity.Color
 	nameLabel.Text = Formulas.PetName(item)
 	nameLabel.TextColor3 = size.Color
-	incomeLabel.Text = `{Format.Money(Formulas.PetIncome(item))}/s` .. (if result.Placed then "  ·  im Gehege" else "  ·  im Rucksack") .. (if isCommon then "" else `  ·  Glückszahl {Format.Grouped(lucky)}`)
+	incomeLabel.Text = `{Format.Money(Formulas.PetIncome(item))}/s` .. (if result.Placed then "  ·  im Gehege" else "  ·  im Rucksack") .. (if isCommon then "" elseif boss then `  ·  Gehege +{Formulas.Percent(1 + Config.Boss.PetBonus)} % Geld` else `  ·  Glückszahl {Format.Grouped(lucky)}`)
 	newLabel.Visible = result.New
 	info.Visible = true
 	infoScale.Scale = 0.2

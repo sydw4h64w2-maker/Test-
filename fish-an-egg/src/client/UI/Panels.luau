@@ -629,6 +629,9 @@ definitions.Pets = {
 			local line = Theme.New("Frame", { Size = UDim2.new(1, -28, 0, 44), Position = UDim2.fromOffset(14, 246), BackgroundColor3 = Theme.Ink, BackgroundTransparency = 0.45, Parent = side }, { Theme.Corner(12) })
 			Thumb.New("Icon", "Money", { Size = UDim2.fromOffset(46, 46), Position = UDim2.fromOffset(6, -2), Parent = line })
 			Theme.Text({ Text = Format.Money(Formulas.PetIncome(entry.Item)) .. "/s", Size = UDim2.new(1, -66, 0, 26), Position = UDim2.fromOffset(56, 9), TextColor3 = Theme.Money, TextXAlignment = LEFT, Parent = line })
+			if Config.Boss.ByPet[entry.Item.Id] then -- der Bonus wirkt nur im Gehege
+				Theme.Text({ Text = `Gehege +{Formulas.Percent(1 + Config.Boss.PetBonus)} % Geld`, Size = UDim2.new(1, -28, 0, 22), Position = UDim2.fromOffset(14, 294), TextColor3 = Theme.Yellow, Outline = 2.5, Parent = side })
+			end
 			local placed = entry.Item.Slot ~= nil
 			button(side, if placed then "Einpacken" else "Auswählen", if placed then Theme.Orange else Theme.Green, UDim2.new(1, -28, 0, 50), UDim2.new(0, 14, 1, -62), function()
 				if placed then
@@ -921,8 +924,28 @@ definitions.Sell = {
 ----------------------------------------------------------------- Index
 
 tab.Index = Config.Zones[1].Name
+local BOSS_TAB = "Boss"
+-- Boss-Pets: kein Ei, sondern der Kampf im See
+local function bossIndex(parent: Instance, data: any)
+	local info = Config.Boss
+	local bonus = Formulas.Percent(1 + info.PetBonus)
+	local box = Theme.Box(Theme.Red, { Name = "BossInfo", Size = UDim2.fromOffset(672, 104), LayoutOrder = 3, Parent = parent }, 20, 4)
+	Theme.Dots(box, 14, Theme.White, 0.75)
+	Theme.Text({ Text = `Nur im Kampf: 1 zu {info.PetOneIn} bei jedem Sieg`, Size = UDim2.new(1, -32, 0, 30), Position = UDim2.fromOffset(16, 10), TextXAlignment = LEFT, Outline = 3.5, ZIndex = 3, Parent = box })
+	Theme.Text({ Text = `Spätestens nach {info.PetSure - data.BossWins} weiteren Siegen ist eins sicher`, Size = UDim2.new(1, -32, 0, 22), Position = UDim2.fromOffset(16, 44), TextXAlignment = LEFT, TextColor3 = Theme.Yellow, Outline = 2.5, ZIndex = 3, Parent = box })
+	Theme.Text({ Text = `Jedes andere Boss-Pet im Gehege: +{bonus} % Geld für alle Pets`, Size = UDim2.new(1, -32, 0, 20), Position = UDim2.fromOffset(16, 71), TextXAlignment = LEFT, Outline = 2.5, ZIndex = 3, Parent = box })
+	local cards = grid(parent, 4, 216, 192)
+	for index, boss in info.List do
+		local pet = Config.Pets[boss.Pet]
+		local frame = card(cards, "Pet", boss.Pet, pet.Name, pet.Rarity, index, data.Index[boss.Pet] == nil)
+		Theme.Text({ Text = `{Config.Rarities[pet.Rarity].Name} · {Format.Money(pet.Income)}/s`, Size = UDim2.new(1, -10, 0, 18), Position = UDim2.fromOffset(5, 123), Outline = 1.5, Parent = frame })
+		Theme.Text({ Text = boss.Name, Size = UDim2.new(1, -10, 0, 19), Position = UDim2.fromOffset(5, 143), Outline = 1.5, Parent = frame })
+		Theme.Text({ Text = `Gehege +{bonus} % Geld`, Size = UDim2.new(1, -10, 0, 19), Position = UDim2.fromOffset(5, 164), TextColor3 = Theme.Yellow, Outline = 1.5, Parent = frame })
+	end
+end
+
 definitions.Index = {
-	Title = "Index", Color = Theme.Blue, Keys = { "Index", "IndexRewards", "Rebirths", "Passes" },
+	Title = "Index", Color = Theme.Blue, Keys = { "Index", "IndexRewards", "Rebirths", "Passes", "BossWins" },
 	Render = function(parent)
 		list(parent, 10)
 		local data = State.Data
@@ -945,6 +968,17 @@ definitions.Index = {
 			if Formulas.IndexReady(data, zone.Id) then -- hier gibt es etwas abzuholen
 				Theme.Pill("!", Theme.Red, { Size = UDim2.fromOffset(24, 24), Position = UDim2.new(1, -17, 0, -8), ZIndex = 6, Parent = item })
 			end
+		end
+		Theme.Button({
+			Text = BOSS_TAB, Color = if tab.Index == BOSS_TAB then Theme.Green else Theme.Red, Radius = 18, LayoutOrder = #Config.Zones + 1, Parent = selector,
+			OnClick = function()
+				tab.Index = BOSS_TAB
+				queueRender()
+			end,
+		})
+		if tab.Index == BOSS_TAB then
+			bossIndex(parent, data)
+			return
 		end
 		local zoneId = ""
 		for _, zone in Config.Zones do

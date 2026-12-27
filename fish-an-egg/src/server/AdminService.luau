@@ -198,8 +198,11 @@ function actions.GiveEgg(_, target, eggId: any, amount: any)
 	return true, `{total}x {Config.Eggs[eggId].Name}`
 end
 
--- Ei, aus dem dieses Pet am ehesten schlüpft, und seine Chance darin
-local function sourceOf(petId: string): (string, number)
+-- Ei, aus dem dieses Pet am ehesten schlüpft, und seine Chance darin; Boss-Pets haben kein Ei
+local function sourceOf(petId: string): (string?, number)
+	if Config.Boss.ByPet[petId] then
+		return nil, 1 / Config.Boss.PetOneIn
+	end
 	local bestEgg, best = "", 0
 	for eggId, egg in Config.Eggs do
 		for _, entry in Formulas.Chances(egg.Pets, 1) do
