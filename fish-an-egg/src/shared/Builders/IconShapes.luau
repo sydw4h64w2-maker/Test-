@@ -374,4 +374,22 @@ function Icons.Fish(v)
 	v:Put(1.6, 1, 0.4, 0.4, 4.2, 0, GOLD, false, 0, 0, -14)
 end
 
+-- Klemmbrett mit abgehakten Aufgaben
+function Icons.Quests(v)
+	v:Put(4.4, 5.4, 0.6, 0, 2.7, 0.2, WOOD)
+	v:Put(3.7, 4.5, 0.3, 0, 2.5, -0.2, WHITE)
+	v:Put(1.9, 0.7, 0.7, 0, 5.2, -0.15, STONE)
+	v:Put(0.9, 0.5, 0.6, 0, 5.7, -0.1, shade(STONE, 0.25))
+	for row = 0, 2 do
+		local y = 4 - row * 1.35
+		local color = if row < 2 then LEAF else shade(STONE, 0.35)
+		v:Put(0.95, 0.95, 0.25, -1.15, y, -0.42, color)
+		if row < 2 then
+			v:Put(0.2, 0.42, 0.2, -1.35, y - 0.08, -0.6, WHITE, false, 0, 0, 40)
+			v:Put(0.2, 0.75, 0.2, -1.03, y + 0.04, -0.6, WHITE, false, 0, 0, -40)
+		end
+		v:Put(1.75, 0.34, 0.2, 0.6, y, -0.4, rgb(96, 108, 150))
+	end
+end
+
 return Icons

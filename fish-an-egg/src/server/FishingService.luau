@@ -12,6 +12,7 @@ local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Net = require(ReplicatedStorage.Shared.Net)
 local DataService = require(script.Parent.DataService)
 local Loot = require(script.Parent.Loot)
+local QuestLog = require(script.Parent.QuestLog)
 local Remotes = require(script.Parent.Remotes)
 
 type Profile = DataService.Profile
@@ -54,6 +55,10 @@ local function deliver(profile: Profile)
 	end
 	pending[profile] = nil
 	local uid = FishingService.GiveEgg(profile, eggId)
+	QuestLog.Add(profile, "Catch", 1)
+	if eggId:find("RareEgg$") then
+		QuestLog.Add(profile, "Gold", 1)
+	end
 	if not profile.Released then
 		Net.Events.EggCaught:FireClient(profile.Player, eggId, uid)
 	end
@@ -117,6 +122,10 @@ local function stopBar(profile: Profile, roundId: any, clickTime: any): (boolean
 	data.Stats.Casts += 1
 	data.Stats.BestDistance = math.max(data.Stats.BestDistance, distance)
 	DataService.Mark(profile, "Stats")
+	QuestLog.Add(profile, "Distance", distance, true)
+	if rating == "Perfect" then
+		QuestLog.Add(profile, "Perfect", 1)
+	end
 
 	local lane = Config.Map.LakeHalfWidth - 5
 	local result = {

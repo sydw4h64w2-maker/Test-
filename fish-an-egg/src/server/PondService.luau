@@ -14,6 +14,7 @@ local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local PenService = require(script.Parent.PenService)
 local PlotParts = require(script.Parent.PlotParts)
+local QuestLog = require(script.Parent.QuestLog)
 local Remotes = require(script.Parent.Remotes)
 local buildSign = require(script.Parent.UpgradeSign)
 
@@ -158,6 +159,7 @@ local function update()
 			training[profile] = math.max(due + SECONDS, now)
 			local amount = Formulas.TrainStrength(level, Formulas.StrengthMultiplier(profile.Data, profile.Passes))
 			EconomyService.AddStrength(profile, amount)
+			QuestLog.Add(profile, "Train", 1)
 			Net.Events.Trained:FireClient(profile.Player, amount)
 		end
 	end

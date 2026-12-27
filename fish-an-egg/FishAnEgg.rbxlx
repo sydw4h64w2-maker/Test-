@@ -1718,6 +1718,24 @@ function Icons.Fish(v)
 	v:Put(1.6, 1, 0.4, 0.4, 4.2, 0, GOLD, false, 0, 0, -14)
 end
 
+-- Klemmbrett mit abgehakten Aufgaben
+function Icons.Quests(v)
+	v:Put(4.4, 5.4, 0.6, 0, 2.7, 0.2, WOOD)
+	v:Put(3.7, 4.5, 0.3, 0, 2.5, -0.2, WHITE)
+	v:Put(1.9, 0.7, 0.7, 0, 5.2, -0.15, STONE)
+	v:Put(0.9, 0.5, 0.6, 0, 5.7, -0.1, shade(STONE, 0.25))
+	for row = 0, 2 do
+		local y = 4 - row * 1.35
+		local color = if row < 2 then LEAF else shade(STONE, 0.35)
+		v:Put(0.95, 0.95, 0.25, -1.15, y, -0.42, color)
+		if row < 2 then
+			v:Put(0.2, 0.42, 0.2, -1.35, y - 0.08, -0.6, WHITE, false, 0, 0, 40)
+			v:Put(0.2, 0.75, 0.2, -1.03, y + 0.04, -0.6, WHITE, false, 0, 0, -40)
+		end
+		v:Put(1.75, 0.34, 0.2, 0.6, y, -0.4, rgb(96, 108, 150))
+	end
+end
+
 return Icons
 ]]></string>
           </Properties>
@@ -11040,6 +11058,7 @@ return {
 	Hatchery = require(script.Hatchery),
 	Sizes = require(script.Sizes),
 	Fusion = require(script.Fusion),
+	Quests = require(script.Quests),
 	Ranks = require(script.Ranks),
 	Tutorial = require(script.Tutorial),
 	Admin = require(script.Admin),
@@ -11676,6 +11695,46 @@ return Ponds
         </Item>
         <Item class="ModuleScript" referent="46">
           <Properties>
+            <string name="Name">Quests</string>
+            <string name="Source"><![CDATA[--!strict
+-- Tägliche Aufgaben. Jeden Tag (Mitternacht Weltzeit) werden für jeden Spieler PerDay verschiedene ausgewürfelt.
+-- Event = was server/QuestLog.luau zählt, Goals = mögliche Ziele (leer: aus der Kraft berechnet), Text: {n} wird zum Ziel.
+-- Reward wie in Rewards.luau: Money = mindestens Min oder Einkommen für Seconds, Strength = mindestens Min oder Anteil der Kraft.
+export type Quest = {
+	Id: string, Event: string, Text: string, Goals: { number }, Thumb: { string }, Color: Color3,
+	MinHatched: number?, -- erst ab so vielen geschlüpften Pets
+	Reward: { Kind: string, Min: number, Seconds: number?, Percent: number?, Icon: string },
+}
+local rgb = Color3.fromRGB
+
+local List: { Quest } = {
+	{ Id = "Catch", Event = "Catch", Text = "Angle {n} Eier", Goals = { 10, 15, 20 }, Thumb = { "Icon", "Fish" }, Color = rgb(44, 150, 246), Reward = { Kind = "Money", Min = 300, Seconds = 240, Icon = "💵" } },
+	{ Id = "Gold", Event = "Gold", Text = "Angle {n} Gold-Eier", Goals = { 2, 3 }, Thumb = { "Egg", "MeadowRareEgg" }, Color = rgb(255, 178, 30), Reward = { Kind = "Money", Min = 600, Seconds = 420, Icon = "💰" } },
+	{ Id = "Hatch", Event = "Hatch", Text = "Lass {n} Eier schlüpfen", Goals = { 5, 8, 12 }, Thumb = { "Pet", "Penguin" }, Color = rgb(255, 132, 40), Reward = { Kind = "Money", Min = 400, Seconds = 300, Icon = "💵" } },
+	{ Id = "Distance", Event = "Distance", Text = "Wirf {n} Meter weit", Goals = {}, Thumb = { "Rod", "Bamboo" }, Color = rgb(40, 190, 190), Reward = { Kind = "Strength", Min = 300, Percent = 0.08, Icon = "💪" } },
+	{ Id = "Perfect", Event = "Perfect", Text = "Schaffe {n} goldene Würfe", Goals = { 3, 5, 8 }, Thumb = { "Icon", "Star" }, Color = rgb(150, 84, 240), Reward = { Kind = "Strength", Min = 300, Percent = 0.08, Icon = "💪" } },
+	{ Id = "Train", Event = "Train", Text = "Fange {n} Fische am Teich", Goals = { 20, 30, 50 }, Thumb = { "Icon", "Strength" }, Color = rgb(240, 66, 80), Reward = { Kind = "Strength", Min = 400, Percent = 0.1, Icon = "💪" } },
+	{ Id = "Sell", Event = "Sell", Text = "Verkaufe {n} Eier oder Pets", Goals = { 8, 12, 20 }, Thumb = { "Icon", "Sell" }, Color = rgb(74, 196, 62), Reward = { Kind = "Money", Min = 300, Seconds = 240, Icon = "💵" } },
+	{ Id = "Fuse", Event = "Fuse", Text = "Verschmelze Pets im Reaktor", Goals = { 1 }, Thumb = { "Icon", "Store" }, Color = rgb(255, 90, 170), MinHatched = 20, Reward = { Kind = "Money", Min = 1_500, Seconds = 600, Icon = "💰" } },
+}
+
+local ById: { [string]: Quest } = {}
+for _, quest in List do
+	ById[quest.Id] = quest
+end
+
+return {
+	List = List,
+	ById = ById,
+	PerDay = 4,
+	Reach = 0.9, -- Ziel beim Weitwurf: Anteil der Weite eines goldenen Wurfs
+	-- Wer alle schafft, bekommt dazu das Gold-Ei der weitesten Zone, die man am Morgen erreicht hat
+}
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="47">
+          <Properties>
             <string name="Name">Ranks</string>
             <string name="Source"><![CDATA[--!strict
 -- Bestenlisten am Tor hinter dem Startplatz. Die ersten drei jeder Tafel tragen einen Tag über dem Kopf und im Chat.
@@ -11706,7 +11765,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="47">
+        <Item class="ModuleScript" referent="48">
           <Properties>
             <string name="Name">Rarities</string>
             <string name="Source"><![CDATA[--!strict
@@ -11734,7 +11793,7 @@ return Rarities
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="48">
+        <Item class="ModuleScript" referent="49">
           <Properties>
             <string name="Name">Rewards</string>
             <string name="Source"><![CDATA[--!strict
@@ -11765,7 +11824,7 @@ return Rewards
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="49">
+        <Item class="ModuleScript" referent="50">
           <Properties>
             <string name="Name">Rods</string>
             <string name="Source"><![CDATA[--!strict
@@ -11807,7 +11866,7 @@ return Rods
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="50">
+        <Item class="ModuleScript" referent="51">
           <Properties>
             <string name="Name">Sizes</string>
             <string name="Source"><![CDATA[--!strict
@@ -11835,7 +11894,7 @@ return { List = List, ById = ById }
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="51">
+        <Item class="ModuleScript" referent="52">
           <Properties>
             <string name="Name">Sounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -11859,7 +11918,7 @@ return Sounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="52">
+        <Item class="ModuleScript" referent="53">
           <Properties>
             <string name="Name">Store</string>
             <string name="Source"><![CDATA[--!strict
@@ -11925,7 +11984,7 @@ return { ShopRod = Store.ShopRod, Passes = Store.Passes, Products = Store.Produc
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="53">
+        <Item class="ModuleScript" referent="54">
           <Properties>
             <string name="Name">Tutorial</string>
             <string name="Source"><![CDATA[--!strict
@@ -11947,7 +12006,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="54">
+        <Item class="ModuleScript" referent="55">
           <Properties>
             <string name="Name">Zones</string>
             <string name="Source"><![CDATA[--!strict
@@ -12024,7 +12083,7 @@ return Zones
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="55">
+      <Item class="ModuleScript" referent="56">
         <Properties>
           <string name="Name">Format</string>
           <string name="Source"><![CDATA[--!strict
@@ -12111,13 +12170,14 @@ return Format
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="56">
+      <Item class="ModuleScript" referent="57">
         <Properties>
           <string name="Name">Formulas</string>
           <string name="Source"><![CDATA[--!strict
 -- Reine Rechenlogik ohne Seiteneffekte. Der Server rechnet damit verbindlich,
 -- der Client nur für Anzeigen (Preise, Power-Bar, Wahrscheinlichkeiten).
 local Config = require(script.Parent.Config)
+local Format = require(script.Parent.Format)
 
 local Game = Config.Game
 local Formulas = {}
@@ -12327,6 +12387,24 @@ function Formulas.PetValue(pet: any): number
 	return math.floor(Formulas.PetIncome(pet) * Game.Sell.PetSeconds)
 end
 
+-- Betrag einer Geld- oder Kraft-Belohnung (Config.Rewards, Config.Quests)
+function Formulas.RewardAmount(reward: any, data: any, passes: any): number
+	if reward.Kind == "Money" then
+		return math.max(reward.Min, Formulas.Income(data, passes) * reward.Seconds)
+	end
+	return math.max(reward.Min, data.Strength * reward.Percent)
+end
+
+function Formulas.RewardText(reward: any, data: any, passes: any): string
+	local amount = Formulas.RewardAmount(reward, data, passes)
+	return if reward.Kind == "Money" then Format.Money(amount) else `+{Format.Short(amount)} Kraft`
+end
+
+-- "Angle 10 Eier" für einen Eintrag aus Data.Quests.List
+function Formulas.QuestText(entry: any): string
+	return (Config.Quests.ById[entry.Id].Text:gsub("{n}", tostring(entry.Goal)))
+end
+
 function Formulas.Day(now: number): number
 	return now // 86400
 end
@@ -12335,7 +12413,7 @@ return Formulas
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="57">
+      <Item class="ModuleScript" referent="58">
         <Properties>
           <string name="Name">Net</string>
           <string name="Source"><![CDATA[--!strict
@@ -12352,6 +12430,7 @@ local FUNCTIONS = {
 	"ClaimPlaytime", "ClaimDaily",
 	"Teleport",
 	"RedeemCode",
+	"ClaimQuest", -- Nummer der Aufgabe oder "Bonus"
 	"Tutorial", -- "Skip" oder (Admin) "Restart"
 	"Admin", -- (Aktion, UserId oder "All", ...), siehe AdminService
 }
@@ -12401,7 +12480,7 @@ return Net
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="58">
+      <Item class="ModuleScript" referent="59">
         <Properties>
           <string name="Name">PetPath</string>
           <string name="Source"><![CDATA[--!strict
@@ -12748,7 +12827,7 @@ return PetPath
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="59">
+      <Item class="ModuleScript" referent="60">
         <Properties>
           <string name="Name">TextFont</string>
           <string name="Source"><![CDATA[--!strict
@@ -12759,15 +12838,15 @@ return Font.new("rbxasset://fonts/families/FredokaOne.json")
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="60">
+  <Item class="ServerScriptService" referent="61">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="61">
+    <Item class="Folder" referent="62">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="62">
+      <Item class="ModuleScript" referent="63">
         <Properties>
           <string name="Name">AdminService</string>
           <string name="Source"><![CDATA[--!strict
@@ -13810,7 +13889,7 @@ return AdminService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="63">
+      <Item class="ModuleScript" referent="64">
         <Properties>
           <string name="Name">Bake</string>
           <string name="Source"><![CDATA[--!strict
@@ -13964,7 +14043,7 @@ return Bake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="64">
+      <Item class="ModuleScript" referent="65">
         <Properties>
           <string name="Name">CharacterService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14081,7 +14160,7 @@ return CharacterService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="65">
+      <Item class="ModuleScript" referent="66">
         <Properties>
           <string name="Name">CodeService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14392,7 +14471,7 @@ return CodeService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="66">
+      <Item class="ModuleScript" referent="67">
         <Properties>
           <string name="Name">CreatureBake</string>
           <string name="Source"><![CDATA[--!strict
@@ -14581,7 +14660,7 @@ return CreatureBake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="67">
+      <Item class="ModuleScript" referent="68">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14637,6 +14716,7 @@ local function template(): any
 		Playtime = { Day = 0, Seconds = 0, Claimed = {} },
 		Receipts = {}, -- [PurchaseId] = Zeitpunkt
 		Stats = { Casts = 0, Hatched = 0, BestDistance = 0 },
+		Quests = { Day = 0, List = {}, Egg = "", Bonus = false }, -- siehe QuestLog
 		Codes = {}, -- [Code] = Zeitpunkt, an dem der eingelöste Code angelegt wurde
 		Tutorial = 0, -- Schritt der Einführung, siehe TutorialService
 		LastSeen = 0,
@@ -14664,6 +14744,14 @@ local function sanitize(data: any)
 	for uid, pet in data.Pets do
 		if not Config.Pets[pet.Id] then
 			data.Pets[uid] = nil
+		end
+	end
+	if data.Quests.Day > 0 and not Config.Eggs[data.Quests.Egg] then
+		data.Quests.Day = 0 -- neu auswürfeln
+	end
+	for _, entry in data.Quests.List do
+		if not Config.Quests.ById[entry.Id] then
+			data.Quests.Day = 0
 		end
 	end
 	data.PenLevel = math.clamp(data.PenLevel, 1, #Config.Pen)
@@ -14968,7 +15056,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="68">
+      <Item class="ModuleScript" referent="69">
         <Properties>
           <string name="Name">EconomyService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14979,6 +15067,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local DataService = require(script.Parent.DataService)
+local QuestLog = require(script.Parent.QuestLog)
 local Remotes = require(script.Parent.Remotes)
 
 type Profile = DataService.Profile
@@ -15059,6 +15148,7 @@ local function rebirth(profile: Profile): (boolean, any?)
 	data.EquippedRod = start.Rod
 	-- Pets, Eier, Gehege, Teich und Index bleiben erhalten
 	DataService.Mark(profile, "Rebirths", "Money", "Strength", "Rods", "EquippedRod")
+	QuestLog.Ease(profile)
 	return true, data.Rebirths
 end
 
@@ -15081,6 +15171,7 @@ local function sellItem(profile: Profile, kind: any, uid: any): (boolean, any?)
 	end
 	value *= Formulas.MoneyMultiplier(data, profile.Passes)
 	EconomyService.AddMoney(profile, value)
+	QuestLog.Add(profile, "Sell", 1)
 	return true, value
 end
 
@@ -15107,6 +15198,7 @@ local function sellAll(profile: Profile, kind: any, maxRarity: any): (boolean, a
 	total *= Formulas.MoneyMultiplier(data, profile.Passes)
 	DataService.Mark(profile, if kind == "Egg" then "Eggs" else "Pets")
 	EconomyService.AddMoney(profile, total)
+	QuestLog.Add(profile, "Sell", count)
 	return true, total
 end
 
@@ -15174,7 +15266,7 @@ return EconomyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="69">
+      <Item class="ModuleScript" referent="70">
         <Properties>
           <string name="Name">FishingService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15191,6 +15283,7 @@ local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Net = require(ReplicatedStorage.Shared.Net)
 local DataService = require(script.Parent.DataService)
 local Loot = require(script.Parent.Loot)
+local QuestLog = require(script.Parent.QuestLog)
 local Remotes = require(script.Parent.Remotes)
 
 type Profile = DataService.Profile
@@ -15233,6 +15326,10 @@ local function deliver(profile: Profile)
 	end
 	pending[profile] = nil
 	local uid = FishingService.GiveEgg(profile, eggId)
+	QuestLog.Add(profile, "Catch", 1)
+	if eggId:find("RareEgg$") then
+		QuestLog.Add(profile, "Gold", 1)
+	end
 	if not profile.Released then
 		Net.Events.EggCaught:FireClient(profile.Player, eggId, uid)
 	end
@@ -15296,6 +15393,10 @@ local function stopBar(profile: Profile, roundId: any, clickTime: any): (boolean
 	data.Stats.Casts += 1
 	data.Stats.BestDistance = math.max(data.Stats.BestDistance, distance)
 	DataService.Mark(profile, "Stats")
+	QuestLog.Add(profile, "Distance", distance, true)
+	if rating == "Perfect" then
+		QuestLog.Add(profile, "Perfect", 1)
+	end
 
 	local lane = Config.Map.LakeHalfWidth - 5
 	local result = {
@@ -15329,7 +15430,7 @@ return FishingService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="70">
+      <Item class="ModuleScript" referent="71">
         <Properties>
           <string name="Name">FusionService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15341,6 +15442,7 @@ local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Net = require(ReplicatedStorage.Shared.Net)
 local CreatureBake = require(script.Parent.CreatureBake)
 local DataService = require(script.Parent.DataService)
+local QuestLog = require(script.Parent.QuestLog)
 local Remotes = require(script.Parent.Remotes)
 
 type Profile = DataService.Profile
@@ -15384,6 +15486,7 @@ local function fuse(profile: Profile, key: any, times: any): (boolean, any?)
 		data.Pets[DataService.NewUid(profile)] = { Id = pet.Id, Size = pet.Size, Grade = grade.Id }
 	end
 	DataService.Mark(profile, "Pets")
+	QuestLog.Add(profile, "Fuse", count)
 	CreatureBake.RequestPet(Formulas.PetKey({ Id = pet.Id, Grade = grade.Id }))
 	Net.Events.Fused:FireAllClients(profile.Player.UserId, { Id = pet.Id, Size = pet.Size, Grade = pet.Grade }, grade.Id, count)
 	return true, count
@@ -15397,7 +15500,7 @@ return FusionService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="71">
+      <Item class="ModuleScript" referent="72">
         <Properties>
           <string name="Name">FusionStand</string>
           <string name="Source"><![CDATA[--!strict
@@ -15506,7 +15609,7 @@ return FusionStand
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="72">
+      <Item class="ModuleScript" referent="73">
         <Properties>
           <string name="Name">Loot</string>
           <string name="Source"><![CDATA[--!strict
@@ -15541,7 +15644,7 @@ return Loot
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="73">
+      <Item class="Script" referent="74">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -15561,6 +15664,7 @@ local FusionStand = require(script.Parent.FusionStand)
 local RewardService = require(script.Parent.RewardService)
 local StoreService = require(script.Parent.StoreService)
 local AdminService = require(script.Parent.AdminService)
+local QuestService = require(script.Parent.QuestService)
 local RankService = require(script.Parent.RankService)
 local CodeService = require(script.Parent.CodeService)
 local TutorialService = require(script.Parent.TutorialService)
@@ -15589,6 +15693,7 @@ AdminService.Start()
 TutorialService.Start()
 CodeService.Start()
 RankService.Start()
+QuestService.Start()
 DataService.Start() -- zuletzt: ab hier werden Spieler geladen
 CreatureBake.Start(function(id)
 	PenService.Refresh(id)
@@ -15600,7 +15705,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="74">
+      <Item class="ModuleScript" referent="75">
         <Properties>
           <string name="Name">MapBuilder</string>
           <string name="Source"><![CDATA[--!strict
@@ -16190,7 +16295,7 @@ return MapBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="75">
+      <Item class="ModuleScript" referent="76">
         <Properties>
           <string name="Name">PenService</string>
           <string name="Source"><![CDATA[--!strict
@@ -16215,6 +16320,7 @@ local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local Loot = require(script.Parent.Loot)
 local PlotParts = require(script.Parent.PlotParts)
+local QuestLog = require(script.Parent.QuestLog)
 local Remotes = require(script.Parent.Remotes)
 local buildUpgradeSign = require(script.Parent.UpgradeSign)
 
@@ -16607,6 +16713,7 @@ function PenService.Hatch(profile: Profile, uid: any): (boolean, any?)
 	data.Index[petId] = (data.Index[petId] or 0) + 1
 	data.Stats.Hatched += 1
 	DataService.Mark(profile, "Eggs", "Pets", "Index", "Stats")
+	QuestLog.Add(profile, "Hatch", 1)
 
 	local plot = plots[profile]
 	Net.Events.PetHatched:FireClient(profile.Player, {
@@ -16777,7 +16884,7 @@ return PenService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="76">
+      <Item class="ModuleScript" referent="77">
         <Properties>
           <string name="Name">PlotParts</string>
           <string name="Source"><![CDATA[--!strict
@@ -16867,7 +16974,7 @@ return PlotParts
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="77">
+      <Item class="ModuleScript" referent="78">
         <Properties>
           <string name="Name">PondService</string>
           <string name="Source"><![CDATA[--!strict
@@ -16886,6 +16993,7 @@ local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local PenService = require(script.Parent.PenService)
 local PlotParts = require(script.Parent.PlotParts)
+local QuestLog = require(script.Parent.QuestLog)
 local Remotes = require(script.Parent.Remotes)
 local buildSign = require(script.Parent.UpgradeSign)
 
@@ -17030,6 +17138,7 @@ local function update()
 			training[profile] = math.max(due + SECONDS, now)
 			local amount = Formulas.TrainStrength(level, Formulas.StrengthMultiplier(profile.Data, profile.Passes))
 			EconomyService.AddStrength(profile, amount)
+			QuestLog.Add(profile, "Train", 1)
 			Net.Events.Trained:FireClient(profile.Player, amount)
 		end
 	end
@@ -17072,7 +17181,160 @@ return PondService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="78">
+      <Item class="ModuleScript" referent="79">
+        <Properties>
+          <string name="Name">QuestLog</string>
+          <string name="Source"><![CDATA[--!strict
+-- Würfelt die täglichen Aufgaben aus und zählt mit. Die anderen Services melden nur, was passiert ist: QuestLog.Add(profile, "Catch", 1).
+-- Data.Quests = { Day, List = { { Id, Goal, Have, Claimed? } }, Egg = Bonus-Ei, Bonus = abgeholt }
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Formulas = require(ReplicatedStorage.Shared.Formulas)
+local DataService = require(script.Parent.DataService)
+local Remotes = require(script.Parent.Remotes)
+
+type Profile = DataService.Profile
+
+local QuestLog = {}
+
+local random = Random.new()
+
+local function reachOf(profile: Profile): number
+	return Formulas.ThrowDistance(profile.Data.Strength, Config.Game.Throw.PerfectFactor)
+end
+
+local function distanceGoal(profile: Profile): number
+	return math.max(10, math.floor(reachOf(profile) * Config.Quests.Reach / 5) * 5)
+end
+
+-- Neuer Tag: neue Aufgaben
+function QuestLog.Refresh(profile: Profile)
+	local data = profile.Data
+	local today = Formulas.Day(os.time())
+	if data.Quests.Day == today then
+		return
+	end
+	local pool = {}
+	for _, quest in Config.Quests.List do
+		if data.Stats.Hatched >= (quest.MinHatched or 0) then
+			table.insert(pool, quest)
+		end
+	end
+	local list = {}
+	for _ = 1, math.min(Config.Quests.PerDay, #pool) do
+		local quest = table.remove(pool, random:NextInteger(1, #pool)) :: any
+		local goal = if #quest.Goals > 0 then quest.Goals[random:NextInteger(1, #quest.Goals)] else distanceGoal(profile)
+		table.insert(list, { Id = quest.Id, Goal = goal, Have = 0 })
+	end
+	data.Quests = { Day = today, List = list, Egg = Formulas.ZoneAt(reachOf(profile)).Id .. "RareEgg", Bonus = false }
+	DataService.Mark(profile, "Quests")
+end
+
+-- best = true: amount ist ein Rekord (Weite) und wird nicht zusammengezählt
+function QuestLog.Add(profile: Profile, event: string, amount: number, best: boolean?)
+	if amount <= 0 or profile.Released then
+		return
+	end
+	QuestLog.Refresh(profile)
+	for _, entry in profile.Data.Quests.List do
+		local quest = Config.Quests.ById[entry.Id]
+		if quest and quest.Event == event and entry.Have < entry.Goal then
+			entry.Have = math.min(if best then math.max(entry.Have, math.floor(amount)) else entry.Have + amount, entry.Goal)
+			DataService.Mark(profile, "Quests")
+			if entry.Have >= entry.Goal then
+				Remotes.Notify(profile.Player, `Aufgabe geschafft: {Formulas.QuestText(entry)}!`, "Success")
+			end
+		end
+	end
+end
+
+-- Nach einem Rebirth fehlt die Kraft: das Ziel muss erreichbar bleiben
+function QuestLog.Ease(profile: Profile)
+	for _, entry in profile.Data.Quests.List do
+		if entry.Id == "Distance" and entry.Have < entry.Goal then
+			entry.Goal = math.min(entry.Goal, distanceGoal(profile))
+			entry.Have = math.min(entry.Have, entry.Goal)
+			DataService.Mark(profile, "Quests")
+		end
+	end
+end
+
+return QuestLog
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="80">
+        <Properties>
+          <string name="Name">QuestService</string>
+          <string name="Source"><![CDATA[--!strict
+-- Tägliche Aufgaben: Belohnungen abholen und Tageswechsel. Gezählt wird in QuestLog.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Formulas = require(ReplicatedStorage.Shared.Formulas)
+local DataService = require(script.Parent.DataService)
+local FishingService = require(script.Parent.FishingService)
+local QuestLog = require(script.Parent.QuestLog)
+local Remotes = require(script.Parent.Remotes)
+local RewardService = require(script.Parent.RewardService)
+
+type Profile = DataService.Profile
+
+local QuestService = {}
+
+-- which: Nummer der Aufgabe oder "Bonus"
+local function claim(profile: Profile, which: any): (boolean, any?)
+	QuestLog.Refresh(profile)
+	local quests = profile.Data.Quests
+	if which == "Bonus" then
+		if quests.Bonus then
+			return false, "Schon abgeholt"
+		end
+		for _, entry in quests.List do
+			if entry.Have < entry.Goal then
+				return false, "Schaffe zuerst alle Aufgaben"
+			end
+		end
+		quests.Bonus = true
+		DataService.Mark(profile, "Quests")
+		FishingService.GiveEgg(profile, quests.Egg)
+		return true, Config.Eggs[quests.Egg].Name
+	end
+	local entry = if type(which) == "number" then quests.List[which] else nil
+	local quest = entry and Config.Quests.ById[entry.Id]
+	if not entry or not quest then
+		return false, "Unbekannte Aufgabe"
+	elseif entry.Claimed then
+		return false, "Schon abgeholt"
+	elseif entry.Have < entry.Goal then
+		return false, "Noch nicht geschafft"
+	end
+	entry.Claimed = true
+	DataService.Mark(profile, "Quests")
+	local label = Formulas.RewardText(quest.Reward, profile.Data, profile.Passes)
+	RewardService.Grant(profile, quest.Reward)
+	return true, label
+end
+
+function QuestService.Start()
+	Remotes.Handle("ClaimQuest", 0.3, claim)
+	DataService.OnLoaded(QuestLog.Refresh)
+	task.spawn(function()
+		while true do
+			task.wait(5)
+			for _, profile in DataService.All() do
+				QuestLog.Refresh(profile)
+			end
+		end
+	end)
+end
+
+return QuestService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="81">
         <Properties>
           <string name="Name">RankBoards</string>
           <string name="Source"><![CDATA[--!strict
@@ -17216,7 +17478,7 @@ return RankBoards
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="79">
+      <Item class="ModuleScript" referent="82">
         <Properties>
           <string name="Name">RankService</string>
           <string name="Source"><![CDATA[--!strict
@@ -17501,7 +17763,7 @@ return RankService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="80">
+      <Item class="ModuleScript" referent="83">
         <Properties>
           <string name="Name">Remotes</string>
           <string name="Source"><![CDATA[--!strict
@@ -17555,7 +17817,7 @@ return Remotes
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="81">
+      <Item class="ModuleScript" referent="84">
         <Properties>
           <string name="Name">RewardService</string>
           <string name="Source"><![CDATA[--!strict
@@ -17573,11 +17835,11 @@ type Profile = DataService.Profile
 
 local RewardService = {}
 
-local function grant(profile: Profile, reward: any)
+function RewardService.Grant(profile: Profile, reward: any)
 	if reward.Kind == "Money" then
-		EconomyService.AddMoney(profile, math.max(reward.Min, EconomyService.Income(profile) * reward.Seconds))
+		EconomyService.AddMoney(profile, Formulas.RewardAmount(reward, profile.Data, profile.Passes))
 	elseif reward.Kind == "Strength" then
-		EconomyService.AddStrength(profile, math.max(reward.Min, profile.Data.Strength * reward.Percent))
+		EconomyService.AddStrength(profile, Formulas.RewardAmount(reward, profile.Data, profile.Passes))
 	elseif reward.Kind == "Egg" then
 		FishingService.GiveEgg(profile, reward.Egg)
 	end
@@ -17605,7 +17867,7 @@ local function claimPlaytime(profile: Profile, index: any): (boolean, any?)
 		return false, "Noch nicht freigeschaltet"
 	end
 	playtime.Claimed[key] = true
-	grant(profile, entry.Reward)
+	RewardService.Grant(profile, entry.Reward)
 	DataService.Mark(profile, "Playtime")
 	return true, entry.Reward.Label
 end
@@ -17619,7 +17881,7 @@ local function claimDaily(profile: Profile): (boolean, any?)
 	daily.Streak = if daily.Day == today - 1 then daily.Streak + 1 else 1
 	daily.Day = today
 	local reward = Config.Rewards.Daily[(daily.Streak - 1) % #Config.Rewards.Daily + 1]
-	grant(profile, reward)
+	RewardService.Grant(profile, reward)
 	DataService.Mark(profile, "Daily")
 	return true, reward.Label
 end
@@ -17644,7 +17906,7 @@ return RewardService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="82">
+      <Item class="ModuleScript" referent="85">
         <Properties>
           <string name="Name">RodStand</string>
           <string name="Source"><![CDATA[--!strict
@@ -17868,7 +18130,7 @@ return RodStand
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="83">
+      <Item class="ModuleScript" referent="86">
         <Properties>
           <string name="Name">Scenery</string>
           <string name="Source"><![CDATA[--!strict
@@ -19004,7 +19266,7 @@ return Scenery
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="84">
+      <Item class="ModuleScript" referent="87">
         <Properties>
           <string name="Name">StoreService</string>
           <string name="Source"><![CDATA[--!strict
@@ -19091,7 +19353,7 @@ return StoreService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="85">
+      <Item class="ModuleScript" referent="88">
         <Properties>
           <string name="Name">TutorialService</string>
           <string name="Source"><![CDATA[--!strict
@@ -19228,7 +19490,7 @@ return TutorialService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="86">
+      <Item class="ModuleScript" referent="89">
         <Properties>
           <string name="Name">UpgradeSign</string>
           <string name="Source"><![CDATA[--!strict
@@ -19309,26 +19571,26 @@ end
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="87">
+  <Item class="SoundService" referent="90">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="88">
+  <Item class="StarterPlayer" referent="91">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <float name="CharacterWalkSpeed">26</float>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="89">
+    <Item class="StarterPlayerScripts" referent="92">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="90">
+      <Item class="Folder" referent="93">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="91">
+        <Item class="ModuleScript" referent="94">
           <Properties>
             <string name="Name">AdminTools</string>
             <string name="Source"><![CDATA[--!strict
@@ -19484,7 +19746,7 @@ return AdminTools
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="92">
+        <Item class="ModuleScript" referent="95">
           <Properties>
             <string name="Name">Ambience</string>
             <string name="Source"><![CDATA[--!strict
@@ -19572,7 +19834,7 @@ return Ambience
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="93">
+        <Item class="ModuleScript" referent="96">
           <Properties>
             <string name="Name">CastVisuals</string>
             <string name="Source"><![CDATA[--!strict
@@ -19791,7 +20053,7 @@ return CastVisuals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="94">
+        <Item class="ModuleScript" referent="97">
           <Properties>
             <string name="Name">ChatTitles</string>
             <string name="Source"><![CDATA[--!strict
@@ -19848,7 +20110,7 @@ return ChatTitles
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="95">
+        <Item class="ModuleScript" referent="98">
           <Properties>
             <string name="Name">EventFx</string>
             <string name="Source"><![CDATA[--!strict
@@ -19904,7 +20166,7 @@ return EventFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="96">
+        <Item class="ModuleScript" referent="99">
           <Properties>
             <string name="Name">FishingController</string>
             <string name="Source"><![CDATA[--!strict
@@ -20116,7 +20378,7 @@ return FishingController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="97">
+        <Item class="ModuleScript" referent="100">
           <Properties>
             <string name="Name">Freeze</string>
             <string name="Source"><![CDATA[--!strict
@@ -20189,7 +20451,7 @@ return Freeze
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="98">
+        <Item class="ModuleScript" referent="101">
           <Properties>
             <string name="Name">FusionMachine</string>
             <string name="Source"><![CDATA[--!strict
@@ -20493,7 +20755,7 @@ return FusionMachine
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="99">
+        <Item class="ModuleScript" referent="102">
           <Properties>
             <string name="Name">Hotbar</string>
             <string name="Source"><![CDATA[--!strict
@@ -20846,7 +21108,7 @@ return Hotbar
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="100">
+        <Item class="LocalScript" referent="103">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -20946,7 +21208,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="101">
+        <Item class="ModuleScript" referent="104">
           <Properties>
             <string name="Name">Sfx</string>
             <string name="Source"><![CDATA[--!strict
@@ -20977,7 +21239,7 @@ return Sfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="102">
+        <Item class="ModuleScript" referent="105">
           <Properties>
             <string name="Name">ShowFx</string>
             <string name="Source"><![CDATA[--!strict
@@ -21171,7 +21433,7 @@ return ShowFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="103">
+        <Item class="ModuleScript" referent="106">
           <Properties>
             <string name="Name">State</string>
             <string name="Source"><![CDATA[--!strict
@@ -21232,7 +21494,7 @@ return State
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="104">
+        <Item class="ModuleScript" referent="107">
           <Properties>
             <string name="Name">Training</string>
             <string name="Source"><![CDATA[--!strict
@@ -21469,7 +21731,7 @@ return Training
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="105">
+        <Item class="ModuleScript" referent="108">
           <Properties>
             <string name="Name">Tutorial</string>
             <string name="Source"><![CDATA[--!strict
@@ -21735,11 +21997,11 @@ return Tutorial
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="106">
+        <Item class="Folder" referent="109">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="107">
+          <Item class="ModuleScript" referent="110">
             <Properties>
               <string name="Name">AdminPanel</string>
               <string name="Source"><![CDATA[--!strict
@@ -22518,7 +22780,7 @@ return AdminPanel
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="108">
+          <Item class="ModuleScript" referent="111">
             <Properties>
               <string name="Name">Hud</string>
               <string name="Source"><![CDATA[--!strict
@@ -22562,18 +22824,14 @@ local function tile(name: string, text: string, kind: string, id: string, color:
 	})
 	button.Name = name
 	Theme.Dots(button, 7, Theme.White, 0.7)
-	local slim = size.X > size.Y * 3 -- flacher Knopf: Bild links, Text rechts
-	local picture = size.Y * (if slim then 1.35 else 1.02)
+	local picture = size.Y * 1.02
 	Thumb.New(kind, id, {
-		AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(picture, picture), Position = if slim then UDim2.fromOffset(46, -size.Y * 0.2) else UDim2.new(0.5, 0, 0, -size.Y * 0.18), ZIndex = 3, Parent = button,
+		AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(picture, picture), Position = UDim2.new(0.5, 0, 0, -size.Y * 0.18), ZIndex = 3, Parent = button,
 	})
 	local label = button:FindFirstChild("Label") :: TextLabel
 	label.Text = text
 	label.Size = UDim2.new(1, -8, 0, size.Y * 0.28)
 	label.Position = UDim2.new(0, 4, 1, -size.Y * 0.33)
-	if slim then
-		label.Size, label.Position = UDim2.new(1, -96, 0, size.Y * 0.54), UDim2.fromOffset(84, size.Y * 0.22)
-	end
 	;(label:FindFirstChildOfClass("UIStroke") :: UIStroke).Thickness = 3.5
 	addBadge(button, name)
 end
@@ -22705,7 +22963,7 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 	-- links: Hauptmenü, der Shop doppelt so breit
 	local left = Theme.New("Frame", {
 		Name = "Menu", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 20, 0.42, 0),
-		Size = UDim2.fromOffset(188, 372), BackgroundTransparency = 1, Parent = gui,
+		Size = UDim2.fromOffset(188, 400), BackgroundTransparency = 1, Parent = gui,
 	})
 	Theme.AutoScale(left)
 	local small = Vector2.new(88, 88)
@@ -22714,7 +22972,8 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 	tile("Index", "Index", "Icon", "Index", Theme.Orange, small, UDim2.fromOffset(100, 104), left)
 	tile("Rewards", "Belohnung", "Icon", "Rewards", Theme.Teal, small, UDim2.fromOffset(0, 208), left)
 	tile("Daily", "Täglich", "Icon", "Daily", Theme.Cyan, small, UDim2.fromOffset(100, 208), left)
-	tile("Codes", "Codes", "Icon", "Ticket", Theme.Green, Vector2.new(188, 60), UDim2.fromOffset(0, 312), left)
+	tile("Quests", "Aufgaben", "Icon", "Quests", Theme.Red, small, UDim2.fromOffset(0, 312), left)
+	tile("Codes", "Codes", "Icon", "Ticket", Theme.Green, small, UDim2.fromOffset(100, 312), left)
 
 	-- rechts: Pets und Eier
 	local right = Theme.New("Frame", {
@@ -22811,6 +23070,13 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 				end
 			end
 			Hud.Badge("Rewards", reward)
+			local quest, all = false, #data.Quests.List > 0
+			for _, entry in data.Quests.List do
+				local done = entry.Have >= entry.Goal
+				quest = quest or done and not entry.Claimed
+				all = all and done
+			end
+			Hud.Badge("Quests", quest or all and not data.Quests.Bonus)
 			local used, loose = 0, false
 			for _, egg in data.Eggs do
 				if egg.Nest then
@@ -22829,7 +23095,7 @@ return Hud
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="109">
+          <Item class="ModuleScript" referent="112">
             <Properties>
               <string name="Name">Panels</string>
               <string name="Source"><![CDATA[--!strict
@@ -23896,6 +24162,67 @@ definitions.Rewards = {
 	end,
 }
 
+definitions.Quests = {
+	Title = "Aufgaben", Color = Theme.Orange, Keys = { "Quests" }, Fixed = true,
+	Render = function(parent)
+		local quests = State.Data.Quests
+		if #quests.List == 0 then
+			note(parent, 1, "Deine Aufgaben laden noch ...")
+			return
+		end
+		local clock = Theme.Pill("", Theme.Purple, { Size = UDim2.fromOffset(220, 32), LayoutOrder = 1, Parent = header })
+		local function update()
+			local label = clock:FindFirstChildWhichIsA("TextLabel", true) :: TextLabel
+			label.Text = "Neue in " .. Format.Time((Formulas.Day(os.time()) + 1) * 86400 - os.time())
+		end
+		table.insert(live, update)
+		update()
+		local function claim(which: any)
+			local ok, label = Hud.Call("ClaimQuest", which)
+			if ok then
+				Sfx.Play("Reveal")
+				Hud.Toast(`Erhalten: {label}`, "Success")
+			end
+		end
+		-- Knopf rechts: abholen, abgeholt oder noch offen
+		local function action(row: Instance, done: boolean, claimed: any, which: any)
+			button(row, if claimed then "Abgeholt" elseif done then "Abholen!" else "Offen", if done and not claimed then Theme.Green else Theme.Gray, UDim2.fromOffset(136, 48), UDim2.new(1, -150, 0.5, -24), function()
+				if done and not claimed then
+					claim(which)
+				end
+			end)
+		end
+		local finished = 0
+		for index, entry in quests.List do
+			local quest = Config.Quests.ById[entry.Id]
+			local done = entry.Have >= entry.Goal
+			finished += if done then 1 else 0
+			local row = Theme.Box(quest.Color, { Name = "Quest" .. index, Size = UDim2.fromOffset(708, 78), Position = UDim2.fromOffset(6, 2 + (index - 1) * 86), Parent = parent }, 18, 4)
+			Theme.Dots(row, 12, Theme.White, 0.75)
+			local box = Theme.Box(Theme.Dark(quest.Color):Lerp(quest.Color, 0.4), { Size = UDim2.fromOffset(62, 62), Position = UDim2.fromOffset(9, 8), Parent = row }, 14, 3)
+			local picture = { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(74, 74), Position = UDim2.fromScale(0.5, 0.48), ZIndex = 2, Parent = box }
+			if entry.Claimed then
+				Thumb.New("Icon", "Check", picture)
+			else
+				Thumb.New(quest.Thumb[1], quest.Thumb[2], picture)
+			end
+			Theme.Text({ Text = Formulas.QuestText(entry), Size = UDim2.fromOffset(330, 30), Position = UDim2.fromOffset(86, 8), TextXAlignment = LEFT, Outline = 3.5, ZIndex = 3, Parent = row })
+			progressBar(row, UDim2.fromOffset(330, 24), UDim2.fromOffset(86, 44), entry.Have / entry.Goal, `{entry.Have} / {entry.Goal}{if entry.Id == "Distance" then " m" else ""}`)
+			rewardThumb(quest.Reward, { Size = UDim2.fromOffset(50, 50), Position = UDim2.fromOffset(464, 0), ZIndex = 3, Parent = row })
+			Theme.Text({ Text = Formulas.RewardText(quest.Reward, State.Data, State.Data.Passes), Size = UDim2.fromOffset(124, 22), Position = UDim2.fromOffset(427, 50), Outline = 3, ZIndex = 3, Parent = row })
+			action(row, done, entry.Claimed, index)
+		end
+		local total = #quests.List
+		local bonus = Theme.Box(Theme.Yellow, { Name = "Bonus", Size = UDim2.fromOffset(708, 84), Position = UDim2.fromOffset(6, 348), Parent = parent }, 18, 4)
+		Theme.Dots(bonus, 14, Theme.White, 0.6)
+		Theme.Rays(bonus, 80, UDim2.fromOffset(42, 42), Theme.White, 0.6)
+		Thumb.New("Egg", quests.Egg, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(92, 92), Position = UDim2.fromOffset(42, 40), ZIndex = 3, Parent = bonus })
+		Theme.Text({ Text = `Alle geschafft: {Config.Eggs[quests.Egg].Name}!`, Size = UDim2.fromOffset(440, 32), Position = UDim2.fromOffset(92, 8), TextXAlignment = LEFT, Outline = 4, ZIndex = 3, Parent = bonus })
+		progressBar(bonus, UDim2.fromOffset(440, 26), UDim2.fromOffset(92, 46), finished / total, `{finished} / {total} Aufgaben`)
+		action(bonus, finished == total, quests.Bonus, "Bonus")
+	end,
+}
+
 local codeText = ""
 local codeGift: any = nil -- zuletzt eingelöstes Geschenk
 
@@ -24161,7 +24488,7 @@ return Panels
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="110">
+          <Item class="ModuleScript" referent="113">
             <Properties>
               <string name="Name">PowerBar</string>
               <string name="Source"><![CDATA[--!strict
@@ -24287,7 +24614,7 @@ return PowerBar
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="111">
+          <Item class="ModuleScript" referent="114">
             <Properties>
               <string name="Name">Reveal</string>
               <string name="Source"><![CDATA[--!strict
@@ -24721,7 +25048,7 @@ return Reveal
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="112">
+          <Item class="ModuleScript" referent="115">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--!strict
@@ -25040,7 +25367,7 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="113">
+          <Item class="ModuleScript" referent="116">
             <Properties>
               <string name="Name">Thumb</string>
               <string name="Source"><![CDATA[--!strict
@@ -25145,7 +25472,7 @@ return Thumb
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="114">
+        <Item class="ModuleScript" referent="117">
           <Properties>
             <string name="Name">UpgradeSigns</string>
             <string name="Source"><![CDATA[--!strict
@@ -25284,7 +25611,7 @@ return UpgradeSigns
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="115">
+        <Item class="ModuleScript" referent="118">
           <Properties>
             <string name="Name">WorldAnimator</string>
             <string name="Source"><![CDATA[--!strict
@@ -25556,7 +25883,7 @@ return WorldAnimator
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="116">
+  <Item class="Workspace" referent="119">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="FallenPartsDestroyHeight">-45</float>

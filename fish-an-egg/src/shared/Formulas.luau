@@ -2,6 +2,7 @@
 -- Reine Rechenlogik ohne Seiteneffekte. Der Server rechnet damit verbindlich,
 -- der Client nur für Anzeigen (Preise, Power-Bar, Wahrscheinlichkeiten).
 local Config = require(script.Parent.Config)
+local Format = require(script.Parent.Format)
 
 local Game = Config.Game
 local Formulas = {}
@@ -209,6 +210,24 @@ end
 
 function Formulas.PetValue(pet: any): number
 	return math.floor(Formulas.PetIncome(pet) * Game.Sell.PetSeconds)
+end
+
+-- Betrag einer Geld- oder Kraft-Belohnung (Config.Rewards, Config.Quests)
+function Formulas.RewardAmount(reward: any, data: any, passes: any): number
+	if reward.Kind == "Money" then
+		return math.max(reward.Min, Formulas.Income(data, passes) * reward.Seconds)
+	end
+	return math.max(reward.Min, data.Strength * reward.Percent)
+end
+
+function Formulas.RewardText(reward: any, data: any, passes: any): string
+	local amount = Formulas.RewardAmount(reward, data, passes)
+	return if reward.Kind == "Money" then Format.Money(amount) else `+{Format.Short(amount)} Kraft`
+end
+
+-- "Angle 10 Eier" für einen Eintrag aus Data.Quests.List
+function Formulas.QuestText(entry: any): string
+	return (Config.Quests.ById[entry.Id].Text:gsub("{n}", tostring(entry.Goal)))
 end
 
 function Formulas.Day(now: number): number

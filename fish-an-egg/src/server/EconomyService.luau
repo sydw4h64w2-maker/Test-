@@ -6,6 +6,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local DataService = require(script.Parent.DataService)
+local QuestLog = require(script.Parent.QuestLog)
 local Remotes = require(script.Parent.Remotes)
 
 type Profile = DataService.Profile
@@ -86,6 +87,7 @@ local function rebirth(profile: Profile): (boolean, any?)
 	data.EquippedRod = start.Rod
 	-- Pets, Eier, Gehege, Teich und Index bleiben erhalten
 	DataService.Mark(profile, "Rebirths", "Money", "Strength", "Rods", "EquippedRod")
+	QuestLog.Ease(profile)
 	return true, data.Rebirths
 end
 
@@ -108,6 +110,7 @@ local function sellItem(profile: Profile, kind: any, uid: any): (boolean, any?)
 	end
 	value *= Formulas.MoneyMultiplier(data, profile.Passes)
 	EconomyService.AddMoney(profile, value)
+	QuestLog.Add(profile, "Sell", 1)
 	return true, value
 end
 
@@ -134,6 +137,7 @@ local function sellAll(profile: Profile, kind: any, maxRarity: any): (boolean, a
 	total *= Formulas.MoneyMultiplier(data, profile.Passes)
 	DataService.Mark(profile, if kind == "Egg" then "Eggs" else "Pets")
 	EconomyService.AddMoney(profile, total)
+	QuestLog.Add(profile, "Sell", count)
 	return true, total
 end
 

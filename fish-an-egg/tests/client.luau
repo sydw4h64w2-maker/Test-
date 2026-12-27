@@ -101,6 +101,9 @@ for id, egg in Config.Eggs do
 	eggs["u" .. n] = { Id = id, Nest = if egg.Order <= 3 then egg.Order else nil, ReadyAt = if egg.Order <= 3 then os.time() + (egg.Order - 1) * 40 else nil }
 end
 local data = {
+	Quests = { Day = 1, Egg = "CandyRareEgg", Bonus = false, List = {
+		{ Id = "Catch", Goal = 10, Have = 10 }, { Id = "Distance", Goal = 140, Have = 96 }, { Id = "Hatch", Goal = 5, Have = 5, Claimed = true }, { Id = "Train", Goal = 30, Have = 0 },
+	} },
 	Tutorial = 2, Money = 2_345_678, Strength = 45_300, PondLevel = 13, Rods = { Wood = true, Bamboo = true, Iron = true, Gold = true }, EquippedRod = "Gold",
 	PenLevel = 3, HatchLevel = 3, Eggs = eggs, Pets = pets, Index = index, Rebirths = 1, Daily = { Day = os.time() // 86400 - 1, Streak = 2 },
 	Playtime = { Day = os.time() // 86400, Seconds = 640, Claimed = { ["1"] = true } }, Stats = { Casts = 5, Hatched = 3, BestDistance = 120 }, Passes = {},
@@ -172,7 +175,7 @@ local Panels = h.Require(client.UI.Panels)
 task.wait(0.1)
 h.Require(client.UI.Hud).SetAction("ANGELN!")
 snapshot("Hud")
-for _, name in { "Shop", "Angeln", "Eier", "Pets", "Fusion", "Sell", "Index", "Rebirth", "Rewards", "Daily", "Codes" } do
+for _, name in { "Shop", "Angeln", "Eier", "Pets", "Fusion", "Sell", "Index", "Rebirth", "Rewards", "Daily", "Codes", "Quests" } do
 	test("Fenster " .. name, function()
 		Panels.Open(name)
 		assert(Panels.IsOpen())
@@ -316,10 +319,10 @@ test("HUD: oben leer, links das Menü, rechts Pets und Eier", function()
 		end
 		return table.concat(list, " ")
 	end
-	equal(names(gui.Hud.Menu), "Shop Rebirth Index Rewards Daily Codes")
+	equal(names(gui.Hud.Menu), "Shop Rebirth Index Rewards Daily Quests Codes")
 	equal(names(gui.Hud.Side), "Pets Eier")
 	assert(not gui.Hud:FindFirstChild("Top") and not gui.Hud:FindFirstChild("Gifts"), "oben steht noch etwas")
-	for _, name in { "Shop", "Rebirth", "Index", "Rewards", "Daily", "Codes", "Pets", "Eier" } do
+	for _, name in { "Shop", "Rebirth", "Index", "Rewards", "Daily", "Codes", "Quests", "Pets", "Eier" } do
 		Harness.SignalOf(gui.Hud:FindFirstChild(name, true), "Activated"):Fire()
 		assert(Panels.IsOpen(), name .. " öffnet kein Fenster")
 		Panels.Close()
@@ -511,6 +514,23 @@ test("Admin-Panel: nur für Admins, alle Reiter und Knöpfe", function()
 	local EventFx = h.Require(client.EventFx)
 	equal(EventFx.Height(0), Config.Admin.Rain.Height)
 	assert(EventFx.Height(Config.Admin.Rain.Fall) < 1 and EventFx.Height(Config.Admin.Rain.Fall + 9) >= 0)
+end)
+test("Aufgaben: nur Geschafftes lässt sich abholen", function()
+	local got = {}
+	serverNet.Functions.ClaimQuest.OnServerInvoke = function(_, which) table.insert(got, which) return true, "$5" end
+	Panels.Open("Quests")
+	for _, name in { "Quest1", "Quest2", "Quest3", "Quest4", "Bonus" } do
+		local row = gui.Panels:FindFirstChild(name, true)
+		Harness.SignalOf(row:FindFirstChildWhichIsA("TextButton"), "Activated"):Fire()
+	end
+	task.wait(0.05)
+	equal(table.concat(got, ","), "1")
+	serverNet.Events.StateChanged:FireClient(player, { Quests = { Day = 1, Egg = "CandyRareEgg", Bonus = false, List = { { Id = "Fuse", Goal = 1, Have = 1, Claimed = true } } } })
+	task.wait(0.05)
+	Harness.SignalOf(gui.Panels:FindFirstChild("Bonus", true):FindFirstChildWhichIsA("TextButton"), "Activated"):Fire()
+	task.wait(0.05)
+	equal(got[2], "Bonus")
+	Panels.Close()
 end)
 test("Codes: eingeben, einlösen, Geschenk erscheint", function()
 	local sent

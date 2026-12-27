@@ -51,6 +51,7 @@ local function template(): any
 		Playtime = { Day = 0, Seconds = 0, Claimed = {} },
 		Receipts = {}, -- [PurchaseId] = Zeitpunkt
 		Stats = { Casts = 0, Hatched = 0, BestDistance = 0 },
+		Quests = { Day = 0, List = {}, Egg = "", Bonus = false }, -- siehe QuestLog
 		Codes = {}, -- [Code] = Zeitpunkt, an dem der eingelöste Code angelegt wurde
 		Tutorial = 0, -- Schritt der Einführung, siehe TutorialService
 		LastSeen = 0,
@@ -78,6 +79,14 @@ local function sanitize(data: any)
 	for uid, pet in data.Pets do
 		if not Config.Pets[pet.Id] then
 			data.Pets[uid] = nil
+		end
+	end
+	if data.Quests.Day > 0 and not Config.Eggs[data.Quests.Egg] then
+		data.Quests.Day = 0 -- neu auswürfeln
+	end
+	for _, entry in data.Quests.List do
+		if not Config.Quests.ById[entry.Id] then
+			data.Quests.Day = 0
 		end
 	end
 	data.PenLevel = math.clamp(data.PenLevel, 1, #Config.Pen)

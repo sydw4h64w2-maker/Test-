@@ -48,6 +48,7 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
 - **Schlupf-Animation:** `client/UI/Reveal.luau`, Dauer in `Config/Game.luau` unter `Reveal`. Sie läuft auf einer Bühne hoch über der Insel.
 - **Einführung:** Schritte, Texte und Belohnung in `Config/Tutorial.luau`, geprüft wird in `server/TutorialService.luau`, Karte und Pfeile zeichnet
   `client/Tutorial.luau`. Admins können sie unter „Ich“ noch einmal ansehen.
+- **Aufgaben:** Liste, Ziele und Belohnungen in `Config/Quests.luau`, gezählt wird in `server/QuestLog.luau`, abgeholt in `server/QuestService.luau`.
 - **Bestenlisten:** Tafeln, Medaillen und Abstände in `Config/Ranks.luau`, gezählt wird in `server/RankService.luau` (über alle Server), das Tor baut
   `server/RankBoards.luau`. Admins zählen nicht mit (`ShowAdmins`), nur in Studio sieht man sich zum Testen selbst.
 - **Codes:** Im Admin-Panel unter „Codes“ anlegen (Geld, Kraft, Eier oder Pet, mit Ablaufzeit und Höchstzahl), Spieler lösen sie links über „Codes“ ein.
@@ -109,6 +110,6 @@ Benötigt [Lune](https://github.com/lune-org/lune) (0.10.x):
 
 ```
 lune run tests/logic    # Formeln, Chancen, Balancing-Bot
-lune run tests/server   # Server-Ablauf inkl. Speichern, Lock, Käufe
+lune run tests/server   # Server-Ablauf inkl. Speichern, Lock, Käufe; schneller in vier Teilen gleichzeitig: welt, extras, ablauf, admin
 lune run tests/client   # jedes UI-Fenster und die Schlupf-Animation
 ```

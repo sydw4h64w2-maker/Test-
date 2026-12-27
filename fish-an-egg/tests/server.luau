@@ -5,7 +5,18 @@ local serde = require("@lune/serde")
 local task = require("@lune/task")
 local Harness = require("./harness")
 local Check = require("./check")
-local test, equal, near = Check.test, Check.equal, Check.near
+local equal, near = Check.equal, Check.near
+-- Ohne Angabe läuft alles nacheinander, mit "welt", "extras", "ablauf" oder "admin" nur dieser Teil:
+--   for t in welt extras ablauf admin; do lune run tests/server $t & done; wait
+local part, active = process.args[1], true
+local function section(name: string)
+	active = part == nil or part == name
+end
+local function test(name: string, body: () -> ())
+	if active then
+		Check.test(name, body)
+	end
+end
 
 local h = Harness.new({ RunService = {} })
 local Config = h.Require(h.Shared.Config)
@@ -105,12 +116,12 @@ local function boot(player)
 	local ranking = h.Require(h.Shared.Config).Ranks
 	ranking.ShowAdmins = true -- der Testspieler ist Admin
 	ranking.RefreshSeconds, ranking.LocalSeconds = 1, 1 -- sonst dauert der Test eine Minute
-	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "FusionService", "RewardService", "StoreService", "CharacterService", "AdminService", "TutorialService", "CodeService", "RankService" } do
+	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "FusionService", "RewardService", "StoreService", "CharacterService", "AdminService", "TutorialService", "CodeService", "RankService", "QuestService" } do
 		h.Require(tree[name]).Start()
 	end
 	data.Start()
 	return {
-		PetPath = h.Require(h.Shared.PetPath), Data = data, Config = h.Require(h.Shared.Config), Workspace = h.Env.game:GetService("Workspace"), HasRemote = function(name) return rawget(serverNet.Functions, name) ~= nil end, Events = events, Added = added, Removing = removing,
+		PetPath = h.Require(h.Shared.PetPath), Data = data, QuestLog = h.Require(tree.QuestLog), Config = h.Require(h.Shared.Config), Workspace = h.Env.game:GetService("Workspace"), HasRemote = function(name) return rawget(serverNet.Functions, name) ~= nil end, Events = events, Added = added, Removing = removing,
 		Market = h.Env.game:GetService("MarketplaceService"),
 		Call = function(name, ...) return clientNet.Functions[name]:InvokeServer(...) end,
 	}
@@ -152,6 +163,7 @@ local function buildMap(union, storage)
 	return folder, count, unions
 end
 
+section("welt")
 test("Map: Vorlagen werden zu einzelnen Teilen verschmolzen", function()
 	local _, count, unions = buildMap(function()
 		local union = roblox.Instance.new("UnionOperation")
@@ -493,10 +505,63 @@ test("Figuren: Server verschmilzt alle Eier, Pets, Angeln, Gehege und Teiche, Bl
 	assert(models.Fox:GetAttribute("Items") == #models.Fox:GetDescendants())
 end)
 
+section("extras")
 test("Neuer Spieler startet mit Standardwerten", function()
 	assert(profile, "kein Spielstand")
 	equal(profile.Data.Money, Config.Game.Start.Money)
 	equal(profile.Data.EquippedRod, "Wood")
+end)
+test("Aufgaben: vier verschiedene am Tag, zählen mit, jede Belohnung nur einmal", function()
+	local data, log = profile.Data, game1.QuestLog
+	local start = { Money = data.Money, Strength = data.Strength, Eggs = data.Eggs, Hatched = data.Stats.Hatched }
+	local quests = data.Quests
+	equal(#quests.List, 4)
+	equal(quests.Egg, "MeadowRareEgg")
+	for day = 1, 40 do -- jeder Tag: verschiedene, schaffbare Aufgaben
+		data.Quests.Day = 0
+		log.Refresh(profile)
+		local seen = {}
+		for _, entry in data.Quests.List do
+			assert(not seen[entry.Id] and entry.Goal > 0 and entry.Id ~= "Fuse", entry.Id)
+			seen[entry.Id] = true
+			if entry.Id == "Distance" then assert(entry.Goal <= Formulas.ThrowDistance(data.Strength, Config.Game.Throw.PerfectFactor), "unerreichbar") end
+		end
+	end
+	data.Quests.List = { { Id = "Catch", Goal = 3, Have = 0 }, { Id = "Distance", Goal = 40, Have = 0 }, { Id = "Sell", Goal = 2, Have = 0 }, { Id = "Train", Goal = 1, Have = 0 } }
+	data.Eggs = { a = { Id = "MeadowEgg" }, b = { Id = "MeadowEgg" }, c = { Id = "MeadowEgg", Nest = 1, ReadyAt = clock + 999 } }
+	local function claim(which) task.wait(0.32) return game1.Call("ClaimQuest", which) end
+	for _, bad in { 1, 0, 9, "Bonus", "1", 0 / 0 } do equal((claim(bad)), false, tostring(bad)) end
+	assert(game1.Call("SellAll", "Egg", "Common"))
+	equal(data.Quests.List[3].Have, 2, "Verkauf")
+	log.Add(profile, "Catch", 2)
+	log.Add(profile, "Catch", 5)
+	equal(data.Quests.List[1].Have, 3, "über das Ziel hinaus")
+	log.Add(profile, "Distance", 25.7, true)
+	log.Add(profile, "Distance", 20, true)
+	equal(data.Quests.List[2].Have, 25, "bester Wurf zählt")
+	log.Add(profile, "Distance", 41, true)
+	local money = data.Money
+	local ok, label = claim(1)
+	assert(ok, label)
+	assert(data.Money >= money + 300)
+	equal((claim(1)), false, "zweimal abgeholt")
+	equal((claim("Bonus")), false, "Bonus zu früh")
+	log.Add(profile, "Train", 1)
+	assert(claim("Bonus"))
+	local gold = 0
+	for _, egg in data.Eggs do gold += if egg.Id == "MeadowRareEgg" then 1 else 0 end
+	equal(gold, 1)
+	equal((claim("Bonus")), false, "Bonus zweimal")
+	clock += 86400
+	equal((claim(2)), false, "Aufgabe von gestern")
+	assert(#data.Quests.List == 4 and not data.Quests.Bonus and data.Quests.List[1].Have == 0, "kein neuer Tag")
+	clock -= 86400
+	-- nach einem Rebirth bleibt der Weitwurf schaffbar
+	data.Quests.List = { { Id = "Distance", Goal = 400, Have = 60 } }
+	log.Ease(profile)
+	assert(data.Quests.List[1].Goal < 60 and data.Quests.List[1].Have <= data.Quests.List[1].Goal)
+	data.Money, data.Strength, data.Eggs, data.Stats.Hatched = start.Money, start.Strength, start.Eggs, start.Hatched
+	data.Quests = { Day = clock // 86400, List = { { Id = "Catch", Goal = 99, Have = 0 }, { Id = "Hatch", Goal = 99, Have = 0 }, { Id = "Train", Goal = 99, Have = 0 }, { Id = "Fuse", Goal = 99, Have = 0 } }, Egg = "MeadowRareEgg", Bonus = false }
 end)
 test("Bestenlisten: Tags für die ersten drei, über alle Server", function()
 	local data = profile.Data
@@ -661,6 +726,7 @@ test("Einführung: jeder Schritt zählt erst, wenn er geschafft ist, am Ende gib
 	data.Eggs, data.Pets, root.Position = old.Eggs, old.Pets, spot
 	data.Money, data.Stats.Casts, data.Stats.Hatched = Config.Game.Start.Money, 0, 0
 end)
+section("ablauf")
 test("Wurf: Server berechnet Weite selbst, Ei kommt erst nach dem Einholen", function()
 	local good, round = game1.Call("StartBar")
 	assert(good, round)
@@ -933,6 +999,11 @@ test("Gehege-Ausbau", function()
 	assert(game1.Call("UpgradePen"))
 	equal(profile.Data.PenLevel, 2)
 end)
+test("Aufgaben: Angeln, Schlüpfen, Teich und Reaktor haben mitgezählt", function()
+	for _, entry in profile.Data.Quests.List do
+		assert(entry.Have > 0, entry.Id .. " zählt nicht mit")
+	end
+end)
 test("Tägliche Belohnung nur einmal, Serie zählt weiter", function()
 	assert(game1.Call("ClaimDaily"))
 	task.wait(0.55)
@@ -970,6 +1041,10 @@ test("Rebirth setzt zurück, behält Pets", function()
 	assert(next(profile.Data.Pets))
 	equal(profile.Data.PenLevel, 2)
 end)
+section("admin")
+if part == "admin" then -- Stand, den sonst der Ablauf hinterlässt
+	profile.Data.Pets.u1, profile.Data.Rebirths, profile.Data.PenLevel = { Id = "Fox", Slot = 1 }, 1, 2
+end
 test("Admin: Fremde werden abgewiesen, der Besitzer darf alles", function()
 	local data = profile.Data
 	local function admin(...)

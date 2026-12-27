@@ -1062,6 +1062,67 @@ definitions.Rewards = {
 	end,
 }
 
+definitions.Quests = {
+	Title = "Aufgaben", Color = Theme.Orange, Keys = { "Quests" }, Fixed = true,
+	Render = function(parent)
+		local quests = State.Data.Quests
+		if #quests.List == 0 then
+			note(parent, 1, "Deine Aufgaben laden noch ...")
+			return
+		end
+		local clock = Theme.Pill("", Theme.Purple, { Size = UDim2.fromOffset(220, 32), LayoutOrder = 1, Parent = header })
+		local function update()
+			local label = clock:FindFirstChildWhichIsA("TextLabel", true) :: TextLabel
+			label.Text = "Neue in " .. Format.Time((Formulas.Day(os.time()) + 1) * 86400 - os.time())
+		end
+		table.insert(live, update)
+		update()
+		local function claim(which: any)
+			local ok, label = Hud.Call("ClaimQuest", which)
+			if ok then
+				Sfx.Play("Reveal")
+				Hud.Toast(`Erhalten: {label}`, "Success")
+			end
+		end
+		-- Knopf rechts: abholen, abgeholt oder noch offen
+		local function action(row: Instance, done: boolean, claimed: any, which: any)
+			button(row, if claimed then "Abgeholt" elseif done then "Abholen!" else "Offen", if done and not claimed then Theme.Green else Theme.Gray, UDim2.fromOffset(136, 48), UDim2.new(1, -150, 0.5, -24), function()
+				if done and not claimed then
+					claim(which)
+				end
+			end)
+		end
+		local finished = 0
+		for index, entry in quests.List do
+			local quest = Config.Quests.ById[entry.Id]
+			local done = entry.Have >= entry.Goal
+			finished += if done then 1 else 0
+			local row = Theme.Box(quest.Color, { Name = "Quest" .. index, Size = UDim2.fromOffset(708, 78), Position = UDim2.fromOffset(6, 2 + (index - 1) * 86), Parent = parent }, 18, 4)
+			Theme.Dots(row, 12, Theme.White, 0.75)
+			local box = Theme.Box(Theme.Dark(quest.Color):Lerp(quest.Color, 0.4), { Size = UDim2.fromOffset(62, 62), Position = UDim2.fromOffset(9, 8), Parent = row }, 14, 3)
+			local picture = { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(74, 74), Position = UDim2.fromScale(0.5, 0.48), ZIndex = 2, Parent = box }
+			if entry.Claimed then
+				Thumb.New("Icon", "Check", picture)
+			else
+				Thumb.New(quest.Thumb[1], quest.Thumb[2], picture)
+			end
+			Theme.Text({ Text = Formulas.QuestText(entry), Size = UDim2.fromOffset(330, 30), Position = UDim2.fromOffset(86, 8), TextXAlignment = LEFT, Outline = 3.5, ZIndex = 3, Parent = row })
+			progressBar(row, UDim2.fromOffset(330, 24), UDim2.fromOffset(86, 44), entry.Have / entry.Goal, `{entry.Have} / {entry.Goal}{if entry.Id == "Distance" then " m" else ""}`)
+			rewardThumb(quest.Reward, { Size = UDim2.fromOffset(50, 50), Position = UDim2.fromOffset(464, 0), ZIndex = 3, Parent = row })
+			Theme.Text({ Text = Formulas.RewardText(quest.Reward, State.Data, State.Data.Passes), Size = UDim2.fromOffset(124, 22), Position = UDim2.fromOffset(427, 50), Outline = 3, ZIndex = 3, Parent = row })
+			action(row, done, entry.Claimed, index)
+		end
+		local total = #quests.List
+		local bonus = Theme.Box(Theme.Yellow, { Name = "Bonus", Size = UDim2.fromOffset(708, 84), Position = UDim2.fromOffset(6, 348), Parent = parent }, 18, 4)
+		Theme.Dots(bonus, 14, Theme.White, 0.6)
+		Theme.Rays(bonus, 80, UDim2.fromOffset(42, 42), Theme.White, 0.6)
+		Thumb.New("Egg", quests.Egg, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(92, 92), Position = UDim2.fromOffset(42, 40), ZIndex = 3, Parent = bonus })
+		Theme.Text({ Text = `Alle geschafft: {Config.Eggs[quests.Egg].Name}!`, Size = UDim2.fromOffset(440, 32), Position = UDim2.fromOffset(92, 8), TextXAlignment = LEFT, Outline = 4, ZIndex = 3, Parent = bonus })
+		progressBar(bonus, UDim2.fromOffset(440, 26), UDim2.fromOffset(92, 46), finished / total, `{finished} / {total} Aufgaben`)
+		action(bonus, finished == total, quests.Bonus, "Bonus")
+	end,
+}
+
 local codeText = ""
 local codeGift: any = nil -- zuletzt eingelöstes Geschenk
 

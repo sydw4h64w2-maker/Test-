@@ -13,11 +13,11 @@ type Profile = DataService.Profile
 
 local RewardService = {}
 
-local function grant(profile: Profile, reward: any)
+function RewardService.Grant(profile: Profile, reward: any)
 	if reward.Kind == "Money" then
-		EconomyService.AddMoney(profile, math.max(reward.Min, EconomyService.Income(profile) * reward.Seconds))
+		EconomyService.AddMoney(profile, Formulas.RewardAmount(reward, profile.Data, profile.Passes))
 	elseif reward.Kind == "Strength" then
-		EconomyService.AddStrength(profile, math.max(reward.Min, profile.Data.Strength * reward.Percent))
+		EconomyService.AddStrength(profile, Formulas.RewardAmount(reward, profile.Data, profile.Passes))
 	elseif reward.Kind == "Egg" then
 		FishingService.GiveEgg(profile, reward.Egg)
 	end
@@ -45,7 +45,7 @@ local function claimPlaytime(profile: Profile, index: any): (boolean, any?)
 		return false, "Noch nicht freigeschaltet"
 	end
 	playtime.Claimed[key] = true
-	grant(profile, entry.Reward)
+	RewardService.Grant(profile, entry.Reward)
 	DataService.Mark(profile, "Playtime")
 	return true, entry.Reward.Label
 end
@@ -59,7 +59,7 @@ local function claimDaily(profile: Profile): (boolean, any?)
 	daily.Streak = if daily.Day == today - 1 then daily.Streak + 1 else 1
 	daily.Day = today
 	local reward = Config.Rewards.Daily[(daily.Streak - 1) % #Config.Rewards.Daily + 1]
-	grant(profile, reward)
+	RewardService.Grant(profile, reward)
 	DataService.Mark(profile, "Daily")
 	return true, reward.Label
 end

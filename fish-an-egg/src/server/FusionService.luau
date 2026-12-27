@@ -7,6 +7,7 @@ local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Net = require(ReplicatedStorage.Shared.Net)
 local CreatureBake = require(script.Parent.CreatureBake)
 local DataService = require(script.Parent.DataService)
+local QuestLog = require(script.Parent.QuestLog)
 local Remotes = require(script.Parent.Remotes)
 
 type Profile = DataService.Profile
@@ -50,6 +51,7 @@ local function fuse(profile: Profile, key: any, times: any): (boolean, any?)
 		data.Pets[DataService.NewUid(profile)] = { Id = pet.Id, Size = pet.Size, Grade = grade.Id }
 	end
 	DataService.Mark(profile, "Pets")
+	QuestLog.Add(profile, "Fuse", count)
 	CreatureBake.RequestPet(Formulas.PetKey({ Id = pet.Id, Grade = grade.Id }))
 	Net.Events.Fused:FireAllClients(profile.Player.UserId, { Id = pet.Id, Size = pet.Size, Grade = pet.Grade }, grade.Id, count)
 	return true, count

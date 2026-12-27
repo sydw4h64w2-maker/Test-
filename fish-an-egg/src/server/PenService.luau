@@ -20,6 +20,7 @@ local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local Loot = require(script.Parent.Loot)
 local PlotParts = require(script.Parent.PlotParts)
+local QuestLog = require(script.Parent.QuestLog)
 local Remotes = require(script.Parent.Remotes)
 local buildUpgradeSign = require(script.Parent.UpgradeSign)
 
@@ -412,6 +413,7 @@ function PenService.Hatch(profile: Profile, uid: any): (boolean, any?)
 	data.Index[petId] = (data.Index[petId] or 0) + 1
 	data.Stats.Hatched += 1
 	DataService.Mark(profile, "Eggs", "Pets", "Index", "Stats")
+	QuestLog.Add(profile, "Hatch", 1)
 
 	local plot = plots[profile]
 	Net.Events.PetHatched:FireClient(profile.Player, {
