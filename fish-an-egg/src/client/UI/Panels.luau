@@ -279,6 +279,21 @@ local function rodButton(parent: Instance, index: number, size: UDim2, position:
 end
 
 local function robuxButton(parent: Instance, info: any, isPass: boolean, size: UDim2, position: UDim2)
+	local rod = if info.Key == "ShopRod" then Config.ShopRod.Id else nil
+	if rod and State.Data.Rods[rod] then -- gekauft: gleich hier anlegen
+		local active = State.Data.EquippedRod == rod
+		button(parent, if active then "Aktiv" else "Anlegen", if active then Theme.Gray else Theme.Blue, size, position, function()
+			if not active then
+				Hud.Call("EquipRod", rod)
+			end
+		end)
+		return
+	elseif info.Egg and State.Data.Passes.NoPaidEggs then
+		button(parent, "Gesperrt", Theme.Gray, size, position, function()
+			Hud.Toast("Dieses Ei kann man in deinem Land nicht kaufen", "Info")
+		end)
+		return
+	end
 	local owned = isPass and State.Data.Passes[info.Key] == true
 	local ready = info.Id ~= 0 and not owned
 	button(parent, if owned then "Gekauft" elseif ready then "Kaufen" else "Bald!", if owned then Theme.Gray else Theme.Green, size, position, function()
@@ -347,37 +362,49 @@ end
 -- Breite Karte: Ei links, mögliche Pets in der Mitte, Kaufliste rechts
 local function renderLimited(parent: Instance, y: number)
 	local limited = Config.Store.Shop.Limited
+	local egg = Config.Eggs[limited.Egg]
 	local brown = Color3.fromRGB(112, 58, 20)
 	local card = banner(parent, UDim2.fromOffset(1000, 256), UDim2.fromOffset(0, y), { Color3.fromRGB(255, 232, 60), Color3.fromRGB(255, 216, 34), Color3.fromRGB(255, 186, 28), Color3.fromRGB(255, 112, 20) })
 	Theme.Dots(card, 44, Theme.White, 0.45)
 	local showcase = Theme.Box(brown, { Size = UDim2.fromOffset(218, 234), Position = UDim2.fromOffset(11, 11), Parent = card }, 16, 3)
 	Theme.Rays(showcase, 206, UDim2.fromOffset(109, 100), Theme.Yellow, 0.84)
-	Thumb.New(limited.Kind, limited.Id, { Size = UDim2.fromOffset(214, 214), Position = UDim2.fromOffset(2, -8), ZIndex = 2, Parent = showcase })
-	Theme.Pill(limited.Timer, brown, { Size = UDim2.fromOffset(184, 32), Position = UDim2.fromOffset(17, 192), ZIndex = 3, Parent = showcase })
+	Thumb.New("Egg", limited.Egg, { Size = UDim2.fromOffset(214, 214), Position = UDim2.fromOffset(2, -8), ZIndex = 2, Parent = showcase })
+	Theme.Pill(`Brütet {egg.HatchTime} s`, brown, { Size = UDim2.fromOffset(184, 32), Position = UDim2.fromOffset(17, 192), ZIndex = 3, Parent = showcase })
 	ribbon(card, "LIMITIERT!", Theme.Pink, UDim2.fromOffset(2, 8), 116)
 
-	local width = math.min(260, utf8.len(limited.Name) :: number * 25)
-	Theme.Title({ Text = limited.Name, Size = UDim2.fromOffset(width, 54), Position = UDim2.fromOffset(246, 8), TextXAlignment = LEFT, Outline = 5, Parent = card })
+	local width = math.min(260, utf8.len(egg.Name) :: number * 25)
+	Theme.Title({ Text = egg.Name, Size = UDim2.fromOffset(width, 54), Position = UDim2.fromOffset(246, 8), TextXAlignment = LEFT, Outline = 5, Parent = card })
 	local pillX = 246 + width + 12
 	local exclusive = Theme.Box(Theme.Purple, { Size = UDim2.fromOffset(138, 38), Position = UDim2.fromOffset(pillX, 18), Parent = card }, 12, 3)
 	Theme.Text({ Text = "EXKLUSIV", Size = UDim2.new(1, -20, 0, 22), Position = UDim2.fromOffset(10, 8), Parent = exclusive })
 	Theme.Text({ Text = limited.Text, Size = UDim2.fromOffset(470, 22), Position = UDim2.fromOffset(248, 66), TextXAlignment = LEFT, Parent = card })
-	-- die Pets werden von links nach rechts grösser und seltener
+	-- die Pets werden von links nach rechts grösser und seltener; darunter die echte Chance mit eigenem Glück
+	local chances = Formulas.Chances(egg.Pets, Formulas.PetLuck(State.Data.Rebirths, State.Data.Passes))
 	local x = 238
-	for index, pet in limited.Pets do
+	for index, entry in chances do
+		local pet = Config.Pets[entry.Id]
 		local size = 72 + index * 12
-		local known = not pet.Hidden
 		Theme.New("Frame", { Size = UDim2.fromOffset(size * 0.7, 12), Position = UDim2.fromOffset(x + size * 0.15, 198), BackgroundColor3 = brown, BackgroundTransparency = 0.7, Parent = card }, { Theme.Corner(6) })
-		Thumb.New("Pet", pet.Id, { Size = UDim2.fromOffset(size + 6, size + 6), Position = UDim2.fromOffset(x - 3, 206 - size), ZIndex = 2, Parent = card }, not known)
-		Theme.Text({ Text = if known then Config.Pets[pet.Id].Name else "???", Size = UDim2.fromOffset(size, 18), Position = UDim2.fromOffset(x, 210), Outline = 2, ZIndex = 3, Parent = card })
-		Theme.Text({ Text = Config.Rarities[pet.Rarity].Name, TextColor3 = Config.Rarities[pet.Rarity].Color:Lerp(Theme.White, 0.25), Size = UDim2.fromOffset(size, 17), Position = UDim2.fromOffset(x, 229), Outline = 2, ZIndex = 3, Parent = card })
+		Thumb.New("Pet", entry.Id, { Size = UDim2.fromOffset(size + 6, size + 6), Position = UDim2.fromOffset(x - 3, 206 - size), ZIndex = 2, Parent = card })
+		Theme.Text({ Text = pet.Name, Size = UDim2.fromOffset(size - 15, 18), Position = UDim2.fromOffset(x + 7, 210), Outline = 2, ZIndex = 3, Parent = card })
+		Theme.Text({ Text = if entry.Chance > 0.1 then `{math.floor(entry.Chance * 100)} %` else Format.Odds(entry.Chance), TextColor3 = Config.Rarities[pet.Rarity].Color:Lerp(Theme.White, 0.25), Size = UDim2.fromOffset(size, 17), Position = UDim2.fromOffset(x, 229), Outline = 2, ZIndex = 3, Parent = card })
 		x += size - 9
 	end
 
+	local eggs: { string } = {}
+	for uid, item in State.Data.Eggs do
+		if item.Id == limited.Egg and not item.Nest then
+			table.insert(eggs, uid)
+		end
+	end
 	local have = Theme.Box(brown, { Size = UDim2.fromOffset(236, 52), Position = UDim2.fromOffset(752, 11), Parent = card }, 14, 3)
-	Theme.Text({ Text = "Du hast 0", Size = UDim2.fromOffset(112, 24), Position = UDim2.fromOffset(14, 14), TextXAlignment = LEFT, Parent = have })
-	button(have, "Öffnen", Theme.Cyan, UDim2.fromOffset(94, 38), UDim2.fromOffset(134, 7), function()
-		Hud.Toast("Dieses Ei gibt es bald!", "Info")
+	Theme.Text({ Text = `Du hast {#eggs}`, Size = UDim2.fromOffset(104, 24), Position = UDim2.fromOffset(12, 14), TextXAlignment = LEFT, Parent = have })
+	button(have, "Ausbrüten", if #eggs > 0 then Theme.Cyan else Theme.Gray, UDim2.fromOffset(106, 38), UDim2.fromOffset(124, 7), function()
+		if #eggs == 0 then
+			Hud.Toast("Du hast gerade kein Piraten-Ei", "Info")
+		elseif Hud.Call("PlaceEgg", eggs[1]) then
+			Hud.Toast("Liegt am Brutplatz!", "Success")
+		end
 	end)
 	for index, offer in limited.Offers do
 		local line = Theme.New("Frame", { Size = UDim2.fromOffset(236, 53), Position = UDim2.fromOffset(752, 11 + index * 60), BackgroundColor3 = Theme.White, Parent = card }, { Theme.Corner(14), Theme.Stroke(3) })
@@ -415,7 +442,7 @@ end
 
 tab.Shop = "Deals"
 definitions.Shop = {
-	Title = "Shop", Color = Theme.Teal, Keys = { "Passes" }, Wide = true, Fixed = true,
+	Title = "Shop", Color = Theme.Teal, Keys = { "Passes", "Eggs", "Rods", "EquippedRod", "Rebirths" }, Wide = true, Fixed = true,
 	Render = function(parent)
 		local store = Config.Store
 		topBar(parent, "Shop", "Shop", { { "Deals", "Icon", "Store" }, { "Eier", "Icon", "Eggs" }, { "Pässe", "Icon", "Star" }, { "Geld", "Icon", "Money" } }, function()
@@ -458,7 +485,7 @@ definitions.Shop = {
 			items = store.Shop.Eggs
 		elseif tab.Shop == "Pässe" then
 			local rod = store.ShopRod
-			items = { { Key = rod.Key, Id = rod.Id, Name = rod.Name, Text = rod.Text, Kind = if rod.Rod == "" then "Icon" else "Rod", Picture = if rod.Rod == "" then "Mystery" else rod.Rod }, store.Passes[1], store.Passes[2] }
+			items = { { Key = rod.Key, Id = rod.Id, Name = rod.Name, Text = rod.Text, Kind = "Rod", Picture = rod.Rod }, store.Passes[1], store.Passes[2] }
 			isPass, colors = true, { Theme.Purple, Theme.Mint, Theme.Orange, Theme.Cyan, Theme.Pink, Theme.Yellow }
 		else
 			items, colors = store.Products, { Theme.Yellow, Theme.Cyan, Theme.Mint, Theme.Pink, Theme.Orange, Theme.Purple }
@@ -787,8 +814,7 @@ definitions.Angeln = {
 		end)
 
 		-- Kraft je Durchgang am eigenen Teich ohne den Anteil der Angel
-		local current = Formulas.Rod(data.EquippedRod)
-		local perRod = Formulas.StrengthMultiplier(data, data.Passes) / (if current then current.Multiplier else 1)
+		local perRod = Formulas.StrengthMultiplier(data, data.Passes) / Formulas.RodPower(data)
 		local shown: { number }, owned, nextRod = {}, 0, 0
 		for index, rod in Config.Rods do
 			local has = data.Rods[rod.Id] ~= nil
@@ -944,6 +970,27 @@ local function bossIndex(parent: Instance, data: any)
 	end
 end
 
+-- Pets aus dem Piraten-Ei
+local PIRATE_TAB = Config.Extra.Pirate.Name
+local function pirateIndex(parent: Instance, data: any)
+	local egg = Config.Eggs[Config.Store.Shop.Limited.Egg]
+	local box = Theme.Box(Theme.Purple, { Name = "PirateInfo", Size = UDim2.fromOffset(672, 84), LayoutOrder = 3, Parent = parent }, 20, 4)
+	Theme.Dots(box, 14, Theme.White, 0.75)
+	Theme.Text({ Text = `Nur aus dem {egg.Name} im Shop`, Size = UDim2.fromOffset(480, 30), Position = UDim2.fromOffset(16, 12), TextXAlignment = LEFT, Outline = 3.5, ZIndex = 3, Parent = box })
+	Theme.Text({ Text = "Die Chancen gelten mit deinem Glück", Size = UDim2.fromOffset(480, 21), Position = UDim2.fromOffset(16, 47), TextXAlignment = LEFT, TextColor3 = Theme.Yellow, Outline = 2.5, ZIndex = 3, Parent = box })
+	button(box, "Zum Shop", Theme.Green, UDim2.fromOffset(136, 50), UDim2.fromOffset(522, 16), function()
+		tab.Shop = "Eier"
+		openPanel("Shop")
+	end)
+	local cards = grid(parent, 4, 216, 192)
+	for index, entry in Formulas.Chances(egg.Pets, Formulas.PetLuck(data.Rebirths, data.Passes)) do
+		local pet = Config.Pets[entry.Id]
+		local frame = card(cards, "Pet", entry.Id, pet.Name, pet.Rarity, index, data.Index[entry.Id] == nil)
+		Theme.Text({ Text = `{Config.Rarities[pet.Rarity].Name} · {Format.Money(pet.Income)}/s`, Size = UDim2.new(1, -10, 0, 18), Position = UDim2.fromOffset(5, 123), Outline = 1.5, Parent = frame })
+		Theme.Text({ Text = "Chance: " .. Format.Odds(entry.Chance), Size = UDim2.new(1, -10, 0, 20), Position = UDim2.fromOffset(5, 150), TextColor3 = Theme.Yellow, Outline = 1.5, Parent = frame })
+	end
+end
+
 definitions.Index = {
 	Title = "Index", Color = Theme.Blue, Keys = { "Index", "IndexRewards", "Rebirths", "Passes", "BossWins" },
 	Render = function(parent)
@@ -969,15 +1016,19 @@ definitions.Index = {
 				Theme.Pill("!", Theme.Red, { Size = UDim2.fromOffset(24, 24), Position = UDim2.new(1, -17, 0, -8), ZIndex = 6, Parent = item })
 			end
 		end
-		Theme.Button({
-			Text = BOSS_TAB, Color = if tab.Index == BOSS_TAB then Theme.Green else Theme.Red, Radius = 18, LayoutOrder = #Config.Zones + 1, Parent = selector,
-			OnClick = function()
-				tab.Index = BOSS_TAB
-				queueRender()
-			end,
-		})
-		if tab.Index == BOSS_TAB then
-			bossIndex(parent, data)
+		local special: any = nil
+		for index, extra in { { BOSS_TAB, Theme.Red, bossIndex }, { PIRATE_TAB, Theme.Purple, pirateIndex } } :: { { any } } do
+			Theme.Button({
+				Text = extra[1], Color = if tab.Index == extra[1] then Theme.Green else extra[2], Radius = 18, LayoutOrder = #Config.Zones + index, Parent = selector,
+				OnClick = function()
+					tab.Index = extra[1]
+					queueRender()
+				end,
+			})
+			special = if tab.Index == extra[1] then extra[3] else special
+		end
+		if special then
+			special(parent, data)
 			return
 		end
 		local zoneId = ""

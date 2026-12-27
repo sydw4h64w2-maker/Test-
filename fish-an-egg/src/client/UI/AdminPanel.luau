@@ -207,8 +207,8 @@ function tabs.Spieler(page, kit)
 	end
 
 	heading(page, "Ausbauen", 0, 140, 300)
-	for index, entry in { { "ALLES MAX", "All" }, { "Alle Angeln", "Rods" }, { "Gehege", "PenLevel" }, { "Brutplatz", "HatchLevel" }, { "Teich", "PondLevel" } } do
-		button(page, entry[1], if index == 1 then Theme.Pink else Theme.Teal, (index - 1) * 146, 170, 138, 50, function()
+	for index, entry in { { "ALLES MAX", "All" }, { "Alle Angeln", "Rods" }, { "Shop-Angel", "ShopRod" }, { "Gehege", "PenLevel" }, { "Brutplatz", "HatchLevel" }, { "Teich", "PondLevel" } } do
+		button(page, entry[1], if index == 1 then Theme.Pink else Theme.Teal, (index - 1) * 122, 170, 115, 50, function()
 			send("Max", entry[2])
 		end)
 	end

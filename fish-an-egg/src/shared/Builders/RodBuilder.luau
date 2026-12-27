@@ -2,6 +2,7 @@
 -- Baut Angeln in Spielgrösse: Form aus RodShapes, dazu Schnur-Ansatz und Aura.
 -- Gruppen "Orbit..." lässt der Client kreisen.
 local Config = require(script.Parent.Parent.Config)
+local Formulas = require(script.Parent.Parent.Formulas)
 local Creature = require(script.Parent.Creature)
 local RodShapes = require(script.Parent.RodShapes)
 local Sculpt = require(script.Parent.Sculpt)
@@ -40,6 +41,11 @@ local AURAS: { [string]: { Puff } } = {
 		{ Texture = SPARK, Rate = 40, Size = 0.36, Clear = 0, Speed = 6, Life = 0.8, Spread = 180 },
 		{ Texture = MIST, Rate = 18, Size = 2.1, Clear = 0.76, Speed = 1.6, Life = 1.2, Spread = 180 },
 	},
+	Chronos = { -- goldener Sand rieselt, blaue Funken stehen still in der Zeit
+		{ Texture = SPARK, Rate = 34, Size = 0.26, Clear = 0, Speed = 0.8, Life = 1.7, Pull = Vector3.new(0, -3.4, 0) },
+		{ Texture = MIST, Rate = 14, Size = 2.2, Clear = 0.8, Speed = 0.4, Life = 2, Spread = 180 },
+		{ Texture = SPARK, Rate = 7, Size = 0.75, Clear = 0.1, Speed = 0, Life = 1.4 },
+	},
 	Cosmos = { -- Sternennebel, in dem Funken schweben
 		{ Texture = MIST, Rate = 24, Size = 2.8, Clear = 0.76, Speed = 0.6, Life = 2.2, Spread = 180 },
 		{ Texture = SPARK, Rate = 44, Size = 0.32, Clear = 0, Speed = 1.8, Life = 1.8, Spread = 180 },
@@ -48,12 +54,8 @@ local AURAS: { [string]: { Puff } } = {
 }
 
 local function find(rodId: string): (Rod, number)
-	for index, rod in Config.Rods do
-		if rod.Id == rodId then
-			return rod, index
-		end
-	end
-	error("Unbekannte Angel: " .. rodId)
+	local rod, index = Formulas.Rod(rodId)
+	return assert(rod, "Unbekannte Angel: " .. rodId), index
 end
 
 -- Name der Vorlage; Pets und Eier teilen sich den Ordner

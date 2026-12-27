@@ -103,7 +103,23 @@ function Formulas.Rod(id: string): (typeof(Config.Rods[1])?, number)
 			return rod, index
 		end
 	end
+	if id == Config.ShopRod.Id then
+		return Config.ShopRod, #Config.Rods
+	end
 	return nil, 0
+end
+
+-- Kraft der ausgerüsteten Angel. Die Shop-Angel richtet sich nach der besten anderen, die man besitzt.
+function Formulas.RodPower(data: any): number
+	if data.EquippedRod ~= Config.ShopRod.Id then
+		local rod = Formulas.Rod(data.EquippedRod)
+		return if rod then rod.Multiplier else 1
+	end
+	local best = 1
+	for _, rod in Config.Rods do
+		best = if data.Rods[rod.Id] then math.max(best, rod.Multiplier) else best
+	end
+	return best * Config.ShopRod.Multiplier
 end
 
 -- Laufendes Event mal Bonus des eigenen Titels (beides Admin-Panel) mal Index- und Freunde-Bonus, sonst 1. Beides reist mit den Pässen zum Client.
@@ -175,8 +191,7 @@ function Formulas.MoneyMultiplier(data: any, passes: any): number
 end
 
 function Formulas.StrengthMultiplier(data: any, passes: any): number
-	local rod = Formulas.Rod(data.EquippedRod)
-	return (if rod then rod.Multiplier else 1)
+	return Formulas.RodPower(data)
 		* (1 + Game.Rebirth.StrengthBonus * data.Rebirths)
 		* (if passes.DoubleStrength then 2 else 1)
 		* Formulas.Boost(passes, "Strength")
@@ -278,7 +293,15 @@ function Formulas.EggValue(eggId: string): number
 			return math.floor(zone.IncomeBase * Config.Rarities[egg.Rarity].Income * Game.Sell.EggSeconds)
 		end
 	end
-	return 1
+	local extra = Config.Extra[egg.Zone]
+	return if extra then math.floor(extra.IncomeBase * Config.Rarities[egg.Rarity].Income * Game.Sell.EggSeconds) else 1
+end
+
+-- Für Robux gekauftes Ei oder ein Pet daraus
+function Formulas.IsPaid(kind: string, id: string): boolean
+	local info: any = if kind == "Egg" then Config.Eggs[id] else Config.Pets[id]
+	local extra = info and Config.Extra[info.Zone]
+	return extra ~= nil and extra.Paid == true
 end
 
 -- Nummer der aktuellen Lieferung am Eiermarkt

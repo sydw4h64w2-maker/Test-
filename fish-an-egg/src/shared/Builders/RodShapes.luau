@@ -780,4 +780,120 @@ function Shapes.Cosmos(v, rod)
 	return tip
 end
 
+-- Shop-Angel: Uhrwerk. Eine Sanduhr im Schaft, Zahnräder ringsum, oben ein grosses Zifferblatt, am Haken schwingt ein Pendel
+function Shapes.Chronos(v, rod)
+	local night, ivory, blue = rod.Handle, rod.Shaft, rod.Accent
+	local gold, deep, sand = rgb(255, 196, 70), rgb(190, 122, 40), rgb(255, 224, 120)
+	-- Zahnrad in der XY-Ebene von frame
+	local function gear(frame: CFrame, radius: number, thick: number, color: Color3, teeth: number)
+		hoop(v, frame, radius, teeth, radius * 0.24, thick, color, false, shade(color, 0.12))
+		for index = 0, teeth - 1 do
+			v:Box(vec(radius * 0.26, radius * 0.3, thick * 0.94), frame * rot(0, 0, (index + 0.5) * 360 / teeth) * at(0, radius * 1.2, 0), color)
+		end
+		for spoke = 0, 2 do
+			v:Box(vec(radius * 2, radius * 0.2, thick * 0.6), frame * rot(0, 0, spoke * 60), shade(color, -0.12))
+		end
+		disc(v, frame, radius * 0.3, thick * 1.25, ivory)
+	end
+	-- Griff mit gewickeltem Goldband
+	v:Put(0.44, 2.1, 0.44, 0, 0, 0, night)
+	v:Put(0.44, 2.08, 0.44, 0, 0, 0, shade(night, 0.12), false, 0, 45)
+	for index = 0, 5 do
+		v:Put(0.56, 0.1, 0.56, 0, -0.85 + index * 0.32, 0, gold, false, 0, index * 20, 14)
+	end
+	v:Put(0.86, 0.26, 0.86, 0, 1.1, 0, gold)
+	v:Put(0.86, 0.24, 0.86, 0, 1.1, 0, shade(gold, 0.2), false, 0, 45)
+	-- Sanduhr mitten im Schaft
+	v:Mirror(function()
+		v:Path({ vec(0.62, 1.2, 0), vec(0.8, 2.2, 0), vec(0.62, 3.5, 0) }, 5, function(frame, _, _, length)
+			v:Box(vec(0.15, length * 1.1, 0.2), frame, gold)
+		end)
+	end)
+	for index = 0, 6 do -- Glas: oben und unten weit, in der Mitte eng
+		local y, w = 1.45 + index * 0.31, 0.34 + math.abs(index - 3) * 0.17
+		v:Put(w, 0.32, w, 0, y, 0, if index < 3 then sand elseif index < 5 then gold else rgb(206, 232, 255), true, 0, 45)
+		v:Put(w * 0.96, 0.31, w * 0.96, 0, y, 0, if index < 3 then gold elseif index < 5 then sand else blue, true)
+	end
+	v:Put(1.5, 0.22, 0.86, 0, 3.6, 0, gold)
+	v:Put(0.86, 0.2, 1.1, 0, 3.6, 0, shade(gold, 0.2))
+	-- Rute: Elfenbein mit goldener Doppelspirale
+	local line = { vec(0, 3.6, 0), vec(0, 5.6, 0.1), vec(0, 8.0, -0.45) }
+	pole(v, line, 9, function(t)
+		return 0.4 - t * 0.2
+	end, function(index)
+		return if index % 3 == 2 then night else ivory
+	end)
+	for strand = 0, 1 do
+		local last = nil :: Vector3?
+		for index = 0, 16 do
+			local t = index / 16
+			local a, r = t * math.pi * 5 + strand * math.pi, 0.4 - t * 0.18
+			local spot = bezier(line, t) + vec(math.cos(a) * r, 0, math.sin(a) * r)
+			if last then
+				cord(v, { last, spot }, 0.09, if strand == 0 then gold else blue, strand == 1)
+			end
+			last = spot
+		end
+	end
+	-- grosses Zifferblatt hinter der Rute
+	local face = at(0, 6.3, 0.5)
+	disc(v, face, 1.35, 0.14, night)
+	disc(v, face, 1.16, 0.2, rgb(255, 236, 196), true)
+	disc(v, face, 0.3, 0.44, gold)
+	hoop(v, face, 1.42, 20, 0.2, 0.34, gold, false, shade(gold, 0.22))
+	for hour = 0, 11 do
+		local long = if hour % 3 == 0 then 0.34 else 0.18
+		v:Box(vec(0.1, long, 0.3), face * rot(0, 0, hour * 30) * at(0, 1.02 - long / 2, 0), if hour % 3 == 0 then blue else night, hour % 3 == 0)
+	end
+	for hand = 1, 2 do -- Zeiger laufen verschieden schnell
+		local long = 1.1 - hand * 0.25
+		local frame = spinner(v, "Hand" .. hand, face, "Z", if hand == 1 then 0.35 else 0.06)
+		for _, z in { -0.2, 0.2 } do
+			v:Box(vec(0.13, long, 0.08), frame * rot(0, 0, hand * 125) * at(0, long / 2, z), blue, true)
+			v:Box(vec(0.26, 0.2, 0.08), frame * rot(0, 0, hand * 125) * at(0, long * 0.8, z), blue, true)
+		end
+	end
+	v:Group()
+	v:Mirror(function() -- Flügel aus Uhrzeigern
+		for index = 0, 3 do
+			local frame = at(1.3, 6.5 - index * 0.3, 0.45) * rot(0, -14, -(38 + index * 24))
+			v:Box(vec(0.22, 1.7 - index * 0.26, 0.12), frame * at(0, 0.8 - index * 0.13, 0), if index % 2 == 0 then gold else ivory)
+			v:Spike(frame * at(0, 1.62 - index * 0.26, 0), 0.6, 0.34, if index % 2 == 0 then shade(gold, 0.2) else ivory, blue, true)
+		end
+	end)
+	-- Zahnräder am Schaft, zwei greifen ineinander
+	gear(spinner(v, "GearA", at(0.62, 4.75, -0.1), "Z", 0.12), 0.5, 0.2, gold, 9)
+	gear(spinner(v, "GearB", at(-0.52, 4.3, -0.12), "Z", -0.16), 0.36, 0.22, deep, 7)
+	v:Group()
+	-- Rolle: Taschenuhr
+	v:Put(0.22, 0.24, 0.6, 0, 0.62, -0.42, gold)
+	local reel = spinner(v, "Reel", at(0, 0.6, -1.0), "X", 0.16)
+	gear(reel, 0.58, 0.3, gold, 10)
+	disc(v, reel, 0.42, 0.4, ivory)
+	for mark = 0, 3 do
+		v:Box(vec(0.09, 0.16, 0.46), reel * rot(0, 0, mark * 90) * at(0, 0.32, 0), blue, true)
+	end
+	v:Box(vec(0.08, 0.3, 0.5), reel * at(0, 0.13, 0), night)
+	v:Group()
+	-- Knauf: kleine Krone wie an einer Taschenuhr
+	v:Put(0.62, 0.2, 0.62, 0, -1.12, 0, gold, false, 0, 45)
+	K.Ball(v, 0, -1.48, 0, 0.62, 0.62, 0.62, blue, true)
+	hoop(v, at(0, -1.5, 0), 0.52, 12, 0.13, 0.15, gold)
+	v:Spike(at(0, -1.9, 0) * rot(180, 0, 0), 0.6, 0.26, deep, sand, true)
+	-- schwebende Ziffern-Splitter
+	K.Orbit(v, "Hours", 6.3, 2.35, 12, -0.08, rot(78, 0, 12), function(frame, index)
+		v:Box(vec(0.14, if index % 3 == 0 then 0.5 else 0.3, 0.14), frame, if index % 3 == 0 then blue else sand, true)
+	end)
+	local tip = vec(0, 8.0, -0.6)
+	v:Spike(at(0, 7.95, -0.42) * rot(-12, 0, 0), 0.9, 0.26, gold, ivory, true)
+	cord(v, { vec(0, 1.2, -1.1), vec(0, 4.6, -0.75), tip }, 0.05, sand, true)
+	lure(v, tip, 0.75, gold, false, function(frame) -- Pendel
+		v:Box(vec(0.1, 0.5, 0.1), frame * at(0, -0.2, 0), gold)
+		disc(v, frame * at(0, -0.6, 0), 0.36, 0.16, gold)
+		disc(v, frame * at(0, -0.6, 0), 0.22, 0.24, blue, true)
+		hook(v, frame * at(0, -0.92, 0), 0.3, ivory)
+	end)
+	return tip
+end
+
 return Shapes

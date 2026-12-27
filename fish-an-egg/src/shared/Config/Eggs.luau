@@ -12,6 +12,7 @@ export type Egg = {
 	Accent: Color3,
 	Neon: boolean,
 	Order: number,
+	Shop: boolean?, -- nur für Robux im Shop, nie im See oder am Markt
 	Pets: { PetEntry },
 }
 
@@ -66,5 +67,17 @@ zoneEggs(9, "Crystal", "Kristall-Ei", { "GemHedgehog", "PrismHummingbird", "Amet
 	500_000_000, 220, { rgb(165, 110, 255), rgb(120, 240, 255), rgb(255, 130, 240) })
 zoneEggs(10, "Cosmos", "Kosmos-Ei", { "Alien", "AstroMonkey", "StarRobot", "GalaxyWhale", "NovaLion", "VoidColossus" },
 	1_000_000_000, 300, { rgb(45, 30, 100), rgb(140, 90, 255), rgb(90, 255, 235) })
+-- Sonder-Ei aus dem Shop. Gekaufte Zufallsware: Der Shop muss die Chancen anzeigen (macht er automatisch).
+Eggs.PirateEgg = {
+	Name = "Piraten-Ei", Zone = "Pirate", Rarity = "Legendary", HatchTime = 60, Shop = true,
+	Base = rgb(255, 230, 160), Pattern = rgb(224, 46, 58), Accent = rgb(255, 196, 40), Neon = false, Order = 21,
+	Pets = {
+		{ Id = "PirateParrot", Weight = 1 },
+		{ Id = "ChestMimic", OneIn = 10 },
+		{ Id = "CannonBeast", OneIn = 40 },
+		{ Id = "GhostCaptain", OneIn = 250 },
+		{ Id = "CursedShip", OneIn = 2_500 },
+	},
+}
 
 return Eggs

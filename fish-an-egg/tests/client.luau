@@ -856,9 +856,9 @@ end)
 test("Reveal: jede Welt hat ihren eigenen Film, am Ende verdeckt nichts das Pet", function()
 	local Films = h.Require(client.Films)
 	local cf, vec = roblox.CFrame.new, roblox.Vector3.new
-	local names, says, blocked = { "Golden", "Boss" }, {}, {}
+	local names, says, blocked = { "Golden", "Boss", "Pirate" }, {}, {}
 	for _, zone in Config.Zones do table.insert(names, zone.Id) end
-	equal(#names, 12)
+	equal(#names, 13)
 	for _, name in names do
 		assert(Films.List[name], name .. " hat keinen Film")
 		local kit = Films.Kit.new(cf(), "FilmTest")

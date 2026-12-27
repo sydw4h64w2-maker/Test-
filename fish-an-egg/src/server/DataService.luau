@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Net = require(ReplicatedStorage.Shared.Net)
 
 local Settings = Config.Game.Data
@@ -101,11 +102,7 @@ local function sanitize(data: any)
 	data.PenLevel = math.clamp(data.PenLevel, 1, #Config.Pen)
 	data.HatchLevel = math.clamp(data.HatchLevel, 1, #Config.Hatchery)
 	data.PondLevel = math.clamp(data.PondLevel, 1, #Config.Ponds)
-	local known = false
-	for _, rod in Config.Rods do
-		known = known or rod.Id == data.EquippedRod
-	end
-	if not known then
+	if not Formulas.Rod(data.EquippedRod) or not data.Rods[data.EquippedRod] then
 		data.EquippedRod = Config.Game.Start.Rod
 	end
 end

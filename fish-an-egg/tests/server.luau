@@ -102,6 +102,7 @@ local serverNow = 1000
 roblox.implementMethod("Workspace", "GetServerTimeNow", function() return serverNow end)
 
 -- Startet einen kompletten Server mit eigenem Workspace; `database` ist gemeinsam
+local restricted = {} -- Spieler aus Ländern, in denen Zufallsware nicht verkauft werden darf
 local function boot(player)
 	local added, removing = Harness.signal(), Harness.signal()
 	local h = Harness.new({
@@ -109,10 +110,11 @@ local function boot(player)
 		DataStoreService = { GetDataStore = function() return dataStore end, GetOrderedDataStore = orderedStore },
 		HttpService = { GenerateGUID = function() return "guid" .. math.random() end },
 		RunService = { IsStudio = function() return false end, IsServer = function() return true end },
+		PolicyService = { GetPolicyInfoForPlayerAsync = function(_, who) return { ArePaidRandomItemsRestricted = restricted[who.Name] == true, IsPaidItemTradingAllowed = not restricted[who.Name] } end },
 		CollectionService = { AddTag = function() end }, GeometryService = {}, ServerStorage = roblox.Instance.new("Folder"),
 		StarterPlayer = { CharacterWalkSpeed = 26, CharacterJumpHeight = 7.2, CharacterJumpPower = 50 }, CreatorId = 1, CreatorType = roblox.Enum.CreatorType.User, GroupService = {},
 		TextService = { FilterStringAsync = function(_, text) return { GetNonChatStringForBroadcastAsync = function() return (text:gsub("Mist", "####")) end } end },
-		MarketplaceService = { PromptGamePassPurchaseFinished = Harness.signal() },
+		MarketplaceService = { PromptGamePassPurchaseFinished = Harness.signal(), UserOwnsGamePassAsync = function() return false end },
 		Players = {
 			PlayerAdded = added, PlayerRemoving = removing, GetPlayers = function() return {} end,
 			GetPlayerByUserId = function(_, id) return if id == player.UserId then player else nil end,
@@ -261,7 +263,8 @@ test("Figuren: jede Angel hat eine eigene Bauform, Griff am Ursprung und eine Sp
 	local h = Harness.new({})
 	local RodBuilder, Creature = h.Require(h.Shared.Builders.RodBuilder), h.Require(h.Shared.Builders.Creature)
 	local seen, count = {}, 0
-	for _, rod in Config.Rods do
+	for index = 0, #Config.Rods do
+		local rod = if index == 0 then Config.ShopRod else Config.Rods[index]
 		local shape = RodBuilder.Shapes[rod.Id]
 		assert(shape and not seen[shape], rod.Id .. ": keine eigene Bauform")
 		seen[shape] = true
@@ -282,7 +285,7 @@ test("Figuren: jede Angel hat eine eigene Bauform, Griff am Ursprung und eine Sp
 	for _ in RodBuilder.Shapes do
 		count += 1
 	end
-	equal(count, #Config.Rods)
+	equal(count, #Config.Rods + 1)
 end)
 
 test("Gehege: jede Stufe sieht anders aus, wächst und bietet genug freien Platz", function()
@@ -505,10 +508,10 @@ test("Figuren: Server verschmilzt alle Eier, Angeln, Gehege und Teiche, Blender-
 	local ready = 0
 	h.Require(h.Tree("src/server", "Server").CreatureBake).Start(function() ready += 1 end)
 	local start = os.clock()
-	while ready < 88 and os.clock() - start < 40 do
+	while ready < 90 and os.clock() - start < 40 do
 		task.wait()
 	end
-	equal(ready, 88)
+	equal(ready, 90)
 	assert(models.RodWood and models.PondPuddle and models.FusionMachine and models.BossAbyss, "Angeln, Teiche, Reaktor oder Boss fehlen")
 	local body = models.MeadowEgg:FindFirstChild("Body-solid")
 	assert(body:IsA("MeshPart") and body.Size.Y > 1, "Blender-Ei fehlt")
@@ -559,6 +562,16 @@ test("Tauschen: beide müssen zweimal zustimmen, jede Änderung setzt zurück", 
 	-- nur was frei liegt
 	for _, bad in { { "Pet", "b" }, { "Egg", "n" }, { "Pet", "zzz" }, { "Quatsch", "a" }, { "Pet", 5 } } do equal((me("Put", bad[1], bad[2], true)), false) end
 	equal((me("Ready", last().Version)), false, "leer")
+	-- Shop-Ware nur, wenn sie bei beiden erlaubt ist
+	local own = game1.Data.Get(player)
+	own.Data.Eggs.paid = { Id = "PirateEgg" }
+	own.Passes.NoPaidTrade = true
+	local ok, text = me("Put", "Egg", "paid", true)
+	assert(not ok and tostring(text):find("Shop"), "gekauftes Ei liegt im Tausch")
+	own.Passes.NoPaidTrade = nil
+	assert(me("Put", "Egg", "paid", true) and me("Put", "Egg", "paid", false))
+	own.Data.Eggs.paid = nil
+	task.wait(0.1)
 	assert(me("Put", "Pet", "a", true))
 	assert(me("Put", "Egg", "e", true))
 	assert(you("Put", "Pet", "a", true))
@@ -1286,13 +1299,45 @@ test("Robux-Kauf wird genau einmal gutgeschrieben und erst nach dem Speichern be
 	local expected = math.max(product.Min, Formulas.Income(profile.Data, profile.Passes) * product.Seconds)
 	near(profile.Data.Money, expected, expected * 0.01, "Gutschrift")
 end)
+test("Piraten-Eier und Shop-Angel kommen nach dem Kauf an, bleiben geschützt und beim Rebirth erhalten", function()
+	local store, data = game1.Config.Store, profile.Data
+	local pack = store.EggPacks[2]
+	pack.Id, store.ShopRod.Id = 777, 888
+	local function pirates()
+		local list = {}
+		for uid, egg in data.Eggs do if egg.Id == "PirateEgg" then table.insert(list, uid) end end
+		return list
+	end
+	local receipt = { PlayerId = 1, PurchaseId = "p2", ProductId = 777 }
+	for _ = 1, 2 do equal(game1.Market.ProcessReceipt(receipt), roblox.Enum.ProductPurchaseDecision.PurchaseGranted) end
+	equal(#pirates(), 3, "genau einmal drei Eier")
+	task.wait(1.05)
+	game1.Call("SellAll", "Egg", "Secret")
+	equal(#pirates(), 3, "Alles verkaufen lässt gekaufte Eier liegen")
+	task.wait(1.05)
+	local ok, text = game1.Call("Market", "Sell", pirates()[1], 100)
+	assert(not ok and tostring(text):find("Shop"), "am Markt verkauft: " .. tostring(text))
+	-- Angel
+	equal((game1.Call("BuyRod", "Chronos")), false, "nicht für Spielgeld")
+	local before = Formulas.StrengthMultiplier(data, profile.Passes)
+	game1.Market.PromptGamePassPurchaseFinished:Fire(player, 888, false)
+	assert(not data.Rods.Chronos, "ohne Kauf erhalten")
+	game1.Market.PromptGamePassPurchaseFinished:Fire(player, 888, true)
+	equal(data.EquippedRod, "Chronos")
+	local best = 1
+	for _, rod in Config.Rods do if data.Rods[rod.Id] then best = math.max(best, rod.Multiplier) end end
+	equal(Formulas.RodPower(data), best * 1.5)
+	assert(Formulas.StrengthMultiplier(data, profile.Passes) > before)
+	pack.Id, store.ShopRod.Id = 0, 0
+end)
 test("Rebirth setzt zurück, behält Pets", function()
 	equal((game1.Call("Rebirth")), false)
 	profile.Data.Strength = 2_000_000
 	task.wait(1.05)
 	assert(game1.Call("Rebirth"))
 	equal(profile.Data.Strength, Config.Game.Start.Strength)
-	equal(profile.Data.EquippedRod, "Wood")
+	equal(profile.Data.EquippedRod, "Chronos", "gekaufte Angel bleibt")
+	assert(not profile.Data.Rods.Bamboo and profile.Data.Rods.Wood)
 	assert(next(profile.Data.Pets))
 	equal(profile.Data.PenLevel, 2)
 end)

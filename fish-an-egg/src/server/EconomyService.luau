@@ -46,7 +46,7 @@ local function buyRod(profile: Profile, id: any): (boolean, any?)
 	if type(id) == "string" then
 		rod, index = Formulas.Rod(id)
 	end
-	if not rod then
+	if not rod or rod == Config.ShopRod then
 		return false, "Unbekannte Angel"
 	end
 	local data = profile.Data
@@ -83,8 +83,9 @@ local function rebirth(profile: Profile): (boolean, any?)
 	data.Rebirths += 1
 	data.Money = start.Money
 	data.Strength = start.Strength
-	data.Rods = { [start.Rod] = true }
-	data.EquippedRod = start.Rod
+	local shop = Config.ShopRod.Id
+	data.Rods = { [start.Rod] = true, [shop] = data.Rods[shop] } -- die Shop-Angel ist gekauft und bleibt
+	data.EquippedRod = if data.Rods[shop] and data.EquippedRod == shop then shop else start.Rod
 	-- Pets, Eier, Gehege, Teich und Index bleiben erhalten
 	DataService.Mark(profile, "Rebirths", "Money", "Strength", "Rods", "EquippedRod")
 	QuestLog.Ease(profile)
@@ -125,7 +126,7 @@ local function sellAll(profile: Profile, kind: any, maxRarity: any): (boolean, a
 	local items = if kind == "Egg" then data.Eggs else data.Pets
 	for uid, item in items do
 		local info = if kind == "Egg" then Config.Eggs[item.Id] else Config.Pets[item.Id]
-		if not item.Nest and not item.Slot and Config.Rarities[info.Rarity].Order <= limit.Order then
+		if not item.Nest and not item.Slot and not Formulas.IsPaid(kind, item.Id) and Config.Rarities[info.Rarity].Order <= limit.Order then
 			total += if kind == "Egg" then Formulas.EggValue(item.Id) else Formulas.PetValue(item)
 			count += 1
 			items[uid] = nil

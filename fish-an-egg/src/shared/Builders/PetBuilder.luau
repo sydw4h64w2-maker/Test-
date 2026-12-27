@@ -14,8 +14,10 @@ for _, zone in Config.Zones do
 		BUILDERS[id] = build
 	end
 end
-for id, build in require(script.Parent.Pets.Boss) do
-	BUILDERS[id] = build
+for zoneId in Config.Extra do
+	for id, build in (require :: any)((script.Parent :: any).Pets[zoneId]) do
+		BUILDERS[id] = build
+	end
 end
 PetBuilder.Builders = BUILDERS
 

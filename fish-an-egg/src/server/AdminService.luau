@@ -153,6 +153,10 @@ end
 function actions.Max(_, target, what: any)
 	if what == "Rods" then
 		allRods(target)
+	elseif what == "ShopRod" then
+		target.Data.Rods[Config.ShopRod.Id] = true
+		target.Data.EquippedRod = Config.ShopRod.Id
+		DataService.Mark(target, "Rods", "EquippedRod")
 	elseif what == "All" then
 		allRods(target)
 		for field in LEVELS do

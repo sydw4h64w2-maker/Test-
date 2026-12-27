@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Net = require(ReplicatedStorage.Shared.Net)
 local DataService = require(script.Parent.DataService)
 local Remotes = require(script.Parent.Remotes)
@@ -225,6 +226,12 @@ function actions.Put(profile, kind: any, uid: any, on: any)
 			return false, "Das liegt nicht frei im Rucksack"
 		elseif #mine.Items >= info.MaxItems then
 			return false, `Höchstens {info.MaxItems} Sachen`
+		elseif Formulas.IsPaid(kind, item.Id) then -- Gekauftes: nicht überall erlaubt
+			for _, side in session.Sides do
+				if side.Profile.Passes.NoPaidTrade then
+					return false, `Bei {side.Profile.Player.DisplayName} darf man Shop-Sachen nicht tauschen`
+				end
+			end
 		end
 		table.insert(mine.Items, { Kind = kind, Uid = uid, Item = { Id = item.Id, Size = item.Size, Grade = item.Grade } })
 	elseif on ~= true and at then

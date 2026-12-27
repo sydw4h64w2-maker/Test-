@@ -145,6 +145,9 @@ function CreatureBake.Start(onReady: (id: string) -> ())
 			return RodBuilder.Sculpt(rod.Id)
 		end })
 	end
+	table.insert(queue, { Id = RodBuilder.TemplateId(Config.ShopRod.Id), Order = 4, Sculpt = function()
+		return RodBuilder.Sculpt(Config.ShopRod.Id)
+	end })
 	for index in Config.Pen do
 		table.insert(queue, { Id = PenBuilder.TemplateId(index), Order = index * 3 - 2.8, Sculpt = function()
 			return PenBuilder.Sculpt(index)

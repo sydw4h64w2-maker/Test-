@@ -1198,6 +1198,81 @@ THEMES.Cosmos = {
 	end,
 }
 
+-- Piraten-Ei aus dem Shop: Gesicht mit Augenklappe, Schärpe, grosser Dreispitz und gekreuzte Säbel
+THEMES.Pirate = {
+	Skin = function(egg)
+		local black = rgb(34, 28, 46)
+		return function(angle, height, layer, dice)
+			local wide = math.abs(angle)
+			local eye = math.sqrt(((wide - 26) / 17) ^ 2 + ((height - 0.6) / 0.115) ^ 2)
+			if layer == 7 or layer == 8 then -- Gürtel mit Schnalle
+				if wide < 17 then
+					return egg.Accent, true
+				end
+				return rgb(112, 62, 34)
+			elseif layer < 7 then
+				return if math.floor((angle + 180) / 20) % 2 == 0 then egg.Pattern else rgb(255, 250, 240)
+			elseif eye < 1 then -- links schaut ein Auge, rechts sitzt die Klappe
+				if angle < 0 and eye > 0.3 and eye < 0.85 then
+					return rgb(255, 255, 255), true
+				end
+				return black
+			elseif math.abs(height - 0.66 - angle * 0.0011) < 0.024 then
+				return black -- Band der Klappe
+			elseif wide < 30 and math.abs(height - 0.44 + wide * 0.0009) < 0.022 then
+				return rgb(150, 60, 50) -- Grinsen
+			elseif dice > 0.9 then
+				return rgb(255, 250, 220)
+			elseif dice < 0.2 then
+				return rgb(240, 200, 116)
+			end
+			return nil
+		end
+	end,
+	Top = function(v, egg)
+		local hat, light = rgb(44, 36, 72), rgb(66, 54, 104)
+		for row = -8, 8 do -- Krempe
+			local half = math.floor(12 * math.sqrt(1 - (row / 8.6) ^ 2))
+			v:Box(vec((half * 2 + 1) * G, 1.4 * G, G * 1.02), CFrame.new(0, 17.4 * G, row * G), hat)
+		end
+		for index = 0, 51 do -- hochgeklappter Rand mit drei Spitzen und Goldkante
+			local a = index / 52 * math.pi * 2
+			local fold = math.abs(math.cos(a * 1.5 + math.pi / 4 * 3))
+			local tall = 2 + math.floor(fold * 5)
+			local x, z = math.round(math.cos(a) * 12.4), math.round(math.sin(a) * 8.8)
+			v:Box(vec(1.6 * G, tall * G, 1.6 * G), CFrame.new(x * G, (17 + tall / 2) * G, z * G), if index % 2 == 0 then hat else light)
+			v:Box(vec(1.7 * G, G, 1.7 * G), CFrame.new(x * G, (17.4 + tall) * G, z * G), egg.Accent, index % 3 == 0)
+		end
+		for layer = 0, 5 do -- Kopfteil
+			local r = 6.4 - layer * layer * 0.13
+			for _, turn in { 0, 45 } do
+				v:Box(vec(r * 1.7 * G, 1.04 * G, r * 1.4 * G), CFrame.new(0, (18.4 + layer) * G, 0) * rot(0, turn, 0), if layer == 0 then egg.Pattern elseif layer % 2 == 0 then hat else light)
+			end
+		end
+		for _, piece in { { 5, 3, 0, 22.5 }, { 3, 2, 0, 20.2 } } do -- Totenkopf
+			v:Box(vec(piece[1] * G, piece[2] * G, 1.6 * G), CFrame.new(piece[3] * G, piece[4] * G, -10 * G), rgb(255, 255, 255))
+		end
+		sides(v, function()
+			v:Box(vec(1.2 * G, 1.3 * G, 0.5 * G), CFrame.new(1.2 * G, 22.4 * G, -10.8 * G), rgb(70, 255, 170), true)
+			v:Box(vec(8 * G, 1.1 * G, 0.9 * G), CFrame.new(3 * G, 20.2 * G, -9.6 * G) * rot(0, 0, 24), rgb(240, 236, 226)) -- Knochen
+			limb(v, { vec(-12, 3, 9), vec(4, 17, 11), vec(16, 32, 8) }, 3, 1, function(t) -- Säbel hinter dem Ei
+				if t < 0.12 then
+					return rgb(112, 62, 34)
+				elseif t < 0.2 then
+					return egg.Accent, true
+				end
+				return if t > 0.9 then rgb(255, 255, 255) else rgb(196, 208, 226), t > 0.9
+			end)
+			cube(v, -10, 7, 9, egg.Accent, true, 3)
+		end)
+		limb(v, { vec(9, 21, 3), vec(13, 29, 4), vec(20, 30, 6) }, 5, 2, function(t) -- Feder
+			return egg.Pattern:Lerp(rgb(255, 160, 70), t), t > 0.75
+		end)
+		ring(v, "RingA", 9, 13, rot(-10, 0, 7), egg.Accent, rgb(255, 240, 150), 0.07)
+		floaters(v, 9, 14, { egg.Accent, rgb(255, 236, 130), rgb(70, 255, 170) }, true)
+	end,
+}
+
 -- Höhe der schwebenden Krone, knapp über dem Aufsatz (in Würfeln)
 local CROWN: { [string]: number } = { Meadow = 31, Sakura = 32, Desert = 39, Candy = 34, Reef = 36, Mushroom = 31, Volcano = 34 }
 
@@ -1236,7 +1311,7 @@ function EggBuilder.Build(eggId: string, scale: number?): Model
 	local size = scale or 1
 	local model = Creature.Build(eggId, function()
 		return EggBuilder.Sculpt(eggId)
-	end, size, 230)
+	end, size, if egg.Shop then 1_000 else 230) -- im Shop soll auch die grobe Fassung ihr Gesicht zeigen
 	if egg.Neon then
 		Creature.Aura(model, Vector3.new(0, 1.8, 0) * size, 3 * size, egg.Accent, 14, 11, 1.6)
 	end
@@ -3519,8 +3594,10 @@ for _, zone in Config.Zones do
 		BUILDERS[id] = build
 	end
 end
-for id, build in require(script.Parent.Pets.Boss) do
-	BUILDERS[id] = build
+for zoneId in Config.Extra do
+	for id, build in (require :: any)((script.Parent :: any).Pets[zoneId]) do
+		BUILDERS[id] = build
+	end
 end
 PetBuilder.Builders = BUILDERS
 
@@ -4030,13 +4107,16 @@ local PetVisible: { [string]: { Near: string, Far: string } } = {
 	CakeKing = { Near = "ffffffbfefffbfebfebfffffbfebfebfebffffffffbfebfebfefffbfffffffff76fffffff7c9ffffffffffffffffffffffffff3", Far = "fff782816080206810aff70081608020401086b514014094214014addb1e76ffcfc000000000000000000000ffff3" },
 	Camel = { Near = "ffffff7555df5555ffffffffff7fdff7fdff7fdff7fdffffff7fffffffff555dffff3", Far = "fff3000cf0000f555faaaf75c75c75c75cf7bd6bd1f0f000cb7" },
 	CandyUnicorn = { Near = "ffffffffffffffffff7fdffd7ffffffffffffffffdffffdffffdffffdffffdffffcffff8fffffffffffffffffffffffffffffffffffffffffffffffffffffffbffffff7ffffffffffffffffffffffffffffff", Far = "ffdad6de75f5dfec3c00410340030002010142942942942942800000834294a942942940800000834f1070030a14e1000000000" },
+	CannonBeast = { Near = "ffffffffffffffbeeeaeffffffffffffffffffffff0fffffffffffffffff7", Far = "ffffffffbe6eaefffffff7294f178fff7000cfff70004" },
 	CapSpider = { Near = "fffffbaefdeffff6ffff7bffffbdffffdeffff6ffff7bffffbdffffffffffffffffffffffffff1", Far = "f00008aedee677bbbdddee677bbbddffff9ee9eaaaaaa0" },
 	CarpPrince = { Near = "ff918ffffffffffffffffffffffffffffffffffffff7b7b7b7fff6f6f6fefffedededeffffffff3effff", Far = "30000effff6bd6bd7d93fd78e70fedb7f2000000000000000000704040404072b6655bb" },
 	CelestialCrane = { Near = "fffefffffffffffffff3fffffffdfffff7fffffffffffbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7", Far = "fe0000000000000000000050000008ffb1810009d6bd6bd6bd61009408008100000000c72bd6bd6bd6bd30029400001000000008f4300000000000004300000000000000000000" },
 	Cerberus = { Near = "fffff08aeffffffff30ffffc7fff7ebfff3fdfff9fefff8f28affffffffffffff8f2aeffffffffffff8fb8affffffffffffffffffff1", Far = "ff0000000000000000f518fa0c750eb207000000effa759954c1000008fb86446e7000000effa75995df731" },
+	ChestMimic = { Near = "ffffffffffffffffffff3ffffff7efffff7dfffff7effffffff7", Far = "fffff7f5dcbfffffcfffdff1e0078fff7732220" },
 	CottonSheep = { Near = "fffffffffffffffffffffffffffffffffff", Far = "ffffffffffffffffffffffffff" },
 	Crab = { Near = "ffffffffffffff39ffff9cffff5effff2ffff79ffffbcffffffffffffffffff", Far = "fa2a20aaacfb77b9bdcdee677bbbdd77f7ffbbebe" },
 	CrystalKnight = { Near = "ffffffffffffffffffffffffffffff8fffffffffff7effeffffffff7", Far = "7ffb8ff7fd7fffff67b7eaaae3808dff700c140ceb00888880" },
+	CursedShip = { Near = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff777fffffffffffff7", Far = "0000800000000000000000000000000003000000003aedfa7dbedfa7ae4fa3db6cfa36efffff744444b000000" },
 	DiamondRex = { Near = "ffff53aa618ffffffffeffffffffffffdffffffffffffffffffffffff77ffffffffffffffffffffffffff3", Far = "f70000006bd6bdfe20000e7710000fcfffffff700ecc1024801ef555551333333" },
 	EmberBoar = { Near = "3f00ffffffffafffbaffffffffffff3fdffc7ff3fdffc7fffffffffffffffffffffffffffff3", Far = "350000555155055000fd6fd6bd0cf75f5d75f5d7ef7fb06df28500" },
 	ForestSpirit = { Near = "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffdb7fffffffffffff7f8fff1f79fff3ef2fff7efdffffcfbffff9f7ffffffffb7cfff8fbcfff1f79fff3ffefff7efdffffcfbffffff7fffdff7fffdfffffffffdff3fffdff7fffffffffff7", Far = "00000004003c50455455555555555555555555d57555d000000000000000000ff7801fff404ff308610d20a504b0863000008000100200400810000000400000000180402010" },
@@ -4045,6 +4125,7 @@ local PetVisible: { [string]: { Near: string, Far: string } } = {
 	GaiaButterfly = { Near = "fffffeaaaaaeffdffff3ceffff1ef5effff2fffff7ffffffffffffffffffffffffffffffffffff", Far = "d7000008364f3bf900000cb7deda7b1b6da79fdb7fedbd95b6dbc94294290" },
 	GalaxyWhale = { Near = "fffffffffffffbffe5fffffffffffffffffffffffffff1", Far = "ffffbaa300000000fff3dffffffffffffcffff31" },
 	GemHedgehog = { Near = "ffffffffffffffffff3cddfffff3", Far = "ffffffffffffffffff3cddfffff3" },
+	GhostCaptain = { Near = "fffffff7fffbfff7ffffdfffffcffffff3fffffffffffffffffffffffffffff7ffffffff1", Far = "ff9dbe5fcf340ff01cffff755ff429eddf5f20c7bd0" },
 	GingerMan = { Near = "fffffffffffffffffffffffffffffffff", Far = "ffffffe7fffffffff7df9ffffffff" },
 	GlowFrog = { Near = "f1efff3fffffffffffffcfffffffffffff3", Far = "f1ef7fffffffdfffffffff3" },
 	GummyBear = { Near = "fffffffff", Far = "fffffffff" },
@@ -4067,6 +4148,7 @@ local PetVisible: { [string]: { Near: string, Far: string } } = {
 	MyceliumChameleon = { Near = "fffffffff3efffedffffffffffffffffffffffffffffffffff7fffff3ffffffffff1", Far = "fff3736cfff30455559b675eacffffdf5f7ffffff70940" },
 	NovaLion = { Near = "fffffffffffffffffffffffffffbfffffffffffffffffffffffffffffffffffffffff3ffffffffffffffff7", Far = "ff7c0000000083000000fb8f2aaaaaaaaaaaaaaaaeeeeeeee68bb0df3111170083000e7000" },
 	Penguin = { Near = "fffffffffffffffffffffffffffffffff3ffffff1", Far = "f2afffdfefffffffffffffff76b73ff0" },
+	PirateParrot = { Near = "ffffbfffffffffffffffffffffffffffffffffffffffffffffffffff", Far = "305fbfffffc6bfff7a942bc394390294e49629c2f42d4284293cf" },
 	PrismHummingbird = { Near = "ff7cffffffffffffffbe79e7cf3dffffffffdfffffffffffffffffffffffffffffffffffff7", Far = "045556caff00100000000000000800800c3c42fff7b2fbd202fff7b2ffd202fff7" },
 	Salamander = { Near = "fffffff3b5ad6fffffffffffffffffffffffffffffffffff7", Far = "fffc604bdf7ff7ff7ff7ffffffffffcf1" },
 	Scorpion = { Near = "ffffffffffbdffffdeffff6ffff7bffffbdffffdeffff6ffff7bfffffffffffffffffffffffffffffffffffffffffbfff7", Far = "7ec937ecfa54d2a20518a0450a615b8bbff6343cfd6868fd6bd6b11" },
@@ -6555,6 +6637,425 @@ return Pets
           </Item>
           <Item class="ModuleScript" referent="27">
             <Properties>
+              <string name="Name">Pirate</string>
+              <string name="Source"><![CDATA[--!strict
+-- Pets aus dem Piraten-Ei, das es nur im Shop gibt (Config/Store.luau).
+local K = require(script.Parent.Parent.PetParts)
+local Sculpt = require(script.Parent.Parent.Sculpt)
+
+local vec, rgb, at = Vector3.new, Color3.fromRGB, CFrame.new
+local shade, rot, noise = Sculpt.Shade, Sculpt.Rot, Sculpt.Noise
+local HAT, RED, WOOD = rgb(44, 36, 66), rgb(224, 46, 58), rgb(150, 88, 46)
+
+local Pets: { [string]: K.Build } = {}
+
+-- Dreispitz mit goldenem Rand und Totenkopf; frame sitzt mitten auf dem Kopf
+local function hat(v: any, frame: CFrame, size: number, color: Color3, plume: Color3)
+	v.Keep = true
+	v:Round(vec(2.7, 0.42, 2.1) * size, frame, color)
+	v:Round(vec(1.7, 1.35, 1.5) * size, frame * at(0, 0.34 * size, 0.08 * size), shade(color, 0.1))
+	for side = -1, 1, 2 do -- hochgeklappte Krempe
+		v:Round(vec(1.55, 1.1, 0.34) * size, frame * at(0.62 * side * size, 0.36 * size, -0.66 * size) * rot(-12, side * 22, side * -12), color)
+		v:Round(vec(1.5, 0.17, 0.4) * size, frame * at(0.68 * side * size, 0.88 * size, -0.62 * size) * rot(0, side * 22, side * -16), K.Gold)
+	end
+	v:Round(vec(0.52, 0.46, 0.22) * size, frame * at(0, 0.5 * size, -0.94 * size), K.White) -- Totenkopf
+	v:Round(vec(0.3, 0.22, 0.2) * size, frame * at(0, 0.27 * size, -0.94 * size), K.White)
+	for side = -1, 1, 2 do
+		v:Round(vec(0.13, 0.15, 0.1) * size, frame * at(0.11 * side * size, 0.5 * size, -1.04 * size), K.Ink)
+	end
+	v.Keep = false
+	for index = 0, 2 do -- Feder
+		v:Feather(frame * at((0.95 - index * 0.08) * size, 0.5 * size, 0.2 * size) * rot(24 + index * 12, 0, -28 - index * 14), 1.5 * size, 0.36 * size, plume, shade(plume, 0.4))
+	end
+end
+
+-- Käpt'n Plapper: dicker Papagei mit Dreispitz, Augenklappe und Holzbein
+function Pets.PirateParrot(v, c)
+	K.Ball(v, 0, 2.0, 0.1, 2.3, 2.7, 2.2, c.P)
+	K.Ball(v, 0, 1.85, -0.34, 1.75, 2.1, 1.6, c.S)
+	K.Coat(v, 0, 1.9, -0.36, 1.8, 2.1, 1.6, 3, 10, 0.42, shade(c.S, -0.06), shade(c.S, 0.3), 24, function(x, y, z)
+		return z < -0.2 and math.abs(x) < 0.8 and y < 0.5
+	end)
+	v:Box(vec(2.36, 0.3, 2.1), at(0, 1.2, 0), HAT) -- Gürtel
+	v:Box(vec(0.6, 0.5, 0.3), at(0, 1.2, -1.12), K.Gold)
+	v:Group("Head", at(0, 3, 0))
+	K.Ball(v, 0, 3.4, -0.2, 1.9, 1.75, 1.8, c.P)
+	v:Mirror(function() -- weisse Wangen
+		K.Ball(v, 0.52, 3.3, -0.78, 0.8, 0.86, 0.55, K.White)
+	end)
+	v.Keep = true
+	K.Tube(v, { vec(0, 3.5, -0.95), vec(0, 3.5, -1.95), vec(0, 2.62, -1.7) }, 6, function(t) -- krummer Schnabel
+		return 0.74 - t * 0.5
+	end, function(_, t)
+		return if t > 0.7 then K.Ink else rgb(255, 158, 40)
+	end)
+	K.Ball(v, 0, 2.88, -1.08, 0.5, 0.32, 0.55, rgb(214, 110, 30))
+	v:Box(vec(0.3, 0.12, 0.42), at(0, 3.0, -1.3), RED)
+	-- ein grosses Auge, eine Klappe
+	K.Ball(v, -0.52, 3.58, -0.96, 0.6, 0.66, 0.3, K.Ink)
+	K.Ball(v, -0.52, 3.46, -1.08, 0.36, 0.24, 0.16, c.A, true)
+	K.Ball(v, -0.44, 3.72, -1.08, 0.2, 0.2, 0.14, K.White, true)
+	K.Ball(v, 0.52, 3.56, -0.98, 0.68, 0.66, 0.26, K.Ink)
+	v:Box(vec(2.02, 0.12, 0.2), at(0, 3.86, -0.92) * rot(0, 0, 14), K.Ink)
+	v.Keep = false
+	hat(v, at(0, 4.18, -0.05) * rot(-6, 0, 5), 0.95, HAT, c.A)
+	v:Group("Tail", at(0, 1.4, 1))
+	for index = -2, 2 do -- lange bunte Schwanzfedern
+		v:Feather(at(index * 0.2, 1.5, 0.9) * rot(118 - math.abs(index) * 5, index * 12, 0), 2.5 - math.abs(index) * 0.35, 0.42, ({ c.A, rgb(50, 120, 240), c.S, rgb(50, 120, 240), c.A })[index + 3], c.P)
+	end
+	K.FeatherWing(v, { vec(0.95, 2.5, 0.1), vec(1.9, 3.0, 0.2), vec(2.7, 2.5, 0.3) }, 172, 104, 1.6, { rgb(40, 110, 235), c.S, c.P }, c.A, false, 9)
+	v:Group("LegL", at(-0.5, 0.8, 0))
+	v:Rod(0.26, 0.7, at(-0.5, 0.5, 0), rgb(255, 158, 40))
+	for toe = -1, 1 do
+		v:Box(vec(0.22, 0.2, 0.75), at(-0.5, 0.12, -0.1) * rot(0, toe * 28, 0) * at(0, 0, -0.26), rgb(255, 158, 40))
+	end
+	v:Group("LegR", at(0.5, 0.8, 0)) -- Holzbein
+	v:Rod(0.46, 0.3, at(0.5, 0.78, 0), K.Gold)
+	v:Rod(0.32, 0.8, at(0.5, 0.42, 0), WOOD)
+	v:Group()
+end
+
+-- Schnappkiste: lebende Schatztruhe mit Zähnen, Schlabberzunge und Goldschatz
+function Pets.ChestMimic(v, c)
+	-- Kasten aus dicken Bohlen
+	for row = 0, 2 do
+		for _, z in { -1.05, 1.05 } do
+			v:Rod(0.62, 3.5, at(0, 0.75 + row * 0.5, z) * rot(0, 0, 90), if row % 2 == 0 then c.P else shade(c.P, 0.12))
+		end
+		v:Mirror(function()
+			v:Rod(0.62, 2.0, at(1.5, 0.75 + row * 0.5, 0) * rot(90, 0, 0), if row % 2 == 0 then shade(c.P, -0.08) else c.P)
+		end)
+	end
+	K.Ball(v, 0, 1.0, 0, 3.4, 1.2, 2.4, shade(c.P, -0.3))
+	v:Mirror(function() -- Beschläge
+		for _, z in { -1.16, 1.16 } do
+			v:Rod(0.44, 1.7, at(1.42, 1.2, z), K.Gold)
+			K.Ball(v, 1.42, 1.9, z, 0.56, 0.56, 0.56, shade(K.Gold, 0.2))
+		end
+	end)
+	-- Schatz und Zunge
+	for index = 0, 21 do
+		local a, r = index * 2.4, 0.3 + (index % 5) * 0.24
+		v:Rod(0.52, 0.13, at(math.cos(a) * r * 1.05, 2.05 + noise(index, 2) * 0.3, 0.25 + math.sin(a) * r * 0.6) * rot(noise(index, 1) * 60 - 30, 0, noise(index, 3) * 60 - 30), if index % 3 == 0 then rgb(255, 232, 120) else K.Gold)
+	end
+	K.Ball(v, -0.8, 2.3, 0.25, 0.55, 0.6, 0.55, c.A, true)
+	K.Ball(v, 0.85, 2.28, 0.35, 0.5, 0.55, 0.5, RED, true)
+	K.Tube(v, { vec(0.2, 2.0, -0.4), vec(0.25, 2.35, -1.7), vec(0.5, 1.7, -2.2), vec(0.6, 0.85, -2.0) }, 9, function(t)
+		return 0.95 - t * 0.3
+	end, function(index)
+		return if index % 2 == 0 then rgb(255, 92, 140) else rgb(246, 78, 128)
+	end)
+	v.Keep = true
+	for index = -3, 3 do
+		v:Spike(at(index * 0.46, 1.95, -1.22), if index % 2 == 0 then 0.62 else 0.42, 0.34, K.Bone, K.White)
+	end
+	v:Mirror(function()
+		for index = 0, 2 do
+			v:Spike(at(1.55, 1.95, -0.7 + index * 0.6), 0.42, 0.3, K.Bone, K.White)
+		end
+	end)
+	K.Ball(v, 0, 1.1, -1.42, 0.8, 0.85, 0.3, K.Gold) -- Schloss
+	K.Ball(v, 0, 1.2, -1.56, 0.26, 0.26, 0.14, K.Ink)
+	v:Box(vec(0.13, 0.36, 0.14), at(0, 1.0, -1.56), K.Ink)
+	v.Keep = false
+	-- aufgeklappter Deckel mit den Augen
+	v:Group("Head", at(0, 2, 1.1))
+	local lid = at(0, 2.15, 1.05) * rot(38, 0, 0)
+	for index = 0, 6 do
+		local a = index / 6 * math.pi
+		v:Rod(0.68, 3.5, lid * at(0, math.sin(a) * 0.98 + 0.15, -1.05 - math.cos(a) * 1.05) * rot(0, 0, 90), if index % 2 == 0 then c.P else shade(c.P, 0.12))
+	end
+	K.Ball(v, 0, (lid * at(0, 0.35, -1.05)).Y, (lid * at(0, 0.35, -1.05)).Z, 3.3, 1.2, 2.0, rgb(110, 18, 44), false, rot(38, 0, 0))
+	v:Mirror(function()
+		K.Tube(v, { (lid * at(1.42, 0.1, -2.2)).Position, (lid * at(1.42, 1.95, -2.1)).Position, (lid * at(1.42, 1.95, 0)).Position, (lid * at(1.42, 0.1, 0.1)).Position }, 9, function()
+			return 0.44
+		end, function(index)
+			return if index % 3 == 0 then shade(K.Gold, 0.2) else K.Gold
+		end)
+	end)
+	v.Keep = true
+	for index = -3, 3 do
+		v:Spike(lid * at(index * 0.46, 0.1, -2.15) * rot(180, 0, 0), if index % 2 == 0 then 0.66 else 0.44, 0.34, K.Bone, K.White)
+	end
+	v.Keep = false
+	K.Eyes(v, lid * at(0, 0.98, -2.0) * rot(-22, 0, 0), 0.68, 0.72, c.A, "angry", shade(c.P, -0.4))
+	v:Group()
+	for _, side in { -1, 1 } do -- Pfoten
+		for _, z in { -0.85, 0.85 } do
+			v:Group((if z < 0 then "LegF" else "LegB") .. (if side < 0 then "L" else "R"), at(1.15 * side, 0.6, z))
+			K.Ball(v, 1.15 * side, 0.34, z - 0.1, 0.85, 0.7, 0.95, shade(c.P, -0.2))
+			for toe = -1, 1 do
+				K.Ball(v, 1.15 * side + toe * 0.24, 0.18, z - 0.56, 0.24, 0.24, 0.26, K.Bone)
+			end
+		end
+	end
+	v:Group()
+end
+
+-- Donnerbüchse: Bulldogge aus einer Schiffskanone auf Holzrädern, im Rohr glüht die Kugel
+function Pets.CannonBeast(v, c)
+	-- Lafette
+	v:Mirror(function()
+		K.Tube(v, { vec(0.72, 1.1, -1.4), vec(0.78, 1.3, 0.2), vec(0.6, 0.6, 2.4) }, 6, function()
+			return 0.52
+		end, function(index)
+			return if index % 2 == 0 then WOOD else shade(WOOD, 0.12)
+		end)
+	end)
+	v:Rod(0.3, 3.4, at(0, 0.95, -0.2) * rot(0, 0, 90), HAT)
+	-- Rohr, wird nach vorn weiter
+	local axis = at(0, 2.35, 0) * rot(98, 0, 0) -- +Y zeigt nach hinten
+	for index = 0, 6 do
+		local t = index / 6
+		v:Rod(2.05 + math.abs(t - 0.6) * 0.5, 0.66, axis * at(0, -1.7 + index * 0.55, 0), if index % 2 == 0 then c.P else shade(c.P, 0.1))
+	end
+	for _, y in { -1.95, -0.6, 1.2 } do
+		v:Rod(2.62, 0.32, axis * at(0, y, 0), K.Gold)
+	end
+	K.Ball(v, 0, 2.02, 2.0, 2.2, 2.1, 1.5, c.P)
+	K.Ball(v, 0, 1.98, 2.9, 0.75, 0.75, 0.75, K.Gold)
+	v:Group("Head", at(0, 2.4, -1.6))
+	v:Rod(2.9, 0.75, axis * at(0, -2.4, 0), c.P)
+	v:Rod(2.4, 0.2, axis * at(0, -2.78, 0), K.Ink)
+	K.Ball(v, 0, 2.52, -2.62, 1.6, 1.6, 0.9, c.A, true) -- glühende Kugel im Maul
+	K.Ball(v, 0, 2.62, -2.96, 0.9, 0.8, 0.4, rgb(255, 240, 160), true)
+	v.Keep = true
+	for index = -2, 2 do -- Zähne rund um die Mündung
+		local a = index * 0.4
+		v:Spike(at(math.sin(a) * 1.22, 2.72 + math.cos(a) * 1.18, -2.86) * rot(180, 0, math.deg(a)), if math.abs(index) == 2 then 0.85 else 0.5, 0.36, K.Bone, K.White)
+		v:Spike(at(math.sin(a) * 1.22, 2.72 - math.cos(a) * 1.18, -2.78) * rot(0, 0, math.deg(a)), if math.abs(index) == 1 then 0.75 else 0.45, 0.36, K.Bone, K.White)
+	end
+	v.Keep = false
+	K.Eyes(v, at(0, 4.15, -2.0) * rot(18, 0, 0), 0.7, 0.82, c.A, "angry", shade(c.P, -0.4))
+	v:Mirror(function() -- Schlappohren aus Eisen
+		K.Tube(v, { vec(0.9, 3.9, -1.2), vec(1.9, 4.5, -1.1), vec(2.0, 3.0, -1.4) }, 6, function(t)
+			return 0.5 + math.sin(t * math.pi) * 0.4
+		end, function()
+			return shade(c.P, -0.18)
+		end)
+		K.Ball(v, 1.36, 2.1, -2.4, 0.5, 0.4, 0.3, c.S)
+	end)
+	hat(v, at(0, 4.72, -1.05) * rot(-10, 0, -8), 0.85, RED, K.White)
+	v:Group("Tail", at(0, 3, 2)) -- Lunte als Schwanz
+	K.Tube(v, { vec(0, 2.9, 2.0), vec(0, 4.4, 2.2), vec(0.4, 4.2, 3.2), vec(0.5, 4.9, 3.3) }, 8, function()
+		return 0.27
+	end, function(index)
+		return if index % 2 == 0 then rgb(236, 214, 170) else rgb(180, 144, 100)
+	end)
+	K.Flame(v, 0.5, 4.8, 3.3, 0.75, rgb(255, 96, 30), rgb(255, 244, 150))
+	for _, side in { -1, 1 } do -- Räder mit Speichen
+		for _, z in { -0.95, 1.35 } do
+			local radius = if z < 0 then 0.95 else 0.72
+			local hub = at(1.42 * side, radius, z)
+			v:Group((if z < 0 then "LegF" else "LegB") .. (if side < 0 then "L" else "R"), hub)
+			for index = 0, 11 do
+				local a = index / 12 * math.pi * 2
+				v:Rod(0.34, radius * 0.58, hub * at(0, math.sin(a) * radius * 0.86, math.cos(a) * radius * 0.86) * CFrame.Angles(-a, 0, 0), if index % 2 == 0 then WOOD else shade(WOOD, 0.15))
+			end
+			for spoke = 0, 2 do
+				v:Rod(0.2, radius * 1.6, hub * CFrame.Angles(spoke * math.pi / 3, 0, 0), shade(WOOD, -0.2))
+			end
+			K.Ball(v, hub.X + side * 0.08, hub.Y, hub.Z, 0.5, 0.52, 0.52, K.Gold)
+		end
+	end
+	v:Group()
+end
+
+-- Geisterkapitän: schwebendes Skelett im zerrissenen Mantel, unten nur Nebel, mit Haken, Säbel und Laterne
+function Pets.GhostCaptain(v, c)
+	K.Tube(v, { vec(0, 2.6, 0), vec(0, 1.5, 0.3), vec(0.5, 0.7, 0.2), vec(-0.35, 0.15, 0.7) }, 9, function(t) -- Geisterschweif
+		return 1.75 - t * 1.45
+	end, function(_, t)
+		return shade(c.A, 0.1):Lerp(c.P, 0.55 - t * 0.55)
+	end, true)
+	K.Ball(v, 0, 2.7, 0.05, 2.0, 1.7, 1.45, c.P)
+	v.Keep = true
+	for rib = 0, 2 do -- Rippen
+		K.Tube(v, { vec(-0.62, 2.95 - rib * 0.32, -0.55), vec(-0.4, 2.85 - rib * 0.32, -1.05), vec(0.4, 2.85 - rib * 0.32, -1.05), vec(0.62, 2.95 - rib * 0.32, -0.55) }, 5, function()
+			return 0.2
+		end, function()
+			return K.Bone
+		end)
+	end
+	K.Ball(v, 0, 2.6, -0.62, 0.62, 0.62, 0.4, c.A, true) -- Herz aus Geisterlicht
+	v.Keep = false
+	v:Mirror(function() -- offener Mantel
+		K.Tube(v, { vec(0.72, 3.4, -0.62), vec(0.98, 2.4, -0.86), vec(1.25, 1.2, -0.75) }, 6, function(t)
+			return 0.52 + t * 0.12
+		end, function()
+			return c.S
+		end)
+		for index = 0, 3 do
+			K.Ball(v, 0.72 + index * 0.13, 3.1 - index * 0.5, -0.94 - math.sin(index) * 0.05, 0.2, 0.2, 0.16, K.Gold)
+		end
+		K.Ball(v, 1.12, 3.32, 0, 0.95, 0.42, 1.05, K.Gold) -- Schulterstücke
+		for index = -2, 2 do
+			v:Box(vec(0.17, 0.42, 0.17), at(1.42, 3.05, index * 0.2) * rot(0, 0, 14), shade(K.Gold, 0.2))
+		end
+	end)
+	for index = -3, 3 do -- zerfetzter Saum
+		local a = index / 3 * 1.35
+		v:Box(vec(0.6, 1.7 + noise(index, 4) * 0.8, 0.22), at(math.sin(a) * 1.1, 1.85, math.cos(a) * 0.92) * rot(0, math.deg(a), 0) * rot(-14, 0, 0), if index % 2 == 0 then c.S else shade(c.S, -0.2))
+	end
+	v:Group("Head", at(0, 3.6, 0))
+	K.Ball(v, 0, 4.12, -0.1, 1.7, 1.5, 1.6, K.Bone)
+	K.Ball(v, 0, 3.56, -0.5, 1.05, 0.72, 0.95, K.Bone)
+	v.Keep = true
+	v:Mirror(function() -- Augenhöhlen
+		K.Ball(v, 0.4, 4.1, -0.78, 0.56, 0.62, 0.34, K.Ink)
+		K.Ball(v, 0.4, 4.08, -0.92, 0.3, 0.32, 0.2, c.A, true)
+	end)
+	K.Ball(v, 0, 3.8, -0.94, 0.2, 0.26, 0.14, K.Ink)
+	for index = -2, 2 do
+		v:Box(vec(0.17, 0.3, 0.14), at(index * 0.18, 3.46, -0.95 + math.abs(index) * 0.05), K.White)
+	end
+	v:Box(vec(0.95, 0.09, 0.12), at(0, 3.46, -0.99), K.Ink)
+	v.Keep = false
+	for index = -2, 2 do -- Bart aus Geisterflammen
+		v:Spike(at(index * 0.23, 3.3, -0.62 + math.abs(index) * 0.1) * rot(168, 0, index * 7), 1.15 - math.abs(index) * 0.22, 0.36, c.A, K.White, true)
+	end
+	hat(v, at(0, 4.78, 0) * rot(-6, 0, 6), 1.12, HAT, c.A)
+	v:Group("ArmR", at(1.2, 3.1, 0)) -- Säbel
+	K.Tube(v, { vec(1.15, 3.1, 0), vec(2.0, 2.7, -0.2), vec(2.0, 2.5, -1.1) }, 5, function()
+		return 0.5
+	end, function()
+		return c.S
+	end)
+	K.Ball(v, 2.0, 2.52, -1.3, 0.42, 0.42, 0.42, K.Bone)
+	K.Ball(v, 2.0, 2.78, -1.32, 0.8, 0.2, 0.62, K.Gold)
+	v.Keep = true
+	K.Tube(v, { vec(2.0, 2.8, -1.32), vec(2.0, 4.2, -1.5), vec(2.35, 5.3, -2.3) }, 8, function(t)
+		return 0.42 - t * 0.28
+	end, function(index)
+		return if index % 2 == 0 then rgb(214, 244, 240) else c.A
+	end, true)
+	v.Keep = false
+	v:Group("ArmL", at(-1.2, 3.1, 0)) -- Haken mit Laterne
+	K.Tube(v, { vec(-1.15, 3.1, 0), vec(-2.0, 2.9, -0.2), vec(-2.0, 3.1, -1.0) }, 5, function()
+		return 0.5
+	end, function()
+		return c.S
+	end)
+	v:Rod(0.52, 0.3, at(-2.0, 3.12, -1.12) * rot(90, 0, 0), K.Gold)
+	K.Tube(v, { vec(-2.0, 3.14, -1.2), vec(-2.0, 3.2, -1.95), vec(-2.0, 2.5, -1.95), vec(-2.0, 2.55, -1.45) }, 6, function()
+		return 0.17
+	end, function()
+		return rgb(210, 216, 230)
+	end)
+	v:Rod(0.72, 0.18, at(-2.0, 2.28, -1.75), K.Gold)
+	K.Ball(v, -2.0, 1.88, -1.75, 0.62, 0.78, 0.62, c.A, true)
+	v:Rod(0.72, 0.18, at(-2.0, 1.48, -1.75), K.Gold)
+	v:Group()
+	K.Orbit(v, "Souls", 2.2, 2.5, 4, 0.35, rot(10, 0, -8), function(frame, index)
+		K.Ball(v, frame.X, frame.Y + index % 2 * 0.6, frame.Z, 0.5, 0.56, 0.5, c.A, true)
+		v:Spike(at(frame.X, frame.Y + index % 2 * 0.6 + 0.12, frame.Z) * rot(30, 0, 0), 0.7, 0.36, c.A, K.White, true)
+	end)
+end
+
+-- Fluchschiff: lebendes Geisterschiff, der Bug ist das Maul, hinter den Segeln glüht der Fluch
+function Pets.CursedShip(v, c)
+	-- Rumpf aus gebogenen Planken
+	for row = 0, 5 do
+		local t = row / 5
+		local wide, low = 0.55 + math.sin(t * 1.5) * 0.92, 0.75 + t * 1.55
+		v:Mirror(function()
+			K.Tube(v, { vec(wide * 0.4, low + 0.2 + t * 0.3, -2.3 - t * 0.35), vec(wide * 1.5, low - 0.1, -0.9), vec(wide * 1.35, low - 0.1, 1.2), vec(wide * 0.8, low + 0.25 + t * 0.5, 2.4) }, 9, function()
+				return 0.46
+			end, function()
+				return if row % 2 == 0 then c.P else shade(c.P, 0.14)
+			end)
+		end)
+	end
+	K.Ball(v, 0, 1.6, 0.1, 2.2, 1.9, 4.4, shade(c.P, -0.35))
+	K.Ball(v, 0, 2.3, 0.2, 2.6, 0.5, 4.0, shade(WOOD, -0.1)) -- Deck
+	v:Mirror(function() -- Goldreling und Kanonen
+		K.Tube(v, { vec(0.55, 2.95, -2.5), vec(2.15, 2.4, -0.9), vec(2.0, 2.45, 1.2), vec(1.15, 3.25, 2.4) }, 9, function()
+			return 0.24
+		end, function()
+			return K.Gold
+		end)
+		for index = 0, 2 do
+			v:Rod(0.46, 0.7, at(1.75 - math.abs(index - 1) * 0.12, 1.75, -0.7 + index * 0.95) * rot(0, 0, 90), HAT)
+			K.Ball(v, 2.08 - math.abs(index - 1) * 0.12, 1.75, -0.7 + index * 0.95, 0.22, 0.34, 0.34, c.A, true)
+		end
+	end)
+	-- Heck mit leuchtenden Fenstern
+	K.Ball(v, 0, 3.0, 2.0, 2.3, 1.5, 1.3, c.P)
+	v:Box(vec(2.2, 0.26, 1.5), at(0, 3.7, 2.0), K.Gold)
+	for index = -1, 1 do
+		K.Ball(v, index * 0.6, 3.05, 2.62, 0.42, 0.55, 0.2, c.A, true)
+	end
+	-- Bug als Totenkopf mit aufgerissenem Maul
+	v:Group("Head", at(0, 2, -2))
+	K.Ball(v, 0, 2.72, -2.45, 2.0, 1.5, 1.6, K.Bone)
+	K.Ball(v, 0, 1.55, -2.35, 1.35, 0.9, 1.1, c.A, true) -- grünes Feuer im Rachen
+	v.Keep = true
+	K.Tube(v, { vec(-0.95, 1.95, -2.0), vec(-0.95, 0.75, -3.0), vec(0.95, 0.75, -3.0), vec(0.95, 1.95, -2.0) }, 9, function()
+		return 0.5
+	end, function()
+		return K.Bone
+	end)
+	v.Keep = true
+	for index = -2, 2 do
+		v:Spike(at(index * 0.34, 2.15, -3.0 + math.abs(index) * 0.12) * rot(180, 0, 0), if index % 2 == 0 then 0.62 else 0.42, 0.28, K.Bone, K.White)
+		v:Spike(at(index * 0.34, 1.12, -2.86 + math.abs(index) * 0.12), 0.45, 0.26, K.Bone, K.White)
+	end
+	v:Mirror(function()
+		K.Ball(v, 0.5, 2.85, -3.05, 0.68, 0.66, 0.45, K.Ink)
+		K.Ball(v, 0.48, 2.82, -3.24, 0.36, 0.34, 0.2, c.A, true)
+		v:Box(vec(0.8, 0.24, 0.3), at(0.5, 3.25, -3.05) * rot(0, 0, 18), shade(K.Bone, -0.12))
+	end)
+	v.Keep = false
+	v.Keep = false
+	K.Horn(v, { vec(0, 3.35, -2.4), vec(0, 3.7, -3.3), vec(0, 4.4, -4.0) }, 6, 0.36, 0.14, WOOD, shade(WOOD, 0.14), K.Gold)
+	v:Group()
+	-- Masten und zerrissene Segel
+	for mast = 0, 1 do
+		local z, tall = -0.7 + mast * 1.7, if mast == 0 then 5.9 else 5.2
+		v:Rod(0.27, tall - 2.2, at(0, (tall + 2.2) / 2, z), WOOD)
+		v:Rod(0.17, 3.3 - mast * 0.4, at(0, tall - 0.5, z - 0.15) * rot(0, 0, 90), WOOD)
+		v.Keep = true
+		for strip = -3, 3 do
+			local long = (tall - 3.3) * (0.78 + noise(strip, mast) * 0.3)
+			local bulge = -0.62 + math.abs(strip) * 0.1
+			K.Tube(v, { vec(strip * 0.42, tall - 0.55, z - 0.2), vec(strip * 0.46, tall - 0.55 - long * 0.5, z + bulge * 1.5), vec(strip * 0.42, tall - 0.55 - long, z - 0.25) }, 5, function(t)
+				return 0.46 - (if strip % 2 == 0 then t * 0.12 else t * 0.26)
+			end, function(_, t)
+				return if t > 0.8 then c.A else c.S:Lerp(c.A, t * 0.3)
+			end)
+		end
+		v.Keep = false
+		K.Ball(v, 0, tall + 0.1, z, 0.36, 0.36, 0.36, K.Gold)
+	end
+	v.Keep = true
+	K.Ball(v, 0, 4.75, -1.62, 0.85, 0.78, 0.2, K.Ink) -- Totenkopf im Segel
+	K.Ball(v, 0, 4.32, -1.62, 0.5, 0.38, 0.2, K.Ink)
+	v:Mirror(function()
+		K.Ball(v, 0.2, 4.75, -1.74, 0.22, 0.24, 0.12, c.A, true)
+	end)
+	v.Keep = false
+	v:Group("Tail", at(0, 6, -0.7)) -- Flagge
+	K.Tube(v, { vec(0, 5.75, 1.05), vec(0.1, 6.0, 1.7), vec(-0.2, 5.6, 2.2), vec(0.1, 5.9, 2.9) }, 6, function(t)
+		return 0.6 - t * 0.25
+	end, function()
+		return HAT
+	end)
+	v:Group()
+	for index = 0, 11 do -- Geisternebel als Welle
+		local a = index / 12 * math.pi * 2
+		K.Ball(v, math.cos(a) * 2.0, 0.42 + noise(index, 7) * 0.2, math.sin(a) * 2.7, 1.15, 0.65, 1.15, if index % 2 == 0 then c.A else shade(c.A, 0.4), true)
+	end
+	K.Orbit(v, "Lights", 3.2, 3.1, 5, 0.25, rot(8, 0, 10), function(frame, index)
+		K.Ball(v, frame.X, frame.Y + index % 2 * 0.8, frame.Z, 0.42, 0.48, 0.42, c.A, true)
+	end)
+end
+
+return Pets
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="28">
+            <Properties>
               <string name="Name">Reef</string>
               <string name="Source"><![CDATA[--!strict
 local K = require(script.Parent.Parent.PetParts)
@@ -6919,7 +7420,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="28">
+          <Item class="ModuleScript" referent="29">
             <Properties>
               <string name="Name">Sakura</string>
               <string name="Source"><![CDATA[--!strict
@@ -7263,7 +7764,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="29">
+          <Item class="ModuleScript" referent="30">
             <Properties>
               <string name="Name">Snow</string>
               <string name="Source"><![CDATA[--!strict
@@ -7592,7 +8093,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="30">
+          <Item class="ModuleScript" referent="31">
             <Properties>
               <string name="Name">Volcano</string>
               <string name="Source"><![CDATA[--!strict
@@ -7980,7 +8481,7 @@ return Pets
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="31">
+        <Item class="ModuleScript" referent="32">
           <Properties>
             <string name="Name">PondBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -8057,7 +8558,7 @@ return PondBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="32">
+        <Item class="ModuleScript" referent="33">
           <Properties>
             <string name="Name">PondGuardians</string>
             <string name="Source"><![CDATA[--!strict
@@ -9301,7 +9802,7 @@ end
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="33">
+        <Item class="ModuleScript" referent="34">
           <Properties>
             <string name="Name">PondShapes</string>
             <string name="Source"><![CDATA[--!strict
@@ -10683,13 +11184,14 @@ return Shapes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="34">
+        <Item class="ModuleScript" referent="35">
           <Properties>
             <string name="Name">RodBuilder</string>
             <string name="Source"><![CDATA[--!strict
 -- Baut Angeln in Spielgrösse: Form aus RodShapes, dazu Schnur-Ansatz und Aura.
 -- Gruppen "Orbit..." lässt der Client kreisen.
 local Config = require(script.Parent.Parent.Config)
+local Formulas = require(script.Parent.Parent.Formulas)
 local Creature = require(script.Parent.Creature)
 local RodShapes = require(script.Parent.RodShapes)
 local Sculpt = require(script.Parent.Sculpt)
@@ -10728,6 +11230,11 @@ local AURAS: { [string]: { Puff } } = {
 		{ Texture = SPARK, Rate = 40, Size = 0.36, Clear = 0, Speed = 6, Life = 0.8, Spread = 180 },
 		{ Texture = MIST, Rate = 18, Size = 2.1, Clear = 0.76, Speed = 1.6, Life = 1.2, Spread = 180 },
 	},
+	Chronos = { -- goldener Sand rieselt, blaue Funken stehen still in der Zeit
+		{ Texture = SPARK, Rate = 34, Size = 0.26, Clear = 0, Speed = 0.8, Life = 1.7, Pull = Vector3.new(0, -3.4, 0) },
+		{ Texture = MIST, Rate = 14, Size = 2.2, Clear = 0.8, Speed = 0.4, Life = 2, Spread = 180 },
+		{ Texture = SPARK, Rate = 7, Size = 0.75, Clear = 0.1, Speed = 0, Life = 1.4 },
+	},
 	Cosmos = { -- Sternennebel, in dem Funken schweben
 		{ Texture = MIST, Rate = 24, Size = 2.8, Clear = 0.76, Speed = 0.6, Life = 2.2, Spread = 180 },
 		{ Texture = SPARK, Rate = 44, Size = 0.32, Clear = 0, Speed = 1.8, Life = 1.8, Spread = 180 },
@@ -10736,12 +11243,8 @@ local AURAS: { [string]: { Puff } } = {
 }
 
 local function find(rodId: string): (Rod, number)
-	for index, rod in Config.Rods do
-		if rod.Id == rodId then
-			return rod, index
-		end
-	end
-	error("Unbekannte Angel: " .. rodId)
+	local rod, index = Formulas.Rod(rodId)
+	return assert(rod, "Unbekannte Angel: " .. rodId), index
 end
 
 -- Name der Vorlage; Pets und Eier teilen sich den Ordner
@@ -10841,7 +11344,7 @@ return RodBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="35">
+        <Item class="ModuleScript" referent="36">
           <Properties>
             <string name="Name">RodShapes</string>
             <string name="Source"><![CDATA[--!strict
@@ -11626,11 +12129,127 @@ function Shapes.Cosmos(v, rod)
 	return tip
 end
 
+-- Shop-Angel: Uhrwerk. Eine Sanduhr im Schaft, Zahnräder ringsum, oben ein grosses Zifferblatt, am Haken schwingt ein Pendel
+function Shapes.Chronos(v, rod)
+	local night, ivory, blue = rod.Handle, rod.Shaft, rod.Accent
+	local gold, deep, sand = rgb(255, 196, 70), rgb(190, 122, 40), rgb(255, 224, 120)
+	-- Zahnrad in der XY-Ebene von frame
+	local function gear(frame: CFrame, radius: number, thick: number, color: Color3, teeth: number)
+		hoop(v, frame, radius, teeth, radius * 0.24, thick, color, false, shade(color, 0.12))
+		for index = 0, teeth - 1 do
+			v:Box(vec(radius * 0.26, radius * 0.3, thick * 0.94), frame * rot(0, 0, (index + 0.5) * 360 / teeth) * at(0, radius * 1.2, 0), color)
+		end
+		for spoke = 0, 2 do
+			v:Box(vec(radius * 2, radius * 0.2, thick * 0.6), frame * rot(0, 0, spoke * 60), shade(color, -0.12))
+		end
+		disc(v, frame, radius * 0.3, thick * 1.25, ivory)
+	end
+	-- Griff mit gewickeltem Goldband
+	v:Put(0.44, 2.1, 0.44, 0, 0, 0, night)
+	v:Put(0.44, 2.08, 0.44, 0, 0, 0, shade(night, 0.12), false, 0, 45)
+	for index = 0, 5 do
+		v:Put(0.56, 0.1, 0.56, 0, -0.85 + index * 0.32, 0, gold, false, 0, index * 20, 14)
+	end
+	v:Put(0.86, 0.26, 0.86, 0, 1.1, 0, gold)
+	v:Put(0.86, 0.24, 0.86, 0, 1.1, 0, shade(gold, 0.2), false, 0, 45)
+	-- Sanduhr mitten im Schaft
+	v:Mirror(function()
+		v:Path({ vec(0.62, 1.2, 0), vec(0.8, 2.2, 0), vec(0.62, 3.5, 0) }, 5, function(frame, _, _, length)
+			v:Box(vec(0.15, length * 1.1, 0.2), frame, gold)
+		end)
+	end)
+	for index = 0, 6 do -- Glas: oben und unten weit, in der Mitte eng
+		local y, w = 1.45 + index * 0.31, 0.34 + math.abs(index - 3) * 0.17
+		v:Put(w, 0.32, w, 0, y, 0, if index < 3 then sand elseif index < 5 then gold else rgb(206, 232, 255), true, 0, 45)
+		v:Put(w * 0.96, 0.31, w * 0.96, 0, y, 0, if index < 3 then gold elseif index < 5 then sand else blue, true)
+	end
+	v:Put(1.5, 0.22, 0.86, 0, 3.6, 0, gold)
+	v:Put(0.86, 0.2, 1.1, 0, 3.6, 0, shade(gold, 0.2))
+	-- Rute: Elfenbein mit goldener Doppelspirale
+	local line = { vec(0, 3.6, 0), vec(0, 5.6, 0.1), vec(0, 8.0, -0.45) }
+	pole(v, line, 9, function(t)
+		return 0.4 - t * 0.2
+	end, function(index)
+		return if index % 3 == 2 then night else ivory
+	end)
+	for strand = 0, 1 do
+		local last = nil :: Vector3?
+		for index = 0, 16 do
+			local t = index / 16
+			local a, r = t * math.pi * 5 + strand * math.pi, 0.4 - t * 0.18
+			local spot = bezier(line, t) + vec(math.cos(a) * r, 0, math.sin(a) * r)
+			if last then
+				cord(v, { last, spot }, 0.09, if strand == 0 then gold else blue, strand == 1)
+			end
+			last = spot
+		end
+	end
+	-- grosses Zifferblatt hinter der Rute
+	local face = at(0, 6.3, 0.5)
+	disc(v, face, 1.35, 0.14, night)
+	disc(v, face, 1.16, 0.2, rgb(255, 236, 196), true)
+	disc(v, face, 0.3, 0.44, gold)
+	hoop(v, face, 1.42, 20, 0.2, 0.34, gold, false, shade(gold, 0.22))
+	for hour = 0, 11 do
+		local long = if hour % 3 == 0 then 0.34 else 0.18
+		v:Box(vec(0.1, long, 0.3), face * rot(0, 0, hour * 30) * at(0, 1.02 - long / 2, 0), if hour % 3 == 0 then blue else night, hour % 3 == 0)
+	end
+	for hand = 1, 2 do -- Zeiger laufen verschieden schnell
+		local long = 1.1 - hand * 0.25
+		local frame = spinner(v, "Hand" .. hand, face, "Z", if hand == 1 then 0.35 else 0.06)
+		for _, z in { -0.2, 0.2 } do
+			v:Box(vec(0.13, long, 0.08), frame * rot(0, 0, hand * 125) * at(0, long / 2, z), blue, true)
+			v:Box(vec(0.26, 0.2, 0.08), frame * rot(0, 0, hand * 125) * at(0, long * 0.8, z), blue, true)
+		end
+	end
+	v:Group()
+	v:Mirror(function() -- Flügel aus Uhrzeigern
+		for index = 0, 3 do
+			local frame = at(1.3, 6.5 - index * 0.3, 0.45) * rot(0, -14, -(38 + index * 24))
+			v:Box(vec(0.22, 1.7 - index * 0.26, 0.12), frame * at(0, 0.8 - index * 0.13, 0), if index % 2 == 0 then gold else ivory)
+			v:Spike(frame * at(0, 1.62 - index * 0.26, 0), 0.6, 0.34, if index % 2 == 0 then shade(gold, 0.2) else ivory, blue, true)
+		end
+	end)
+	-- Zahnräder am Schaft, zwei greifen ineinander
+	gear(spinner(v, "GearA", at(0.62, 4.75, -0.1), "Z", 0.12), 0.5, 0.2, gold, 9)
+	gear(spinner(v, "GearB", at(-0.52, 4.3, -0.12), "Z", -0.16), 0.36, 0.22, deep, 7)
+	v:Group()
+	-- Rolle: Taschenuhr
+	v:Put(0.22, 0.24, 0.6, 0, 0.62, -0.42, gold)
+	local reel = spinner(v, "Reel", at(0, 0.6, -1.0), "X", 0.16)
+	gear(reel, 0.58, 0.3, gold, 10)
+	disc(v, reel, 0.42, 0.4, ivory)
+	for mark = 0, 3 do
+		v:Box(vec(0.09, 0.16, 0.46), reel * rot(0, 0, mark * 90) * at(0, 0.32, 0), blue, true)
+	end
+	v:Box(vec(0.08, 0.3, 0.5), reel * at(0, 0.13, 0), night)
+	v:Group()
+	-- Knauf: kleine Krone wie an einer Taschenuhr
+	v:Put(0.62, 0.2, 0.62, 0, -1.12, 0, gold, false, 0, 45)
+	K.Ball(v, 0, -1.48, 0, 0.62, 0.62, 0.62, blue, true)
+	hoop(v, at(0, -1.5, 0), 0.52, 12, 0.13, 0.15, gold)
+	v:Spike(at(0, -1.9, 0) * rot(180, 0, 0), 0.6, 0.26, deep, sand, true)
+	-- schwebende Ziffern-Splitter
+	K.Orbit(v, "Hours", 6.3, 2.35, 12, -0.08, rot(78, 0, 12), function(frame, index)
+		v:Box(vec(0.14, if index % 3 == 0 then 0.5 else 0.3, 0.14), frame, if index % 3 == 0 then blue else sand, true)
+	end)
+	local tip = vec(0, 8.0, -0.6)
+	v:Spike(at(0, 7.95, -0.42) * rot(-12, 0, 0), 0.9, 0.26, gold, ivory, true)
+	cord(v, { vec(0, 1.2, -1.1), vec(0, 4.6, -0.75), tip }, 0.05, sand, true)
+	lure(v, tip, 0.75, gold, false, function(frame) -- Pendel
+		v:Box(vec(0.1, 0.5, 0.1), frame * at(0, -0.2, 0), gold)
+		disc(v, frame * at(0, -0.6, 0), 0.36, 0.16, gold)
+		disc(v, frame * at(0, -0.6, 0), 0.22, 0.24, blue, true)
+		hook(v, frame * at(0, -0.92, 0), 0.3, ivory)
+	end)
+	return tip
+end
+
 return Shapes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="36">
+        <Item class="ModuleScript" referent="37">
           <Properties>
             <string name="Name">Sculpt</string>
             <string name="Source"><![CDATA[--!strict
@@ -11871,7 +12490,7 @@ return Sculpt
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="37">
+        <Item class="ModuleScript" referent="38">
           <Properties>
             <string name="Name">ShapeKit</string>
             <string name="Source"><![CDATA[--!strict
@@ -11946,7 +12565,7 @@ return Kit
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="38">
+        <Item class="ModuleScript" referent="39">
           <Properties>
             <string name="Name">ShowBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -12349,7 +12968,7 @@ return ShowBuilder
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="39">
+      <Item class="ModuleScript" referent="40">
         <Properties>
           <string name="Name">Config</string>
           <string name="Source"><![CDATA[--!strict
@@ -12358,9 +12977,11 @@ return {
 	Game = require(script.Game),
 	Rarities = require(script.Rarities),
 	Zones = require(script.Zones),
+	Extra = require(script.Extra),
 	Eggs = require(script.Eggs),
 	Pets = require(script.Pets),
 	Rods = require(script.Rods),
+	ShopRod = require(script.ShopRod),
 	Movement = require(script.Movement),
 	Hatchery = require(script.Hatchery),
 	Sizes = require(script.Sizes),
@@ -12382,7 +13003,7 @@ return {
 }
 ]]></string>
         </Properties>
-        <Item class="ModuleScript" referent="40">
+        <Item class="ModuleScript" referent="41">
           <Properties>
             <string name="Name">Admin</string>
             <string name="Source"><![CDATA[--!strict
@@ -12452,7 +13073,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="41">
+        <Item class="ModuleScript" referent="42">
           <Properties>
             <string name="Name">Boss</string>
             <string name="Source"><![CDATA[--!strict
@@ -12503,7 +13124,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="42">
+        <Item class="ModuleScript" referent="43">
           <Properties>
             <string name="Name">Eggs</string>
             <string name="Source"><![CDATA[--!strict
@@ -12520,6 +13141,7 @@ export type Egg = {
 	Accent: Color3,
 	Neon: boolean,
 	Order: number,
+	Shop: boolean?, -- nur für Robux im Shop, nie im See oder am Markt
 	Pets: { PetEntry },
 }
 
@@ -12574,12 +13196,39 @@ zoneEggs(9, "Crystal", "Kristall-Ei", { "GemHedgehog", "PrismHummingbird", "Amet
 	500_000_000, 220, { rgb(165, 110, 255), rgb(120, 240, 255), rgb(255, 130, 240) })
 zoneEggs(10, "Cosmos", "Kosmos-Ei", { "Alien", "AstroMonkey", "StarRobot", "GalaxyWhale", "NovaLion", "VoidColossus" },
 	1_000_000_000, 300, { rgb(45, 30, 100), rgb(140, 90, 255), rgb(90, 255, 235) })
+-- Sonder-Ei aus dem Shop. Gekaufte Zufallsware: Der Shop muss die Chancen anzeigen (macht er automatisch).
+Eggs.PirateEgg = {
+	Name = "Piraten-Ei", Zone = "Pirate", Rarity = "Legendary", HatchTime = 60, Shop = true,
+	Base = rgb(255, 230, 160), Pattern = rgb(224, 46, 58), Accent = rgb(255, 196, 40), Neon = false, Order = 21,
+	Pets = {
+		{ Id = "PirateParrot", Weight = 1 },
+		{ Id = "ChestMimic", OneIn = 10 },
+		{ Id = "CannonBeast", OneIn = 40 },
+		{ Id = "GhostCaptain", OneIn = 250 },
+		{ Id = "CursedShip", OneIn = 2_500 },
+	},
+}
 
 return Eggs
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="43">
+        <Item class="ModuleScript" referent="44">
+          <Properties>
+            <string name="Name">Extra</string>
+            <string name="Source"><![CDATA[--!strict
+-- Pets und Eier ohne eigene Welt im See. IncomeBase ist ihr Grundwert wie bei den Welten in Config/Zones.luau.
+-- Paid = für Robux gekaufte Zufallsware: nie am Markt, nie bei "Alles verkaufen", Tausch nur, wo Roblox es erlaubt.
+local Extra: { [string]: { Name: string, IncomeBase: number, From: string, Paid: boolean? } } = {
+	Boss = { Name = "Boss", IncomeBase = 35, From = "Boss-Kampf" }, -- dazu kommt ihr Gehege-Bonus (Config/Boss.luau)
+	Pirate = { Name = "Piraten", IncomeBase = 550, From = "Nur im Shop", Paid = true }, -- nur aus dem Piraten-Ei im Shop
+}
+
+return Extra
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="45">
           <Properties>
             <string name="Name">Friends</string>
             <string name="Source"><![CDATA[--!strict
@@ -12591,7 +13240,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="44">
+        <Item class="ModuleScript" referent="46">
           <Properties>
             <string name="Name">Fusion</string>
             <string name="Source"><![CDATA[--!strict
@@ -12623,7 +13272,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="45">
+        <Item class="ModuleScript" referent="47">
           <Properties>
             <string name="Name">Game</string>
             <string name="Source"><![CDATA[--!strict
@@ -12706,7 +13355,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="46">
+        <Item class="ModuleScript" referent="48">
           <Properties>
             <string name="Name">Hatchery</string>
             <string name="Source"><![CDATA[--!strict
@@ -12738,7 +13387,7 @@ return Hatchery
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="47">
+        <Item class="ModuleScript" referent="49">
           <Properties>
             <string name="Name">IndexRewards</string>
             <string name="Source"><![CDATA[--!strict
@@ -12757,7 +13406,7 @@ return Steps
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="48">
+        <Item class="ModuleScript" referent="50">
           <Properties>
             <string name="Name">Map</string>
             <string name="Source"><![CDATA[--!strict
@@ -12859,7 +13508,7 @@ return Map
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="49">
+        <Item class="ModuleScript" referent="51">
           <Properties>
             <string name="Name">Market</string>
             <string name="Source"><![CDATA[--!strict
@@ -12894,7 +13543,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="50">
+        <Item class="ModuleScript" referent="52">
           <Properties>
             <string name="Name">Movement</string>
             <string name="Source"><![CDATA[--!strict
@@ -12927,13 +13576,14 @@ local Pets: { [string]: string } = {
 	GemHedgehog = "Waddle", PrismHummingbird = "Fly", AmethystRam = "Walk", AuroraManta = "Fly", CrystalKnight = "Walk", DiamondRex = "Stomp",
 	Alien = "Float", AstroMonkey = "Waddle", StarRobot = "Slide", GalaxyWhale = "Float", NovaLion = "Hop", VoidColossus = "Float",
 	AbyssLantern = "Float", CarpPrince = "Waddle", SpikeBomb = "Hop",
+	PirateParrot = "Waddle", ChestMimic = "Hop", CannonBeast = "Slide", GhostCaptain = "Float", CursedShip = "Float",
 }
 
 return { Gaits = Gaits, Pets = Pets }
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="51">
+        <Item class="ModuleScript" referent="53">
           <Properties>
             <string name="Name">Pen</string>
             <string name="Source"><![CDATA[--!strict
@@ -12966,11 +13616,12 @@ return Levels
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="52">
+        <Item class="ModuleScript" referent="54">
           <Properties>
             <string name="Name">Pets</string>
             <string name="Source"><![CDATA[--!strict
 -- Alle Pets. Das Aussehen baut Builders/Pets/<Welt>.luau, dort gibt es je Id eine eigene Funktion.
+local Extra = require(script.Parent.Extra)
 local Rarities = require(script.Parent.Rarities)
 local Zones = require(script.Parent.Zones)
 
@@ -12988,11 +13639,10 @@ export type Pet = {
 local rgb = Color3.fromRGB
 local Pets: { [string]: Pet } = {}
 local order = 0
-local BOSS_BASE = 35 -- Grundwert der Boss-Pets, dazu kommt ihr Gehege-Bonus (Config/Boss.luau)
 
 local function add(id: string, name: string, zone: string, rarity: string, primary: Color3, secondary: Color3, accent: Color3)
 	order += 1
-	local base = if zone == "Boss" then BOSS_BASE else 1
+	local base = if Extra[zone] then Extra[zone].IncomeBase else 1
 	for _, entry in Zones do
 		if entry.Id == zone then
 			base = entry.IncomeBase
@@ -13080,12 +13730,18 @@ add("VoidColossus", "Leerenkoloss", "Cosmos", "Secret", rgb(34, 26, 64), rgb(105
 add("AbyssLantern", "Tiefenlicht", "Boss", "Mythic", rgb(104, 66, 206), rgb(172, 130, 245), rgb(90, 255, 235))
 add("CarpPrince", "Karpfenprinz", "Boss", "Mythic", rgb(255, 172, 34), rgb(226, 44, 62), rgb(80, 225, 255))
 add("SpikeBomb", "Stachelbombe", "Boss", "Mythic", rgb(226, 70, 52), rgb(255, 150, 70), rgb(255, 206, 60))
+-- Nur aus dem Piraten-Ei im Shop
+add("PirateParrot", "Käpt'n Plapper", "Pirate", "Rare", rgb(40, 184, 92), rgb(255, 208, 60), rgb(232, 48, 62))
+add("ChestMimic", "Schnappkiste", "Pirate", "Epic", rgb(158, 90, 46), rgb(255, 196, 60), rgb(70, 230, 255))
+add("CannonBeast", "Donnerbüchse", "Pirate", "Legendary", rgb(82, 92, 122), rgb(255, 130, 110), rgb(255, 120, 30))
+add("GhostCaptain", "Geisterkapitän", "Pirate", "Mythic", rgb(58, 62, 110), rgb(96, 44, 122), rgb(80, 255, 190))
+add("CursedShip", "Fluchschiff", "Pirate", "Secret", rgb(74, 58, 104), rgb(206, 214, 236), rgb(70, 255, 160))
 
 return Pets
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="53">
+        <Item class="ModuleScript" referent="55">
           <Properties>
             <string name="Name">Ponds</string>
             <string name="Source"><![CDATA[--!strict
@@ -13128,7 +13784,7 @@ return Ponds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="54">
+        <Item class="ModuleScript" referent="56">
           <Properties>
             <string name="Name">Quests</string>
             <string name="Source"><![CDATA[--!strict
@@ -13168,7 +13824,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="55">
+        <Item class="ModuleScript" referent="57">
           <Properties>
             <string name="Name">Ranks</string>
             <string name="Source"><![CDATA[--!strict
@@ -13200,7 +13856,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="56">
+        <Item class="ModuleScript" referent="58">
           <Properties>
             <string name="Name">Rarities</string>
             <string name="Source"><![CDATA[--!strict
@@ -13228,7 +13884,7 @@ return Rarities
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="57">
+        <Item class="ModuleScript" referent="59">
           <Properties>
             <string name="Name">Rewards</string>
             <string name="Source"><![CDATA[--!strict
@@ -13259,7 +13915,7 @@ return Rewards
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="58">
+        <Item class="ModuleScript" referent="60">
           <Properties>
             <string name="Name">Rods</string>
             <string name="Source"><![CDATA[--!strict
@@ -13301,7 +13957,26 @@ return Rods
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="59">
+        <Item class="ModuleScript" referent="61">
+          <Properties>
+            <string name="Name">ShopRod</string>
+            <string name="Source"><![CDATA[--!strict
+-- Die eine Angel aus dem Robux-Shop. Sie steht nicht am Stand und gehört nicht zur Kauf-Reihenfolge.
+-- Multiplier: so viel stärker als die beste andere Angel, die man gerade besitzt. So bleibt sie immer nützlich.
+local Rods = require(script.Parent.Rods)
+
+local rgb = Color3.fromRGB
+
+local ShopRod: Rods.Rod = {
+	Id = "Chronos", Name = "Zeitwandler", Price = 0, Multiplier = 1.5, Rarity = "Secret", Handle = rgb(34, 46, 112), Shaft = rgb(250, 244, 228), Accent = rgb(64, 150, 255),
+	Aura = { rgb(255, 250, 220), rgb(255, 200, 80), rgb(64, 150, 255) },
+}
+
+return ShopRod
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="62">
           <Properties>
             <string name="Name">Sizes</string>
             <string name="Source"><![CDATA[--!strict
@@ -13329,7 +14004,7 @@ return { List = List, ById = ById }
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="60">
+        <Item class="ModuleScript" referent="63">
           <Properties>
             <string name="Name">Sounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -13353,7 +14028,7 @@ return Sounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="61">
+        <Item class="ModuleScript" referent="64">
           <Properties>
             <string name="Name">Store</string>
             <string name="Source"><![CDATA[--!strict
@@ -13361,11 +14036,18 @@ return Sounds
 -- IDs bekommst du im Creator Dashboard unter Monetization > Passes / Developer Products.
 export type Item = { Key: string, Id: number, Name: string, Text: string, Icon: string }
 
--- Die eine besondere Angel im Shop. Solange Rod = "" ist, zeigt der Shop sie als geheimnisvolle Kiste.
+-- Die eine besondere Angel im Shop (Form und Kraft: Config/ShopRod.luau)
 export type ShopRod = Item & { Rod: string }
+-- Eier als Developer Products. Jeder Kauf legt Count Eier in den Rucksack.
+export type EggPack = Item & { Egg: string, Count: number }
 
-local Store: { ShopRod: ShopRod, Passes: { Item }, Products: { { Key: string, Id: number, Name: string, Text: string, Icon: string, Seconds: number, Min: number } } } = {
-	ShopRod = { Key = "ShopRod", Id = 0, Rod = "", Name = "Geheime Angel", Text = "Gibt es nur hier im Shop!", Icon = "" },
+local Store: { ShopRod: ShopRod, EggPacks: { EggPack }, Passes: { Item }, Products: { { Key: string, Id: number, Name: string, Text: string, Icon: string, Seconds: number, Min: number } } } = {
+	ShopRod = { Key = "ShopRod", Id = 0, Rod = "Chronos", Name = "Zeitwandler", Text = "1,5x stärker als deine beste Angel", Icon = "" },
+	EggPacks = {
+		{ Key = "Pirate1", Id = 0, Name = "1 Ei", Text = "", Icon = "", Egg = "PirateEgg", Count = 1 },
+		{ Key = "Pirate3", Id = 0, Name = "3 Eier", Text = "", Icon = "", Egg = "PirateEgg", Count = 3 },
+		{ Key = "Pirate10", Id = 0, Name = "10 Eier", Text = "", Icon = "", Egg = "PirateEgg", Count = 10 },
+	},
 	Passes = {
 		{ Key = "DoubleMoney", Id = 0, Name = "2x Geld", Text = "Für immer doppeltes Geld", Icon = "💸" },
 		{ Key = "DoubleStrength", Id = 0, Name = "2x Kraft", Text = "Für immer doppelte Kraft", Icon = "🏋️" },
@@ -13378,7 +14060,7 @@ local Store: { ShopRod: ShopRod, Passes: { Item }, Products: { { Key: string, Id
 
 -- Inhalt der Shop-Seiten. Alles hier ist austauschbar:
 --   Kind/Id: "Icon" (Builders/IconShapes), "Egg", "Pet" oder "Rod"; Item: der Robux-Artikel (Id = 0 zeigt "Bald")
---   Limited.Pets: Hidden = false zeigt das Pet mit Namen statt als Schatten
+--   Limited.Egg: dieses Ei samt Pets und Chancen steht auf der grossen Karte
 local rgb = Color3.fromRGB
 local function soon(name: string): Item
 	return { Key = "Soon", Id = 0, Name = name, Text = "", Icon = "" }
@@ -13388,38 +14070,30 @@ local Shop = {
 	Banner = {
 		{ Badge = "TOP-ANGEBOT", Title = "Glücks-Eier!", Text = "Bunter, glänzender, seltener", Kind = "Icon", Id = "LuckyEggs", Tab = "Eier", Pass = false, Item = soon("Glücks-Eier"),
 			Colors = { rgb(56, 140, 255), rgb(140, 60, 255), rgb(236, 50, 255), rgb(255, 60, 196) } },
-		{ Badge = "NUR IM SHOP", Title = "Geheime Angel!", Text = "Die gibt es an keinem Stand", Kind = "Icon", Id = "Mystery", Tab = "Pässe", Pass = true, Item = Store.ShopRod :: Item,
+		{ Badge = "NUR IM SHOP", Title = "Zeitwandler!", Text = "Die gibt es an keinem Stand", Kind = "Rod", Id = "Chronos", Tab = "Pässe", Pass = true, Item = Store.ShopRod :: Item,
 			Colors = { rgb(20, 200, 130), rgb(36, 236, 130), rgb(60, 255, 150) } },
 		{ Badge = "FÜR IMMER", Title = "2x Geld!", Text = "Deine Pets verdienen doppelt", Kind = "Icon", Id = "Money", Tab = "Pässe", Pass = true, Item = Store.Passes[1],
 			Colors = { rgb(150, 60, 255), rgb(90, 40, 255), rgb(50, 60, 240) } },
 	},
 	Side = {
-		{ Title = "Piraten-Ei", Text = "Nur für kurze Zeit", Kind = "Icon", Id = "PirateEgg", Pass = false, Item = soon("Piraten-Ei"), TextColor = rgb(255, 255, 255), Ribbon = nil :: string?,
+		{ Title = "Piraten-Ei", Text = "5 eigene Pets", Kind = "Egg", Id = "PirateEgg", Pass = false, Item = Store.EggPacks[1] :: Item, TextColor = rgb(255, 255, 255), Ribbon = nil :: string?,
 			Colors = { rgb(255, 232, 60), rgb(255, 206, 30) } },
 		{ Title = "2x Kraft!", Text = "Doppelt so stark trainieren", Kind = "Icon", Id = "Strength", Pass = true, Item = Store.Passes[2], TextColor = rgb(80, 240, 250), Ribbon = "NEU!" :: string?,
 			Colors = { rgb(70, 30, 190), rgb(50, 20, 140) } },
 	},
 	Limited = {
-		Name = "Piraten-Ei", Text = "Diese Pets gibt es nur aus diesem Ei", Timer = "Kommt bald", Kind = "Icon", Id = "PirateEgg",
-		Pets = {
-			{ Id = "Crab", Rarity = "Rare", Hidden = true },
-			{ Id = "SeaTurtle", Rarity = "Rare", Hidden = true },
-			{ Id = "Penguin", Rarity = "Epic", Hidden = true },
-			{ Id = "HammerShark", Rarity = "Mythic", Hidden = true },
-			{ Id = "Kraken", Rarity = "Secret", Hidden = true },
-		},
-		Offers = { soon("1 Ei"), soon("3 Eier"), soon("10 Eier") },
+		Egg = "PirateEgg", Text = "Diese Pets gibt es nur aus diesem Ei", Offers = Store.EggPacks,
 	},
 	Eggs = {
 		{ Key = "Soon", Id = 0, Name = "Glücks-Eier", Text = "Bunter, glänzender, seltener", Icon = "", Kind = "Icon", Picture = "LuckyEggs" },
 	},
 }
 
-return { ShopRod = Store.ShopRod, Passes = Store.Passes, Products = Store.Products, Shop = Shop }
+return { ShopRod = Store.ShopRod, EggPacks = Store.EggPacks, Passes = Store.Passes, Products = Store.Products, Shop = Shop }
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="62">
+        <Item class="ModuleScript" referent="65">
           <Properties>
             <string name="Name">Tutorial</string>
             <string name="Source"><![CDATA[--!strict
@@ -13441,7 +14115,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="63">
+        <Item class="ModuleScript" referent="66">
           <Properties>
             <string name="Name">Zones</string>
             <string name="Source"><![CDATA[--!strict
@@ -13518,7 +14192,7 @@ return Zones
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="64">
+      <Item class="ModuleScript" referent="67">
         <Properties>
           <string name="Name">Format</string>
           <string name="Source"><![CDATA[--!strict
@@ -13605,7 +14279,7 @@ return Format
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="65">
+      <Item class="ModuleScript" referent="68">
         <Properties>
           <string name="Name">Formulas</string>
           <string name="Source"><![CDATA[--!strict
@@ -13713,7 +14387,23 @@ function Formulas.Rod(id: string): (typeof(Config.Rods[1])?, number)
 			return rod, index
 		end
 	end
+	if id == Config.ShopRod.Id then
+		return Config.ShopRod, #Config.Rods
+	end
 	return nil, 0
+end
+
+-- Kraft der ausgerüsteten Angel. Die Shop-Angel richtet sich nach der besten anderen, die man besitzt.
+function Formulas.RodPower(data: any): number
+	if data.EquippedRod ~= Config.ShopRod.Id then
+		local rod = Formulas.Rod(data.EquippedRod)
+		return if rod then rod.Multiplier else 1
+	end
+	local best = 1
+	for _, rod in Config.Rods do
+		best = if data.Rods[rod.Id] then math.max(best, rod.Multiplier) else best
+	end
+	return best * Config.ShopRod.Multiplier
 end
 
 -- Laufendes Event mal Bonus des eigenen Titels (beides Admin-Panel) mal Index- und Freunde-Bonus, sonst 1. Beides reist mit den Pässen zum Client.
@@ -13785,8 +14475,7 @@ function Formulas.MoneyMultiplier(data: any, passes: any): number
 end
 
 function Formulas.StrengthMultiplier(data: any, passes: any): number
-	local rod = Formulas.Rod(data.EquippedRod)
-	return (if rod then rod.Multiplier else 1)
+	return Formulas.RodPower(data)
 		* (1 + Game.Rebirth.StrengthBonus * data.Rebirths)
 		* (if passes.DoubleStrength then 2 else 1)
 		* Formulas.Boost(passes, "Strength")
@@ -13888,7 +14577,15 @@ function Formulas.EggValue(eggId: string): number
 			return math.floor(zone.IncomeBase * Config.Rarities[egg.Rarity].Income * Game.Sell.EggSeconds)
 		end
 	end
-	return 1
+	local extra = Config.Extra[egg.Zone]
+	return if extra then math.floor(extra.IncomeBase * Config.Rarities[egg.Rarity].Income * Game.Sell.EggSeconds) else 1
+end
+
+-- Für Robux gekauftes Ei oder ein Pet daraus
+function Formulas.IsPaid(kind: string, id: string): boolean
+	local info: any = if kind == "Egg" then Config.Eggs[id] else Config.Pets[id]
+	local extra = info and Config.Extra[info.Zone]
+	return extra ~= nil and extra.Paid == true
 end
 
 -- Nummer der aktuellen Lieferung am Eiermarkt
@@ -13954,7 +14651,7 @@ return Formulas
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="66">
+      <Item class="ModuleScript" referent="69">
         <Properties>
           <string name="Name">Net</string>
           <string name="Source"><![CDATA[--!strict
@@ -14028,7 +14725,7 @@ return Net
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="67">
+      <Item class="ModuleScript" referent="70">
         <Properties>
           <string name="Name">PetPath</string>
           <string name="Source"><![CDATA[--!strict
@@ -14375,7 +15072,7 @@ return PetPath
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="68">
+      <Item class="ModuleScript" referent="71">
         <Properties>
           <string name="Name">TextFont</string>
           <string name="Source"><![CDATA[--!strict
@@ -14386,15 +15083,15 @@ return Font.new("rbxasset://fonts/families/FredokaOne.json")
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="69">
+  <Item class="ServerScriptService" referent="72">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="70">
+    <Item class="Folder" referent="73">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="71">
+      <Item class="ModuleScript" referent="74">
         <Properties>
           <string name="Name">AdminService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14552,6 +15249,10 @@ end
 function actions.Max(_, target, what: any)
 	if what == "Rods" then
 		allRods(target)
+	elseif what == "ShopRod" then
+		target.Data.Rods[Config.ShopRod.Id] = true
+		target.Data.EquippedRod = Config.ShopRod.Id
+		DataService.Mark(target, "Rods", "EquippedRod")
 	elseif what == "All" then
 		allRods(target)
 		for field in LEVELS do
@@ -15447,7 +16148,7 @@ return AdminService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="72">
+      <Item class="ModuleScript" referent="75">
         <Properties>
           <string name="Name">Bake</string>
           <string name="Source"><![CDATA[--!strict
@@ -15601,7 +16302,7 @@ return Bake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="73">
+      <Item class="ModuleScript" referent="76">
         <Properties>
           <string name="Name">BossService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15817,7 +16518,7 @@ return BossService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="74">
+      <Item class="ModuleScript" referent="77">
         <Properties>
           <string name="Name">CharacterService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15934,7 +16635,7 @@ return CharacterService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="75">
+      <Item class="ModuleScript" referent="78">
         <Properties>
           <string name="Name">CodeService</string>
           <string name="Source"><![CDATA[--!strict
@@ -16245,7 +16946,7 @@ return CodeService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="76">
+      <Item class="ModuleScript" referent="79">
         <Properties>
           <string name="Name">CreatureBake</string>
           <string name="Source"><![CDATA[--!strict
@@ -16395,6 +17096,9 @@ function CreatureBake.Start(onReady: (id: string) -> ())
 			return RodBuilder.Sculpt(rod.Id)
 		end })
 	end
+	table.insert(queue, { Id = RodBuilder.TemplateId(Config.ShopRod.Id), Order = 4, Sculpt = function()
+		return RodBuilder.Sculpt(Config.ShopRod.Id)
+	end })
 	for index in Config.Pen do
 		table.insert(queue, { Id = PenBuilder.TemplateId(index), Order = index * 3 - 2.8, Sculpt = function()
 			return PenBuilder.Sculpt(index)
@@ -16430,7 +17134,7 @@ return CreatureBake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="77">
+      <Item class="ModuleScript" referent="80">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[--!strict
@@ -16443,6 +17147,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Net = require(ReplicatedStorage.Shared.Net)
 
 local Settings = Config.Game.Data
@@ -16536,11 +17241,7 @@ local function sanitize(data: any)
 	data.PenLevel = math.clamp(data.PenLevel, 1, #Config.Pen)
 	data.HatchLevel = math.clamp(data.HatchLevel, 1, #Config.Hatchery)
 	data.PondLevel = math.clamp(data.PondLevel, 1, #Config.Ponds)
-	local known = false
-	for _, rod in Config.Rods do
-		known = known or rod.Id == data.EquippedRod
-	end
-	if not known then
+	if not Formulas.Rod(data.EquippedRod) or not data.Rods[data.EquippedRod] then
 		data.EquippedRod = Config.Game.Start.Rod
 	end
 end
@@ -16835,7 +17536,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="78">
+      <Item class="ModuleScript" referent="81">
         <Properties>
           <string name="Name">EconomyService</string>
           <string name="Source"><![CDATA[--!strict
@@ -16886,7 +17587,7 @@ local function buyRod(profile: Profile, id: any): (boolean, any?)
 	if type(id) == "string" then
 		rod, index = Formulas.Rod(id)
 	end
-	if not rod then
+	if not rod or rod == Config.ShopRod then
 		return false, "Unbekannte Angel"
 	end
 	local data = profile.Data
@@ -16923,8 +17624,9 @@ local function rebirth(profile: Profile): (boolean, any?)
 	data.Rebirths += 1
 	data.Money = start.Money
 	data.Strength = start.Strength
-	data.Rods = { [start.Rod] = true }
-	data.EquippedRod = start.Rod
+	local shop = Config.ShopRod.Id
+	data.Rods = { [start.Rod] = true, [shop] = data.Rods[shop] } -- die Shop-Angel ist gekauft und bleibt
+	data.EquippedRod = if data.Rods[shop] and data.EquippedRod == shop then shop else start.Rod
 	-- Pets, Eier, Gehege, Teich und Index bleiben erhalten
 	DataService.Mark(profile, "Rebirths", "Money", "Strength", "Rods", "EquippedRod")
 	QuestLog.Ease(profile)
@@ -16965,7 +17667,7 @@ local function sellAll(profile: Profile, kind: any, maxRarity: any): (boolean, a
 	local items = if kind == "Egg" then data.Eggs else data.Pets
 	for uid, item in items do
 		local info = if kind == "Egg" then Config.Eggs[item.Id] else Config.Pets[item.Id]
-		if not item.Nest and not item.Slot and Config.Rarities[info.Rarity].Order <= limit.Order then
+		if not item.Nest and not item.Slot and not Formulas.IsPaid(kind, item.Id) and Config.Rarities[info.Rarity].Order <= limit.Order then
 			total += if kind == "Egg" then Formulas.EggValue(item.Id) else Formulas.PetValue(item)
 			count += 1
 			items[uid] = nil
@@ -17045,7 +17747,7 @@ return EconomyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="79">
+      <Item class="ModuleScript" referent="82">
         <Properties>
           <string name="Name">FishingService</string>
           <string name="Source"><![CDATA[--!strict
@@ -17213,7 +17915,7 @@ return FishingService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="80">
+      <Item class="ModuleScript" referent="83">
         <Properties>
           <string name="Name">FriendService</string>
           <string name="Source"><![CDATA[--!strict
@@ -17303,7 +18005,7 @@ return FriendService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="81">
+      <Item class="ModuleScript" referent="84">
         <Properties>
           <string name="Name">FusionService</string>
           <string name="Source"><![CDATA[--!strict
@@ -17371,7 +18073,7 @@ return FusionService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="82">
+      <Item class="ModuleScript" referent="85">
         <Properties>
           <string name="Name">FusionStand</string>
           <string name="Source"><![CDATA[--!strict
@@ -17480,7 +18182,7 @@ return FusionStand
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="83">
+      <Item class="ModuleScript" referent="86">
         <Properties>
           <string name="Name">IndexService</string>
           <string name="Source"><![CDATA[--!strict
@@ -17535,7 +18237,7 @@ return IndexService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="84">
+      <Item class="ModuleScript" referent="87">
         <Properties>
           <string name="Name">Loot</string>
           <string name="Source"><![CDATA[--!strict
@@ -17570,7 +18272,7 @@ return Loot
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="85">
+      <Item class="Script" referent="88">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -17643,7 +18345,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="86">
+      <Item class="ModuleScript" referent="89">
         <Properties>
           <string name="Name">MapBuilder</string>
           <string name="Source"><![CDATA[--!strict
@@ -18235,7 +18937,7 @@ return MapBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="87">
+      <Item class="ModuleScript" referent="90">
         <Properties>
           <string name="Name">MarketService</string>
           <string name="Source"><![CDATA[--!strict
@@ -18293,6 +18995,8 @@ function actions.Sell(profile, uid: any, price: any)
 	local egg = if type(uid) == "string" then data.Eggs[uid] else nil
 	if not egg or egg.Nest then
 		return false, "Dieses Ei hast du nicht im Rucksack"
+	elseif Formulas.IsPaid("Egg", egg.Id) then
+		return false, "Eier aus dem Shop kannst du hier nicht verkaufen"
 	elseif type(price) ~= "number" or price ~= price or price < 1 or price > Config.Market.MaxPrice then
 		return false, "Ungültiger Preis"
 	elseif size(data.Market) >= Config.Market.MaxOffers then
@@ -18414,7 +19118,7 @@ return MarketService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="88">
+      <Item class="ModuleScript" referent="91">
         <Properties>
           <string name="Name">MarketStand</string>
           <string name="Source"><![CDATA[--!strict
@@ -18610,7 +19314,7 @@ return MarketStand
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="89">
+      <Item class="ModuleScript" referent="92">
         <Properties>
           <string name="Name">PenService</string>
           <string name="Source"><![CDATA[--!strict
@@ -19213,7 +19917,7 @@ return PenService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="90">
+      <Item class="ModuleScript" referent="93">
         <Properties>
           <string name="Name">PlotParts</string>
           <string name="Source"><![CDATA[--!strict
@@ -19303,7 +20007,7 @@ return PlotParts
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="91">
+      <Item class="ModuleScript" referent="94">
         <Properties>
           <string name="Name">PondService</string>
           <string name="Source"><![CDATA[--!strict
@@ -19510,7 +20214,7 @@ return PondService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="92">
+      <Item class="ModuleScript" referent="95">
         <Properties>
           <string name="Name">QuestLog</string>
           <string name="Source"><![CDATA[--!strict
@@ -19593,7 +20297,7 @@ return QuestLog
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="93">
+      <Item class="ModuleScript" referent="96">
         <Properties>
           <string name="Name">QuestService</string>
           <string name="Source"><![CDATA[--!strict
@@ -19663,7 +20367,7 @@ return QuestService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="94">
+      <Item class="ModuleScript" referent="97">
         <Properties>
           <string name="Name">RankBoards</string>
           <string name="Source"><![CDATA[--!strict
@@ -19807,7 +20511,7 @@ return RankBoards
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="95">
+      <Item class="ModuleScript" referent="98">
         <Properties>
           <string name="Name">RankService</string>
           <string name="Source"><![CDATA[--!strict
@@ -20092,7 +20796,7 @@ return RankService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="96">
+      <Item class="ModuleScript" referent="99">
         <Properties>
           <string name="Name">Remotes</string>
           <string name="Source"><![CDATA[--!strict
@@ -20146,7 +20850,7 @@ return Remotes
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="97">
+      <Item class="ModuleScript" referent="100">
         <Properties>
           <string name="Name">RewardService</string>
           <string name="Source"><![CDATA[--!strict
@@ -20235,7 +20939,7 @@ return RewardService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="98">
+      <Item class="ModuleScript" referent="101">
         <Properties>
           <string name="Name">RodStand</string>
           <string name="Source"><![CDATA[--!strict
@@ -20459,7 +21163,7 @@ return RodStand
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="99">
+      <Item class="ModuleScript" referent="102">
         <Properties>
           <string name="Name">Scenery</string>
           <string name="Source"><![CDATA[--!strict
@@ -21595,36 +22299,60 @@ return Scenery
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="100">
+      <Item class="ModuleScript" referent="103">
         <Properties>
           <string name="Name">StoreService</string>
           <string name="Source"><![CDATA[--!strict
 -- Robux: Game Passes und Developer Products (IDs in Config.Store eintragen).
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
+local PolicyService = game:GetService("PolicyService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
+local FishingService = require(script.Parent.FishingService)
 local Remotes = require(script.Parent.Remotes)
 
 local StoreService = {}
 
 local RECEIPT_KEEP_SECONDS = 60 * 24 * 3600
 
+local ALL_PASSES: { any } = { Config.Store.ShopRod, table.unpack(Config.Store.Passes) }
+
+local function givePass(profile: DataService.Profile, key: string)
+	profile.Passes[key] = true
+	DataService.Mark(profile, "Passes")
+	local data, rod = profile.Data, Config.ShopRod.Id
+	if key == "ShopRod" and not data.Rods[rod] then
+		data.Rods[rod] = true
+		data.EquippedRod = rod
+		DataService.Mark(profile, "Rods", "EquippedRod")
+	end
+end
+
+-- In manchen Ländern darf Zufallsware nicht für Robux verkauft oder getauscht werden. Ohne Antwort gilt: nicht erlaubt.
+local function loadPolicy(profile: DataService.Profile)
+	local ok, policy: any = pcall(function()
+		return PolicyService:GetPolicyInfoForPlayerAsync(profile.Player)
+	end)
+	profile.Passes.NoPaidEggs = not ok or policy.ArePaidRandomItemsRestricted ~= false or nil
+	profile.Passes.NoPaidTrade = not ok or policy.IsPaidItemTradingAllowed ~= true or nil
+	DataService.Mark(profile, "Passes")
+end
+
 local function loadPasses(profile: DataService.Profile)
-	for _, pass in Config.Store.Passes do
+	for _, pass in ALL_PASSES do
 		if pass.Id ~= 0 then
 			local ok, owns = pcall(function()
 				return MarketplaceService:UserOwnsGamePassAsync(profile.Player.UserId, pass.Id)
 			end)
 			if ok and owns then
-				profile.Passes[pass.Key] = true
+				givePass(profile, pass.Key)
 			end
 		end
 	end
-	DataService.Mark(profile, "Passes")
 end
 
 local function processReceipt(receipt: any): Enum.ProductPurchaseDecision
@@ -21636,19 +22364,27 @@ local function processReceipt(receipt: any): Enum.ProductPurchaseDecision
 	end
 	local receipts = profile.Data.Receipts
 	if not receipts[receipt.PurchaseId] then
-		local found = nil
-		for _, product in Config.Store.Products do
-			if product.Id ~= 0 and product.Id == receipt.ProductId then
-				found = product
+		local found: any = nil
+		for _, list in { Config.Store.Products :: { any }, Config.Store.EggPacks } do
+			for _, product in list do
+				if product.Id ~= 0 and product.Id == receipt.ProductId then
+					found = product
+				end
 			end
 		end
 		if not found then
 			warn("[StoreService] Unbekanntes Produkt", receipt.ProductId)
 			return retry
 		end
-		EconomyService.AddMoney(profile, math.max(found.Min, EconomyService.Income(profile) * found.Seconds))
+		if found.Egg then -- Gekauftes kommt immer an, auch wenn der Rucksack voll ist
+			for _ = 1, found.Count do
+				FishingService.GiveEgg(profile, found.Egg)
+			end
+		else
+			EconomyService.AddMoney(profile, math.max(found.Min, EconomyService.Income(profile) * found.Seconds))
+		end
 		receipts[receipt.PurchaseId] = os.time()
-		Remotes.Notify(profile.Player, "Danke für deinen Kauf: " .. found.Name, "Success")
+		Remotes.Notify(profile.Player, "Danke für deinen Kauf: " .. (if found.Egg then `{found.Count}x {Config.Eggs[found.Egg].Name}` else found.Name), "Success")
 	end
 	-- Erst bestätigen, wenn Gutschrift und Quittung zusammen gespeichert sind.
 	-- Klappt das nicht, fragt Roblox erneut; die Quittung verhindert doppelte Gutschrift.
@@ -21662,16 +22398,16 @@ function StoreService.Start()
 				profile.Data.Receipts[id] = nil
 			end
 		end
+		loadPolicy(profile)
 		loadPasses(profile)
 	end)
 	MarketplaceService.ProcessReceipt = processReceipt
 	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
 		local profile = DataService.Get(player)
 		if purchased and profile then
-			for _, pass in Config.Store.Passes do
+			for _, pass in ALL_PASSES do
 				if pass.Id == passId then
-					profile.Passes[pass.Key] = true
-					DataService.Mark(profile, "Passes")
+					givePass(profile, pass.Key)
 				end
 			end
 		end
@@ -21682,7 +22418,7 @@ return StoreService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="101">
+      <Item class="ModuleScript" referent="104">
         <Properties>
           <string name="Name">TradeService</string>
           <string name="Source"><![CDATA[--!strict
@@ -21693,6 +22429,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Net = require(ReplicatedStorage.Shared.Net)
 local DataService = require(script.Parent.DataService)
 local Remotes = require(script.Parent.Remotes)
@@ -21912,6 +22649,12 @@ function actions.Put(profile, kind: any, uid: any, on: any)
 			return false, "Das liegt nicht frei im Rucksack"
 		elseif #mine.Items >= info.MaxItems then
 			return false, `Höchstens {info.MaxItems} Sachen`
+		elseif Formulas.IsPaid(kind, item.Id) then -- Gekauftes: nicht überall erlaubt
+			for _, side in session.Sides do
+				if side.Profile.Passes.NoPaidTrade then
+					return false, `Bei {side.Profile.Player.DisplayName} darf man Shop-Sachen nicht tauschen`
+				end
+			end
 		end
 		table.insert(mine.Items, { Kind = kind, Uid = uid, Item = { Id = item.Id, Size = item.Size, Grade = item.Grade } })
 	elseif on ~= true and at then
@@ -21983,7 +22726,7 @@ return TradeService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="102">
+      <Item class="ModuleScript" referent="105">
         <Properties>
           <string name="Name">TutorialService</string>
           <string name="Source"><![CDATA[--!strict
@@ -22120,7 +22863,7 @@ return TutorialService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="103">
+      <Item class="ModuleScript" referent="106">
         <Properties>
           <string name="Name">UpgradeSign</string>
           <string name="Source"><![CDATA[--!strict
@@ -22201,26 +22944,26 @@ end
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="104">
+  <Item class="SoundService" referent="107">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="105">
+  <Item class="StarterPlayer" referent="108">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <float name="CharacterWalkSpeed">26</float>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="106">
+    <Item class="StarterPlayerScripts" referent="109">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="107">
+      <Item class="Folder" referent="110">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="108">
+        <Item class="ModuleScript" referent="111">
           <Properties>
             <string name="Name">AdminTools</string>
             <string name="Source"><![CDATA[--!strict
@@ -22376,7 +23119,7 @@ return AdminTools
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="109">
+        <Item class="ModuleScript" referent="112">
           <Properties>
             <string name="Name">Ambience</string>
             <string name="Source"><![CDATA[--!strict
@@ -22464,7 +23207,7 @@ return Ambience
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="110">
+        <Item class="ModuleScript" referent="113">
           <Properties>
             <string name="Name">Boss</string>
             <string name="Source"><![CDATA[--!strict
@@ -22794,7 +23537,7 @@ return Boss
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="111">
+        <Item class="ModuleScript" referent="114">
           <Properties>
             <string name="Name">CastVisuals</string>
             <string name="Source"><![CDATA[--!strict
@@ -23013,7 +23756,7 @@ return CastVisuals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="112">
+        <Item class="ModuleScript" referent="115">
           <Properties>
             <string name="Name">ChatTitles</string>
             <string name="Source"><![CDATA[--!strict
@@ -23070,7 +23813,7 @@ return ChatTitles
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="113">
+        <Item class="ModuleScript" referent="116">
           <Properties>
             <string name="Name">EventFx</string>
             <string name="Source"><![CDATA[--!strict
@@ -23126,11 +23869,11 @@ return EventFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="114">
+        <Item class="ModuleScript" referent="117">
           <Properties>
             <string name="Name">Films</string>
             <string name="Source"><![CDATA[--!strict
--- Die zwölf Filme: je Welt einer, einer für goldene Eier und einer für Boss-Pets. Aufbau eines Films: siehe Kit.Film.
+-- Die dreizehn Filme: je Welt einer, dazu goldene Eier, Boss-Pets und das Piraten-Ei. Aufbau eines Films: siehe Kit.Film.
 local Kit = require(script.Kit)
 
 local Films = { Kit = Kit }
@@ -23140,6 +23883,7 @@ local LIST: { [string]: (kit: Kit.Kit) -> Kit.Film } = {
 	Candy = require(script.Candy), Snow = require(script.Snow), Reef = require(script.Reef),
 	Mushroom = require(script.Mushroom), Crystal = require(script.Crystal), Golden = require(script.Golden),
 	Volcano = require(script.Volcano), Cosmos = require(script.Cosmos), Boss = require(script.Boss),
+	Pirate = require(script.Pirate),
 }
 Films.List = LIST
 
@@ -23150,7 +23894,7 @@ end
 return Films
 ]]></string>
           </Properties>
-          <Item class="ModuleScript" referent="115">
+          <Item class="ModuleScript" referent="118">
             <Properties>
               <string name="Name">Boss</string>
               <string name="Source"><![CDATA[--!strict
@@ -23506,7 +24250,7 @@ end
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="116">
+          <Item class="ModuleScript" referent="119">
             <Properties>
               <string name="Name">Candy</string>
               <string name="Source"><![CDATA[--!strict
@@ -23728,7 +24472,7 @@ end
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="117">
+          <Item class="ModuleScript" referent="120">
             <Properties>
               <string name="Name">Cosmos</string>
               <string name="Source"><![CDATA[--!strict
@@ -23983,7 +24727,7 @@ end
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="118">
+          <Item class="ModuleScript" referent="121">
             <Properties>
               <string name="Name">Crystal</string>
               <string name="Source"><![CDATA[--!strict
@@ -24196,7 +24940,7 @@ end
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="119">
+          <Item class="ModuleScript" referent="122">
             <Properties>
               <string name="Name">Desert</string>
               <string name="Source"><![CDATA[--!strict
@@ -24479,7 +25223,7 @@ end
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="120">
+          <Item class="ModuleScript" referent="123">
             <Properties>
               <string name="Name">Golden</string>
               <string name="Source"><![CDATA[--!strict
@@ -24754,7 +25498,7 @@ end
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="121">
+          <Item class="ModuleScript" referent="124">
             <Properties>
               <string name="Name">Kit</string>
               <string name="Source"><![CDATA[--!strict
@@ -25188,7 +25932,7 @@ return Kit
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="122">
+          <Item class="ModuleScript" referent="125">
             <Properties>
               <string name="Name">Meadow</string>
               <string name="Source"><![CDATA[--!strict
@@ -25419,7 +26163,7 @@ end
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="123">
+          <Item class="ModuleScript" referent="126">
             <Properties>
               <string name="Name">Mushroom</string>
               <string name="Source"><![CDATA[--!strict
@@ -25722,7 +26466,458 @@ end
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="124">
+          <Item class="ModuleScript" referent="127">
+            <Properties>
+              <string name="Name">Pirate</string>
+              <string name="Source"><![CDATA[--!strict
+-- Piraten-Ei: aus der Schiffskanone geschossen, quer durch die Segel des Feindes, über die lebende Schatzkarte bis in die Goldhöhle.
+local Kit = require(script.Parent.Kit)
+
+local rgb, vec, cf, turn = Color3.fromRGB, Vector3.new, CFrame.new, CFrame.Angles
+local PI, WHITE = math.pi, Kit.White
+local Smooth, Part01, Mix = Kit.Smooth, Kit.Part01, Kit.Mix
+local AWAY = cf(0, -2000, 0)
+local GOLD, PALE, INK, RED = rgb(255, 190, 40), rgb(255, 236, 140), rgb(74, 42, 24), rgb(214, 38, 44)
+local WOOD, DARK = rgb(134, 78, 44), rgb(38, 32, 50)
+local WAVE = 20 * PI -- nach so vielen Studs wiederholen sich die Wellen
+
+return function(k: Kit.Kit): Kit.Film
+	local rnd = k.Random
+	k:Sky(rgb(255, 150, 92), rgb(76, 52, 130), rgb(255, 214, 120))
+	k:Fog(rgb(240, 140, 110), 120, 620)
+
+	---------------------------------------------------------------- Abendmeer mit zwei Schiffen
+	local sea = k:Model(function()
+		k:Sheet(12, 14, function(i, j)
+			local x, z = (i - 6) * 26, -60 + j * 19
+			return vec(x, math.sin(z * 0.1 + math.sin(x * 0.045)) * 1.9 + math.sin(x * 0.09 + z * 0.2) * 0.8, z)
+		end, function(_, _, center)
+			return rgb(34, 58, 118):Lerp(rgb(255, 172, 118), math.clamp(center.Y / 5 + 0.36, 0, 1))
+		end, { Shine = 0.16, Shadow = false })
+	end)
+	k:Ball(vec(120, 120, 6), cf(-70, 34, 282), rgb(255, 240, 190), { Neon = true })
+	k:Ball(vec(168, 168, 4), cf(-70, 34, 287), rgb(255, 190, 110), { Neon = true, Fade = 0.5 })
+	for index = 1, 9 do
+		k:Cloud(vec(-200 + index * 46, 52 + index % 3 * 26, 210 + index % 2 * 40), 26 + index % 4 * 7, rgb(255, 214, 180), rgb(190, 92, 130))
+	end
+
+	-- Schiff entlang X; an der Seite (Z) schauen die Kanonen heraus
+	local function ship(hull: Color3, cloth: Color3, stripe: Color3): any
+		return k:Model(function()
+			local function edge(x: number): number
+				return 8 + math.abs(x / 32) ^ 2.4 * 7
+			end
+			k:Sheet(9, 6, function(i, j)
+				local x, a = -32 + i * 64 / 9, (j - 3) / 3 * PI / 2
+				local wide = 9.5 * math.max(0.06, 1 - math.abs(x / 32) ^ 3) ^ 0.6
+				return vec(x, edge(x) - math.cos(a) * 13, math.sin(a) * wide)
+			end, function(i, j)
+				return if j > 5 or j <= 1 then stripe elseif (i + math.floor(j)) % 2 == 0 then hull else Kit.Shade(hull, -0.12)
+			end)
+			k:Box(vec(52, 0.8, 15), cf(0, 5.4, 0), Kit.Shade(WOOD, -0.2))
+			k:Box(vec(11, 7, 14), cf(-23, 10, 0), hull)
+			k:Box(vec(12, 0.9, 15.4), cf(-23, 13.8, 0), GOLD)
+			for side = -1, 1, 2 do
+				for index = 0, 4 do -- Kanonen und Fenster
+					k:Rod(1.7, 5, cf(-14 + index * 7, 3.6, side * 9) * turn(PI / 2, 0, 0), DARK)
+					k:Rod(2.2, 0.6, cf(-14 + index * 7, 3.6, side * 11.2) * turn(PI / 2, 0, 0), GOLD)
+				end
+				for index = 0, 1 do
+					k:Box(vec(2, 2.6, 0.4), cf(-25.4 + index * 4.6, 10.4, side * 7.1), PALE, { Neon = true })
+				end
+			end
+			k:Bar(vec(28, 11, 0), vec(45, 18, 0), 0.9, WOOD)
+			for mast = 0, 2 do
+				local x, tall = -16 + mast * 15, if mast == 1 then 44 else 36
+				k:Rod(1.2, tall, cf(x, tall / 2 + 4, 0), WOOD)
+				local plane = cf(x, 0, 0) * turn(0, 0.75, 0)
+				for level = 0, 1 do
+					local top, wide = tall - level * (tall - 9) * 0.5, 9 + level * 3.4
+					local high = (tall - 11) * 0.46
+					k:Bar((plane * cf(0.4, top, -wide - 1)).Position, (plane * cf(0.4, top, wide + 1)).Position, 0.6, WOOD)
+					k:Sheet(3, 2, function(i, j)
+						local u, w = i / 3 * 2 - 1, j / 2
+						return (plane * cf(0.8 + (1 - u * u * 0.6) * math.sin(w * PI) * 3.6 + w * 0.8, top - w * high, u * wide * (0.86 + w * 0.14))).Position
+					end, function(i)
+						return if i % 2 == 0 then cloth else Kit.Shade(cloth, 0.12)
+					end)
+				end
+			end
+			k:Box(vec(8, 5, 0.3), cf(3.4, 49.5, 0), DARK) -- Flagge mit Totenkopf
+			k:Ball(vec(2.4, 2.2, 0.8), cf(3.4, 50, 0), WHITE, { Neon = true })
+			k:Box(vec(1.4, 0.8, 0.8), cf(3.4, 48.7, 0), WHITE, { Neon = true })
+		end)
+	end
+	local mine = ship(WOOD, rgb(250, 240, 220), RED)
+	local enemy = ship(rgb(70, 60, 92), rgb(66, 56, 88), rgb(120, 40, 60))
+
+	-- Grosse Bordkanone, Mündung nach vorn (-Z ihres Rahmens)
+	local deck = vec(0, 5.8, 0)
+	local gun = k:Model(function()
+		for index = 0, 3 do
+			k:Rod(7.4 - index * 0.22, 2.3, cf(0, 0, 5 - index * 2.1) * turn(PI / 2, 0, 0), if index % 2 == 0 then rgb(64, 66, 84) else rgb(78, 82, 104))
+		end
+		for index = 0, 3 do -- vorn hohl, dort schaut das Ei heraus
+			k:Ring(cf(0, 0, -2.9 - index * 1.7), 3.1, 1.8, 14, function()
+				return if index % 2 == 0 then rgb(64, 66, 84) else rgb(78, 82, 104)
+			end)
+		end
+		for _, z in { 5.6, 0, -8.8 } do
+			k:Ring(cf(0, 0, z), 3.7, 0.9, 14, function()
+				return GOLD
+			end)
+		end
+		k:Ball(vec(7, 7, 6), cf(0, 0, 6), rgb(64, 66, 84))
+		k:Ball(vec(2.6, 2.6, 2.6), cf(0, 0, 9.4), GOLD)
+		k:Rod(5.6, 0.3, cf(0, 0, -2.5) * turn(PI / 2, 0, 0), rgb(255, 120, 30), { Neon = true })
+		for side = -1, 1, 2 do -- goldene Löwenaugen am Rohr
+			k:Ball(vec(1.5, 1.2, 0.8), cf(side * 1.9, 3.2, -7.4) * turn(-0.6, side * 0.5, 0), rgb(255, 90, 40), { Neon = true })
+		end
+	end)
+	k:Put(gun, AWAY)
+	local fuse = {}
+	for index = 1, 9 do
+		fuse[index] = k:Ball(vec(0.55, 0.55, 0.55), AWAY, rgb(236, 214, 170))
+	end
+	local spark = k:Emit({ Kind = "Spark", At = AWAY, Rate = 70, Life = { 0.2, 0.6 }, Speed = { 4, 13 }, Spread = 180, Size = { { 0, 0.9 }, { 1, 0 } }, Colors = { PALE, rgb(255, 110, 30) } })
+	local smoke = k:Emit({ Kind = "Smoke", At = AWAY, Area = vec(6, 6, 1), Rate = 0, Life = { 0.7, 1.7 }, Speed = { 10, 46 }, Spread = 34, Size = { { 0, 3 }, { 1, 14 } }, Fade = { { 0, 0.1 }, { 1, 1 } }, Colors = { rgb(255, 224, 180), rgb(120, 100, 120) }, Drag = 2, Glow = 0.6 })
+	local blaze = k:Emit({ Kind = "Fire", At = AWAY, Area = vec(4, 4, 1), Rate = 0, Life = { 0.2, 0.6 }, Speed = { 18, 60 }, Spread = 24, Size = { { 0, 6 }, { 1, 0 } }, Colors = { PALE, rgb(255, 90, 20) } })
+	local function shoot(at: CFrame, amount: number)
+		k:Put(smoke.Parent, at)
+		k:Put(blaze.Parent, at)
+		smoke:Emit(amount)
+		blaze:Emit(amount)
+	end
+	local shells = {} -- glühende Kugeln der Seeschlacht
+	for index = 1, 7 do
+		shells[index] = k:Model(function()
+			k:Ball(vec(2.6, 2.6, 2.6), cf(), DARK)
+			k:Ball(vec(2.1, 2.1, 8), cf(0, 0, 4), rgb(255, 120, 30), { Neon = true, Fade = 0.35 })
+			k:Ball(vec(1.2, 1.2, 14), cf(0, 0, 7), PALE, { Neon = true, Fade = 0.5 })
+		end)
+		k:Put(shells[index], AWAY)
+	end
+	local planks = {} -- Splitter
+	for index = 1, 46 do
+		planks[index] = k:Box(vec(rnd:NextNumber(0.6, 1.4), 0.4, rnd:NextNumber(2, 7)), AWAY, if index % 4 == 0 then rgb(66, 56, 88) else Kit.Shade(WOOD, rnd:NextNumber(-0.2, 0.3)))
+	end
+
+	---------------------------------------------------------------- Lebende Schatzkarte
+	local map = vec(0, -700, 0)
+	local function paper(x: number, z: number): number -- Falten im Pergament
+		return math.sin(x * 0.07) * 1.6 + math.sin(z * 0.055 + x * 0.02) * 2.2
+	end
+	local function ink(x: number, z: number): Vector3
+		return map + vec(x, paper(x, z) + 0.35, z)
+	end
+	k:Sheet(11, 10, function(i, j)
+		local x, z = (i - 5.5) * 14, -34 + j * 22
+		return map + vec(x, paper(x, z) + math.max(0, math.abs(x) - 60) * 0.6, z)
+	end, function(i, j, center)
+		return rgb(244, 214, 150):Lerp(rgb(184, 128, 74), math.clamp(Kit.Noise(i * 0.9, j * 0.8) * 0.4 + math.max(0, math.abs(center.X) - 40) * 0.02, 0, 1))
+	end, { Shadow = false })
+	local function draw(points: { Vector3 }, width: number, color: Color3)
+		for index = 1, #points - 1 do
+			k:Bar(points[index], points[index + 1], width, color)
+		end
+	end
+	local coast = {}
+	for index = 0, 30 do -- Küstenlinie
+		local a = index / 30 * 2 * PI
+		local r = 1 + math.sin(a * 3) * 0.09 + math.sin(a * 5 + 1) * 0.06
+		table.insert(coast, ink(math.cos(a) * 47 * r, 82 + math.sin(a) * 84 * r))
+	end
+	draw(coast, 1, INK)
+	for index = 0, 7 do -- Berge klappen aus dem Papier
+		local x, z = (if index % 2 == 0 then -1 else 1) * (20 + index % 3 * 8), 34 + index * 13
+		local foot = ink(x, z)
+		local tone = rgb(202, 150, 92)
+		k:Tri(foot + vec(-8, 0, 0), foot + vec(0, 13 + index % 3 * 3, 2), foot + vec(8, 0, 0), tone)
+		k:Tri(foot + vec(-3, 8.2, -0.3), foot + vec(0, 13 + index % 3 * 3, 1.6), foot + vec(3, 8.2, -0.3), WHITE)
+		draw({ foot + vec(-8, 0, -0.2), foot + vec(0, 13 + index % 3 * 3, 1.8), foot + vec(8, 0, -0.2) }, 0.7, INK)
+	end
+	for index = 0, 9 do -- Palmen aus Tinte
+		local x, z = (if index % 2 == 0 then 1 else -1) * (13 + index % 4 * 7), 14 + index * 13
+		local foot = ink(x, z)
+		draw({ foot, foot + vec(0.8, 4, 0), foot + vec(0.2, 8, 0) }, 0.8, INK)
+		for leaf = 0, 4 do
+			local a = leaf / 5 * 2 * PI
+			k:Bar(foot + vec(0.2, 8, 0), foot + vec(0.2 + math.cos(a) * 4, 6.8, math.sin(a) * 4), 0.7, rgb(72, 112, 60))
+		end
+	end
+	local rose = ink(-30, 12) -- Kompassrose
+	for index = 0, 7 do
+		local a, long = index * PI / 4, if index % 2 == 0 then 11 else 6
+		k:Bar(rose, rose + vec(math.cos(a) * long, 0.2, math.sin(a) * long), 1.1, if index % 2 == 0 then RED else INK)
+	end
+	k:Ring(cf(rose) * turn(PI / 2, 0, 0), 7, 0.6, 16, function()
+		return INK
+	end)
+	for index = 0, 11 do -- Wellen am Rand
+		local x, z = (if index % 2 == 0 then -1 else 1) * (56 + index % 3 * 5), index * 15
+		draw({ ink(x - 4, z), ink(x - 2, z + 1.8), ink(x, z), ink(x + 2, z + 1.8), ink(x + 4, z) }, 0.6, rgb(60, 110, 140))
+	end
+	local cross = vec(0, 0, 150)
+	local route = {} -- gestrichelter Weg, wird beim Flug gezeichnet
+	for index = 1, 26 do
+		local z = -8 + index * 5.9
+		route[index] = { At = vec(math.sin(z * 0.075) * 9 * math.min(1, (150 - z) / 40), 0, z), Part = k:Box(vec(1.5, 0.7, 3.4), AWAY, RED, { Neon = true }) }
+	end
+	local mark = k:Model(function()
+		k:Bar(vec(-8, 0, -8), vec(8, 0.4, 8), 3, rgb(255, 44, 44), { Neon = true })
+		k:Bar(vec(-8, 0, 8), vec(8, 0.4, -8), 3, rgb(255, 44, 44), { Neon = true })
+	end)
+	k:Put(mark, cf(ink(cross.X, cross.Z) + vec(0, 0.6, 0)))
+	local beam = k:Ray(ink(0, 150), ink(0, 150) + vec(0, 90, 0), 12, 26, GOLD, 0.6)
+
+	---------------------------------------------------------------- Schacht und Goldhöhle
+	local pit = vec(0, -1500, 0) -- Boden der Höhle
+	local stand = pit + vec(0, 1, 0)
+	k:Tube({ pit + vec(0, 300, 0), pit + vec(0, 180, 0), pit + vec(0, 66, 0) }, 9, 12, function(share, side)
+		return 15 + Kit.Noise(share * 14, side * 1.7) * 5
+	end, function(i, j)
+		return rgb(74, 46, 52):Lerp(rgb(176, 104, 64), Kit.Noise(i * 1.9, j * 2.3))
+	end, { Mat = Enum.Material.Slate })
+	for index = 0, 13 do -- Fackeln im Schacht
+		local a = index * 1.3
+		local spot = pit + vec(math.cos(a) * 13, 285 - index * 16, math.sin(a) * 13)
+		k:Bar(spot, spot + vec(-math.cos(a) * 2.4, 3, -math.sin(a) * 2.4), 0.8, WOOD)
+		k:Ball(vec(2.6, 3.8, 2.6), cf(spot + vec(-math.cos(a) * 2.8, 5, -math.sin(a) * 2.8)), rgb(255, 130, 30), { Neon = true })
+		k:Ball(vec(1.5, 2.3, 1.5), cf(spot + vec(-math.cos(a) * 3.2, 4.8, -math.sin(a) * 3.2)), PALE, { Neon = true })
+	end
+	k:Sheet(7, 16, function(i, j) -- Kuppel der Höhle
+		local a, lift = j % 16 / 16 * 2 * PI, -0.32 + i * 0.235
+		local r = 66 + (Kit.Noise(i * 2.3, j % 16 * 1.9) - 0.5) * 17
+		return pit + vec(math.cos(a) * math.cos(lift) * r, math.sin(lift) * r, math.sin(a) * math.cos(lift) * r)
+	end, function(i, j, center)
+		return rgb(66, 44, 74):Lerp(rgb(206, 124, 62), math.clamp(Kit.Noise(i * 2, j * 1.4) * 0.5 + 0.45 - (center.Y - pit.Y) / 90, 0, 1))
+	end, { Mat = Enum.Material.Slate })
+	k:Ball(vec(124, 32, 124), cf(pit + vec(0, -15, 0)), rgb(236, 160, 28), { Mat = Enum.Material.Foil, Shine = 0.12 })
+	-- Höhe des Goldbergs an einer Stelle
+	local function heap(x: number, z: number): number
+		return pit.Y - 15 + 16 * math.sqrt(math.max(0, 1 - (x * x + z * z) / 3844))
+	end
+	for index = 1, 260 do -- Münzen
+		local a, r = index * 2.4, 3.2 + (index / 260) ^ 0.7 * 40
+		local x, z = math.cos(a) * r, math.sin(a) * r
+		k:Rod(rnd:NextNumber(1.3, 2.1), 0.3, cf(x, heap(x, z) + 0.15, z) * turn(rnd:NextNumber(-0.7, 0.7), 0, rnd:NextNumber(-0.7, 0.7)), if index % 3 == 0 then PALE else GOLD, { Shine = 0.2, Neon = index % 5 == 0, Shadow = false })
+	end
+	local GEMS = { rgb(60, 220, 255), rgb(255, 60, 110), rgb(90, 255, 140), rgb(190, 90, 255) }
+	for index = 1, 34 do -- Edelsteine
+		local a, r = index * 2.4 + 1, 6 + index * 0.95
+		local x, z, size = math.cos(a) * r, math.sin(a) * r, rnd:NextNumber(0.7, 1.3)
+		k:Box(vec(size, size, size), cf(x, heap(x, z) + 0.5, z) * turn(0.8, a, 0.6), GEMS[index % 4 + 1], { Neon = true })
+	end
+	for side = -1, 1, 2 do -- offene Truhen, Säulen und Fackeln
+		local at = cf(vec(side * 17, heap(17, 17) + 1.6, 17)) * turn(0, side * 0.55, 0)
+		k:Box(vec(11, 5.4, 7), at * cf(0, 1, 0), WOOD)
+		k:Rod(7, 11, at * cf(0, 6.4, 4) * turn(0, 0, PI / 2), Kit.Shade(WOOD, 0.15))
+		for _, x in { -5, 0, 5 } do
+			k:Box(vec(1.1, 5.8, 7.4), at * cf(x, 1, 0), GOLD)
+		end
+		k:Ball(vec(10, 4.4, 6), at * cf(0, 3.7, -0.2), PALE, { Neon = true })
+		for index = 1, 9 do
+			k:Rod(1.7, 0.35, at * cf(-4 + index % 5 * 2, 4.6 + index % 2, -1.6 + index % 3 * 1.4) * turn(index, 0, index * 2), if index % 2 == 0 then GOLD else PALE, { Shine = 0.2 })
+		end
+		local pole = vec(side * 30, heap(30, 14) + 1, 14)
+		k:Bar(pole, pole + vec(0, 17, 0), 1.4, WOOD)
+		k:Ball(vec(4, 6, 4), cf(pole + vec(0, 20, 0)), rgb(255, 120, 26), { Neon = true })
+		k:Ball(vec(2.2, 3.4, 2.2), cf(pole + vec(0, 19.4, -1.2)), PALE, { Neon = true })
+		k:Lamp(pole + vec(0, 20, -4), rgb(255, 170, 80), 2.4, 46)
+	end
+	-- Riesiger Totenkopffelsen an der Rückwand
+	local skull = pit + vec(0, 22, 50)
+	k:Ball(vec(40, 34, 24), cf(skull), rgb(226, 204, 172), { Mat = Enum.Material.Slate })
+	k:Ball(vec(25, 15, 20), cf(skull + vec(0, -15, -2)), rgb(214, 188, 152), { Mat = Enum.Material.Slate })
+	local eyes = {}
+	for side = -1, 1, 2 do
+		k:Ball(vec(12, 12.5, 7), cf(skull + vec(side * 8.6, -1, -9.6)), DARK)
+		table.insert(eyes, k:Ball(vec(5.6, 6, 4), cf(skull + vec(side * 8.4, -1.4, -12)), rgb(70, 255, 170), { Neon = true }))
+	end
+	k:Ball(vec(4.4, 5.6, 4), cf(skull + vec(0, -7.6, -11)), DARK)
+	for tooth = -2, 2 do
+		k:Ball(vec(4, 7, 4), cf(skull + vec(tooth * 4.1, -20, -10 + math.abs(tooth) * 1.2)), WHITE)
+	end
+	k:Ray(pit + vec(0, 66, 6), pit + vec(0, 0, 6), 26, 40, PALE, 0.4)
+	k:Lamp(pit + vec(0, 18, -14), rgb(255, 214, 130), 2, 60)
+	local coins = {} -- fliegende Münzen
+	for index = 1, 80 do
+		coins[index] = k:Rod(rnd:NextNumber(1.1, 2), 0.32, AWAY, if index % 2 == 0 then PALE else GOLD, { Neon = index % 3 == 0, Shine = 0.2, Shadow = false })
+	end
+	local fire = k:Emit({ Kind = "Spark", At = cf(pit + vec(0, 1, 6)) * turn(PI / 2, 0, 0), Area = vec(50, 40, 1), Rate = 0, Life = { 1.2, 2.6 }, Speed = { 3, 9 }, Spread = 20, Size = { { 0, 0.8 }, { 1, 0 } }, Colors = { PALE, GOLD } })
+
+	local fired, hit, landed = false, false, false
+	local muzzle = deck + vec(0, 6.4, 0)
+	return {
+		Glow = GOLD, Light = 0.25, Say = "SCHATZ GEFUNDEN!", Stand = cf(stand), Rays = true,
+		Shots = {
+			{ Weight = 2, Start = function()
+				k:Put(enemy, cf(16, 0, 168) * turn(0, 0.15, 0))
+			end, Step = function(p, t) -- das Ei plumpst ins Rohr, die Lunte brennt, Schuss
+				local roll = math.sin(t * 1.3) * 0.035
+				k:Put(sea, cf(0, math.sin(t * 1.2) * 0.5, -t * 5 % WAVE - WAVE / 2))
+				k:Put(mine, cf(0, 0, -6) * turn(roll, 0, 0))
+				local down = Smooth(Part01(p, 0.2, 0.42))
+				local boom = Part01(p, 0.8, 1)
+				local kick = if boom > 0 then (1 - boom) ^ 2 * 5 else 0
+				local barrel = cf(muzzle - vec(0, 0, kick)) * turn(0, PI, 0) * turn(Mix(1.05, 0.12, down), 0, 0)
+				k:Put(gun, barrel)
+				local drop = Part01(p, 0.02, 0.2)
+				if boom <= 0 then
+					local inside = barrel * cf(0, -2.2, Mix(-19, -5.4, drop ^ 2))
+					k:Egg(inside * turn(-0.5 * (1 - drop), (1 - drop) * 6, math.sin(t * 9) * 0.06))
+				else
+					k:Egg(cf(muzzle + vec(0, 1 + boom * 5, 7 + boom * 60)) * turn(0, PI, boom * 9))
+				end
+				local burn = Part01(p, 0.36, 0.8)
+				local last = barrel * cf(0, 3.4, 5)
+				for index, bead in fuse do
+					local share = (index - 1) / 8
+					local spot = barrel * cf(math.sin(share * 5) * 1.4, 3.6 + share * 5, 5.4 + share * 2)
+					local left = share <= 1 - burn
+					k:Put(bead, if left and burn < 1 then spot else AWAY)
+					last = if left then spot else last
+				end
+				k:Put(spark.Parent, if burn > 0 and burn < 1 then last else AWAY)
+				if boom > 0 and not fired then
+					fired = true
+					shoot(cf(muzzle + vec(0, 1, 10)) * turn(0, PI, 0), 50)
+				end
+				for index, shell in shells do -- Einschläge ringsum
+					local fly = (p * 1.7 + index * 0.21) % 1
+					local x = (index - 4) * 21
+					k:Put(shell, cf(Mix(x * 0.5 + 16, x, fly), math.sin(fly * PI) * 34 + 6, Mix(160, -40, fly)) * turn(-math.cos(fly * PI) * 0.6, PI, 0))
+				end
+				k.Shake = 0.04 + Part01(p, 0.6, 0.8) * 0.12 + (if boom > 0 then (1 - boom) * 1.3 else 0)
+				local side = Smooth(Part01(p, 0.1, 0.72))
+				k:Cam(muzzle + vec(Mix(22, 3.4, side), Mix(15, 1.6, side), Mix(12, 25, side)), muzzle + vec(0, Mix(6, 1, side), Mix(4, 6, side)), Mix(62, 56, side) + boom * 26, Mix(0.12, -0.05, side))
+			end },
+			{ Weight = 1.7, Start = function()
+				k:Put(gun, AWAY)
+				k:Put(spark.Parent, AWAY)
+				for _, bead in fuse do
+					k:Put(bead, AWAY)
+				end
+				k:Put(mine, cf(0, 0, -160))
+			end, Step = function(p, t) -- mitfliegen und mitten durch das feindliche Schiff
+				k:Put(sea, cf(0, math.sin(t * 1.2) * 0.5, -t * 26 % WAVE - WAVE / 2))
+				local z = Mix(0, 252, p ^ 0.9)
+				local crash = Part01(z, 160, 252)
+				local at = vec(math.sin(p * 5) * 3, 17 + math.sin(p * PI) * 9, z)
+				k:Egg(cf(at) * turn(0.35 + math.sin(p * 11) * 0.3, p * 26, math.sin(p * 9) * 0.35))
+				k:Put(enemy, cf(6, -crash * 10, 160) * turn(crash * 0.5, 0.12, crash * 0.35))
+				if crash > 0 and not hit then
+					hit = true
+					shoot(cf(at) * turn(0, PI, 0), 70)
+					k:Bang(0.6, rgb(255, 170, 70), at)
+				end
+				for index, plank in planks do
+					local a, wide = index * 2.4, 6 + index % 9 * 4
+					k:Put(plank, if crash > 0 then cf(vec(math.cos(a) * wide * (0.2 + crash * 1.6), 22 + math.sin(a) * wide * (0.2 + crash) + crash * 9 - crash * crash * 16, 160 + crash * (index % 7 * 17))) * turn(t * 7 + index, index, t * 5) else AWAY)
+				end
+				for index, shell in shells do -- Gegenfeuer zischt vorbei
+					local fly = (p * 2.4 + index * 0.29) % 1
+					k:Put(shell, if crash > 0.2 then AWAY else cf(at + vec(math.cos(index * 2.4) * (8 + index), math.sin(index * 2.4) * 8, Mix(110, -30, fly))) * turn(0, PI, 0))
+				end
+				k.Shake = 0.16 + (if crash > 0 then (1 - crash) * 1.1 else 0)
+				k:Cam(at + vec(math.sin(p * 4) * 7, 4.5 - p * 3, -17 + p * 3), at + vec(0, 0.5, 14), 74 + p * 12, math.sin(p * 6) * 0.24)
+			end },
+			{ Weight = 2.5, Guess = true, Start = function()
+				k:Put(enemy, AWAY)
+				k:Put(sea, AWAY)
+				for _, list in { shells, planks } do
+					for _, item in list :: { any } do
+						k:Put(item, AWAY)
+					end
+				end
+				k:Sky(rgb(96, 50, 30), rgb(26, 14, 24), rgb(255, 170, 80))
+				k:Fog(rgb(120, 66, 38), 60, 190)
+			end, Step = function(p, t) -- der rote Weg zeichnet sich, neben ihm klappen die Umrisse hoch
+				local run = Smooth(p * 0.92 + 0.02)
+				local head = run * #route
+				local tip = route[1].At
+				for index, dash in route do
+					local on = Part01(head, index - 1, index)
+					local ahead = (if route[index + 1] then route[index + 1].At else cross) - dash.At
+					k:Put(dash.Part, if on > 0 then CFrame.lookAt(ink(dash.At.X, dash.At.Z) + vec(0, (1 - on) * 6, 0), ink(dash.At.X, dash.At.Z) + vec(0, (1 - on) * 6, 0) + ahead) else AWAY)
+					tip = if on > 0 then dash.At else tip
+				end
+				for index = 0, 2 do
+					local spot = vec((if index % 2 == 0 then 1 else -1) * 11, 0, 46 + index * 32)
+					local rise = Kit.Back(Part01(head * 5.9 - 8, spot.Z - 44, spot.Z - 24))
+					if rise > 0 then
+						k:Ghost(index, cf(ink(spot.X, spot.Z)) * turn((1 - rise) * 1.5, math.sin(t * 2 + index) * 0.25 + (if index % 2 == 0 then -0.3 else 0.3), 0), 1.7)
+					end
+				end
+				k:Put(mark, cf(ink(cross.X, cross.Z) + vec(0, 0.6 + math.abs(math.sin(t * 6)) * 0.8, 0)) * turn(0, math.sin(t * 2) * 0.1, 0))
+				k:Aim(beam, ink(0, 150), ink(0, 150) + vec(0, 90, 0), p > 0.4)
+				k.Shake = 0.03
+				local z = -30 + p * 118
+				local eye = ink(math.sin(z * 0.06) * 5, z) + vec(0, 19 - math.sin(p * PI) * 6, 0)
+				k:Cam(eye, ink(math.sin((z + 40) * 0.06) * 5, z + 48) + vec(0, 3, 0), 68, math.sin(p * 7) * 0.09)
+			end },
+			{ Weight = 1.8, Say = true, Start = function()
+				k:Sky(rgb(120, 66, 30), rgb(40, 22, 30), rgb(255, 190, 90))
+				k:Fog(rgb(150, 88, 34), 40, 330)
+			end, Step = function(p, t) -- Sturz durch den Schacht, Münzen wirbeln entgegen
+				local y = Mix(286, 26, p ^ 1.25)
+				local at = pit + vec(math.sin(p * 9) * 3, y, math.cos(p * 7) * 3)
+				k:Egg(cf(at) * turn(math.sin(t * 4) * 0.7 - 0.5, t * 5, math.sin(t * 5) * 0.5))
+				for index, coin in coins do
+					local a = index * 2.4 + t * 1.6
+					local r = 6.5 + index % 6 * 1.1
+					k:Put(coin, cf(pit + vec(math.cos(a) * r, y - 60 + (index * 7.3 + t * 90) % 100, math.sin(a) * r)) * turn(t * 9 + index, index, 0))
+				end
+				k.Shake = 0.1 + p * 0.3
+				k:Cam(at + vec(math.cos(p * 5) * 4, 15 - p * 3, math.sin(p * 5) * 4), at - vec(0, 24, 0), 78 + p * 14, p * 2.6)
+			end },
+			{ Weight = 1.7, Start = function()
+				k:Fog(rgb(150, 92, 50), 60, 240)
+				k:Bang(1, GOLD, stand + vec(0, 3, 0), true)
+				fire.Rate = 40
+				if not landed then
+					landed = true
+					shoot(cf(stand + vec(0, 1, 10)) * turn(PI / 2, 0, 0), 24)
+				end
+			end, Step = function(p, t) -- Goldfontäne, das Pet landet auf dem Schatz
+				for index, coin in coins do
+					local own = math.clamp(p * 1.35 - index % 8 * 0.04, 0, 1)
+					local a, far = index * 2.4, 9 + index % 10 * 3.4
+					local x, z = math.cos(a) * far * own ^ 0.8, math.sin(a) * far * own ^ 0.8
+					k:Put(coin, cf(x, heap(x, z) + 0.3 + math.sin(own * PI) * (15 + index % 6 * 5), z) * turn(own * 20 + index, index, own * 11))
+				end
+				k:Pet(cf(stand + vec(0, 9 * (1 - Kit.Back(Part01(p, 0, 0.75))), 0)) * turn(0, (1 - Smooth(p)) * -6, 0))
+				k.Shake = 0.6 * (1 - p) ^ 2
+				k:Cam(stand + vec(24 * (1 - Smooth(p)), 13 - Smooth(p) * 9, -30 + p * 11), stand + vec(0, 3.8, 0), 62, (1 - Smooth(p)) * 0.12)
+				for _, eye in eyes do
+					eye.Color = rgb(255, 120, 60):Lerp(rgb(70, 255, 170), Smooth(p))
+				end
+			end },
+		},
+		View = function(t)
+			return math.sin(t * 0.34) * 0.32, 0.03
+		end,
+		Idle = function(t) -- Münzen regnen langsam durch den Schacht, die Augen flackern
+			for index, coin in coins do
+				local a, r = index * 2.4, 15 + index % 8 * 3
+				if math.sin(a) > -0.1 then
+					local fall = (index * 0.137 + t * 0.16) % 1
+					local x, z = math.cos(a) * r, math.sin(a) * r
+					k:Put(coin, cf(x, Mix(pit.Y + 52, heap(x, z) - 1, fall), z) * turn(t * 3 + index, index, t * 2))
+				else -- vorn bleibt die Sicht frei
+					k:Put(coin, AWAY)
+				end
+			end
+			for _, eye in eyes do
+				eye.Transparency = 0.08 + math.abs(math.sin(t * 2.2)) * 0.2
+			end
+		end,
+	}
+end
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="128">
             <Properties>
               <string name="Name">Reef</string>
               <string name="Source"><![CDATA[--!strict
@@ -26036,7 +27231,7 @@ end
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="125">
+          <Item class="ModuleScript" referent="129">
             <Properties>
               <string name="Name">Sakura</string>
               <string name="Source"><![CDATA[--!strict
@@ -26298,7 +27493,7 @@ end
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="126">
+          <Item class="ModuleScript" referent="130">
             <Properties>
               <string name="Name">Snow</string>
               <string name="Source"><![CDATA[--!strict
@@ -26583,7 +27778,7 @@ end
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="127">
+          <Item class="ModuleScript" referent="131">
             <Properties>
               <string name="Name">Volcano</string>
               <string name="Source"><![CDATA[--!strict
@@ -26806,7 +28001,7 @@ end
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="128">
+        <Item class="ModuleScript" referent="132">
           <Properties>
             <string name="Name">FishingController</string>
             <string name="Source"><![CDATA[--!strict
@@ -27029,7 +28224,7 @@ return FishingController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="129">
+        <Item class="ModuleScript" referent="133">
           <Properties>
             <string name="Name">Freeze</string>
             <string name="Source"><![CDATA[--!strict
@@ -27102,7 +28297,7 @@ return Freeze
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="130">
+        <Item class="ModuleScript" referent="134">
           <Properties>
             <string name="Name">FusionMachine</string>
             <string name="Source"><![CDATA[--!strict
@@ -27406,7 +28601,7 @@ return FusionMachine
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="131">
+        <Item class="ModuleScript" referent="135">
           <Properties>
             <string name="Name">Hotbar</string>
             <string name="Source"><![CDATA[--!strict
@@ -27766,7 +28961,7 @@ return Hotbar
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="132">
+        <Item class="LocalScript" referent="136">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -27872,7 +29067,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="133">
+        <Item class="ModuleScript" referent="137">
           <Properties>
             <string name="Name">RevealFx</string>
             <string name="Source"><![CDATA[--!strict
@@ -28077,7 +29272,7 @@ return Fx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="134">
+        <Item class="ModuleScript" referent="138">
           <Properties>
             <string name="Name">Sfx</string>
             <string name="Source"><![CDATA[--!strict
@@ -28108,7 +29303,7 @@ return Sfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="135">
+        <Item class="ModuleScript" referent="139">
           <Properties>
             <string name="Name">ShowFx</string>
             <string name="Source"><![CDATA[--!strict
@@ -28302,7 +29497,7 @@ return ShowFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="136">
+        <Item class="ModuleScript" referent="140">
           <Properties>
             <string name="Name">State</string>
             <string name="Source"><![CDATA[--!strict
@@ -28363,7 +29558,7 @@ return State
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="137">
+        <Item class="ModuleScript" referent="141">
           <Properties>
             <string name="Name">Trading</string>
             <string name="Source"><![CDATA[--!strict
@@ -28456,7 +29651,7 @@ return Trading
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="138">
+        <Item class="ModuleScript" referent="142">
           <Properties>
             <string name="Name">Training</string>
             <string name="Source"><![CDATA[--!strict
@@ -28693,7 +29888,7 @@ return Training
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="139">
+        <Item class="ModuleScript" referent="143">
           <Properties>
             <string name="Name">Tutorial</string>
             <string name="Source"><![CDATA[--!strict
@@ -28959,11 +30154,11 @@ return Tutorial
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="140">
+        <Item class="Folder" referent="144">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="141">
+          <Item class="ModuleScript" referent="145">
             <Properties>
               <string name="Name">AdminPanel</string>
               <string name="Source"><![CDATA[--!strict
@@ -29175,8 +30370,8 @@ function tabs.Spieler(page, kit)
 	end
 
 	heading(page, "Ausbauen", 0, 140, 300)
-	for index, entry in { { "ALLES MAX", "All" }, { "Alle Angeln", "Rods" }, { "Gehege", "PenLevel" }, { "Brutplatz", "HatchLevel" }, { "Teich", "PondLevel" } } do
-		button(page, entry[1], if index == 1 then Theme.Pink else Theme.Teal, (index - 1) * 146, 170, 138, 50, function()
+	for index, entry in { { "ALLES MAX", "All" }, { "Alle Angeln", "Rods" }, { "Shop-Angel", "ShopRod" }, { "Gehege", "PenLevel" }, { "Brutplatz", "HatchLevel" }, { "Teich", "PondLevel" } } do
+		button(page, entry[1], if index == 1 then Theme.Pink else Theme.Teal, (index - 1) * 122, 170, 115, 50, function()
 			send("Max", entry[2])
 		end)
 	end
@@ -29742,7 +30937,7 @@ return AdminPanel
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="142">
+          <Item class="ModuleScript" referent="146">
             <Properties>
               <string name="Name">Hud</string>
               <string name="Source"><![CDATA[--!strict
@@ -30086,7 +31281,7 @@ return Hud
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="143">
+          <Item class="ModuleScript" referent="147">
             <Properties>
               <string name="Name">MarketPanel</string>
               <string name="Source"><![CDATA[--!strict
@@ -30259,7 +31454,7 @@ pages["Anbieten"] = function(parent, kit)
 	cards.Name = "Eggs"
 	local shown = 0
 	for order, entry in kit.SortedEggs() do
-		if entry.Item.Nest then
+		if entry.Item.Nest or Formulas.IsPaid("Egg", entry.Item.Id) then
 			continue
 		end
 		shown += 1
@@ -30289,7 +31484,7 @@ return MarketPanel
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="144">
+          <Item class="ModuleScript" referent="148">
             <Properties>
               <string name="Name">OddsCounter</string>
               <string name="Source"><![CDATA[--!strict
@@ -30583,7 +31778,7 @@ return Counter
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="145">
+          <Item class="ModuleScript" referent="149">
             <Properties>
               <string name="Name">Panels</string>
               <string name="Source"><![CDATA[--!strict
@@ -30867,6 +32062,21 @@ local function rodButton(parent: Instance, index: number, size: UDim2, position:
 end
 
 local function robuxButton(parent: Instance, info: any, isPass: boolean, size: UDim2, position: UDim2)
+	local rod = if info.Key == "ShopRod" then Config.ShopRod.Id else nil
+	if rod and State.Data.Rods[rod] then -- gekauft: gleich hier anlegen
+		local active = State.Data.EquippedRod == rod
+		button(parent, if active then "Aktiv" else "Anlegen", if active then Theme.Gray else Theme.Blue, size, position, function()
+			if not active then
+				Hud.Call("EquipRod", rod)
+			end
+		end)
+		return
+	elseif info.Egg and State.Data.Passes.NoPaidEggs then
+		button(parent, "Gesperrt", Theme.Gray, size, position, function()
+			Hud.Toast("Dieses Ei kann man in deinem Land nicht kaufen", "Info")
+		end)
+		return
+	end
 	local owned = isPass and State.Data.Passes[info.Key] == true
 	local ready = info.Id ~= 0 and not owned
 	button(parent, if owned then "Gekauft" elseif ready then "Kaufen" else "Bald!", if owned then Theme.Gray else Theme.Green, size, position, function()
@@ -30935,37 +32145,49 @@ end
 -- Breite Karte: Ei links, mögliche Pets in der Mitte, Kaufliste rechts
 local function renderLimited(parent: Instance, y: number)
 	local limited = Config.Store.Shop.Limited
+	local egg = Config.Eggs[limited.Egg]
 	local brown = Color3.fromRGB(112, 58, 20)
 	local card = banner(parent, UDim2.fromOffset(1000, 256), UDim2.fromOffset(0, y), { Color3.fromRGB(255, 232, 60), Color3.fromRGB(255, 216, 34), Color3.fromRGB(255, 186, 28), Color3.fromRGB(255, 112, 20) })
 	Theme.Dots(card, 44, Theme.White, 0.45)
 	local showcase = Theme.Box(brown, { Size = UDim2.fromOffset(218, 234), Position = UDim2.fromOffset(11, 11), Parent = card }, 16, 3)
 	Theme.Rays(showcase, 206, UDim2.fromOffset(109, 100), Theme.Yellow, 0.84)
-	Thumb.New(limited.Kind, limited.Id, { Size = UDim2.fromOffset(214, 214), Position = UDim2.fromOffset(2, -8), ZIndex = 2, Parent = showcase })
-	Theme.Pill(limited.Timer, brown, { Size = UDim2.fromOffset(184, 32), Position = UDim2.fromOffset(17, 192), ZIndex = 3, Parent = showcase })
+	Thumb.New("Egg", limited.Egg, { Size = UDim2.fromOffset(214, 214), Position = UDim2.fromOffset(2, -8), ZIndex = 2, Parent = showcase })
+	Theme.Pill(`Brütet {egg.HatchTime} s`, brown, { Size = UDim2.fromOffset(184, 32), Position = UDim2.fromOffset(17, 192), ZIndex = 3, Parent = showcase })
 	ribbon(card, "LIMITIERT!", Theme.Pink, UDim2.fromOffset(2, 8), 116)
 
-	local width = math.min(260, utf8.len(limited.Name) :: number * 25)
-	Theme.Title({ Text = limited.Name, Size = UDim2.fromOffset(width, 54), Position = UDim2.fromOffset(246, 8), TextXAlignment = LEFT, Outline = 5, Parent = card })
+	local width = math.min(260, utf8.len(egg.Name) :: number * 25)
+	Theme.Title({ Text = egg.Name, Size = UDim2.fromOffset(width, 54), Position = UDim2.fromOffset(246, 8), TextXAlignment = LEFT, Outline = 5, Parent = card })
 	local pillX = 246 + width + 12
 	local exclusive = Theme.Box(Theme.Purple, { Size = UDim2.fromOffset(138, 38), Position = UDim2.fromOffset(pillX, 18), Parent = card }, 12, 3)
 	Theme.Text({ Text = "EXKLUSIV", Size = UDim2.new(1, -20, 0, 22), Position = UDim2.fromOffset(10, 8), Parent = exclusive })
 	Theme.Text({ Text = limited.Text, Size = UDim2.fromOffset(470, 22), Position = UDim2.fromOffset(248, 66), TextXAlignment = LEFT, Parent = card })
-	-- die Pets werden von links nach rechts grösser und seltener
+	-- die Pets werden von links nach rechts grösser und seltener; darunter die echte Chance mit eigenem Glück
+	local chances = Formulas.Chances(egg.Pets, Formulas.PetLuck(State.Data.Rebirths, State.Data.Passes))
 	local x = 238
-	for index, pet in limited.Pets do
+	for index, entry in chances do
+		local pet = Config.Pets[entry.Id]
 		local size = 72 + index * 12
-		local known = not pet.Hidden
 		Theme.New("Frame", { Size = UDim2.fromOffset(size * 0.7, 12), Position = UDim2.fromOffset(x + size * 0.15, 198), BackgroundColor3 = brown, BackgroundTransparency = 0.7, Parent = card }, { Theme.Corner(6) })
-		Thumb.New("Pet", pet.Id, { Size = UDim2.fromOffset(size + 6, size + 6), Position = UDim2.fromOffset(x - 3, 206 - size), ZIndex = 2, Parent = card }, not known)
-		Theme.Text({ Text = if known then Config.Pets[pet.Id].Name else "???", Size = UDim2.fromOffset(size, 18), Position = UDim2.fromOffset(x, 210), Outline = 2, ZIndex = 3, Parent = card })
-		Theme.Text({ Text = Config.Rarities[pet.Rarity].Name, TextColor3 = Config.Rarities[pet.Rarity].Color:Lerp(Theme.White, 0.25), Size = UDim2.fromOffset(size, 17), Position = UDim2.fromOffset(x, 229), Outline = 2, ZIndex = 3, Parent = card })
+		Thumb.New("Pet", entry.Id, { Size = UDim2.fromOffset(size + 6, size + 6), Position = UDim2.fromOffset(x - 3, 206 - size), ZIndex = 2, Parent = card })
+		Theme.Text({ Text = pet.Name, Size = UDim2.fromOffset(size - 15, 18), Position = UDim2.fromOffset(x + 7, 210), Outline = 2, ZIndex = 3, Parent = card })
+		Theme.Text({ Text = if entry.Chance > 0.1 then `{math.floor(entry.Chance * 100)} %` else Format.Odds(entry.Chance), TextColor3 = Config.Rarities[pet.Rarity].Color:Lerp(Theme.White, 0.25), Size = UDim2.fromOffset(size, 17), Position = UDim2.fromOffset(x, 229), Outline = 2, ZIndex = 3, Parent = card })
 		x += size - 9
 	end
 
+	local eggs: { string } = {}
+	for uid, item in State.Data.Eggs do
+		if item.Id == limited.Egg and not item.Nest then
+			table.insert(eggs, uid)
+		end
+	end
 	local have = Theme.Box(brown, { Size = UDim2.fromOffset(236, 52), Position = UDim2.fromOffset(752, 11), Parent = card }, 14, 3)
-	Theme.Text({ Text = "Du hast 0", Size = UDim2.fromOffset(112, 24), Position = UDim2.fromOffset(14, 14), TextXAlignment = LEFT, Parent = have })
-	button(have, "Öffnen", Theme.Cyan, UDim2.fromOffset(94, 38), UDim2.fromOffset(134, 7), function()
-		Hud.Toast("Dieses Ei gibt es bald!", "Info")
+	Theme.Text({ Text = `Du hast {#eggs}`, Size = UDim2.fromOffset(104, 24), Position = UDim2.fromOffset(12, 14), TextXAlignment = LEFT, Parent = have })
+	button(have, "Ausbrüten", if #eggs > 0 then Theme.Cyan else Theme.Gray, UDim2.fromOffset(106, 38), UDim2.fromOffset(124, 7), function()
+		if #eggs == 0 then
+			Hud.Toast("Du hast gerade kein Piraten-Ei", "Info")
+		elseif Hud.Call("PlaceEgg", eggs[1]) then
+			Hud.Toast("Liegt am Brutplatz!", "Success")
+		end
 	end)
 	for index, offer in limited.Offers do
 		local line = Theme.New("Frame", { Size = UDim2.fromOffset(236, 53), Position = UDim2.fromOffset(752, 11 + index * 60), BackgroundColor3 = Theme.White, Parent = card }, { Theme.Corner(14), Theme.Stroke(3) })
@@ -31003,7 +32225,7 @@ end
 
 tab.Shop = "Deals"
 definitions.Shop = {
-	Title = "Shop", Color = Theme.Teal, Keys = { "Passes" }, Wide = true, Fixed = true,
+	Title = "Shop", Color = Theme.Teal, Keys = { "Passes", "Eggs", "Rods", "EquippedRod", "Rebirths" }, Wide = true, Fixed = true,
 	Render = function(parent)
 		local store = Config.Store
 		topBar(parent, "Shop", "Shop", { { "Deals", "Icon", "Store" }, { "Eier", "Icon", "Eggs" }, { "Pässe", "Icon", "Star" }, { "Geld", "Icon", "Money" } }, function()
@@ -31046,7 +32268,7 @@ definitions.Shop = {
 			items = store.Shop.Eggs
 		elseif tab.Shop == "Pässe" then
 			local rod = store.ShopRod
-			items = { { Key = rod.Key, Id = rod.Id, Name = rod.Name, Text = rod.Text, Kind = if rod.Rod == "" then "Icon" else "Rod", Picture = if rod.Rod == "" then "Mystery" else rod.Rod }, store.Passes[1], store.Passes[2] }
+			items = { { Key = rod.Key, Id = rod.Id, Name = rod.Name, Text = rod.Text, Kind = "Rod", Picture = rod.Rod }, store.Passes[1], store.Passes[2] }
 			isPass, colors = true, { Theme.Purple, Theme.Mint, Theme.Orange, Theme.Cyan, Theme.Pink, Theme.Yellow }
 		else
 			items, colors = store.Products, { Theme.Yellow, Theme.Cyan, Theme.Mint, Theme.Pink, Theme.Orange, Theme.Purple }
@@ -31375,8 +32597,7 @@ definitions.Angeln = {
 		end)
 
 		-- Kraft je Durchgang am eigenen Teich ohne den Anteil der Angel
-		local current = Formulas.Rod(data.EquippedRod)
-		local perRod = Formulas.StrengthMultiplier(data, data.Passes) / (if current then current.Multiplier else 1)
+		local perRod = Formulas.StrengthMultiplier(data, data.Passes) / Formulas.RodPower(data)
 		local shown: { number }, owned, nextRod = {}, 0, 0
 		for index, rod in Config.Rods do
 			local has = data.Rods[rod.Id] ~= nil
@@ -31532,6 +32753,27 @@ local function bossIndex(parent: Instance, data: any)
 	end
 end
 
+-- Pets aus dem Piraten-Ei
+local PIRATE_TAB = Config.Extra.Pirate.Name
+local function pirateIndex(parent: Instance, data: any)
+	local egg = Config.Eggs[Config.Store.Shop.Limited.Egg]
+	local box = Theme.Box(Theme.Purple, { Name = "PirateInfo", Size = UDim2.fromOffset(672, 84), LayoutOrder = 3, Parent = parent }, 20, 4)
+	Theme.Dots(box, 14, Theme.White, 0.75)
+	Theme.Text({ Text = `Nur aus dem {egg.Name} im Shop`, Size = UDim2.fromOffset(480, 30), Position = UDim2.fromOffset(16, 12), TextXAlignment = LEFT, Outline = 3.5, ZIndex = 3, Parent = box })
+	Theme.Text({ Text = "Die Chancen gelten mit deinem Glück", Size = UDim2.fromOffset(480, 21), Position = UDim2.fromOffset(16, 47), TextXAlignment = LEFT, TextColor3 = Theme.Yellow, Outline = 2.5, ZIndex = 3, Parent = box })
+	button(box, "Zum Shop", Theme.Green, UDim2.fromOffset(136, 50), UDim2.fromOffset(522, 16), function()
+		tab.Shop = "Eier"
+		openPanel("Shop")
+	end)
+	local cards = grid(parent, 4, 216, 192)
+	for index, entry in Formulas.Chances(egg.Pets, Formulas.PetLuck(data.Rebirths, data.Passes)) do
+		local pet = Config.Pets[entry.Id]
+		local frame = card(cards, "Pet", entry.Id, pet.Name, pet.Rarity, index, data.Index[entry.Id] == nil)
+		Theme.Text({ Text = `{Config.Rarities[pet.Rarity].Name} · {Format.Money(pet.Income)}/s`, Size = UDim2.new(1, -10, 0, 18), Position = UDim2.fromOffset(5, 123), Outline = 1.5, Parent = frame })
+		Theme.Text({ Text = "Chance: " .. Format.Odds(entry.Chance), Size = UDim2.new(1, -10, 0, 20), Position = UDim2.fromOffset(5, 150), TextColor3 = Theme.Yellow, Outline = 1.5, Parent = frame })
+	end
+end
+
 definitions.Index = {
 	Title = "Index", Color = Theme.Blue, Keys = { "Index", "IndexRewards", "Rebirths", "Passes", "BossWins" },
 	Render = function(parent)
@@ -31557,15 +32799,19 @@ definitions.Index = {
 				Theme.Pill("!", Theme.Red, { Size = UDim2.fromOffset(24, 24), Position = UDim2.new(1, -17, 0, -8), ZIndex = 6, Parent = item })
 			end
 		end
-		Theme.Button({
-			Text = BOSS_TAB, Color = if tab.Index == BOSS_TAB then Theme.Green else Theme.Red, Radius = 18, LayoutOrder = #Config.Zones + 1, Parent = selector,
-			OnClick = function()
-				tab.Index = BOSS_TAB
-				queueRender()
-			end,
-		})
-		if tab.Index == BOSS_TAB then
-			bossIndex(parent, data)
+		local special: any = nil
+		for index, extra in { { BOSS_TAB, Theme.Red, bossIndex }, { PIRATE_TAB, Theme.Purple, pirateIndex } } :: { { any } } do
+			Theme.Button({
+				Text = extra[1], Color = if tab.Index == extra[1] then Theme.Green else extra[2], Radius = 18, LayoutOrder = #Config.Zones + index, Parent = selector,
+				OnClick = function()
+					tab.Index = extra[1]
+					queueRender()
+				end,
+			})
+			special = if tab.Index == extra[1] then extra[3] else special
+		end
+		if special then
+			special(parent, data)
 			return
 		end
 		local zoneId = ""
@@ -32143,7 +33389,7 @@ return Panels
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="146">
+          <Item class="ModuleScript" referent="150">
             <Properties>
               <string name="Name">PowerBar</string>
               <string name="Source"><![CDATA[--!strict
@@ -32269,7 +33515,7 @@ return PowerBar
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="147">
+          <Item class="ModuleScript" referent="151">
             <Properties>
               <string name="Name">Reveal</string>
               <string name="Source"><![CDATA[--!strict
@@ -32345,7 +33591,7 @@ local function fillCard(eggId: string?, boss: any)
 	local title, place, note = boss and boss.Name, "Boss-Kampf", "Gewonnen!"
 	if eggId then
 		local egg = Config.Eggs[eggId]
-		title, note = egg.Name, `x{Format.Short(Formulas.PetLuck(State.Data.Rebirths, State.Data.Passes))} Glück`
+		title, place, note = egg.Name, if Config.Extra[egg.Zone] then Config.Extra[egg.Zone].From else place, `x{Format.Short(Formulas.PetLuck(State.Data.Rebirths, State.Data.Passes))} Glück`
 		for _, zone in Config.Zones do
 			place = if zone.Id == egg.Zone then zone.Name else place
 		end
@@ -32811,7 +34057,7 @@ return Reveal
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="148">
+          <Item class="ModuleScript" referent="152">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--!strict
@@ -33130,7 +34376,7 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="149">
+          <Item class="ModuleScript" referent="153">
             <Properties>
               <string name="Name">Thumb</string>
               <string name="Source"><![CDATA[--!strict
@@ -33287,7 +34533,7 @@ return Thumb
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="150">
+          <Item class="ModuleScript" referent="154">
             <Properties>
               <string name="Name">TradePanel</string>
               <string name="Source"><![CDATA[--!strict
@@ -33472,7 +34718,7 @@ return TradePanel
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="151">
+        <Item class="ModuleScript" referent="155">
           <Properties>
             <string name="Name">UpgradeSigns</string>
             <string name="Source"><![CDATA[--!strict
@@ -33611,7 +34857,7 @@ return UpgradeSigns
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="152">
+        <Item class="ModuleScript" referent="156">
           <Properties>
             <string name="Name">WorldAnimator</string>
             <string name="Source"><![CDATA[--!strict
@@ -33956,7 +35202,7 @@ return WorldAnimator
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="153">
+  <Item class="Workspace" referent="157">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="FallenPartsDestroyHeight">-45</float>

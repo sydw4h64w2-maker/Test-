@@ -1,5 +1,6 @@
 --!strict
 -- Alle Pets. Das Aussehen baut Builders/Pets/<Welt>.luau, dort gibt es je Id eine eigene Funktion.
+local Extra = require(script.Parent.Extra)
 local Rarities = require(script.Parent.Rarities)
 local Zones = require(script.Parent.Zones)
 
@@ -17,11 +18,10 @@ export type Pet = {
 local rgb = Color3.fromRGB
 local Pets: { [string]: Pet } = {}
 local order = 0
-local BOSS_BASE = 35 -- Grundwert der Boss-Pets, dazu kommt ihr Gehege-Bonus (Config/Boss.luau)
 
 local function add(id: string, name: string, zone: string, rarity: string, primary: Color3, secondary: Color3, accent: Color3)
 	order += 1
-	local base = if zone == "Boss" then BOSS_BASE else 1
+	local base = if Extra[zone] then Extra[zone].IncomeBase else 1
 	for _, entry in Zones do
 		if entry.Id == zone then
 			base = entry.IncomeBase
@@ -109,5 +109,11 @@ add("VoidColossus", "Leerenkoloss", "Cosmos", "Secret", rgb(34, 26, 64), rgb(105
 add("AbyssLantern", "Tiefenlicht", "Boss", "Mythic", rgb(104, 66, 206), rgb(172, 130, 245), rgb(90, 255, 235))
 add("CarpPrince", "Karpfenprinz", "Boss", "Mythic", rgb(255, 172, 34), rgb(226, 44, 62), rgb(80, 225, 255))
 add("SpikeBomb", "Stachelbombe", "Boss", "Mythic", rgb(226, 70, 52), rgb(255, 150, 70), rgb(255, 206, 60))
+-- Nur aus dem Piraten-Ei im Shop
+add("PirateParrot", "Käpt'n Plapper", "Pirate", "Rare", rgb(40, 184, 92), rgb(255, 208, 60), rgb(232, 48, 62))
+add("ChestMimic", "Schnappkiste", "Pirate", "Epic", rgb(158, 90, 46), rgb(255, 196, 60), rgb(70, 230, 255))
+add("CannonBeast", "Donnerbüchse", "Pirate", "Legendary", rgb(82, 92, 122), rgb(255, 130, 110), rgb(255, 120, 30))
+add("GhostCaptain", "Geisterkapitän", "Pirate", "Mythic", rgb(58, 62, 110), rgb(96, 44, 122), rgb(80, 255, 190))
+add("CursedShip", "Fluchschiff", "Pirate", "Secret", rgb(74, 58, 104), rgb(206, 214, 236), rgb(70, 255, 160))
 
 return Pets

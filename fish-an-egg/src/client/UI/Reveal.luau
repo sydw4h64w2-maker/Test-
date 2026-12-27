@@ -71,7 +71,7 @@ local function fillCard(eggId: string?, boss: any)
 	local title, place, note = boss and boss.Name, "Boss-Kampf", "Gewonnen!"
 	if eggId then
 		local egg = Config.Eggs[eggId]
-		title, note = egg.Name, `x{Format.Short(Formulas.PetLuck(State.Data.Rebirths, State.Data.Passes))} Glück`
+		title, place, note = egg.Name, if Config.Extra[egg.Zone] then Config.Extra[egg.Zone].From else place, `x{Format.Short(Formulas.PetLuck(State.Data.Rebirths, State.Data.Passes))} Glück`
 		for _, zone in Config.Zones do
 			place = if zone.Id == egg.Zone then zone.Name else place
 		end

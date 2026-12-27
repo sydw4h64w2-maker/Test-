@@ -168,7 +168,7 @@ pages["Anbieten"] = function(parent, kit)
 	cards.Name = "Eggs"
 	local shown = 0
 	for order, entry in kit.SortedEggs() do
-		if entry.Item.Nest then
+		if entry.Item.Nest or Formulas.IsPaid("Egg", entry.Item.Id) then
 			continue
 		end
 		shown += 1

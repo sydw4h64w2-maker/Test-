@@ -570,6 +570,81 @@ THEMES.Cosmos = {
 	end,
 }
 
+-- Piraten-Ei aus dem Shop: Gesicht mit Augenklappe, Schärpe, grosser Dreispitz und gekreuzte Säbel
+THEMES.Pirate = {
+	Skin = function(egg)
+		local black = rgb(34, 28, 46)
+		return function(angle, height, layer, dice)
+			local wide = math.abs(angle)
+			local eye = math.sqrt(((wide - 26) / 17) ^ 2 + ((height - 0.6) / 0.115) ^ 2)
+			if layer == 7 or layer == 8 then -- Gürtel mit Schnalle
+				if wide < 17 then
+					return egg.Accent, true
+				end
+				return rgb(112, 62, 34)
+			elseif layer < 7 then
+				return if math.floor((angle + 180) / 20) % 2 == 0 then egg.Pattern else rgb(255, 250, 240)
+			elseif eye < 1 then -- links schaut ein Auge, rechts sitzt die Klappe
+				if angle < 0 and eye > 0.3 and eye < 0.85 then
+					return rgb(255, 255, 255), true
+				end
+				return black
+			elseif math.abs(height - 0.66 - angle * 0.0011) < 0.024 then
+				return black -- Band der Klappe
+			elseif wide < 30 and math.abs(height - 0.44 + wide * 0.0009) < 0.022 then
+				return rgb(150, 60, 50) -- Grinsen
+			elseif dice > 0.9 then
+				return rgb(255, 250, 220)
+			elseif dice < 0.2 then
+				return rgb(240, 200, 116)
+			end
+			return nil
+		end
+	end,
+	Top = function(v, egg)
+		local hat, light = rgb(44, 36, 72), rgb(66, 54, 104)
+		for row = -8, 8 do -- Krempe
+			local half = math.floor(12 * math.sqrt(1 - (row / 8.6) ^ 2))
+			v:Box(vec((half * 2 + 1) * G, 1.4 * G, G * 1.02), CFrame.new(0, 17.4 * G, row * G), hat)
+		end
+		for index = 0, 51 do -- hochgeklappter Rand mit drei Spitzen und Goldkante
+			local a = index / 52 * math.pi * 2
+			local fold = math.abs(math.cos(a * 1.5 + math.pi / 4 * 3))
+			local tall = 2 + math.floor(fold * 5)
+			local x, z = math.round(math.cos(a) * 12.4), math.round(math.sin(a) * 8.8)
+			v:Box(vec(1.6 * G, tall * G, 1.6 * G), CFrame.new(x * G, (17 + tall / 2) * G, z * G), if index % 2 == 0 then hat else light)
+			v:Box(vec(1.7 * G, G, 1.7 * G), CFrame.new(x * G, (17.4 + tall) * G, z * G), egg.Accent, index % 3 == 0)
+		end
+		for layer = 0, 5 do -- Kopfteil
+			local r = 6.4 - layer * layer * 0.13
+			for _, turn in { 0, 45 } do
+				v:Box(vec(r * 1.7 * G, 1.04 * G, r * 1.4 * G), CFrame.new(0, (18.4 + layer) * G, 0) * rot(0, turn, 0), if layer == 0 then egg.Pattern elseif layer % 2 == 0 then hat else light)
+			end
+		end
+		for _, piece in { { 5, 3, 0, 22.5 }, { 3, 2, 0, 20.2 } } do -- Totenkopf
+			v:Box(vec(piece[1] * G, piece[2] * G, 1.6 * G), CFrame.new(piece[3] * G, piece[4] * G, -10 * G), rgb(255, 255, 255))
+		end
+		sides(v, function()
+			v:Box(vec(1.2 * G, 1.3 * G, 0.5 * G), CFrame.new(1.2 * G, 22.4 * G, -10.8 * G), rgb(70, 255, 170), true)
+			v:Box(vec(8 * G, 1.1 * G, 0.9 * G), CFrame.new(3 * G, 20.2 * G, -9.6 * G) * rot(0, 0, 24), rgb(240, 236, 226)) -- Knochen
+			limb(v, { vec(-12, 3, 9), vec(4, 17, 11), vec(16, 32, 8) }, 3, 1, function(t) -- Säbel hinter dem Ei
+				if t < 0.12 then
+					return rgb(112, 62, 34)
+				elseif t < 0.2 then
+					return egg.Accent, true
+				end
+				return if t > 0.9 then rgb(255, 255, 255) else rgb(196, 208, 226), t > 0.9
+			end)
+			cube(v, -10, 7, 9, egg.Accent, true, 3)
+		end)
+		limb(v, { vec(9, 21, 3), vec(13, 29, 4), vec(20, 30, 6) }, 5, 2, function(t) -- Feder
+			return egg.Pattern:Lerp(rgb(255, 160, 70), t), t > 0.75
+		end)
+		ring(v, "RingA", 9, 13, rot(-10, 0, 7), egg.Accent, rgb(255, 240, 150), 0.07)
+		floaters(v, 9, 14, { egg.Accent, rgb(255, 236, 130), rgb(70, 255, 170) }, true)
+	end,
+}
+
 -- Höhe der schwebenden Krone, knapp über dem Aufsatz (in Würfeln)
 local CROWN: { [string]: number } = { Meadow = 31, Sakura = 32, Desert = 39, Candy = 34, Reef = 36, Mushroom = 31, Volcano = 34 }
 
@@ -608,7 +683,7 @@ function EggBuilder.Build(eggId: string, scale: number?): Model
 	local size = scale or 1
 	local model = Creature.Build(eggId, function()
 		return EggBuilder.Sculpt(eggId)
-	end, size, 230)
+	end, size, if egg.Shop then 1_000 else 230) -- im Shop soll auch die grobe Fassung ihr Gesicht zeigen
 	if egg.Neon then
 		Creature.Aura(model, Vector3.new(0, 1.8, 0) * size, 3 * size, egg.Accent, 14, 11, 1.6)
 	end

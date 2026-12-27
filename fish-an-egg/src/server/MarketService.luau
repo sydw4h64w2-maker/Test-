@@ -53,6 +53,8 @@ function actions.Sell(profile, uid: any, price: any)
 	local egg = if type(uid) == "string" then data.Eggs[uid] else nil
 	if not egg or egg.Nest then
 		return false, "Dieses Ei hast du nicht im Rucksack"
+	elseif Formulas.IsPaid("Egg", egg.Id) then
+		return false, "Eier aus dem Shop kannst du hier nicht verkaufen"
 	elseif type(price) ~= "number" or price ~= price or price < 1 or price > Config.Market.MaxPrice then
 		return false, "Ungültiger Preis"
 	elseif size(data.Market) >= Config.Market.MaxOffers then
