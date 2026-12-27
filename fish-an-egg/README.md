@@ -1,6 +1,6 @@
 # Fish an Egg
 
-Roblox-Simulator: Angel auswerfen, Eier fischen, ausbrüten, Pets sammeln, Gehege ausbauen, am eigenen Teich Kraft trainieren.
+Roblox-Simulator: Angel auswerfen, Eier fischen, ausbrüten, Pets sammeln, Gehege ausbauen, am eigenen Teich Kraft trainieren. Pets schlüpfen in sechs Grössen bis TITAN.
 
 ## Starten
 
@@ -21,7 +21,7 @@ Place-Datei neu erzeugen: `rojo build -o FishAnEgg.rbxlx`
 
 | Ordner | Inhalt |
 | --- | --- |
-| `src/shared/Config` | Alle Werte zum Balancen: Angeln, Eier, Pets, Zonen, Gehege, Trainings-Teiche, Belohnungen, Sounds, Map |
+| `src/shared/Config` | Alle Werte zum Balancen: Angeln, Eier, Pets, Zonen, Grössen, Gehege, Brutplatz, Trainings-Teiche, Belohnungen, Sounds, Map |
 | `src/shared/Formulas.luau` | Rechenlogik (Wurfweite, Chancen, Preise) |
 | `src/shared/Builders` | Modelle für Pets, Eier und Angeln |
 | `src/server` | Spielstände, Angeln, Gehege, Geld, Belohnungen, Robux, Map |
@@ -42,6 +42,11 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
 - **Neues Pet:** Zeile in `Config/Pets.luau`, gleichnamige Funktion in `Builders/Pets/<Welt>.luau`, dann in einem Ei in
   `Config/Eggs.luau` eintragen. Jedes der 60 Pets hat eine eigene Bauform; ein Test prüft das.
 - **Chancen:** `OneIn = 5000` heisst „1 zu 5.000“; `Weight`-Einträge teilen sich den Rest.
+  Das häufigste Pet eines Eis steht als „Häufig“ da, alle anderen mindestens mit „1 zu 12“. Die angezeigten Zahlen sind die echten Chancen.
+- **Grössen:** `Config/Sizes.luau` (Normal, Gross, Huge, Mega, Giga, Titan) mit Chance, Modellgrösse und Geld-Multiplikator. Sie wird getrennt vom Pet
+  ausgelost; die Schlupf-Animation zeigt beide Chancen malgenommen. Das häufigste Pet zeigt stattdessen seine Glückszahl, den gewürfelten Wert.
+- **Schlupf-Animation:** `client/UI/Reveal.luau`, Dauer in `Config/Game.luau` unter `Reveal`. Sie läuft auf einer Bühne hoch über der Insel.
+- **Brutplatz:** Preis, Nester und Tempo in `Config/Hatchery.luau`, Aussehen in `Builders/HatcheryBuilder.luau`.
 - **Neue Angel:** Eintrag in `Config/Rods.luau` und eine Funktion mit derselben Id in `Builders/RodShapes.luau`; die Aura steht in `Builders/RodBuilder.luau` unter `AURAS`.
 - **Feine Vorlagen** (Bäume, Wände, Efeu) verschmilzt `src/server/Bake.luau` beim Serverstart zu einzelnen Teilen.
   Steht im Output `[Map] Vorlage ... bleibt grob`, hat das nicht geklappt und die einfache Fassung wird gezeigt.
@@ -60,16 +65,16 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
   - Neu erzeugen: `python blender/build_models.py blender/eggs.json blender/EggModels` und
     `python blender/build_models.py blender/pets.json blender/PetModels1 1/3` (ebenso `2/3` und `3/3`), Angeln: `blender/rods.json blender/RodModels`,
     Gehege: `blender/pens.json blender/PenModels1 1/4` (bis `4/4`).
-- **Gehege:** Preis, Plätze, Nester und Größe je Stufe in `Config/Pen.luau`, das Aussehen unter derselben Id in `Builders/PenShapes.luau`.
+- **Gehege:** Preis, Plätze und Größe je Stufe in `Config/Pen.luau`, das Aussehen unter derselben Id in `Builders/PenShapes.luau`.
   Vorne bleibt das Gehege stehen, es wächst nach hinten und zur Seite (höchstens 60 Studs, sonst berührt es den Teich daneben).
-- **Trainings-Teiche:** Wer an seinem Teich neben dem Gehege steht, angelt von selbst und bekommt jede Sekunde Kraft: `Strength` des Teichs mal
-  `Multiplier` der Angel (Holz-Angel am ersten Teich: 20 pro Sekunde), dazu Rebirth-Bonus und 2x-Pass. Die 20 Stufen stehen in `Config/Ponds.luau`, das Aussehen
+- **Trainings-Teiche:** Wer vor seinem Teich auf *Trainieren* drückt, angelt von selbst weiter und bekommt alle 5 Sekunden Kraft (`Training.Seconds` in `Config/Game.luau`): `Strength` des Teichs mal
+  `Multiplier` der Angel (Holz-Angel am ersten Teich: 20 je Durchgang), dazu Rebirth-Bonus und 2x-Pass. Die 20 Stufen stehen in `Config/Ponds.luau`, das Aussehen
   unter derselben Id in `Builders/PondShapes.luau` (Becken) und `Builders/PondGuardians.luau` (Figur dahinter). Der Teich bleibt beim Rebirth erhalten.
-- **Upgrade-Schilder:** Gehege und Teich haben kein Fenster, sondern je ein Schild zum Anklicken. Aufbau in `server/UpgradeSign.luau`, Klick in
-  `client/UpgradeSigns.luau`, Position in `Config/Map.luau` (`Map.SignCFrame`).
+- **Upgrade-Schilder:** Gehege, Teich und Brutplatz haben kein Fenster, sondern je ein Schild zum Anklicken. Aufbau in `server/UpgradeSign.luau`, Klick in
+  `client/UpgradeSigns.luau`, Position und Grösse in `Config/Map.luau` (`Map.SignCFrame`, `Map.Sign`).
 - **Laufende Pets:** Gangart je Pet (hüpfen, rennen, fliegen, schweben ...) und Tempo in `Config/Movement.luau`. Die Wege berechnet `PetPath.luau`
   aus der Serverzeit; Hindernisse erkennt es selbst an der Form des Geheges. Neue Pets dort eintragen, sonst laufen sie mit `Walk`.
-- **Platzieren:** Hotbar in `client/Hotbar.luau`: Pet oder Ei auswählen, dann ins Gehege klicken; der Server prüft in `PenService.luau`.
+- **Platzieren:** Hotbar in `client/Hotbar.luau`: Pet oder Ei auswählen, dann ins Gehege oder auf den Brutplatz klicken; der Server prüft in `PenService.luau`.
   Sollen geschlüpfte Pets von selbst ins Gehege, `AutoPlacePets` in `Config/Game.luau` auf `true` setzen.
 - **Neue Welt:** Eintrag in `Config/Zones.luau`, `Config/Eggs.luau`, sechs Pets in `Config/Pets.luau` und eine Datei in `Builders/Pets`, Verzierung im
   `EggBuilder` und ein Eintrag in `Scenery.Biomes` samt `Scenery.Landmarks`; `LakeLength` in `Config/Map.luau` anpassen.

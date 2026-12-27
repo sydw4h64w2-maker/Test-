@@ -27,7 +27,7 @@ return {
 	Throw = {
 		Base = 14,
 		PerDecade = 51,
-		StrengthUnit = 100,
+		StrengthUnit = 180,
 		MinFactor = 0.5, -- völlig danebengeklickt
 		MaxFactor = 1.0, -- Rand der goldenen Zone
 		PerfectFactor = 1.15, -- goldene Zone
@@ -55,8 +55,23 @@ return {
 		MaxLuck = 3,
 	},
 
+	Training = { Seconds = 5 }, -- so oft gibt es am Teich Kraft
+
+	-- Schlupf-Animation: je seltener das Pet, desto länger klettert die Zahl
+	Reveal = {
+		Wobble = 1.7,
+		ClimbBase = 1.1, -- Sekunden, bis die Zahl steht ...
+		ClimbPerDigit = 0.4, -- ... und je Stelle von "1 zu X" dazu
+		ClimbMax = 5.5,
+		PerSize = 0.55, -- je Grössenstufe über Normal
+		Hold = 1.7,
+		OddsFrom = 10, -- ab "1 zu 10" zeigt das Spiel die Chance, häufigere Pets heissen "HÄUFIG"
+		LuckyMax = 1_000_000_000, -- Glückszahl von 1 bis hier, je höher, desto seltener das Pet
+	},
+
 	Sell = { EggSeconds = 20, PetSeconds = 60 }, -- Verkaufspreis = Einkommen * Sekunden
 	Offline = { Rate = 0.25, MaxSeconds = 2 * 3600, MinSeconds = 60 },
 	AutoPlacePets = false, -- true: frisch geschlüpfte Pets direkt ins Gehege setzen, wenn Platz ist
+	AnnounceFromSize = "Mega", -- auch ab dieser Grösse
 	AnnounceFromRarity = "Legendary", -- ab hier Server-weite Chat-/Banner-Meldung
 }

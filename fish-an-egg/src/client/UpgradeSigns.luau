@@ -1,5 +1,5 @@
 --!strict
--- Upgrade-Schilder neben Gehege und Teich: ein Klick darauf baut aus. Es gibt dafür kein Fenster.
+-- Upgrade-Schilder neben Gehege, Teich und Brutplatz: ein Klick darauf baut aus. Es gibt dafür kein Fenster.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -30,10 +30,16 @@ local KINDS: { [string]: Kind } = {
 			return `Neues Gehege: {Config.Pen[level].Name}!`
 		end,
 	},
+	Hatchery = {
+		Folder = "Hatchery", Action = "UpgradeHatchery",
+		Text = function(level: number): string
+			return `Neuer Brutplatz: {Config.Hatchery[level].Name}!`
+		end,
+	},
 }
 local busy = false
 
-local function ownFolder(): Instance?
+function UpgradeSigns.OwnFolder(): Instance?
 	local folder = Workspace:FindFirstChild("Plots")
 	for _, plot in if folder then folder:GetChildren() else {} do
 		if plot:GetAttribute("OwnerId") == Players.LocalPlayer.UserId then
@@ -45,12 +51,12 @@ end
 
 -- Nummer des eigenen Geheges
 function UpgradeSigns.OwnPlot(): number?
-	local plot = ownFolder()
+	local plot = UpgradeSigns.OwnFolder()
 	return if plot then plot:GetAttribute("Index") :: number? else nil
 end
 
 function UpgradeSigns.IsOwn(part: Instance): boolean
-	local plot = ownFolder()
+	local plot = UpgradeSigns.OwnFolder()
 	return plot ~= nil and part:IsDescendantOf(plot)
 end
 
@@ -69,7 +75,7 @@ function UpgradeSigns.Upgrade(kind: string)
 	busy = false
 end
 
--- Welches eigene Schild trifft der Strahl? "Pond", "Pen" oder nil
+-- Welches eigene Schild trifft der Strahl? "Pond", "Pen", "Hatchery" oder nil
 function UpgradeSigns.Hits(ray: Ray): string?
 	local plot = UpgradeSigns.OwnPlot()
 	local character = Players.LocalPlayer.Character
@@ -96,7 +102,7 @@ end
 
 -- Preisknopf ist grün, sobald das Geld reicht. Am Teich steht die Kraft mit der eigenen Angel.
 local function paint()
-	local plot = ownFolder()
+	local plot = UpgradeSigns.OwnFolder()
 	for _, info in KINDS do
 		local folder = plot and plot:FindFirstChild(info.Folder)
 		local button = folder and folder:FindFirstChild("Button") :: BasePart?
@@ -110,7 +116,7 @@ local function paint()
 	if stats then
 		local data = State.Data
 		local function rate(level: number): string
-			return `+{Format.Short(Formulas.TrainStrength(level, Formulas.StrengthMultiplier(data, data.Passes)))}/s`
+			return `+{Format.Short(Formulas.TrainStrength(level, Formulas.StrengthMultiplier(data, data.Passes)))}`
 		end
 		stats.Text = if Config.Ponds[data.PondLevel + 1] then `💪 {rate(data.PondLevel)} > {rate(data.PondLevel + 1)}` else `💪 {rate(data.PondLevel)}`
 	end

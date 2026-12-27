@@ -240,7 +240,7 @@ local function sortedPets(): { any }
 		if (a.Item.Slot ~= nil) ~= (b.Item.Slot ~= nil) then
 			return a.Item.Slot == nil -- noch nicht platzierte zuerst
 		end
-		local x, y = Config.Pets[a.Item.Id].Income, Config.Pets[b.Item.Id].Income
+		local x, y = Formulas.PetIncome(a.Item), Formulas.PetIncome(b.Item)
 		return if x ~= y then x > y else a.Uid < b.Uid
 	end)
 end
@@ -501,7 +501,11 @@ local function inventory(parent: Frame, kind: string, items: { any }, actions: {
 		strokes[entry.Uid] = box:FindFirstChildOfClass("UIStroke") :: UIStroke
 		Thumb.New(kind, entry.Item.Id, { Size = UDim2.new(1, -6, 1, -6), Position = UDim2.fromOffset(3, 2), ZIndex = 2, Parent = box })
 		if kind == "Pet" then
-			Theme.Text({ Text = Format.Money(info.Income), Size = UDim2.fromOffset(66, 17), Position = UDim2.new(1, -70, 1, -20), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 4, Parent = box })
+			Theme.Text({ Text = Format.Money(Formulas.PetIncome(entry.Item)), Size = UDim2.fromOffset(66, 17), Position = UDim2.new(1, -70, 1, -20), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 4, Parent = box })
+		end
+		if entry.Item.Size then
+			local size = Formulas.Size(entry.Item)
+			Theme.Text({ Text = size.Name, Size = UDim2.fromOffset(60, 18), Position = UDim2.fromOffset(5, 3), TextColor3 = size.Color, TextXAlignment = LEFT, ZIndex = 4, Parent = box })
 		end
 		if used then -- grüner Haken: steht im Gehege
 			local mark = Theme.Box(Theme.Green, { Size = UDim2.fromOffset(26, 26), Position = UDim2.new(1, -20, 0, -6), ZIndex = 5, Parent = box }, 13, 2.5)
@@ -523,26 +527,26 @@ local function inventory(parent: Frame, kind: string, items: { any }, actions: {
 end
 
 -- Grosses Bild mit Strahlen, Name und Seltenheit
-local function portrait(parent: Frame, kind: string, id: string, info: any, height: number)
+local function portrait(parent: Frame, kind: string, id: string, info: any, height: number, title: string?)
 	local color = rarityColor(info.Rarity)
 	local box = Theme.Box(Theme.Dark(color), { Size = UDim2.new(1, -28, 0, height), Position = UDim2.fromOffset(14, 14), Parent = parent }, 16, 3)
 	Theme.Rays(box, height - 8, UDim2.fromScale(0.5, 0.5), color, 0.75)
 	Thumb.New(kind, id, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(height, height), Position = UDim2.fromScale(0.5, 0.5), ZIndex = 2, Parent = box })
-	Theme.Text({ Text = info.Name, Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, height + 20), Outline = 3.5, Parent = parent })
+	Theme.Text({ Text = title or info.Name, Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, height + 20), Outline = 3.5, Parent = parent })
 	Theme.Pill(Config.Rarities[info.Rarity].Name, color, { AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(130, 26), Position = UDim2.new(0.5, 0, 0, height + 54), Parent = parent })
 end
 
 definitions.Eier = {
-	Title = "Eier", Color = Theme.Pink, Keys = { "Eggs", "PenLevel" }, Fixed = true,
+	Title = "Eier", Color = Theme.Pink, Keys = { "Eggs", "HatchLevel" }, Fixed = true,
 	Render = function(parent)
 		local data = State.Data
 		local eggs = sortedEggs()
 		pill(`{#eggs} Eier`)
-		pill(`Nester {count(data.Eggs, "Nest")}/{Config.Pen[data.PenLevel].Nests}`, 2)
+		pill(`Nester {count(data.Eggs, "Nest")}/{Config.Hatchery[data.HatchLevel].Nests}`, 2)
 		inventory(parent, "Egg", eggs, {
-			{ "Zum Gehege", Theme.Green, function()
+			{ "Zum Brutplatz", Theme.Green, function()
 				closePanel()
-				Hud.Call("Teleport", "Base")
+				Hud.Call("Teleport", "Eggs")
 			end },
 			{ "Verkaufen", Theme.Red, function()
 				tab.Sell = "Eier"
@@ -608,19 +612,19 @@ definitions.Pets = {
 				tab.Sell = "Pets"
 				openPanel("Sell")
 			end },
-		}, "Noch keine Pets. Lege ein Ei ins Nest und lass es schlüpfen!", function(side, entry)
+		}, "Noch keine Pets. Lege ein Ei auf den Brutplatz und lass es schlüpfen!", function(side, entry)
 			local pet = Config.Pets[entry.Item.Id]
-			portrait(side, "Pet", entry.Item.Id, pet, 150)
+			portrait(side, "Pet", entry.Item.Id, pet, 150, Formulas.PetName(entry.Item))
 			local line = Theme.New("Frame", { Size = UDim2.new(1, -28, 0, 44), Position = UDim2.fromOffset(14, 246), BackgroundColor3 = Theme.Ink, BackgroundTransparency = 0.45, Parent = side }, { Theme.Corner(12) })
 			Thumb.New("Icon", "Money", { Size = UDim2.fromOffset(46, 46), Position = UDim2.fromOffset(6, -2), Parent = line })
-			Theme.Text({ Text = Format.Money(pet.Income) .. "/s", Size = UDim2.new(1, -66, 0, 26), Position = UDim2.fromOffset(56, 9), TextColor3 = Theme.Money, TextXAlignment = LEFT, Parent = line })
+			Theme.Text({ Text = Format.Money(Formulas.PetIncome(entry.Item)) .. "/s", Size = UDim2.new(1, -66, 0, 26), Position = UDim2.fromOffset(56, 9), TextColor3 = Theme.Money, TextXAlignment = LEFT, Parent = line })
 			local placed = entry.Item.Slot ~= nil
 			button(side, if placed then "Einpacken" else "Auswählen", if placed then Theme.Orange else Theme.Green, UDim2.new(1, -28, 0, 50), UDim2.new(0, 14, 1, -62), function()
 				if placed then
 					Hud.Call("StorePet", entry.Uid)
 				else
 					closePanel()
-					Hotbar.Select("Pet", entry.Item.Id)
+					Hotbar.Select("Pet", entry.Item.Id, entry.Item.Size)
 				end
 			end)
 		end)
@@ -644,7 +648,7 @@ definitions.Angeln = {
 			openPanel("Shop")
 		end)
 
-		-- Kraft pro Sekunde am eigenen Teich ohne den Anteil der Angel
+		-- Kraft je Durchgang am eigenen Teich ohne den Anteil der Angel
 		local current = Formulas.Rod(data.EquippedRod)
 		local perRod = Formulas.StrengthMultiplier(data, data.Passes) / (if current then current.Multiplier else 1)
 		local shown: { number }, owned, nextRod = {}, 0, 0
@@ -682,7 +686,7 @@ definitions.Angeln = {
 				Theme.Shine(frame, 22)
 			end
 			Theme.Title({ Text = rod.Name, Size = UDim2.fromOffset(276, 42), Position = UDim2.fromOffset(12, 230), Outline = 5, Parent = frame })
-			Theme.Text({ Text = `+{Format.Short(Formulas.TrainStrength(data.PondLevel, perRod * rod.Multiplier))} Kraft/s`, Size = UDim2.fromOffset(276, 26), Position = UDim2.fromOffset(12, 279), Parent = frame })
+			Theme.Text({ Text = `+{Format.Short(Formulas.TrainStrength(data.PondLevel, perRod * rod.Multiplier))} Kraft / {Config.Game.Training.Seconds} s`, Size = UDim2.fromOffset(276, 26), Position = UDim2.fromOffset(12, 279), Parent = frame })
 			-- weisse Kaufzeile: links Preis, rechts Knopf
 			local line = Theme.New("Frame", { Size = UDim2.fromOffset(276, 60), Position = UDim2.fromOffset(12, 316), BackgroundColor3 = Theme.White, Parent = frame }, { Theme.Corner(16), Theme.Stroke(3) })
 			Theme.Text({ Text = if data.Rods[rod.Id] then "Gehört dir" elseif rod.Price == 0 then "Gratis" else Format.Money(rod.Price), Size = UDim2.fromOffset(118, 28), Position = UDim2.fromOffset(14, 16), TextXAlignment = LEFT, TextColor3 = Theme.Ink, Outline = false, Parent = line })
@@ -765,8 +769,8 @@ definitions.Sell = {
 				break
 			end
 			local info: any = if kind == "Egg" then Config.Eggs[entry.Item.Id] else Config.Pets[entry.Item.Id]
-			local value = (if kind == "Egg" then Formulas.EggValue(entry.Item.Id) else Formulas.PetValue(entry.Item.Id)) * multiplier
-			local frame = card(cards, kind, entry.Item.Id, info.Name, info.Rarity, index)
+			local value = (if kind == "Egg" then Formulas.EggValue(entry.Item.Id) else Formulas.PetValue(entry.Item)) * multiplier
+			local frame = card(cards, kind, entry.Item.Id, if kind == "Pet" then Formulas.PetName(entry.Item) else info.Name, info.Rarity, index)
 			button(frame, Format.Money(value), Theme.Green, UDim2.new(1, -16, 0, 38), UDim2.new(0, 8, 1, -46), function()
 				buy("SellItem", kind, entry.Uid)
 			end)

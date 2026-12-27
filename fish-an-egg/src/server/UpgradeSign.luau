@@ -1,5 +1,5 @@
 --!strict
--- Upgrade-Schild neben Gehege und Teich: was als Nächstes kommt, darunter der grüne Knopf mit dem Preis.
+-- Upgrade-Schild neben Gehege, Teich und Brutplatz: was als Nächstes kommt, darunter der grüne Knopf mit dem Preis.
 -- Den Klick wertet client/UpgradeSigns.luau aus, geprüft und bezahlt wird im jeweiligen Service.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -8,7 +8,7 @@ local Format = require(ReplicatedStorage.Shared.Format)
 local PlotParts = require(script.Parent.PlotParts)
 
 export type Content = {
-	Kind: string, -- "Pond" oder "Pen"
+	Kind: string, -- "Pond", "Pen" oder "Hatchery"
 	Title: string,
 	Name: string, -- nächste Stufe
 	Stats: { string }, -- Werte nebeneinander
@@ -20,13 +20,18 @@ local YELLOW = Color3.fromRGB(255, 222, 60)
 
 return function(parent: Instance, at: CFrame, content: Content)
 	local width, height = Config.Map.Sign.Width, Config.Map.Sign.Height
-	for _, x in { -width / 2 + 0.5, width / 2 - 0.5 } do
-		PlotParts.Part(parent, Vector3.new(0.9, 3, 0.9), at * CFrame.new(x, -height / 2, 0.4), content.Wood)
+	local k = height / 6.6 -- alle Masse unten gelten für eine 6,6 hohe Tafel
+	local function block(size: Vector3, x: number, y: number, z: number, color: Color3, neon: boolean?): Part
+		return PlotParts.Part(parent, size * k, at * CFrame.new(x * k, y * k, z * k), color, neon)
 	end
-	PlotParts.Part(parent, Vector3.new(width, height, 0.6), at * CFrame.new(0, 0, 0.35), content.Wood)
-	local board = PlotParts.Part(parent, Vector3.new(width - 0.6, height - 0.6, 0.6), at, content.Board)
+	local w = width / k
+	for side = -1, 1, 2 do
+		block(Vector3.new(0.9, 3, 0.9), side * (w / 2 - 0.5), -3.3, 0.4, content.Wood)
+	end
+	block(Vector3.new(w, 6.6, 0.6), 0, 0, 0.35, content.Wood)
+	local board = block(Vector3.new(w - 0.6, 6, 0.6), 0, 0, 0, content.Board)
 	board.Name = content.Kind .. "Sign"
-	local gui = PlotParts.Surface(board, Enum.NormalId.Front)
+	local gui = PlotParts.Surface(board, Enum.NormalId.Front, 40 / k)
 	PlotParts.Text(gui, "Title", content.Title, Color3.fromRGB(255, 226, 90), UDim2.fromScale(0.92, 0.17), UDim2.fromScale(0.04, 0.03))
 	PlotParts.Text(gui, "Next", content.Name, Color3.new(1, 1, 1), UDim2.fromScale(0.92, 0.2), UDim2.fromScale(0.04, 0.21))
 	for index, line in content.Stats do
@@ -38,19 +43,19 @@ return function(parent: Instance, at: CFrame, content: Content)
 	if not content.Price then
 		green, dark = Color3.fromRGB(112, 118, 142), Color3.fromRGB(70, 74, 96)
 	end
-	PlotParts.Part(parent, Vector3.new(width - 1.2, 2, 0.6), at * CFrame.new(0, -height / 2 + 1.5, -0.3), dark)
-	local button = PlotParts.Part(parent, Vector3.new(width - 1.6, 1.6, 0.6), at * CFrame.new(0, -height / 2 + 1.55, -0.6), green)
+	block(Vector3.new(w - 1.2, 2, 0.6), 0, -1.8, -0.3, dark)
+	local button = block(Vector3.new(w - 1.6, 1.6, 0.6), 0, -1.75, -0.6, green)
 	button.Name = "Button"
-	PlotParts.Text(PlotParts.Surface(button, Enum.NormalId.Front), "Price", if content.Price then Format.Money(content.Price) else "MAX", Color3.new(1, 1, 1), UDim2.fromScale(0.9, 0.8), UDim2.fromScale(0.05, 0.1))
+	PlotParts.Text(PlotParts.Surface(button, Enum.NormalId.Front, 40 / k), "Price", if content.Price then Format.Money(content.Price) else "MAX", Color3.new(1, 1, 1), UDim2.fromScale(0.9, 0.8), UDim2.fromScale(0.05, 0.1))
 	if not content.Price then
 		return
 	end
 	button:SetAttribute("Price", content.Price) -- der Client färbt den Knopf grau, solange das Geld fehlt
 	-- Leuchtpfeil über der Tafel
 	for step = 0, 4 do
-		PlotParts.Part(parent, Vector3.new(3.4 - step * 0.7, 0.36, 0.5), at * CFrame.new(0, height / 2 + 1.8 + step * 0.35, 0), YELLOW, true)
+		block(Vector3.new(3.4 - step * 0.7, 0.36, 0.5), 0, 5.1 + step * 0.35, 0, YELLOW, true)
 	end
-	PlotParts.Part(parent, Vector3.new(1.1, 1.3, 0.5), at * CFrame.new(0, height / 2 + 1, 0), YELLOW, true)
+	block(Vector3.new(1.1, 1.3, 0.5), 0, 4.3, 0, YELLOW, true)
 
 	for _, part in { board, button } do -- Hand-Zeiger über der Tafel
 		local click = Instance.new("ClickDetector")

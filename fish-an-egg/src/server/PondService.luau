@@ -1,6 +1,6 @@
 --!strict
 -- Trainings-Teich neben dem Gehege: Modell der aktuellen Stufe, Upgrade-Schild, Ausbau und Training.
--- Wer an seinem Teich steht, bekommt jede Sekunde Kraft. Ausgebaut wird mit Geld per Klick auf das Schild (Config/Ponds.luau).
+-- Wer vor seinem Teich auf "Trainieren" drückt, bekommt alle 5 Sekunden Kraft, bis er aufhört oder weggeht. Ausgebaut wird mit Geld per Klick auf das Schild (Config/Ponds.luau).
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -22,6 +22,8 @@ type Profile = DataService.Profile
 local PondService = {}
 
 local shown: { [Profile]: number } = {} -- gebaute Stufe
+local training: { [Profile]: number } = {} -- Zeitpunkt des nächsten Kraft-Gewinns
+local SECONDS = Config.Game.Training.Seconds
 
 function PondService.Level(profile: Profile): number
 	return profile.Data.PondLevel
@@ -63,10 +65,23 @@ local function render(profile: Profile)
 		Title = if nextPond then "TEICH UPGRADE" else "MAX TEICH",
 		Name = if nextPond then `{nextPond.Icon} {nextPond.Name}` else `{pond.Icon} {pond.Name}`,
 		-- der Besitzer sieht hier die Werte mit seiner Angel (client/UpgradeSigns.luau)
-		Stats = { if nextPond then `💪 +{Format.Short(pond.Strength)}/s > +{Format.Short(nextPond.Strength)}/s` else `💪 +{Format.Short(pond.Strength)}/s` },
+		Stats = { if nextPond then `💪 +{Format.Short(pond.Strength)} > +{Format.Short(nextPond.Strength)}` else `💪 +{Format.Short(pond.Strength)}` },
 		Price = if nextPond then nextPond.Price else nil,
 		Wood = pond.Wood, Board = pond.Board,
 	})
+	-- E-Taste vor dem Teich; der Client des Besitzers wertet sie aus (client/Training.luau)
+	local spot = PlotParts.Part(structure, Vector3.new(1, 1, 1), origin * CFrame.new(0, 3, -11.5), Color3.new(1, 1, 1))
+	spot.Name = "TrainSpot"
+	spot.Transparency = 1
+	spot.CanCollide = false
+	spot.CastShadow = false
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "TrainPrompt"
+	prompt.ActionText = "Trainieren"
+	prompt.ObjectText = pond.Name
+	prompt.MaxActivationDistance = 9
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = spot
 	structure.Parent = folder
 end
 
@@ -99,18 +114,50 @@ local function upgrade(profile: Profile): (boolean, any?)
 	return true, profile.Data.PondLevel
 end
 
--- Eine Sekunde Training für jeden, der an seinem Teich steht
-local function train(profile: Profile)
+local function canTrain(profile: Profile): boolean
 	local character = profile.Player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local training = root ~= nil and humanoid ~= nil and humanoid.Health > 0 and PondService.IsAt(profile, root.Position)
-	local level = if training then PondService.Level(profile) else nil
-	profile.Player:SetAttribute("Training", level) -- alle Clients zeigen daraus das Angeln
-	if level then
-		local amount = Formulas.TrainStrength(level, Formulas.StrengthMultiplier(profile.Data, profile.Passes))
-		EconomyService.AddStrength(profile, amount)
-		Net.Events.Trained:FireClient(profile.Player, amount)
+	return root ~= nil and humanoid ~= nil and humanoid.Health > 0 and PondService.IsAt(profile, root.Position)
+end
+
+local function stop(profile: Profile)
+	training[profile] = nil
+	profile.Player:SetAttribute("Training", nil)
+end
+
+-- Knopf "Trainieren" / "Aufhören"
+local function setTraining(profile: Profile, on: any): (boolean, any?)
+	if on ~= true then
+		stop(profile)
+		return true
+	end
+	if not canTrain(profile) then
+		return false, "Stell dich vor deinen Teich"
+	end
+	if not training[profile] then
+		training[profile] = os.clock() + SECONDS
+		profile.Player:SetAttribute("Training", PondService.Level(profile)) -- alle Clients zeigen daraus das Angeln
+	end
+	return true
+end
+
+-- Gibt allen Trainierenden ihre Kraft, sobald ihre Zeit um ist
+local function update()
+	local now = os.clock()
+	for profile, due in training do
+		if profile.Released or not canTrain(profile) then
+			stop(profile)
+			continue
+		end
+		local level = PondService.Level(profile)
+		profile.Player:SetAttribute("Training", level)
+		if now >= due then
+			training[profile] = math.max(due + SECONDS, now)
+			local amount = Formulas.TrainStrength(level, Formulas.StrengthMultiplier(profile.Data, profile.Passes))
+			EconomyService.AddStrength(profile, amount)
+			Net.Events.Trained:FireClient(profile.Player, amount)
+		end
 	end
 end
 
@@ -131,18 +178,18 @@ end
 -- Nach PenService starten: der Platz muss schon vergeben sein
 function PondService.Start()
 	Remotes.Handle("UpgradePond", 0.3, upgrade)
+	Remotes.Handle("SetTraining", 0.1, setTraining)
 	DataService.OnLoaded(function(profile)
 		render(profile)
 		table.insert(profile.OnRelease, function()
 			shown[profile] = nil
+			training[profile] = nil
 		end)
 	end)
 	task.spawn(function()
 		while true do
-			task.wait(1)
-			for _, profile in DataService.All() do
-				train(profile)
-			end
+			task.wait(0.2)
+			update()
 		end
 	end)
 end

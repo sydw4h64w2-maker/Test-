@@ -40,8 +40,9 @@ local function template(): any
 		Rods = { [start.Rod] = true },
 		EquippedRod = start.Rod,
 		PenLevel = 1,
+		HatchLevel = 1, -- Stufe des Brutplatzes
 		Eggs = {}, -- [uid] = { Id, Nest?, ReadyAt? }
-		Pets = {}, -- [uid] = { Id, Slot?, Spot? = { x, z } }
+		Pets = {}, -- [uid] = { Id, Size?, Slot?, Spot? = { x, z } }
 		NextUid = 1,
 		Index = {}, -- [petId] = Anzahl geschlüpft
 		Rebirths = 0,
@@ -77,6 +78,7 @@ local function sanitize(data: any)
 		end
 	end
 	data.PenLevel = math.clamp(data.PenLevel, 1, #Config.Pen)
+	data.HatchLevel = math.clamp(data.HatchLevel, 1, #Config.Hatchery)
 	data.PondLevel = math.clamp(data.PondLevel, 1, #Config.Ponds)
 	local known = false
 	for _, rod in Config.Rods do

@@ -95,7 +95,7 @@ local function setupPet(entry: Entry)
 	local movement = Config.Movement
 	local gait = movement.Gaits[movement.Pets[get("PetId")] or "Walk"]
 	entry.Pet = {
-		Walk = { Level = get("Level"), Radius = PetPath.Radius(get("PetId")), Seed = get("Seed"), X = get("X"), Z = get("Z"), Since = get("Since"), Speed = gait.Speed },
+		Walk = { Level = get("Level"), Radius = PetPath.Radius({ Id = get("PetId"), Size = get("Size") }), Seed = get("Seed"), X = get("X"), Z = get("Z"), Since = get("Since"), Speed = gait.Speed },
 		Gait = gait, Plot = get("Plot"), Origin = Config.Map.PlotCFrame(get("Plot")),
 		Yaw = 0, Spot = Vector3.new(get("X"), 0, get("Z")), Push = Vector3.zero,
 	}

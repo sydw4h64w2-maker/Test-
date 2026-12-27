@@ -18,6 +18,8 @@ local Hud = require(UI.Hud)
 local Panels = require(UI.Panels)
 local PowerBar = require(UI.PowerBar)
 local Reveal = require(UI.Reveal)
+local Freeze = require(script.Parent.Freeze)
+local Training = require(script.Parent.Training)
 
 local FishingController = {}
 
@@ -95,6 +97,7 @@ local function throw()
 		return
 	end
 	phase = "Casting"
+	Freeze.Set("Cast", true) -- bis das Ei da ist, bleibt die Figur stehen
 	local clicked = Workspace:GetServerTimeNow()
 	local current = round
 	round = nil
@@ -107,6 +110,7 @@ local function throw()
 		PowerBar.Hide()
 		retryAt = os.clock() + 0.5
 		phase = "Idle"
+		Freeze.Set("Cast", false)
 		return
 	end
 	PowerBar.SetPointer(result.Pointer)
@@ -119,16 +123,17 @@ local function throw()
 	local follow, restore = cameraFollower()
 	CastVisuals.Play(result, if Config.Game.Cast.CameraFollow then follow else nil)
 	restore()
+	Freeze.Set("Cast", false)
 	retryAt = os.clock() + 0.35
 	phase = "Idle"
 end
 
--- Der grosse Knopf unten: am Ufer werfen, sonst zum See reisen
+-- Der grosse Knopf unten: am Ufer werfen, am Teich trainieren, sonst zum See reisen
 function FishingController.Action()
 	if phase == "Aiming" then
 		throw()
-	elseif phase == "Idle" and not atShore() and Hotbar.IsHolding() then
-		Hud.Call("Teleport", "Base")
+	elseif phase == "Idle" and (Training.IsOn() or Training.IsNear()) then
+		Training.Set(not Training.IsOn())
 	elseif phase == "Idle" and not atShore() then
 		Hud.Call("Teleport", "Lake")
 	end
@@ -175,8 +180,12 @@ function FishingController.Start()
 			Hud.SetAction(nil)
 		elseif atShore() then
 			Hud.SetAction("WERFEN!")
-		elseif Hotbar.IsHolding() then -- Pet oder Ei in der Hand
-			Hud.SetAction(if Hotbar.NeedsTravel() then "GEHEGE!" else nil)
+		elseif Training.IsOn() then
+			Hud.SetAction("AUFHÖREN")
+		elseif Training.IsNear() then
+			Hud.SetAction("TRAINIEREN!")
+		elseif Hotbar.IsHolding() then -- Pet oder Ei in der Hand: der Klick in die Welt zählt
+			Hud.SetAction(nil)
 		else
 			Hud.SetAction("ANGELN!")
 		end

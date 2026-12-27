@@ -911,6 +911,235 @@ return EggBuilder
         </Item>
         <Item class="ModuleScript" referent="10">
           <Properties>
+            <string name="Name">HatcheryBuilder</string>
+            <string name="Source"><![CDATA[--!strict
+-- Baut den Brutplatz neben dem Gehege: Boden, Zaun, Eier-Tor, Nester und je Stufe eigene Deko.
+-- Werte stehen in Config/Hatchery.luau, Masse in Config/Map.luau. Ursprung ist die Mitte des Eingangs, +Z führt hinein.
+-- Das Riesen-Ei am hinteren Rand ist ein normales Ei der passenden Welt und kommt in server/HatcheryService.luau dazu.
+local Config = require(script.Parent.Parent.Config)
+local Creature = require(script.Parent.Creature)
+local Kit = require(script.Parent.ShapeKit)
+local Sculpt = require(script.Parent.Sculpt)
+
+local HatcheryBuilder = {}
+
+type S = Sculpt.Sculpt
+type Deco = (v: S, frame: CFrame, tall: number, index: number) -> ()
+
+local vec, rgb, at = Vector3.new, Color3.fromRGB, CFrame.new
+local rot, shade, noise = Sculpt.Rot, Sculpt.Shade, Sculpt.Noise
+local drum, cone, beam = Kit.Drum, Kit.Cone, Kit.Beam
+
+local COARSE_PIECES = 320
+local GAP = 5 -- halbe Breite des Eingangs
+local WHITE = rgb(255, 255, 255)
+
+HatcheryBuilder.EggScale = 2.5
+HatcheryBuilder.EggAt = at(0, 1.3, 18.9) -- Standplatz des Riesen-Eis
+
+-- Kugel aus drei Quadern
+local function ball(v: S, frame: CFrame, size: number, color: Color3, neon: boolean?)
+	v:Box(vec(size, size * 0.72, size * 0.72), frame, color, neon)
+	v:Box(vec(size * 0.72, size, size * 0.72), frame, shade(color, 0.08), neon)
+	v:Box(vec(size * 0.72, size * 0.72, size), frame, shade(color, -0.08), neon)
+end
+
+-- Deko an den Ecken, eine Form je Stufe. frame steht am Boden, tall ist die Höhe
+local DECO: { [string]: Deco } = {
+	Straw = function(v, frame, tall, index) -- Heuballen
+		local hay = rgb(240, 200, 90)
+		for level = 0, math.floor(tall / 2.4) do
+			local turn = frame * at(0, 0.9 + level * 1.7, 0) * rot(0, index * 23 + level * 38, 0)
+			v:Box(vec(2.8 - level * 0.4, 1.7, 1.9), turn, shade(hay, -level * 0.07))
+			v:Box(vec(0.3, 1.8, 2), turn * at(0.7, 0, 0), rgb(190, 60, 50))
+			v:Box(vec(0.3, 1.8, 2), turn * at(-0.7, 0, 0), rgb(190, 60, 50))
+		end
+	end,
+	Blossom = function(v, frame, tall, index) -- Kirschbaum
+		drum(v, frame * at(0, tall * 0.35, 0), 0.4, tall * 0.7, rgb(104, 62, 56))
+		for puff = 0, 5 do
+			local turn = frame * rot(0, puff * 62 + index * 30, 0)
+			ball(v, turn * at(0, tall * (0.66 + puff % 3 * 0.13), if puff == 5 then 0 else -0.95), 2, if puff % 2 == 0 then rgb(255, 150, 196) else rgb(255, 196, 222))
+		end
+		for petal = 0, 5 do
+			v:Box(vec(0.4, 0.08, 0.3), frame * rot(0, petal * 60, 0) * at(0, 0.05, -1.2 - petal % 3 * 0.3), rgb(255, 170, 206))
+		end
+	end,
+	Sand = function(v, frame, tall) -- Kaktus
+		local green = rgb(70, 160, 90)
+		drum(v, frame * at(0, tall * 0.45, 0), 0.65, tall * 0.9, green)
+		ball(v, frame * at(0, tall * 0.92, 0), 0.9, rgb(255, 90, 150))
+		for side = -1, 1, 2 do
+			local y = tall * (0.4 + side * 0.08)
+			beam(v, (frame * at(0, y, 0)).Position, (frame * at(side * 1.4, y, 0)).Position, 0.6, shade(green, 0.1))
+			beam(v, (frame * at(side * 1.4, y, 0)).Position, (frame * at(side * 1.4, y + tall * 0.25, 0)).Position, 0.6, shade(green, 0.1))
+		end
+	end,
+	Candy = function(v, frame, tall, index) -- Lolli
+		local colors = { rgb(255, 70, 130), rgb(60, 200, 255), rgb(255, 200, 50), rgb(120, 220, 90) }
+		local color = colors[index % 4 + 1]
+		drum(v, frame * at(0, tall * 0.35, 0), 0.22, tall * 0.7, WHITE)
+		local head = frame * at(0, tall * 0.78, 0) * rot(90, 0, 0)
+		drum(v, head, 1.7, 0.6, color)
+		drum(v, head, 1.15, 0.72, WHITE)
+		drum(v, head, 0.7, 0.84, color)
+		ball(v, frame * at(0.9, 0.5, -0.5), 1, colors[(index + 1) % 4 + 1])
+	end,
+	Igloo = function(v, frame, tall, index) -- Eisblöcke mit Zapfen
+		for level = 0, 2 do
+			v:Box(vec(2.2 - level * 0.5, tall / 3.2, 2 - level * 0.4), frame * at(0, tall / 6.4 + level * tall / 3.3, 0) * rot(0, index * 20 + level * 25, 0), if level == 1 then rgb(170, 224, 255) else rgb(226, 244, 255))
+		end
+		v:Spike(frame * at(0, tall * 0.88, 0), tall * 0.4, 0.9, rgb(120, 206, 255), WHITE, true)
+		ball(v, frame * at(1.1, 0.5, -0.9), 1.1, WHITE)
+	end,
+	Coral = function(v, frame, tall, index) -- Korallenast
+		local color = if index % 2 == 0 then rgb(255, 104, 116) else rgb(255, 170, 60)
+		for branch = 0, 4 do
+			local lean = frame * rot(0, branch * 72 + index * 20, 0)
+			local base, top = (lean * at(0, 0, 0)).Position, (lean * at(0, tall * (0.7 + branch % 3 * 0.15), -1.3)).Position
+			beam(v, base, top, 0.55, shade(color, branch % 2 * 0.15))
+			ball(v, at(top), 0.95, shade(color, 0.3))
+		end
+	end,
+	Magma = function(v, frame, tall) -- kleiner Vulkan
+		cone(v, frame, 1.9, tall * 0.8, 5, function(level)
+			return if level == 2 then rgb(255, 110, 24) else shade(rgb(74, 58, 64), level * 0.04)
+		end)
+		drum(v, frame * at(0, tall * 0.8, 0), 0.55, 0.5, rgb(255, 176, 40), true)
+		for stream = 0, 2 do
+			v:Box(vec(0.35, tall * 0.7, 0.3), frame * rot(0, stream * 120, 0) * at(0, tall * 0.42, -1.15) * rot(-22, 0, 0), rgb(255, 120, 24), true)
+		end
+	end,
+	Spore = function(v, frame, tall, index) -- Leuchtpilz
+		local cap = if index % 2 == 0 then rgb(170, 70, 236) else rgb(60, 226, 190)
+		drum(v, frame * at(0, tall * 0.36, 0), 0.5, tall * 0.72, rgb(244, 234, 216))
+		cone(v, frame * at(0, tall * 0.66, 0), 2, tall * 0.34, 4, function(level)
+			return shade(cap, level * 0.08)
+		end)
+		for spot = 0, 4 do
+			v:Box(vec(0.5, 0.2, 0.5), frame * rot(0, spot * 72, 0) * at(0, tall * 0.75, -1.35) * rot(-35, 0, 0), rgb(220, 255, 246), true)
+		end
+	end,
+	Crystal = function(v, frame, tall, index) -- Kristallgruppe
+		for shard = 0, 4 do
+			local color = ({ rgb(170, 100, 255), rgb(110, 230, 255), rgb(255, 130, 240) })[(shard + index) % 3 + 1]
+			v:Spike(frame * rot(0, shard * 72, 0) * at(0, 0, if shard == 0 then 0 else -0.7) * rot(if shard == 0 then 0 else -22, 0, 0), tall * (if shard == 0 then 1 else 0.6), 1.2, color, WHITE, shard % 2 == 0)
+		end
+	end,
+	Cosmos = function(v, frame, tall, index) -- Planet mit Ring auf einem Lichtstrahl
+		local color = ({ rgb(255, 130, 70), rgb(110, 90, 255), rgb(60, 220, 200), rgb(255, 90, 180) })[index % 4 + 1]
+		drum(v, frame * at(0, 0.25, 0), 1.1, 0.5, rgb(40, 32, 84))
+		drum(v, frame * at(0, tall * 0.32, 0), 0.16, tall * 0.6, rgb(90, 255, 235), true)
+		ball(v, frame * at(0, tall * 0.78, 0), 2.1, color)
+		v:Dots(frame * at(0, tall * 0.78, 0) * rot(18, 0, 14), 1.8, 14, 0.3, rgb(255, 236, 170), true, 7, WHITE)
+	end,
+}
+HatcheryBuilder.Deco = DECO
+
+function HatcheryBuilder.TemplateId(level: number): string
+	return "Hatchery" .. Config.Hatchery[level].Id
+end
+
+function HatcheryBuilder.Sculpt(level: number): S
+	local info = Config.Hatchery[level]
+	local width, depth = Config.Map.Hatchery.Width, Config.Map.Hatchery.Depth
+	local half = width / 2
+	local v = Sculpt.new()
+	local wood, tile = info.Wood, info.Floor
+	local glow = level >= 5
+
+	-- Boden als Schachbrett, darauf lose Halme in den Farben der Stufe
+	v:Put(width + 0.8, 0.44, depth + 0.8, 0, 0.22, depth / 2, shade(wood, -0.2))
+	for x = 0, 5 do
+		for z = 0, 5 do
+			v:Put(width / 6 - 0.06, 0.6, depth / 6 - 0.06, -half + width / 6 * (x + 0.5), 0.3, depth / 6 * (z + 0.5), if (x + z) % 2 == 0 then tile else shade(tile, -0.1))
+		end
+	end
+	for index = 1, 34 do
+		v:Put(0.9 + noise(index, 4), 0.07, 0.22, (noise(index, 1) - 0.5) * (width - 3), 0.63 + index % 4 * 0.01, 1.5 + noise(index, 2) * (depth - 3), shade(tile, if index % 2 == 0 then 0.25 else -0.2), false, 0, noise(index, 3) * 180, 0)
+	end
+
+	-- niedriger Zaun mit kleinen Eiern auf den Pfosten
+	Kit.Group(v, "Fence")
+	local eggColors = { info.Board, WHITE, shade(info.Board, 0.45) }
+	local number = 0
+	local function post(x: number, z: number)
+		number += 1
+		v:Put(0.8, 2.3, 0.8, x, 1.6, z, wood)
+		local color = eggColors[number % 3 + 1]
+		v:Put(0.86, 0.9, 0.86, x, 3.1, z, color, glow and number % 2 == 0)
+		v:Put(0.62, 1.2, 0.62, x, 3.2, z, shade(color, 0.12), glow and number % 2 == 0)
+	end
+	local function rails(from: Vector3, to: Vector3)
+		for rail = 0, 1 do
+			local lift = vec(0, 1.25 + rail * 0.95, 0)
+			beam(v, from + lift, to + lift, 0.36, shade(wood, rail * 0.14))
+		end
+	end
+	local edge, back = half - 0.5, depth - 0.5
+	for side = -1, 1, 2 do
+		for index = 0, 4 do
+			post(side * edge, 0.5 + (back - 0.5) * index / 4)
+		end
+		rails(vec(side * edge, 0, 0.5), vec(side * edge, 0, back))
+		rails(vec(side * GAP, 0, 0.5), vec(side * edge, 0, 0.5))
+		post(side * edge / 3, back)
+	end
+	rails(vec(-edge, 0, back), vec(edge, 0, back))
+
+	-- Eier-Tor: zwei Pfosten, geschwungener Balken, drei bunte Eier obenauf
+	Kit.Group(v, "Gate")
+	for side = -1, 1, 2 do
+		drum(v, at(side * GAP, 4, 0.5), 0.62, 6.8, wood)
+		drum(v, at(side * GAP, 1, 0.5), 0.9, 0.9, info.Board)
+		drum(v, at(side * GAP, 6.6, 0.5), 0.85, 0.5, info.Board)
+	end
+	for index = -3, 3 do
+		v:Box(vec(1.72, 1, 1.1), at(index * 1.6, 8.35 - index * index * 0.11, 0.5) * rot(0, 0, -index * 7), if index % 2 == 0 then info.Board else shade(info.Board, 0.3))
+	end
+	for index = -1, 1 do
+		local spot = at(index * 2.5, 9.5 - math.abs(index) * 0.35, 0.5)
+		local color = if index == 0 then rgb(255, 208, 60) else shade(info.Board, 0.55)
+		local size = if index == 0 then 1.35 else 1
+		v:Box(vec(1.2, 1.1, 1.2) * size, spot, color, glow and index == 0)
+		v:Box(vec(0.86, 1.7, 0.86) * size, spot * at(0, 0.12 * size, 0), shade(color, 0.14), glow and index == 0)
+	end
+
+	-- Nester
+	Kit.Group(v, "Places")
+	for index = 1, info.Nests do
+		local frame = Config.Map.NestOffset(index)
+		drum(v, frame * at(0, 0.14, 0), 1.75, 0.32, shade(info.Board, -0.1))
+		drum(v, frame * at(0, 0.26, 0), 1.25, 0.3, shade(tile, 0.3), glow)
+		for twig = 0, 13 do
+			v:Box(vec(1.15, 0.34, 0.4), frame * rot(0, twig * 360 / 14, 0) * at(0, 0.42 + twig % 3 * 0.13, -1.62) * rot(0, 0, (twig % 3 - 1) * 14), shade(wood, twig % 4 * 0.09))
+		end
+	end
+
+	-- Deko in den Ecken und Sockel für das Riesen-Ei
+	Kit.Group(v, "Deco")
+	local deco = DECO[info.Id]
+	local tall = 4 + level * 0.22
+	for side = -1, 1, 2 do
+		deco(v, at(side * 7.6, 0.6, 19.6), tall * 1.15, side + 2)
+	end
+	drum(v, at(0, 0.8, 18.9), 3.6, 0.5, wood)
+	drum(v, at(0, 1.1, 18.9), 3, 0.5, shade(info.Board, 0.1), level >= 7)
+	return v
+end
+
+function HatcheryBuilder.Build(level: number, scale: number?): Model
+	return Creature.Build(HatcheryBuilder.TemplateId(level), function()
+		return HatcheryBuilder.Sculpt(level)
+	end, scale or 1, COARSE_PIECES)
+end
+
+return HatcheryBuilder
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="11">
+          <Properties>
             <string name="Name">IconShapes</string>
             <string name="Source"><![CDATA[--!strict
 -- Voxel-Symbole für das UI, gebaut wie die Pets und Eier. Vorderseite zeigt nach -Z.
@@ -1234,7 +1463,7 @@ return Icons
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="11">
+        <Item class="ModuleScript" referent="12">
           <Properties>
             <string name="Name">PenBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -1261,17 +1490,14 @@ function PenBuilder.Sculpt(level: number): Sculpt.Sculpt
 	local entry = Config.Pen[level]
 	local figure = Sculpt.new()
 	local solids: { { Size: Vector3, At: CFrame } } = {}
-	local nests, slots = {}, {}
-	for index = 1, entry.Nests do
-		nests[index] = Config.Map.NestOffset(index).Position
-	end
+	local slots = {}
 	for index = 1, entry.Slots do
 		slots[index] = Config.Map.SlotOffset(index, entry.Columns).Position
 	end
 	local half = entry.Size / 2
 	local lastRow = slots[entry.Slots].Z + 3
 	local pen: PenShapes.Pen = {
-		Size = entry.Size, Half = half, Nests = nests, Slots = slots, SignY = 10,
+		Size = entry.Size, Half = half, Slots = slots, SignY = 10,
 		Back = (lastRow + entry.Size) / 2,
 		Side = (half + (entry.Columns - 1) * 4 + 3) / 2,
 		Solid = function(size, at)
@@ -1300,13 +1526,13 @@ return PenBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="12">
+        <Item class="ModuleScript" referent="13">
           <Properties>
             <string name="Name">PenShapes</string>
             <string name="Source"><![CDATA[--!strict
 -- Das Aussehen jeder Gehege-Stufe, eine Funktion je Id aus Config/Pen.luau.
 -- Ursprung ist die Mitte des Eingangs, +Z führt hinein. Der Boden liegt bei Y = 0.6.
--- Frei bleiben müssen: das Tor (X -6 bis 6, unter Y = 7), die Nester (Z 5 bis 11) und die Pet-Plätze.
+-- Frei bleiben müssen: das Tor (X -6 bis 6, unter Y = 7) und die Pet-Plätze.
 local Config = require(script.Parent.Parent.Config)
 local K = require(script.Parent.PetParts)
 local Kit = require(script.Parent.ShapeKit)
@@ -1319,7 +1545,6 @@ export type Pen = {
 	Half: number,
 	Back: number, -- Z der Mitte des freien Streifens hinter den Pets
 	Side: number, -- X der Mitte des freien Streifens neben den Pets
-	Nests: { Vector3 },
 	Slots: { Vector3 },
 	SignY: number, -- Höhe des Namensschilds, setzt die Form
 	Solid: (size: Vector3, at: CFrame) -> (), -- unsichtbares Hindernis
@@ -1378,22 +1603,14 @@ local function fence(v: S, pen: Pen, step: number, post: ((frame: CFrame, index:
 	end
 end
 
--- Baut etwas an jedem Nest oder Pet-Platz, alles in der Gruppe "Places"
+-- Baut etwas an jedem Pet-Platz, alles in der Gruppe "Slots"
 local function each(v: S, list: { Vector3 }, build: (frame: CFrame, index: number) -> ())
-	v:Group("Places")
-	if v.Current.Name ~= "Places" then
-		v:Group("Places", at(0, 0, 0))
+	v:Group("Slots")
+	if v.Current.Name ~= "Slots" then
+		v:Group("Slots", at(0, 0, 0))
 	end
 	for index, spot in list do
 		build(CFrame.new(spot), index)
-	end
-end
-
--- Rundes Nest: Ring aus Zweigen, Kristallen, Steinen ... um eine weiche Mitte
-local function nest(v: S, frame: CFrame, count: number, size: Vector3, tilt: number, inner: Color3, color: (index: number) -> Color3, neon: boolean?)
-	drum(v, frame * at(0, 0.1, 0), 1.6, 0.4, inner)
-	for index = 0, count - 1 do
-		v:Box(size, frame * rot(0, index * 360 / count, 0) * at(0, 0.25 + index % 2 * 0.1, -1.7) * rot(tilt, 0, (index % 3 - 1) * 9), color(index), neon)
 	end
 end
 
@@ -1447,11 +1664,6 @@ function Shapes.Farm(v, pen)
 	v:Put(0.9, 1.1, 0.9, 7.9, 10.4, 0.7, rgb(255, 214, 90), true)
 	v:Put(1.1, 0.2, 1.1, 7.9, 11.0, 0.7, INK)
 	v:Put(1.1, 0.2, 1.1, 7.9, 9.8, 0.7, INK)
-	each(v, pen.Nests, function(frame)
-		nest(v, frame, 11, vec(1.25, 0.3, 0.42), 0, rgb(250, 222, 130), function(index)
-			return if index % 2 == 0 then straw else rgb(196, 150, 62)
-		end)
-	end)
 	each(v, pen.Slots, function(frame)
 		v:Box(vec(5, 0.14, 5), frame * at(0, 0.03, 0), rgb(176, 128, 78))
 		v:Box(vec(4.3, 0.2, 4.3), frame * at(0, 0.04, 0), rgb(206, 158, 100))
@@ -1568,11 +1780,6 @@ function Shapes.Garden(v, pen)
 		roses({ vec(side * (GAP + 0.4), 0.8, 0.9), vec(side * (GAP + 0.6), 10.2, 0.9) }, 9, 0)
 	end
 	roses({ vec(GAP + 0.3, 10.2, 0.9), vec(GAP + 0.3, 16.1, 0.9), vec(-GAP - 0.3, 16.1, 0.9), vec(-GAP - 0.3, 10.2, 0.9) }, 15, 1)
-	each(v, pen.Nests, function(frame)
-		nest(v, frame, 10, vec(1.0, 0.5, 0.6), 24, rgb(255, 238, 200), function(index)
-			return blooms[index % 5 + 1]
-		end)
-	end)
 	each(v, pen.Slots, function(frame)
 		drum(v, frame * at(0, 0.02, 0), 2.7, 0.16, rgb(236, 226, 220))
 		drum(v, frame * at(0, 0.05, 0), 2.2, 0.18, rgb(255, 200, 220))
@@ -1691,14 +1898,6 @@ function Shapes.Pirate(v, pen)
 			v:Put(4.4, 0.4, 0.26, 0, 14.6, z + angle * 0.001, WHITE, false, 0, 0, angle)
 		end
 	end
-	each(v, pen.Nests, function(frame)
-		nest(v, frame, 12, vec(1.1, 0.42, 0.42), 0, sand, function(index)
-			return if index % 2 == 0 then hemp else shade(hemp, -0.2)
-		end)
-		for index = 0, 3 do
-			v:Box(vec(0.5, 0.2, 0.5), frame * rot(0, index * 90 + 30, 0) * at(0, 0.6, -1.75), K.Gold)
-		end
-	end)
 	each(v, pen.Slots, function(frame)
 		for index = 0, 4 do
 			v:Box(vec(1.0, 0.2, 5 - index % 2 * 0.4), frame * at((index - 2) * 1.04, 0.05, 0), if index % 2 == 0 then plank else shade(plank, 0.12))
@@ -1817,15 +2016,6 @@ function Shapes.Circus(v, pen)
 	for ray = 0, 4 do -- Stern
 		v:Spike(at(0, 15.6, 0.7) * rot(0, 0, ray * 72), 1.7, 1, gold, rgb(255, 240, 150))
 	end
-	each(v, pen.Nests, function(frame, index)
-		drum(v, frame * at(0, 0.3, 0), 2, 0.8, if index % 2 == 0 then blue else red) -- Podest
-		nest(v, frame * at(0, 0.45, 0), 8, vec(0.7, 0.34, 0.4), 0, cream, function(part)
-			return if part % 2 == 0 then gold else cream
-		end)
-		for star = 0, 3 do
-			v:Box(vec(0.7, 0.4, 0.2), frame * rot(0, star * 90, 0) * at(0, 0.3, -2), gold)
-		end
-	end)
 	each(v, pen.Slots, function(frame, index)
 		drum(v, frame * at(0, 0.09, 0), 2.7, 0.2, gold)
 		drum(v, frame * at(0, 0.12, 0), 2.35, 0.24, if index % 2 == 0 then blue else red)
@@ -1947,13 +2137,6 @@ function Shapes.Castle(v, pen)
 		v:Put(1.8, 0.4, 5.2, -4.6 + index * 1.84, 0.4, -2.4, if index % 2 == 0 then rgb(140, 92, 54) else rgb(120, 76, 44))
 	end
 	v:Put(11.4, 0.2, 0.5, 0, 0.66, -4.4, rgb(70, 74, 88))
-	each(v, pen.Nests, function(frame)
-		v:Box(vec(4, 0.5, 4), frame * at(0, 0.1, 0), royal) -- Samtkissen
-		v:Box(vec(3.3, 0.7, 3.3), frame * at(0, 0.18, 0), shade(royal, 0.16))
-		for index = 0, 3 do
-			v:Box(Vector3.one * 0.7, frame * rot(0, index * 90, 0) * at(2, 0.3, 2), gold)
-		end
-	end)
 	each(v, pen.Slots, function(frame)
 		v:Box(vec(5.4, 0.2, 5.4), frame * at(0, 0.05, 0), light)
 		v:Box(vec(4.6, 0.26, 4.6), frame * at(0, 0.05, 0), royal)
@@ -2080,11 +2263,6 @@ function Shapes.Temple(v, pen)
 	for index = 0, 4 do
 		vine(at(-5 + index * 2.5, 13.2, -0.2), 0.7, index + 40)
 	end
-	each(v, pen.Nests, function(frame)
-		nest(v, frame, 9, vec(1.35, 0.6, 0.6), 0, moss, function(index)
-			return if index % 3 == 0 then gold else dark
-		end)
-	end)
 	each(v, pen.Slots, function(frame)
 		v:Box(vec(5.4, 0.22, 5.4), frame * at(0, 0.04, 0), dark)
 		v:Box(vec(4.7, 0.3, 4.7), frame * at(0, 0.04, 0), stone)
@@ -2188,12 +2366,6 @@ function Shapes.Ice(v, pen)
 			v:Box(vec(0.28, 1, 0.34), arm * at(side * 0.4, 1.7, 0) * rot(0, 0, side * -48), glow, true)
 		end
 	end
-	each(v, pen.Nests, function(frame)
-		drum(v, frame * at(0, 0.1, 0), 1.7, 0.5, snow)
-		for index = 0, 8 do
-			v:Spike(frame * rot(0, index * 40, 0) * at(0, 0.1, -1.7) * rot(24, 0, 0), 1 + index % 2 * 0.5, 0.65, if index % 2 == 0 then ice else deep:Lerp(ice, 0.4), snow)
-		end
-	end)
 	each(v, pen.Slots, function(frame)
 		drum(v, frame * at(0, 0.04, 0), 2.8, 0.18, snow)
 		drum(v, frame * at(0, 0.06, 0), 2.3, 0.2, deep:Lerp(ice, 0.5))
@@ -2328,12 +2500,6 @@ function Shapes.Dragon(v, pen)
 	for index = skull, #v.Current.Pieces do -- hoch und zurück, damit das Schild frei bleibt
 		v.Current.Pieces[index].At += vec(0, 0.9, 2)
 	end
-	each(v, pen.Nests, function(frame)
-		drum(v, frame * at(0, 0.12, 0), 1.7, 0.5, lava, true)
-		for index = 0, 7 do
-			v:Spike(frame * rot(0, index * 45, 0) * at(0, 0, -1.75) * rot(16, 0, 0), 1.4 + index % 2 * 0.5, 0.95, dark, rock)
-		end
-	end)
 	each(v, pen.Slots, function(frame)
 		v:Box(vec(5.4, 0.2, 5.4), frame * at(0, 0.04, 0), iron)
 		v:Box(vec(4.8, 0.26, 4.8), frame * at(0, 0.03, 0), lava, true)
@@ -2459,14 +2625,6 @@ function Shapes.Sky(v, pen)
 	end
 	v:Put(1.7, 1.7, 0.7, 0, 18.4, 0.7, rgb(255, 240, 160), true, 0, 0, 45)
 	v:Put(1.7, 1.7, 0.72, 0, 18.4, 0.7, rgb(255, 240, 160), true)
-	each(v, pen.Nests, function(frame, index)
-		local spot = frame.Position
-		for part = 0, 7 do -- Wolkennest
-			local at2 = (frame * rot(0, part * 45, 0) * at(0, 0.2, -1.6)).Position
-			v:Put(1.4, 0.9 + part % 2 * 0.3, 1.3, at2.X, at2.Y, at2.Z, if part % 2 == 0 then cloud else rgb(214, 230, 252), false, 0, part * 45)
-		end
-		drum(v, CFrame.new(spot + vec(0, 0.1, 0)), 1.4, 0.4, if index % 2 == 0 then rgb(255, 232, 170) else rgb(190, 220, 255))
-	end)
 	each(v, pen.Slots, function(frame)
 		drum(v, frame * at(0, 0.04, 0), 2.9, 0.2, gold)
 		drum(v, frame * at(0, 0.06, 0), 2.6, 0.24, marble)
@@ -2583,17 +2741,6 @@ function Shapes.Galaxy(v, pen)
 	for index = 0, 11 do
 		v:Box(vec(1.8, 0.35, 0.35), at(0, 9.4, 1.9) * rot(0, 0, index * 30) * at(0, 10.9, 0), if index % 3 == 0 then WHITE elseif index % 3 == 1 then pink else violet, true)
 	end
-	each(v, pen.Nests, function(frame, index)
-		drum(v, frame * at(0, 0.15, 0), 1.9, 0.6, white) -- Brutkapsel
-		drum(v, frame * at(0, 0.3, 0), 1.5, 0.5, if index % 2 == 0 then cyan else pink, true)
-		for prong = 0, 3 do
-			K.Horn(v, {
-				(frame * rot(0, prong * 90 + 45, 0) * at(0, 0.3, -1.9)).Position,
-				(frame * rot(0, prong * 90 + 45, 0) * at(0, 1.4, -2.3)).Position,
-				(frame * rot(0, prong * 90 + 45, 0) * at(0, 2.1, -1.8)).Position,
-			}, 3, 0.45, 0.25, hull, white, cyan, true)
-		end
-	end)
 	each(v, pen.Slots, function(frame, index)
 		drum(v, frame * at(0, 0.04, 0), 2.9, 0.2, hull)
 		drum(v, frame * at(0, 0.05, 0), 2.6, 0.24, if index % 2 == 0 then cyan else violet, true)
@@ -2676,7 +2823,7 @@ return Shapes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="13">
+        <Item class="ModuleScript" referent="14">
           <Properties>
             <string name="Name">PetBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -2735,7 +2882,7 @@ return PetBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="14">
+        <Item class="ModuleScript" referent="15">
           <Properties>
             <string name="Name">PetParts</string>
             <string name="Source"><![CDATA[--!strict
@@ -3063,11 +3210,11 @@ return K
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="15">
+        <Item class="Folder" referent="16">
           <Properties>
             <string name="Name">Pets</string>
           </Properties>
-          <Item class="ModuleScript" referent="16">
+          <Item class="ModuleScript" referent="17">
             <Properties>
               <string name="Name">Candy</string>
               <string name="Source"><![CDATA[--!strict
@@ -3390,7 +3537,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="17">
+          <Item class="ModuleScript" referent="18">
             <Properties>
               <string name="Name">Cosmos</string>
               <string name="Source"><![CDATA[--!strict
@@ -3815,7 +3962,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="18">
+          <Item class="ModuleScript" referent="19">
             <Properties>
               <string name="Name">Crystal</string>
               <string name="Source"><![CDATA[--!strict
@@ -4200,7 +4347,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="19">
+          <Item class="ModuleScript" referent="20">
             <Properties>
               <string name="Name">Desert</string>
               <string name="Source"><![CDATA[--!strict
@@ -4574,7 +4721,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="20">
+          <Item class="ModuleScript" referent="21">
             <Properties>
               <string name="Name">Meadow</string>
               <string name="Source"><![CDATA[--!strict
@@ -4885,7 +5032,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="21">
+          <Item class="ModuleScript" referent="22">
             <Properties>
               <string name="Name">Mushroom</string>
               <string name="Source"><![CDATA[--!strict
@@ -5220,7 +5367,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="22">
+          <Item class="ModuleScript" referent="23">
             <Properties>
               <string name="Name">Reef</string>
               <string name="Source"><![CDATA[--!strict
@@ -5586,7 +5733,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="23">
+          <Item class="ModuleScript" referent="24">
             <Properties>
               <string name="Name">Sakura</string>
               <string name="Source"><![CDATA[--!strict
@@ -5930,7 +6077,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="24">
+          <Item class="ModuleScript" referent="25">
             <Properties>
               <string name="Name">Snow</string>
               <string name="Source"><![CDATA[--!strict
@@ -6259,7 +6406,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="25">
+          <Item class="ModuleScript" referent="26">
             <Properties>
               <string name="Name">Volcano</string>
               <string name="Source"><![CDATA[--!strict
@@ -6647,7 +6794,7 @@ return Pets
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="26">
+        <Item class="ModuleScript" referent="27">
           <Properties>
             <string name="Name">PondBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -6724,7 +6871,7 @@ return PondBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="27">
+        <Item class="ModuleScript" referent="28">
           <Properties>
             <string name="Name">PondGuardians</string>
             <string name="Source"><![CDATA[--!strict
@@ -7968,7 +8115,7 @@ end
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="28">
+        <Item class="ModuleScript" referent="29">
           <Properties>
             <string name="Name">PondShapes</string>
             <string name="Source"><![CDATA[--!strict
@@ -9350,7 +9497,7 @@ return Shapes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="29">
+        <Item class="ModuleScript" referent="30">
           <Properties>
             <string name="Name">RodBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -9508,7 +9655,7 @@ return RodBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="30">
+        <Item class="ModuleScript" referent="31">
           <Properties>
             <string name="Name">RodShapes</string>
             <string name="Source"><![CDATA[--!strict
@@ -10297,7 +10444,7 @@ return Shapes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="31">
+        <Item class="ModuleScript" referent="32">
           <Properties>
             <string name="Name">Sculpt</string>
             <string name="Source"><![CDATA[--!strict
@@ -10492,7 +10639,7 @@ return Sculpt
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="32">
+        <Item class="ModuleScript" referent="33">
           <Properties>
             <string name="Name">ShapeKit</string>
             <string name="Source"><![CDATA[--!strict
@@ -10568,7 +10715,7 @@ return Kit
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="33">
+      <Item class="ModuleScript" referent="34">
         <Properties>
           <string name="Name">Config</string>
           <string name="Source"><![CDATA[--!strict
@@ -10581,6 +10728,8 @@ return {
 	Pets = require(script.Pets),
 	Rods = require(script.Rods),
 	Movement = require(script.Movement),
+	Hatchery = require(script.Hatchery),
+	Sizes = require(script.Sizes),
 	Pen = require(script.Pen),
 	Ponds = require(script.Ponds),
 	Rewards = require(script.Rewards),
@@ -10590,7 +10739,7 @@ return {
 }
 ]]></string>
         </Properties>
-        <Item class="ModuleScript" referent="34">
+        <Item class="ModuleScript" referent="35">
           <Properties>
             <string name="Name">Eggs</string>
             <string name="Source"><![CDATA[--!strict
@@ -10614,17 +10763,17 @@ local rgb = Color3.fromRGB
 local Eggs: { [string]: Egg } = {}
 
 -- pets = die 6 Pets der Zone von häufig nach selten
--- top  = 1-zu-X-Chance des seltensten Pets im normalen Ei (im seltenen Ei 10x besser)
+-- top  = 1-zu-X-Chance des seltensten Pets im normalen Ei (im goldenen Ei 20x besser)
 local function zoneEggs(order: number, zone: string, name: string, pets: { string }, top: number, hatch: number, colors: { Color3 })
 	Eggs[zone .. "Egg"] = {
 		Name = name, Zone = zone, Rarity = "Common", HatchTime = hatch,
 		Base = colors[1], Pattern = colors[2], Accent = colors[3], Neon = false, Order = order * 2 - 1,
 		Pets = {
-			{ Id = pets[1], Weight = 65 },
-			{ Id = pets[2], Weight = 35 },
-			{ Id = pets[3], OneIn = 10 },
-			{ Id = pets[4], OneIn = 100 },
-			{ Id = pets[5], OneIn = 4_000 },
+			{ Id = pets[1], Weight = 1 },
+			{ Id = pets[2], OneIn = 12 },
+			{ Id = pets[3], OneIn = 150 },
+			{ Id = pets[4], OneIn = 3_000 },
+			{ Id = pets[5], OneIn = 100_000 },
 			{ Id = pets[6], OneIn = top },
 		},
 	}
@@ -10632,41 +10781,41 @@ local function zoneEggs(order: number, zone: string, name: string, pets: { strin
 		Name = "Gold-" .. name, Zone = zone, Rarity = "Epic", HatchTime = hatch * 3,
 		Base = rgb(255, 205, 60), Pattern = colors[1], Accent = colors[3], Neon = true, Order = order * 2,
 		Pets = {
-			{ Id = pets[2], Weight = 60 },
-			{ Id = pets[3], Weight = 40 },
-			{ Id = pets[4], OneIn = 12 },
-			{ Id = pets[5], OneIn = 400 },
-			{ Id = pets[6], OneIn = top / 10 },
+			{ Id = pets[2], Weight = 1 },
+			{ Id = pets[3], OneIn = 12 },
+			{ Id = pets[4], OneIn = 250 },
+			{ Id = pets[5], OneIn = 8_000 },
+			{ Id = pets[6], OneIn = top / 20 },
 		},
 	}
 end
 
 zoneEggs(1, "Meadow", "Wiesen-Ei", { "Bunny", "Fox", "StagBeetle", "MossDeer", "Treant", "GaiaButterfly" },
-	100_000, 8, { rgb(130, 215, 95), rgb(255, 240, 170), rgb(255, 215, 70) })
+	2_000_000, 8, { rgb(130, 215, 95), rgb(255, 240, 170), rgb(255, 215, 70) })
 zoneEggs(2, "Sakura", "Blüten-Ei", { "LuckyCat", "Kitsune", "Koi", "TempleKeeper", "BlossomDragon", "CelestialCrane" },
-	200_000, 15, { rgb(255, 175, 210), rgb(255, 245, 250), rgb(235, 80, 140) })
+	4_000_000, 15, { rgb(255, 175, 210), rgb(255, 245, 250), rgb(235, 80, 140) })
 zoneEggs(3, "Desert", "Wüsten-Ei", { "Meerkat", "Camel", "Scorpion", "Sphinx", "JackalGuardian", "SunPhoenix" },
-	300_000, 25, { rgb(240, 200, 120), rgb(60, 170, 190), rgb(255, 170, 40) })
+	8_000_000, 25, { rgb(240, 200, 120), rgb(60, 170, 190), rgb(255, 170, 40) })
 zoneEggs(4, "Candy", "Zucker-Ei", { "GummyBear", "CottonSheep", "LollySnail", "GingerMan", "CandyUnicorn", "CakeKing" },
-	500_000, 40, { rgb(255, 160, 215), rgb(255, 255, 255), rgb(90, 230, 200) })
+	15_000_000, 40, { rgb(255, 160, 215), rgb(255, 255, 255), rgb(90, 230, 200) })
 zoneEggs(5, "Snow", "Frost-Ei", { "Penguin", "SnowOwl", "IceWolf", "Yeti", "Mammoth", "FrostGriffin" },
-	800_000, 60, { rgb(190, 230, 255), rgb(255, 255, 255), rgb(70, 190, 255) })
+	30_000_000, 60, { rgb(190, 230, 255), rgb(255, 255, 255), rgb(70, 190, 255) })
 zoneEggs(6, "Reef", "Korallen-Ei", { "Crab", "SeaTurtle", "HammerShark", "Jellyfish", "Kraken", "Leviathan" },
-	1_500_000, 85, { rgb(40, 150, 220), rgb(255, 120, 120), rgb(255, 220, 110) })
+	60_000_000, 85, { rgb(40, 150, 220), rgb(255, 120, 120), rgb(255, 220, 110) })
 zoneEggs(7, "Volcano", "Magma-Ei", { "Salamander", "EmberBoar", "MagmaGolem", "Cerberus", "MagmaDragon", "InfernoLord" },
-	3_000_000, 120, { rgb(70, 50, 55), rgb(255, 90, 30), rgb(255, 170, 40) })
+	120_000_000, 120, { rgb(70, 50, 55), rgb(255, 90, 30), rgb(255, 170, 40) })
 zoneEggs(8, "Mushroom", "Pilz-Ei", { "Shroomling", "GlowFrog", "CapSpider", "SporeWitch", "MyceliumChameleon", "ForestSpirit" },
-	8_000_000, 160, { rgb(120, 60, 180), rgb(255, 245, 255), rgb(70, 255, 200) })
+	250_000_000, 160, { rgb(120, 60, 180), rgb(255, 245, 255), rgb(70, 255, 200) })
 zoneEggs(9, "Crystal", "Kristall-Ei", { "GemHedgehog", "PrismHummingbird", "AmethystRam", "AuroraManta", "CrystalKnight", "DiamondRex" },
-	20_000_000, 220, { rgb(165, 110, 255), rgb(120, 240, 255), rgb(255, 130, 240) })
+	500_000_000, 220, { rgb(165, 110, 255), rgb(120, 240, 255), rgb(255, 130, 240) })
 zoneEggs(10, "Cosmos", "Kosmos-Ei", { "Alien", "AstroMonkey", "StarRobot", "GalaxyWhale", "NovaLion", "VoidColossus" },
-	100_000_000, 300, { rgb(45, 30, 100), rgb(140, 90, 255), rgb(90, 255, 235) })
+	1_000_000_000, 300, { rgb(45, 30, 100), rgb(140, 90, 255), rgb(90, 255, 235) })
 
 return Eggs
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="35">
+        <Item class="ModuleScript" referent="36">
           <Properties>
             <string name="Name">Game</string>
             <string name="Source"><![CDATA[--!strict
@@ -10698,7 +10847,7 @@ return {
 	Throw = {
 		Base = 14,
 		PerDecade = 51,
-		StrengthUnit = 100,
+		StrengthUnit = 180,
 		MinFactor = 0.5, -- völlig danebengeklickt
 		MaxFactor = 1.0, -- Rand der goldenen Zone
 		PerfectFactor = 1.15, -- goldene Zone
@@ -10726,20 +10875,67 @@ return {
 		MaxLuck = 3,
 	},
 
+	Training = { Seconds = 5 }, -- so oft gibt es am Teich Kraft
+
+	-- Schlupf-Animation: je seltener das Pet, desto länger klettert die Zahl
+	Reveal = {
+		Wobble = 1.7,
+		ClimbBase = 1.1, -- Sekunden, bis die Zahl steht ...
+		ClimbPerDigit = 0.4, -- ... und je Stelle von "1 zu X" dazu
+		ClimbMax = 5.5,
+		PerSize = 0.55, -- je Grössenstufe über Normal
+		Hold = 1.7,
+		OddsFrom = 10, -- ab "1 zu 10" zeigt das Spiel die Chance, häufigere Pets heissen "HÄUFIG"
+		LuckyMax = 1_000_000_000, -- Glückszahl von 1 bis hier, je höher, desto seltener das Pet
+	},
+
 	Sell = { EggSeconds = 20, PetSeconds = 60 }, -- Verkaufspreis = Einkommen * Sekunden
 	Offline = { Rate = 0.25, MaxSeconds = 2 * 3600, MinSeconds = 60 },
 	AutoPlacePets = false, -- true: frisch geschlüpfte Pets direkt ins Gehege setzen, wenn Platz ist
+	AnnounceFromSize = "Mega", -- auch ab dieser Grösse
 	AnnounceFromRarity = "Legendary", -- ab hier Server-weite Chat-/Banner-Meldung
 }
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="36">
+        <Item class="ModuleScript" referent="37">
+          <Properties>
+            <string name="Name">Hatchery</string>
+            <string name="Source"><![CDATA[--!strict
+-- Brutplatz neben dem Gehege: hier liegen die Eier. Ausgebaut wird am Schild davor.
+-- Nests = gleichzeitig brütende Eier, Speed = so viel schneller schlüpfen sie.
+-- Zone bestimmt das Riesen-Ei am hinteren Rand (Builders/HatcheryBuilder.luau).
+export type Hatchery = {
+	Id: string, Name: string, Icon: string, Zone: string,
+	Price: number, Nests: number, Speed: number,
+	Wood: Color3, Board: Color3, Floor: Color3,
+}
+
+local rgb = Color3.fromRGB
+
+local Hatchery: { Hatchery } = {
+	{ Id = "Straw", Name = "Strohnest", Icon = "🌾", Zone = "Meadow", Price = 0, Nests = 2, Speed = 1, Wood = rgb(134, 82, 40), Board = rgb(96, 170, 66), Floor = rgb(226, 188, 96) },
+	{ Id = "Blossom", Name = "Blütennest", Icon = "🌸", Zone = "Sakura", Price = 5_000, Nests = 3, Speed = 1.1, Wood = rgb(120, 60, 56), Board = rgb(240, 120, 170), Floor = rgb(255, 206, 224) },
+	{ Id = "Sand", Name = "Sandofen", Icon = "🏜️", Zone = "Desert", Price = 150_000, Nests = 4, Speed = 1.2, Wood = rgb(180, 120, 60), Board = rgb(40, 160, 170), Floor = rgb(240, 208, 136) },
+	{ Id = "Candy", Name = "Zuckerbäckerei", Icon = "🍭", Zone = "Candy", Price = 3_500_000, Nests = 5, Speed = 1.35, Wood = rgb(255, 250, 252), Board = rgb(236, 80, 160), Floor = rgb(255, 176, 214) },
+	{ Id = "Igloo", Name = "Kuschel-Iglu", Icon = "❄️", Zone = "Snow", Price = 75_000_000, Nests = 6, Speed = 1.5, Wood = rgb(150, 215, 255), Board = rgb(40, 110, 200), Floor = rgb(226, 242, 255) },
+	{ Id = "Coral", Name = "Korallenbecken", Icon = "🐚", Zone = "Reef", Price = 1_900_000_000, Nests = 7, Speed = 1.65, Wood = rgb(255, 120, 110), Board = rgb(24, 110, 190), Floor = rgb(120, 206, 220) },
+	{ Id = "Magma", Name = "Magma-Brüter", Icon = "🌋", Zone = "Volcano", Price = 50_000_000_000, Nests = 8, Speed = 1.8, Wood = rgb(62, 48, 54), Board = rgb(190, 50, 20), Floor = rgb(88, 66, 70) },
+	{ Id = "Spore", Name = "Pilz-Garten", Icon = "🍄", Zone = "Mushroom", Price = 1_400_000_000_000, Nests = 9, Speed = 2, Wood = rgb(236, 224, 206), Board = rgb(110, 50, 170), Floor = rgb(78, 60, 120) },
+	{ Id = "Crystal", Name = "Kristall-Inkubator", Icon = "💎", Zone = "Crystal", Price = 35_000_000_000_000, Nests = 10, Speed = 2.25, Wood = rgb(120, 100, 170), Board = rgb(130, 70, 220), Floor = rgb(176, 150, 236) },
+	{ Id = "Cosmos", Name = "Urknall-Inkubator", Icon = "🌌", Zone = "Cosmos", Price = 950_000_000_000_000, Nests = 12, Speed = 2.5, Wood = rgb(60, 235, 215), Board = rgb(36, 26, 92), Floor = rgb(48, 38, 104) },
+}
+
+return Hatchery
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="38">
           <Properties>
             <string name="Name">Map</string>
             <string name="Source"><![CDATA[--!strict
 -- Maße der Insel. Uferlinie liegt bei Z = 0, der See erstreckt sich nach +Z.
-local ROW = 85 -- Abstand der Gehege: grösstes Gehege (60) + Trainings-Teich (22) + Luft
+local ROW = 110 -- Abstand der Gehege: grösstes Gehege (60) + Teich (22) + Brutplatz (22) + Luft
 
 local Map = {
 	WaterY = -0.8,
@@ -10748,7 +10944,7 @@ local Map = {
 	WallHalfWidth = 46, -- hier beginnen die Terrassen der Schlucht
 	LakeLength = 540,
 	HubHalfWidth = 80, -- Platz und Gehege
-	HubDepth = 378,
+	HubDepth = 478,
 	SeaY = -5, -- Meer rund um die Insel
 	Detail = 1, -- Deko-Dichte von 0 bis 1; 0.5 spart Bauteile, falls es auf Handys ruckelt
 	TerraceHeight = 10,
@@ -10770,7 +10966,7 @@ local Map = {
 function Map.PlotCFrame(index: number): CFrame
 	local side = if index % 2 == 1 then -1 else 1
 	local row = (index - 1) // 2
-	return CFrame.new(side * 16, 0, -62 - row * ROW) * CFrame.Angles(0, side * math.pi / 2, 0)
+	return CFrame.new(side * 16, 0, -87 - row * ROW) * CFrame.Angles(0, side * math.pi / 2, 0)
 end
 
 Map.PlotCount = 8
@@ -10781,10 +10977,25 @@ function Map.PondCFrame(index: number): CFrame
 	return Map.PlotCFrame(index) * CFrame.new(side * 42.5, 0, 11)
 end
 
--- Upgrade-Schilder vorne neben Gehege ("Pen") und Teich ("Pond"), ihre Vorderseite (-Z) zeigt zum Weg
-Map.Sign = { Width = 7, Height = 6.6 }
+-- Mitte des Eingangs zum Brutplatz auf der anderen Seite des Geheges, +Z führt hinein
+Map.Hatchery = { Width = 21, Depth = 23 }
+function Map.HatcheryCFrame(index: number): CFrame
+	local side = if index % 2 == 1 then -1 else 1
+	return Map.PlotCFrame(index) * CFrame.new(side * -42.5, 0, 0)
+end
+
+-- Unsichtbare Wand am Ufer: niemand läuft in die Schlucht
+Map.Barrier = { Z = 3.8, Height = 90 }
+
+-- Upgrade-Schilder vorne neben Gehege ("Pen"), Teich ("Pond") und Brutplatz ("Hatchery"), ihre Vorderseite (-Z) zeigt zum Weg
+Map.Sign = { Width = 4.2, Height = 3.96 }
 function Map.SignCFrame(kind: string, index: number): CFrame
-	return if kind == "Pond" then Map.PondCFrame(index) * CFrame.new(9, 4.6, -12) else Map.PlotCFrame(index) * CFrame.new(13.8, 4.6, -2.4)
+	if kind == "Pond" then
+		return Map.PondCFrame(index) * CFrame.new(8.5, 2.9, -12)
+	elseif kind == "Hatchery" then
+		return Map.HatcheryCFrame(index) * CFrame.new(7.6, 2.9, -2)
+	end
+	return Map.PlotCFrame(index) * CFrame.new(11, 2.9, -2)
 end
 
 -- Bereich rund um den Teich, in dem trainiert wird
@@ -10793,11 +11004,13 @@ function Map.InPond(index: number, position: Vector3): boolean
 	return math.abs(at.X) <= 12 and at.Z >= -17.5 and at.Z <= 11 and at.Y >= -2 and at.Y <= 20
 end
 
--- Positionen im Gehege, vom Eingang aus: Nester links und rechts vom Mittelgang, dahinter die Pets
+-- Nester im Brutplatz: Reihen zu vier, die mittleren zuerst; der Blick (-Z) der Eier geht zum Eingang
 function Map.NestOffset(nest: number): CFrame
-	local side = if nest % 2 == 1 then -1 else 1
-	return CFrame.new(side * (7 + (nest - 1) // 2 * 4.5), 0.6, 8)
+	local column = ({ -2.3, 2.3, -6.9, 6.9 })[(nest - 1) % 4 + 1]
+	return CFrame.new(column, 0.6, 4.6 + (nest - 1) // 4 * 4.7)
 end
+
+-- Plätze der Pets im Gehege, vom Eingang aus
 
 function Map.SlotOffset(slot: number, columns: number): CFrame
 	local column, row = (slot - 1) % columns, (slot - 1) // columns
@@ -10817,7 +11030,7 @@ return Map
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="37">
+        <Item class="ModuleScript" referent="39">
           <Properties>
             <string name="Name">Movement</string>
             <string name="Source"><![CDATA[--!strict
@@ -10855,16 +11068,16 @@ return { Gaits = Gaits, Pets = Pets }
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="38">
+        <Item class="ModuleScript" referent="40">
           <Properties>
             <string name="Name">Pen</string>
             <string name="Source"><![CDATA[--!strict
--- Gehege-Stufen. Slots = Pet-Plätze, Nests = gleichzeitig brütende Eier.
+-- Gehege-Stufen. Slots = Pet-Plätze. Die Eier liegen nebenan im Brutplatz (Config/Hatchery.luau).
 -- Size = Kantenlänge in Studs (höchstens 60, sonst berührt es den Teich daneben), Columns = Pets nebeneinander.
 -- Das Aussehen steht unter derselben Id in Builders/PenShapes.luau.
 export type Level = {
 	Id: string, Name: string, Icon: string,
-	Price: number, Slots: number, Nests: number, Boost: number,
+	Price: number, Slots: number, Boost: number,
 	Size: number, Columns: number,
 	Wood: Color3, Board: Color3, -- Schilder: Rahmen und Fläche
 }
@@ -10872,23 +11085,23 @@ export type Level = {
 local rgb = Color3.fromRGB
 
 local Levels: { Level } = {
-	{ Id = "Farm", Name = "Bauernhof", Icon = "🌾", Price = 0, Slots = 4, Nests = 2, Boost = 1, Size = 36, Columns = 2, Wood = rgb(134, 82, 40), Board = rgb(248, 226, 176) },
-	{ Id = "Garden", Name = "Blumengarten", Icon = "🌷", Price = 1_000, Slots = 6, Nests = 3, Boost = 1.15, Size = 38, Columns = 3, Wood = rgb(245, 245, 250), Board = rgb(255, 214, 232) },
-	{ Id = "Pirate", Name = "Piratenbucht", Icon = "🏴‍☠️", Price = 15_000, Slots = 8, Nests = 3, Boost = 1.35, Size = 40, Columns = 4, Wood = rgb(96, 60, 38), Board = rgb(226, 190, 128) },
-	{ Id = "Circus", Name = "Zirkus", Icon = "🎪", Price = 200_000, Slots = 10, Nests = 4, Boost = 1.6, Size = 43, Columns = 5, Wood = rgb(255, 196, 50), Board = rgb(214, 40, 56) },
-	{ Id = "Castle", Name = "Ritterburg", Icon = "🏰", Price = 3_000_000, Slots = 12, Nests = 5, Boost = 1.9, Size = 46, Columns = 4, Wood = rgb(92, 98, 116), Board = rgb(46, 88, 190) },
-	{ Id = "Temple", Name = "Dschungeltempel", Icon = "🗿", Price = 60_000_000, Slots = 15, Nests = 6, Boost = 2.3, Size = 49, Columns = 5, Wood = rgb(84, 104, 74), Board = rgb(52, 120, 70) },
-	{ Id = "Ice", Name = "Eispalast", Icon = "❄️", Price = 1_200_000_000, Slots = 18, Nests = 7, Boost = 2.8, Size = 52, Columns = 6, Wood = rgb(150, 215, 255), Board = rgb(40, 110, 200) },
-	{ Id = "Dragon", Name = "Drachenschmiede", Icon = "🐲", Price = 25_000_000_000, Slots = 20, Nests = 8, Boost = 3.4, Size = 55, Columns = 5, Wood = rgb(62, 50, 62), Board = rgb(150, 34, 24) },
-	{ Id = "Sky", Name = "Himmelstempel", Icon = "☁️", Price = 500_000_000_000, Slots = 24, Nests = 9, Boost = 4.2, Size = 58, Columns = 6, Wood = rgb(255, 200, 70), Board = rgb(110, 180, 255) },
-	{ Id = "Galaxy", Name = "Galaxie-Station", Icon = "🚀", Price = 10_000_000_000_000, Slots = 28, Nests = 10, Boost = 5.5, Size = 60, Columns = 7, Wood = rgb(60, 235, 215), Board = rgb(36, 26, 92) },
+	{ Id = "Farm", Name = "Bauernhof", Icon = "🌾", Price = 0, Slots = 4, Boost = 1, Size = 36, Columns = 2, Wood = rgb(134, 82, 40), Board = rgb(248, 226, 176) },
+	{ Id = "Garden", Name = "Blumengarten", Icon = "🌷", Price = 2_500, Slots = 6, Boost = 1.15, Size = 38, Columns = 3, Wood = rgb(245, 245, 250), Board = rgb(255, 214, 232) },
+	{ Id = "Pirate", Name = "Piratenbucht", Icon = "🏴‍☠️", Price = 55_000, Slots = 8, Boost = 1.35, Size = 40, Columns = 4, Wood = rgb(96, 60, 38), Board = rgb(226, 190, 128) },
+	{ Id = "Circus", Name = "Zirkus", Icon = "🎪", Price = 1_000_000, Slots = 10, Boost = 1.6, Size = 43, Columns = 5, Wood = rgb(255, 196, 50), Board = rgb(214, 40, 56) },
+	{ Id = "Castle", Name = "Ritterburg", Icon = "🏰", Price = 20_000_000, Slots = 12, Boost = 1.9, Size = 46, Columns = 4, Wood = rgb(92, 98, 116), Board = rgb(46, 88, 190) },
+	{ Id = "Temple", Name = "Dschungeltempel", Icon = "🗿", Price = 550_000_000, Slots = 15, Boost = 2.3, Size = 49, Columns = 5, Wood = rgb(84, 104, 74), Board = rgb(52, 120, 70) },
+	{ Id = "Ice", Name = "Eispalast", Icon = "❄️", Price = 15_000_000_000, Slots = 18, Boost = 2.8, Size = 52, Columns = 6, Wood = rgb(150, 215, 255), Board = rgb(40, 110, 200) },
+	{ Id = "Dragon", Name = "Drachenschmiede", Icon = "🐲", Price = 400_000_000_000, Slots = 20, Boost = 3.4, Size = 55, Columns = 5, Wood = rgb(62, 50, 62), Board = rgb(150, 34, 24) },
+	{ Id = "Sky", Name = "Himmelstempel", Icon = "☁️", Price = 11_000_000_000_000, Slots = 24, Boost = 4.2, Size = 58, Columns = 6, Wood = rgb(255, 200, 70), Board = rgb(110, 180, 255) },
+	{ Id = "Galaxy", Name = "Galaxie-Station", Icon = "🚀", Price = 300_000_000_000_000, Slots = 28, Boost = 5.5, Size = 60, Columns = 7, Wood = rgb(60, 235, 215), Board = rgb(36, 26, 92) },
 }
 
 return Levels
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="39">
+        <Item class="ModuleScript" referent="41">
           <Properties>
             <string name="Name">Pets</string>
             <string name="Source"><![CDATA[--!strict
@@ -11002,7 +11215,7 @@ return Pets
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="40">
+        <Item class="ModuleScript" referent="42">
           <Properties>
             <string name="Name">Ponds</string>
             <string name="Source"><![CDATA[--!strict
@@ -11020,32 +11233,32 @@ local rgb = Color3.fromRGB
 
 local Ponds: { Pond } = {
 	{ Id = "Puddle", Name = "Regenpfütze", Icon = "🌧️", Price = 0, Strength = 20, Water = rgb(92, 164, 214), Wood = rgb(120, 82, 50), Board = rgb(150, 112, 74) },
-	{ Id = "Tub", Name = "Waschzuber", Icon = "🧼", Price = 250, Strength = 32, Water = rgb(96, 196, 240), Wood = rgb(134, 82, 40), Board = rgb(206, 150, 90) },
-	{ Id = "Lily", Name = "Seerosenteich", Icon = "🐸", Price = 1_000, Strength = 52, Water = rgb(48, 160, 190), Wood = rgb(110, 116, 130), Board = rgb(70, 160, 80) },
-	{ Id = "Well", Name = "Wunschbrunnen", Icon = "🪙", Price = 4_000, Strength = 80, Water = rgb(40, 130, 220), Wood = rgb(110, 66, 40), Board = rgb(196, 70, 54) },
-	{ Id = "Bath", Name = "Riesenbadewanne", Icon = "🛁", Price = 16_000, Strength = 128, Water = rgb(120, 214, 250), Wood = rgb(255, 200, 70), Board = rgb(120, 190, 235) },
-	{ Id = "Koi", Name = "Koi-Garten", Icon = "🎏", Price = 65_000, Strength = 200, Water = rgb(40, 170, 190), Wood = rgb(60, 44, 50), Board = rgb(214, 48, 46) },
-	{ Id = "Oasis", Name = "Wüstenoase", Icon = "🌴", Price = 260_000, Strength = 320, Water = rgb(40, 200, 205), Wood = rgb(180, 120, 60), Board = rgb(236, 190, 104) },
-	{ Id = "Pool", Name = "Planschbecken", Icon = "🏖️", Price = 1_000_000, Strength = 500, Water = rgb(70, 205, 255), Wood = rgb(250, 250, 255), Board = rgb(255, 92, 110) },
-	{ Id = "Wreck", Name = "Piratenwrack", Icon = "🏴‍☠️", Price = 4_000_000, Strength = 800, Water = rgb(30, 126, 170), Wood = rgb(84, 52, 34), Board = rgb(44, 40, 52) },
-	{ Id = "Choco", Name = "Schokobrunnen", Icon = "🍩", Price = 17_000_000, Strength = 1_240, Water = rgb(120, 66, 36), Wood = rgb(110, 60, 34), Board = rgb(255, 130, 186) },
-	{ Id = "Heart", Name = "Herzteich", Icon = "💖", Price = 70_000_000, Strength = 1_920, Water = rgb(255, 126, 180), Wood = rgb(250, 250, 255), Board = rgb(236, 60, 110) },
-	{ Id = "Ice", Name = "Eisloch", Icon = "🐧", Price = 280_000_000, Strength = 3_000, Water = rgb(60, 150, 230), Wood = rgb(150, 215, 255), Board = rgb(50, 120, 210) },
-	{ Id = "Shell", Name = "Riesenmuschel", Icon = "🐚", Price = 1_100_000_000, Strength = 4_600, Water = rgb(60, 215, 215), Wood = rgb(255, 214, 190), Board = rgb(255, 140, 150) },
-	{ Id = "Cauldron", Name = "Hexenkessel", Icon = "🧙", Price = 4_500_000_000, Strength = 7_200, Water = rgb(110, 255, 60), Wood = rgb(50, 44, 58), Board = rgb(110, 50, 170) },
-	{ Id = "Volcano", Name = "Vulkankrater", Icon = "🌋", Price = 18_000_000_000, Strength = 11_200, Water = rgb(255, 120, 24), Wood = rgb(58, 46, 54), Board = rgb(190, 50, 20) },
-	{ Id = "Marble", Name = "Götterbrunnen", Icon = "🔱", Price = 75_000_000_000, Strength = 17_200, Water = rgb(60, 170, 250), Wood = rgb(255, 200, 70), Board = rgb(60, 110, 200) },
-	{ Id = "Geode", Name = "Kristallgrotte", Icon = "💎", Price = 300_000_000_000, Strength = 26_800, Water = rgb(150, 90, 255), Wood = rgb(92, 84, 112), Board = rgb(130, 70, 220) },
-	{ Id = "Dragon", Name = "Drachenquelle", Icon = "🐉", Price = 1_200_000_000_000, Strength = 42_000, Water = rgb(40, 226, 190), Wood = rgb(255, 196, 60), Board = rgb(26, 120, 90) },
-	{ Id = "Sky", Name = "Regenbogenteich", Icon = "🌈", Price = 5_000_000_000_000, Strength = 66_000, Water = rgb(130, 214, 255), Wood = rgb(255, 214, 90), Board = rgb(110, 180, 255) },
-	{ Id = "Galaxy", Name = "Sternenstrudel", Icon = "🌌", Price = 20_000_000_000_000, Strength = 104_000, Water = rgb(170, 70, 255), Wood = rgb(60, 235, 215), Board = rgb(36, 26, 92) },
+	{ Id = "Tub", Name = "Waschzuber", Icon = "🧼", Price = 650, Strength = 32, Water = rgb(96, 196, 240), Wood = rgb(134, 82, 40), Board = rgb(206, 150, 90) },
+	{ Id = "Lily", Name = "Seerosenteich", Icon = "🐸", Price = 3_000, Strength = 52, Water = rgb(48, 160, 190), Wood = rgb(110, 116, 130), Board = rgb(70, 160, 80) },
+	{ Id = "Well", Name = "Wunschbrunnen", Icon = "🪙", Price = 14_000, Strength = 80, Water = rgb(40, 130, 220), Wood = rgb(110, 66, 40), Board = rgb(196, 70, 54) },
+	{ Id = "Bath", Name = "Riesenbadewanne", Icon = "🛁", Price = 65_000, Strength = 128, Water = rgb(120, 214, 250), Wood = rgb(255, 200, 70), Board = rgb(120, 190, 235) },
+	{ Id = "Koi", Name = "Koi-Garten", Icon = "🎏", Price = 300_000, Strength = 200, Water = rgb(40, 170, 190), Wood = rgb(60, 44, 50), Board = rgb(214, 48, 46) },
+	{ Id = "Oasis", Name = "Wüstenoase", Icon = "🌴", Price = 1_500_000, Strength = 320, Water = rgb(40, 200, 205), Wood = rgb(180, 120, 60), Board = rgb(236, 190, 104) },
+	{ Id = "Pool", Name = "Planschbecken", Icon = "🏖️", Price = 6_500_000, Strength = 500, Water = rgb(70, 205, 255), Wood = rgb(250, 250, 255), Board = rgb(255, 92, 110) },
+	{ Id = "Wreck", Name = "Piratenwrack", Icon = "🏴‍☠️", Price = 30_000_000, Strength = 800, Water = rgb(30, 126, 170), Wood = rgb(84, 52, 34), Board = rgb(44, 40, 52) },
+	{ Id = "Choco", Name = "Schokobrunnen", Icon = "🍩", Price = 150_000_000, Strength = 1_240, Water = rgb(120, 66, 36), Wood = rgb(110, 60, 34), Board = rgb(255, 130, 186) },
+	{ Id = "Heart", Name = "Herzteich", Icon = "💖", Price = 750_000_000, Strength = 1_920, Water = rgb(255, 126, 180), Wood = rgb(250, 250, 255), Board = rgb(236, 60, 110) },
+	{ Id = "Ice", Name = "Eisloch", Icon = "🐧", Price = 3_500_000_000, Strength = 3_000, Water = rgb(60, 150, 230), Wood = rgb(150, 215, 255), Board = rgb(50, 120, 210) },
+	{ Id = "Shell", Name = "Riesenmuschel", Icon = "🐚", Price = 16_000_000_000, Strength = 4_600, Water = rgb(60, 215, 215), Wood = rgb(255, 214, 190), Board = rgb(255, 140, 150) },
+	{ Id = "Cauldron", Name = "Hexenkessel", Icon = "🧙", Price = 75_000_000_000, Strength = 7_200, Water = rgb(110, 255, 60), Wood = rgb(50, 44, 58), Board = rgb(110, 50, 170) },
+	{ Id = "Volcano", Name = "Vulkankrater", Icon = "🌋", Price = 350_000_000_000, Strength = 11_200, Water = rgb(255, 120, 24), Wood = rgb(58, 46, 54), Board = rgb(190, 50, 20) },
+	{ Id = "Marble", Name = "Götterbrunnen", Icon = "🔱", Price = 1_700_000_000_000, Strength = 17_200, Water = rgb(60, 170, 250), Wood = rgb(255, 200, 70), Board = rgb(60, 110, 200) },
+	{ Id = "Geode", Name = "Kristallgrotte", Icon = "💎", Price = 8_000_000_000_000, Strength = 26_800, Water = rgb(150, 90, 255), Wood = rgb(92, 84, 112), Board = rgb(130, 70, 220) },
+	{ Id = "Dragon", Name = "Drachenquelle", Icon = "🐉", Price = 40_000_000_000_000, Strength = 42_000, Water = rgb(40, 226, 190), Wood = rgb(255, 196, 60), Board = rgb(26, 120, 90) },
+	{ Id = "Sky", Name = "Regenbogenteich", Icon = "🌈", Price = 190_000_000_000_000, Strength = 66_000, Water = rgb(130, 214, 255), Wood = rgb(255, 214, 90), Board = rgb(110, 180, 255) },
+	{ Id = "Galaxy", Name = "Sternenstrudel", Icon = "🌌", Price = 850_000_000_000_000, Strength = 104_000, Water = rgb(170, 70, 255), Wood = rgb(60, 235, 215), Board = rgb(36, 26, 92) },
 }
 
 return Ponds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="41">
+        <Item class="ModuleScript" referent="43">
           <Properties>
             <string name="Name">Rarities</string>
             <string name="Source"><![CDATA[--!strict
@@ -11061,19 +11274,19 @@ export type Rarity = {
 
 local Rarities: { [string]: Rarity } = {
 	Common = { Name = "Gewöhnlich", Order = 1, Color = Color3.fromRGB(190, 200, 210), Income = 1, Scale = 0.9, Neon = false, Particles = 0 },
-	Uncommon = { Name = "Ungewöhnlich", Order = 2, Color = Color3.fromRGB(95, 220, 100), Income = 2.5, Scale = 0.95, Neon = false, Particles = 0 },
-	Rare = { Name = "Selten", Order = 3, Color = Color3.fromRGB(70, 160, 255), Income = 8, Scale = 1, Neon = false, Particles = 0 },
-	Epic = { Name = "Episch", Order = 4, Color = Color3.fromRGB(180, 90, 255), Income = 30, Scale = 1.1, Neon = true, Particles = 4 },
-	Legendary = { Name = "Legendär", Order = 5, Color = Color3.fromRGB(255, 185, 40), Income = 250, Scale = 1.2, Neon = true, Particles = 8 },
-	Mythic = { Name = "Mythisch", Order = 6, Color = Color3.fromRGB(255, 75, 110), Income = 5_000, Scale = 1.3, Neon = true, Particles = 14 },
-	Secret = { Name = "GEHEIM", Order = 7, Color = Color3.fromRGB(60, 255, 230), Income = 50_000, Scale = 1.45, Neon = true, Particles = 22 },
+	Uncommon = { Name = "Ungewöhnlich", Order = 2, Color = Color3.fromRGB(95, 220, 100), Income = 3, Scale = 0.95, Neon = false, Particles = 0 },
+	Rare = { Name = "Selten", Order = 3, Color = Color3.fromRGB(70, 160, 255), Income = 12, Scale = 1, Neon = false, Particles = 0 },
+	Epic = { Name = "Episch", Order = 4, Color = Color3.fromRGB(180, 90, 255), Income = 60, Scale = 1.1, Neon = true, Particles = 4 },
+	Legendary = { Name = "Legendär", Order = 5, Color = Color3.fromRGB(255, 185, 40), Income = 600, Scale = 1.2, Neon = true, Particles = 8 },
+	Mythic = { Name = "Mythisch", Order = 6, Color = Color3.fromRGB(255, 75, 110), Income = 12_000, Scale = 1.3, Neon = true, Particles = 14 },
+	Secret = { Name = "GEHEIM", Order = 7, Color = Color3.fromRGB(60, 255, 230), Income = 150_000, Scale = 1.45, Neon = true, Particles = 22 },
 }
 
 return Rarities
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="42">
+        <Item class="ModuleScript" referent="44">
           <Properties>
             <string name="Name">Rewards</string>
             <string name="Source"><![CDATA[--!strict
@@ -11104,7 +11317,7 @@ return Rewards
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="43">
+        <Item class="ModuleScript" referent="45">
           <Properties>
             <string name="Name">Rods</string>
             <string name="Source"><![CDATA[--!strict
@@ -11125,20 +11338,20 @@ local rgb = Color3.fromRGB
 
 local Rods: { Rod } = {
 	{ Id = "Wood", Name = "Holz-Angel", Price = 0, Multiplier = 1, Rarity = "Common", Handle = rgb(105, 70, 45), Shaft = rgb(165, 115, 70), Accent = rgb(220, 220, 220) },
-	{ Id = "Bamboo", Name = "Bambus-Angel", Price = 750, Multiplier = 2, Rarity = "Common", Handle = rgb(80, 120, 50), Shaft = rgb(175, 205, 95), Accent = rgb(110, 150, 60) },
-	{ Id = "Iron", Name = "Eisen-Angel", Price = 12_000, Multiplier = 5, Rarity = "Uncommon", Handle = rgb(60, 65, 80), Shaft = rgb(185, 195, 210), Accent = rgb(90, 200, 255) },
-	{ Id = "Gold", Name = "Gold-Angel", Price = 200_000, Multiplier = 12, Rarity = "Rare", Handle = rgb(130, 40, 50), Shaft = rgb(255, 205, 60), Accent = rgb(255, 245, 180) },
-	{ Id = "Glacier", Name = "Glacier", Price = 3_500_000, Multiplier = 30, Rarity = "Epic", Handle = rgb(45, 90, 150), Shaft = rgb(170, 225, 255), Accent = rgb(70, 220, 255),
+	{ Id = "Bamboo", Name = "Bambus-Angel", Price = 1_600, Multiplier = 2, Rarity = "Common", Handle = rgb(80, 120, 50), Shaft = rgb(175, 205, 95), Accent = rgb(110, 150, 60) },
+	{ Id = "Iron", Name = "Eisen-Angel", Price = 35_000, Multiplier = 5, Rarity = "Uncommon", Handle = rgb(60, 65, 80), Shaft = rgb(185, 195, 210), Accent = rgb(90, 200, 255) },
+	{ Id = "Gold", Name = "Gold-Angel", Price = 800_000, Multiplier = 12, Rarity = "Rare", Handle = rgb(130, 40, 50), Shaft = rgb(255, 205, 60), Accent = rgb(255, 245, 180) },
+	{ Id = "Glacier", Name = "Glacier", Price = 19_000_000, Multiplier = 30, Rarity = "Epic", Handle = rgb(45, 90, 150), Shaft = rgb(170, 225, 255), Accent = rgb(70, 220, 255),
 		Aura = { rgb(255, 255, 255), rgb(110, 225, 255), rgb(40, 120, 255) } },
-	{ Id = "Magma", Name = "Magma", Price = 60_000_000, Multiplier = 80, Rarity = "Epic", Handle = rgb(45, 35, 40), Shaft = rgb(95, 50, 45), Accent = rgb(255, 110, 20),
+	{ Id = "Magma", Name = "Magma", Price = 450_000_000, Multiplier = 80, Rarity = "Epic", Handle = rgb(45, 35, 40), Shaft = rgb(95, 50, 45), Accent = rgb(255, 110, 20),
 		Aura = { rgb(255, 230, 90), rgb(255, 110, 20), rgb(190, 20, 10) } },
-	{ Id = "Aurora", Name = "Aurora", Price = 1_000_000_000, Multiplier = 220, Rarity = "Legendary", Handle = rgb(40, 45, 110), Shaft = rgb(90, 225, 190), Accent = rgb(120, 255, 170),
+	{ Id = "Aurora", Name = "Aurora", Price = 9_500_000_000, Multiplier = 220, Rarity = "Legendary", Handle = rgb(40, 45, 110), Shaft = rgb(90, 225, 190), Accent = rgb(120, 255, 170),
 		Aura = { rgb(90, 255, 170), rgb(70, 200, 255), rgb(190, 90, 255) } },
-	{ Id = "Solaris", Name = "Solaris", Price = 18_000_000_000, Multiplier = 600, Rarity = "Legendary", Handle = rgb(150, 70, 20), Shaft = rgb(255, 225, 120), Accent = rgb(255, 200, 30),
+	{ Id = "Solaris", Name = "Solaris", Price = 250_000_000_000, Multiplier = 600, Rarity = "Legendary", Handle = rgb(150, 70, 20), Shaft = rgb(255, 225, 120), Accent = rgb(255, 200, 30),
 		Aura = { rgb(255, 255, 220), rgb(255, 215, 60), rgb(255, 130, 20) } },
-	{ Id = "Supernova", Name = "Supernova", Price = 350_000_000_000, Multiplier = 1_800, Rarity = "Mythic", Handle = rgb(35, 20, 70), Shaft = rgb(150, 60, 230), Accent = rgb(255, 90, 200),
+	{ Id = "Supernova", Name = "Supernova", Price = 6_000_000_000_000, Multiplier = 1_800, Rarity = "Mythic", Handle = rgb(35, 20, 70), Shaft = rgb(150, 60, 230), Accent = rgb(255, 90, 200),
 		Aura = { rgb(255, 240, 255), rgb(255, 90, 200), rgb(120, 40, 255) } },
-	{ Id = "Cosmos", Name = "Urknall", Price = 8_000_000_000_000, Multiplier = 6_000, Rarity = "Secret", Handle = rgb(15, 12, 35), Shaft = rgb(60, 50, 140), Accent = rgb(60, 255, 230),
+	{ Id = "Cosmos", Name = "Urknall", Price = 190_000_000_000_000, Multiplier = 6_000, Rarity = "Secret", Handle = rgb(15, 12, 35), Shaft = rgb(60, 50, 140), Accent = rgb(60, 255, 230),
 		Aura = { rgb(190, 255, 250), rgb(60, 255, 230), rgb(90, 40, 220) } },
 }
 
@@ -11146,7 +11359,35 @@ return Rods
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="44">
+        <Item class="ModuleScript" referent="46">
+          <Properties>
+            <string name="Name">Sizes</string>
+            <string name="Source"><![CDATA[--!strict
+-- Grössen der Pets. Beim Schlüpfen wird die Grösse getrennt vom Pet ausgelost: Chance = Pet-Chance mal Grössen-Chance.
+-- Scale = Modellgrösse, Income = Geld-Multiplikator, OneIn = "1 zu X" (ohne OneIn: alles, was übrig bleibt).
+export type Size = { Id: string, Name: string, Order: number, OneIn: number?, Weight: number?, Scale: number, Income: number, Color: Color3 }
+
+local rgb = Color3.fromRGB
+
+local List: { Size } = {
+	{ Id = "Normal", Name = "", Order = 1, Weight = 1, Scale = 1, Income = 1, Color = rgb(255, 255, 255) },
+	{ Id = "Big", Name = "GROSS", Order = 2, OneIn = 10, Scale = 1.25, Income = 2, Color = rgb(120, 235, 90) },
+	{ Id = "Huge", Name = "HUGE", Order = 3, OneIn = 100, Scale = 1.6, Income = 6, Color = rgb(60, 180, 255) },
+	{ Id = "Mega", Name = "MEGA", Order = 4, OneIn = 1_500, Scale = 2, Income = 25, Color = rgb(255, 70, 220) },
+	{ Id = "Giga", Name = "GIGA", Order = 5, OneIn = 40_000, Scale = 2.4, Income = 150, Color = rgb(255, 130, 30) },
+	{ Id = "Titan", Name = "TITAN", Order = 6, OneIn = 1_000_000, Scale = 2.9, Income = 1_500, Color = rgb(255, 40, 60) },
+}
+
+local ById: { [string]: Size } = {}
+for _, size in List do
+	ById[size.Id] = size
+end
+
+return { List = List, ById = ById }
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="47">
           <Properties>
             <string name="Name">Sounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -11170,7 +11411,7 @@ return Sounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="45">
+        <Item class="ModuleScript" referent="48">
           <Properties>
             <string name="Name">Store</string>
             <string name="Source"><![CDATA[--!strict
@@ -11236,7 +11477,7 @@ return { ShopRod = Store.ShopRod, Passes = Store.Passes, Products = Store.Produc
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="46">
+        <Item class="ModuleScript" referent="49">
           <Properties>
             <string name="Name">Zones</string>
             <string name="Source"><![CDATA[--!strict
@@ -11313,7 +11554,7 @@ return Zones
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="47">
+      <Item class="ModuleScript" referent="50">
         <Properties>
           <string name="Name">Format</string>
           <string name="Source"><![CDATA[--!strict
@@ -11359,11 +11600,13 @@ function Format.Grouped(value: number): string
 	return (grouped:gsub("^%.", ""))
 end
 
--- 0.00000001 -> "1 zu 100.000.000"; bei häufigen Dingen mit einer Nachkommastelle
+local COMMON_BELOW = 5 -- alles, was öfter als 1 zu 5 kommt, heisst einfach "Häufig"
+
+-- 0.00000001 -> "1 zu 100.000.000"
 function Format.Odds(chance: number): string
 	local oneIn = 1 / chance
-	if oneIn < 100 and math.abs(oneIn - math.round(oneIn)) > 0.05 then
-		return "1 zu " .. (string.format("%.1f", oneIn):gsub("%.", ","))
+	if oneIn < COMMON_BELOW then
+		return "Häufig"
 	end
 	return "1 zu " .. Format.Grouped(math.round(oneIn))
 end
@@ -11380,7 +11623,7 @@ return Format
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="48">
+      <Item class="ModuleScript" referent="51">
         <Properties>
           <string name="Name">Formulas</string>
           <string name="Source"><![CDATA[--!strict
@@ -11502,19 +11745,35 @@ function Formulas.StrengthMultiplier(data: any, passes: any): number
 		* (if passes.DoubleStrength then 2 else 1)
 end
 
+-- Grösse eines Pets aus dem Spielstand; ohne Eintrag ist es normal gross
+function Formulas.Size(pet: any): typeof(Config.Sizes.List[1])
+	return Config.Sizes.ById[pet.Size or "Normal"] or Config.Sizes.List[1]
+end
+
+-- Geld pro Sekunde eines Pets ({ Id, Size? }) ohne Gehege-Bonus
+function Formulas.PetIncome(pet: any): number
+	return Config.Pets[pet.Id].Income * Formulas.Size(pet).Income
+end
+
+-- "HUGE Fuchs"
+function Formulas.PetName(pet: any): string
+	local size = Formulas.Size(pet)
+	return if size.Order > 1 then `{size.Name} {Config.Pets[pet.Id].Name}` else Config.Pets[pet.Id].Name
+end
+
 -- Geld pro Sekunde aller im Gehege platzierten Pets
 function Formulas.Income(data: any, passes: any): number
 	local sum = 0
 	for _, pet in data.Pets do
 		local info = Config.Pets[pet.Id]
 		if pet.Slot and info then
-			sum += info.Income
+			sum += Formulas.PetIncome(pet)
 		end
 	end
 	return sum * Formulas.MoneyMultiplier(data, passes)
 end
 
--- Kraft pro Sekunde am Teich
+-- Kraft am Teich je Durchgang (alle Game.Training.Seconds Sekunden)
 function Formulas.TrainStrength(level: number, multiplier: number): number
 	return Config.Ponds[level].Strength * multiplier
 end
@@ -11525,6 +11784,19 @@ end
 
 function Formulas.PetLuck(rebirths: number): number
 	return math.min(1 + Game.Rebirth.LuckBonus * rebirths, Game.Rebirth.MaxLuck)
+end
+
+-- Sekunden, die ein Ei in diesem Brutplatz braucht
+function Formulas.HatchTime(eggId: string, hatchLevel: number): number
+	return math.ceil(Config.Eggs[eggId].HatchTime / Config.Hatchery[hatchLevel].Speed)
+end
+
+-- Dauer der Schlupf-Animation: Klettern der Zahl, Wachsen auf die Endgrösse und alles zusammen
+function Formulas.RevealTimes(chance: number, sizeOrder: number): (number, number, number)
+	local info = Game.Reveal
+	local climb = math.min(info.ClimbMax, info.ClimbBase + info.ClimbPerDigit * math.max(0, math.log10(1 / chance)))
+	local grow = info.PerSize * (sizeOrder - 1)
+	return climb, grow, info.Wobble + climb + grow + info.Hold
 end
 
 ----------------------------------------------------------------- Verkauf & Belohnungen
@@ -11539,8 +11811,8 @@ function Formulas.EggValue(eggId: string): number
 	return 1
 end
 
-function Formulas.PetValue(petId: string): number
-	return math.floor(Config.Pets[petId].Income * Game.Sell.PetSeconds)
+function Formulas.PetValue(pet: any): number
+	return math.floor(Formulas.PetIncome(pet) * Game.Sell.PetSeconds)
 end
 
 function Formulas.Day(now: number): number
@@ -11551,7 +11823,7 @@ return Formulas
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="49">
+      <Item class="ModuleScript" referent="52">
         <Properties>
           <string name="Name">Net</string>
           <string name="Source"><![CDATA[--!strict
@@ -11563,7 +11835,7 @@ local FUNCTIONS = {
 	"GetState",
 	"StartBar", "StopBar",
 	"BuyRod", "EquipRod", "Rebirth",
-	"UpgradePen", "UpgradePond", "PlaceEgg", "HatchEgg", "PlacePet", "StorePet", "PlaceBestPets",
+	"UpgradePen", "UpgradePond", "UpgradeHatchery", "SetTraining", "PlaceEgg", "HatchEgg", "PlacePet", "StorePet", "PlaceBestPets",
 	"SellItem", "SellAll",
 	"ClaimPlaytime", "ClaimDaily",
 	"Teleport",
@@ -11572,7 +11844,7 @@ local EVENTS = {
 	"StateChanged", -- Server -> Client: geänderte Felder des Spielstands
 	"CastStarted", -- Server -> alle: Wurf-Animation abspielen
 	"EggCaught", -- Server -> Client: Ei ist im Inventar
-	"Trained", -- Server -> Client: Kraft dieser Sekunde am Trainings-Teich
+	"Trained", -- Server -> Client: Kraft dieses Durchgangs am Trainings-Teich
 	"PetHatched", -- Server -> Client: Reveal-Animation
 	"Notify", -- Server -> Client: Hinweistext
 	"Announce", -- Server -> alle: seltenes Pet geschlüpft
@@ -11610,7 +11882,7 @@ return Net
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="50">
+      <Item class="ModuleScript" referent="53">
         <Properties>
           <string name="Name">PetPath</string>
           <string name="Source"><![CDATA[--!strict
@@ -11626,7 +11898,6 @@ local PetPath = {}
 PetPath.Floor = 0.8 -- Standhöhe über dem Boden der Insel
 
 local HEADROOM = 5 -- was höher hängt, stört kein Pet
-local NEST_RADIUS = 2
 local ENTRANCE = 3 -- so tief bleibt der Eingang frei
 local SQRT2 = math.sqrt(2)
 
@@ -11654,7 +11925,7 @@ local function grid(level: number): Grid
 		end
 	end
 	for _, group in PenBuilder.Sculpt(level).Groups do
-		if group.Name ~= "Places" and not group.Name:match("^Orbit") then
+		if group.Name ~= "Slots" and not group.Name:match("^Orbit") then
 			for _, piece in group.Pieces do
 				local low, high = Creature.Bounds({ piece })
 				if low.Y < HEADROOM and high.Y > 1.3 then
@@ -11667,10 +11938,6 @@ local function grid(level: number): Grid
 		block(Creature.Bounds({ solid } :: any))
 	end
 	block(Vector3.new(-half, 0, 0), Vector3.new(half, 0, ENTRANCE))
-	for nest = 1, entry.Nests do
-		local center = Config.Map.NestOffset(nest).Position
-		block(center - Vector3.one * NEST_RADIUS, center + Vector3.one * NEST_RADIUS)
-	end
 	-- Abstände in zwei Durchgängen über das Raster verteilen
 	local function relax(x: number, z: number, dx: number, dz: number, cost: number)
 		local nx, nz, cell = x + dx, z + dz, z * size + x + 1
@@ -11752,9 +12019,12 @@ local function area(map: Grid, radius: number): Area
 	return best
 end
 
--- Platzbedarf eines Pets
-function PetPath.Radius(petId: string): number
-	return 1.8 * Config.Rarities[Config.Pets[petId].Rarity].Scale
+local MAX_RADIUS = 3.6 -- riesige Pets dürfen mit dem Rand über Deko ragen, sonst fänden sie keinen Weg
+
+-- Platzbedarf eines Pets ({ Id, Size? })
+function PetPath.Radius(pet: any): number
+	local size = Config.Sizes.ById[pet.Size or "Normal"] or Config.Sizes.List[1]
+	return math.min(MAX_RADIUS, 1.8 * Config.Rarities[Config.Pets[pet.Id].Rarity].Scale * size.Scale)
 end
 
 function PetPath.Free(level: number, x: number, z: number, radius: number): boolean
@@ -11959,7 +12229,7 @@ return PetPath
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="51">
+      <Item class="ModuleScript" referent="54">
         <Properties>
           <string name="Name">TextFont</string>
           <string name="Source"><![CDATA[--!strict
@@ -11970,15 +12240,15 @@ return Font.new("rbxasset://fonts/families/FredokaOne.json")
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="52">
+  <Item class="ServerScriptService" referent="55">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="53">
+    <Item class="Folder" referent="56">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="54">
+      <Item class="ModuleScript" referent="57">
         <Properties>
           <string name="Name">Bake</string>
           <string name="Source"><![CDATA[--!strict
@@ -12132,11 +12402,11 @@ return Bake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="55">
+      <Item class="ModuleScript" referent="58">
         <Properties>
           <string name="Name">CharacterService</string>
           <string name="Source"><![CDATA[--!strict
--- Angel in der Hand und Schnellreisen (Base / Teich / Rods / Sell / See).
+-- Angel in der Hand und Schnellreisen (Base / Brutplatz / Teich / Rods / Sell / See).
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -12199,6 +12469,8 @@ local function teleport(profile: Profile, target: any): (boolean, any?)
 	local destination: CFrame?
 	if target == "Base" then
 		destination = PenService.HomeCFrame(profile)
+	elseif target == "Eggs" then
+		destination = PenService.HatcheryCFrame(profile)
 	elseif target == "Pond" then
 		destination = PondService.HomeCFrame(profile)
 	elseif target == "Lake" then
@@ -12241,7 +12513,7 @@ return CharacterService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="56">
+      <Item class="ModuleScript" referent="59">
         <Properties>
           <string name="Name">CreatureBake</string>
           <string name="Source"><![CDATA[--!strict
@@ -12256,6 +12528,7 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Creature = require(Shared.Builders.Creature)
 local EggBuilder = require(Shared.Builders.EggBuilder)
+local HatcheryBuilder = require(Shared.Builders.HatcheryBuilder)
 local PetBuilder = require(Shared.Builders.PetBuilder)
 local PenBuilder = require(Shared.Builders.PenBuilder)
 local PondBuilder = require(Shared.Builders.PondBuilder)
@@ -12350,6 +12623,11 @@ function CreatureBake.Start(onReady: (id: string) -> ())
 			return PenBuilder.Sculpt(index)
 		end })
 	end
+	for index in Config.Hatchery do
+		table.insert(queue, { Id = HatcheryBuilder.TemplateId(index), Order = index * 3 - 2.75, Sculpt = function()
+			return HatcheryBuilder.Sculpt(index)
+		end })
+	end
 	for index in Config.Ponds do
 		table.insert(queue, { Id = PondBuilder.TemplateId(index), Order = index * 3 - 2.7, Sculpt = function()
 			return PondBuilder.Sculpt(index)
@@ -12391,7 +12669,7 @@ return CreatureBake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="57">
+      <Item class="ModuleScript" referent="60">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[--!strict
@@ -12436,8 +12714,9 @@ local function template(): any
 		Rods = { [start.Rod] = true },
 		EquippedRod = start.Rod,
 		PenLevel = 1,
+		HatchLevel = 1, -- Stufe des Brutplatzes
 		Eggs = {}, -- [uid] = { Id, Nest?, ReadyAt? }
-		Pets = {}, -- [uid] = { Id, Slot?, Spot? = { x, z } }
+		Pets = {}, -- [uid] = { Id, Size?, Slot?, Spot? = { x, z } }
 		NextUid = 1,
 		Index = {}, -- [petId] = Anzahl geschlüpft
 		Rebirths = 0,
@@ -12473,6 +12752,7 @@ local function sanitize(data: any)
 		end
 	end
 	data.PenLevel = math.clamp(data.PenLevel, 1, #Config.Pen)
+	data.HatchLevel = math.clamp(data.HatchLevel, 1, #Config.Hatchery)
 	data.PondLevel = math.clamp(data.PondLevel, 1, #Config.Ponds)
 	local known = false
 	for _, rod in Config.Rods do
@@ -12725,7 +13005,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="58">
+      <Item class="ModuleScript" referent="61">
         <Properties>
           <string name="Name">EconomyService</string>
           <string name="Source"><![CDATA[--!strict
@@ -12830,7 +13110,7 @@ local function sellItem(profile: Profile, kind: any, uid: any): (boolean, any?)
 		data.Eggs[uid] = nil
 		DataService.Mark(profile, "Eggs")
 	elseif kind == "Pet" and data.Pets[uid] and not data.Pets[uid].Slot then
-		value = Formulas.PetValue(data.Pets[uid].Id)
+		value = Formulas.PetValue(data.Pets[uid])
 		data.Pets[uid] = nil
 		DataService.Mark(profile, "Pets")
 	else
@@ -12853,7 +13133,7 @@ local function sellAll(profile: Profile, kind: any, maxRarity: any): (boolean, a
 	for uid, item in items do
 		local info = if kind == "Egg" then Config.Eggs[item.Id] else Config.Pets[item.Id]
 		if not item.Nest and not item.Slot and Config.Rarities[info.Rarity].Order <= limit.Order then
-			total += if kind == "Egg" then Formulas.EggValue(item.Id) else Formulas.PetValue(item.Id)
+			total += if kind == "Egg" then Formulas.EggValue(item.Id) else Formulas.PetValue(item)
 			count += 1
 			items[uid] = nil
 		end
@@ -12931,7 +13211,7 @@ return EconomyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="59">
+      <Item class="ModuleScript" referent="62">
         <Properties>
           <string name="Name">FishingService</string>
           <string name="Source"><![CDATA[--!strict
@@ -13085,7 +13365,7 @@ return FishingService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="60">
+      <Item class="ModuleScript" referent="63">
         <Properties>
           <string name="Name">Loot</string>
           <string name="Source"><![CDATA[--!strict
@@ -13097,8 +13377,8 @@ local Loot = {}
 
 local random = Random.new()
 
--- Zieht einen Eintrag. Gibt Id und die tatsächlich verwendete Wahrscheinlichkeit zurück.
-function Loot.Roll(entries: any, luck: number, value: number?): (string, number)
+-- Zieht einen Eintrag. Gibt Id, die tatsächlich verwendete Wahrscheinlichkeit und den Wurf (0 bis 1, klein = selten) zurück.
+function Loot.Roll(entries: any, luck: number, value: number?): (string, number, number)
 	local chances = Formulas.Chances(entries, luck)
 	-- seltene zuerst, damit winzige Chancen nicht in Rundungsfehlern verschwinden
 	table.sort(chances, function(a, b)
@@ -13109,18 +13389,18 @@ function Loot.Roll(entries: any, luck: number, value: number?): (string, number)
 	for _, entry in chances do
 		sum += entry.Chance
 		if roll < sum then
-			return entry.Id, entry.Chance
+			return entry.Id, entry.Chance, roll
 		end
 	end
 	local last = chances[#chances]
-	return last.Id, last.Chance
+	return last.Id, last.Chance, roll
 end
 
 return Loot
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="61">
+      <Item class="Script" referent="64">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -13167,7 +13447,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="62">
+      <Item class="ModuleScript" referent="65">
         <Properties>
           <string name="Name">MapBuilder</string>
           <string name="Source"><![CDATA[--!strict
@@ -13671,6 +13951,15 @@ local function dock(parent: Instance)
 	end
 end
 
+-- Unsichtbare Wand am Ufer; die Würfe fliegen einfach hindurch
+local function barrier(parent: Instance)
+	local wall = box(parent, vec((Map.HubHalfWidth + Map.TerraceDepth * 3) * 2, Map.Barrier.Height, 1), vec(0, Map.Barrier.Height / 2 - 6, Map.Barrier.Z), WHITE)
+	wall.Name = "Barrier"
+	wall.Transparency = 1
+	wall.CastShadow = false
+	wall.CanQuery = false -- Klicks und Kamera gehen hindurch
+end
+
 -- Ausgestellte Angeln am Angelstand
 local displays: { [string]: RodStand.Display } = {}
 
@@ -13713,6 +14002,7 @@ function MapBuilder.Build(): Folder
 	lake(ground, decor, random)
 	sea(ground)
 	dock(decor)
+	barrier(ground)
 	Scenery.Air(decor, vec(0, 22, -18), vec(130, 36, 44), { WHITE, rgb(210, 232, 255) }, 26, -0.35)
 	displays = RodStand.Build(map, Map.Stands.Rods)
 	for id in displays do
@@ -13747,11 +14037,11 @@ return MapBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="63">
+      <Item class="ModuleScript" referent="66">
         <Properties>
           <string name="Name">PenService</string>
           <string name="Source"><![CDATA[--!strict
--- Gehege: Plot-Zuweisung, Ausbau, Eier in Nestern, Schlüpfen, Pets auf Plätzen.
+-- Gehege und Brutplatz: Plot-Zuweisung, Ausbau, Eier in Nestern, Schlüpfen, Pets auf Plätzen.
 -- Die Spieldaten sind massgeblich; die 3D-Welt wird daraus abgeleitet (render).
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13763,6 +14053,7 @@ local Format = require(Shared.Format)
 local Formulas = require(Shared.Formulas)
 local Net = require(Shared.Net)
 local EggBuilder = require(Shared.Builders.EggBuilder)
+local HatcheryBuilder = require(Shared.Builders.HatcheryBuilder)
 local PenBuilder = require(Shared.Builders.PenBuilder)
 local PetBuilder = require(Shared.Builders.PetBuilder)
 local PetPath = require(Shared.PetPath)
@@ -13779,14 +14070,13 @@ type Plot = {
 	Index: number,
 	Folder: Folder,
 	Level: number, -- aktuell gebaute Ausbaustufe
+	HatchLevel: number, -- gebaute Stufe des Brutplatzes
 	Models: { [string]: Model }, -- [uid] = Ei- oder Pet-Modell
 	Keys: { [string]: string }, -- [uid] = Platz, auf dem das Modell steht
 	Since: { [string]: number }, -- [uid] = Serverzeit, seit der das Pet von seiner Stelle aus läuft
 }
 
 local PenService = {}
-
-local REVEAL_SECONDS = 4.5 -- so lange läuft die Reveal-Animation beim Besitzer
 
 local plots: { [Profile]: Plot } = {}
 local taken: { [number]: boolean } = {}
@@ -13807,8 +14097,8 @@ local part, text, surface, solid = PlotParts.Part, PlotParts.Text, PlotParts.Sur
 
 -- Schild über dem Tor: Name und Einkommen
 local function buildSign(parent: Instance, cframe: CFrame, title: string, level: PenLevel)
-	part(parent, Vector3.new(12.8, 4.9, 0.54), cframe, level.Wood)
-	local board = part(parent, Vector3.new(12, 4.1, 1), cframe, level.Board)
+	part(parent, Vector3.new(8.8, 3.4, 0.54), cframe, level.Wood)
+	local board = part(parent, Vector3.new(8.2, 2.8, 1), cframe, level.Board)
 	board.Name = "Board"
 	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
 		local gui = surface(board, face)
@@ -13863,16 +14153,61 @@ local function buildStructure(plot: Plot, title: string, levelIndex: number)
 	structure.Parent = plot.Folder
 end
 
-local function petBillboard(petId: string, income: number): BillboardGui
-	local pet = Config.Pets[petId]
+-- Stellt den Brutplatz einer Stufe auf: Modell, Riesen-Ei, Zaun und Schild
+local function buildHatchery(plot: Plot, levelIndex: number)
+	local old = plot.Folder:FindFirstChild("Hatchery")
+	if old then
+		old:Destroy()
+	end
+	local level, nextLevel = Config.Hatchery[levelIndex], Config.Hatchery[levelIndex + 1]
+	local origin, size = Config.Map.HatcheryCFrame(plot.Index), Config.Map.Hatchery
+	if plot.HatchLevel > 0 and levelIndex > plot.HatchLevel then
+		PlotParts.Celebrate(plot.Folder, origin * CFrame.new(0, 2, size.Depth / 2), size.Width, { level.Wood, level.Board })
+	end
+	plot.HatchLevel = levelIndex
+	local structure = Instance.new("Folder")
+	structure.Name = "Hatchery"
+	local model = HatcheryBuilder.Build(levelIndex)
+	model:PivotTo(origin)
+	model.Parent = structure
+	local egg = EggBuilder.Build(level.Zone .. "Egg", HatcheryBuilder.EggScale)
+	egg:PivotTo(origin * HatcheryBuilder.EggAt)
+	egg.Parent = structure
+	for _, item in { model, egg } do
+		CollectionService:AddTag(item, "PenModel")
+	end
+
+	local width, depth = size.Width, size.Depth
+	solid(structure, Vector3.new(width, 0.6, depth), origin * CFrame.new(0, 0.3, depth / 2))
+	solid(structure, Vector3.new(width, 8, 1), origin * CFrame.new(0, 4, depth - 0.5))
+	solid(structure, Vector3.new(6, 10, 5), origin * CFrame.new(0, 5, HatcheryBuilder.EggAt.Position.Z))
+	for side = -1, 1, 2 do
+		solid(structure, Vector3.new(1, 8, depth), origin * CFrame.new(side * (width / 2 - 0.5), 4, depth / 2))
+		solid(structure, Vector3.new(width / 2 - 4.6, 8, 1), origin * CFrame.new(side * (width / 2 + 4.6) / 2, 4, 0.5))
+	end
+	buildUpgradeSign(structure, Config.Map.SignCFrame("Hatchery", plot.Index), {
+		Kind = "Hatchery",
+		Title = if nextLevel then "BRUTPLATZ" else "MAX BRUTPLATZ",
+		Name = if nextLevel then `{nextLevel.Icon} {nextLevel.Name}` else `{level.Icon} {level.Name}`,
+		Stats = if nextLevel
+			then { `🥚 {level.Nests} > {nextLevel.Nests}`, `⏱ x{Format.Short(level.Speed)} > x{Format.Short(nextLevel.Speed)}` }
+			else { `🥚 {level.Nests}`, `⏱ x{Format.Short(level.Speed)}` },
+		Price = if nextLevel then nextLevel.Price else nil,
+		Wood = level.Wood, Board = level.Board,
+	})
+	structure.Parent = plot.Folder
+end
+
+local function petBillboard(item: any): BillboardGui
+	local pet, size = Config.Pets[item.Id], Formulas.Size(item)
 	local rarity = Config.Rarities[pet.Rarity]
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "Info"
 	gui.Size = UDim2.fromScale(7.5, 2.7)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, 4.9 * rarity.Scale + 1.6, 0)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 4.9 * rarity.Scale * size.Scale + 1.6, 0)
 	gui.MaxDistance = 70
 	gui.LightInfluence = 0
-	for index, row in { { rarity.Name, rarity.Color }, { pet.Name, Color3.new(1, 1, 1) }, { Format.Money(income) .. "/s", Color3.fromRGB(110, 255, 120) } } :: { { any } } do
+	for index, row in { { rarity.Name, rarity.Color }, { Formulas.PetName(item), size.Color }, { Format.Money(Formulas.PetIncome(item)) .. "/s", Color3.fromRGB(110, 255, 120) } } :: { { any } } do
 		text(gui, "Row" .. index, row[1], row[2], UDim2.fromScale(1, 0.31), UDim2.fromScale(0, (index - 1) * 0.33))
 	end
 	return gui
@@ -13884,7 +14219,7 @@ local function petSpot(level: number, pet: any): Vector3
 	local at = if type(spot) == "table" and type(spot[1]) == "number" and type(spot[2]) == "number"
 		then Vector3.new(spot[1], 0, spot[2])
 		else Config.Map.SlotOffset(pet.Slot, Config.Pen[level].Columns).Position
-	return PetPath.Nearest(level, at.X, at.Z, PetPath.Radius(pet.Id))
+	return PetPath.Nearest(level, at.X, at.Z, PetPath.Radius(pet))
 end
 
 -- Startwert für die Wege eines Pets
@@ -13906,6 +14241,9 @@ local function render(profile: Profile)
 	local origin = Config.Map.PlotCFrame(plot.Index)
 	if plot.Level ~= data.PenLevel then
 		buildStructure(plot, profile.Player.DisplayName .. "s Gehege", data.PenLevel)
+	end
+	if plot.HatchLevel ~= data.HatchLevel then
+		buildHatchery(plot, data.HatchLevel)
 	end
 
 	-- Einkommen auf dem Tor-Schild
@@ -13948,7 +14286,7 @@ local function render(profile: Profile)
 		if data.Eggs[uid] then
 			local egg = data.Eggs[uid]
 			model = EggBuilder.Build(egg.Id, 1.05)
-			model:PivotTo(origin * Config.Map.NestOffset(egg.Nest) * CFrame.new(0, 0.5, 0))
+			model:PivotTo(Config.Map.HatcheryCFrame(plot.Index) * Config.Map.NestOffset(egg.Nest) * CFrame.new(0, 0.5, 0))
 			model:SetAttribute("ReadyAt", egg.ReadyAt)
 			model:SetAttribute("EggId", egg.Id)
 			local prompt = Instance.new("ProximityPrompt")
@@ -13968,15 +14306,15 @@ local function render(profile: Profile)
 			CollectionService:AddTag(model, "NestEgg")
 		else
 			local pet = data.Pets[uid]
-			model = PetBuilder.Build(pet.Id)
+			model = PetBuilder.Build(pet.Id, Formulas.Size(pet).Scale)
 			local spot = petSpot(data.PenLevel, pet)
 			plot.Since[uid] = plot.Since[uid] or Workspace:GetServerTimeNow()
 			model:PivotTo(origin * CFrame.new(spot.X, PetPath.Floor, spot.Z))
 			-- daraus berechnet jeder Client den Weg selbst (PetPath)
-			for name, value in { PetId = pet.Id, Plot = plot.Index, Level = data.PenLevel, X = spot.X, Z = spot.Z, Since = plot.Since[uid], Seed = seedOf(profile.Player.UserId .. uid) } :: { [string]: any } do
+			for name, value in { PetId = pet.Id, Size = pet.Size or "Normal", Plot = plot.Index, Level = data.PenLevel, X = spot.X, Z = spot.Z, Since = plot.Since[uid], Seed = seedOf(profile.Player.UserId .. uid) } :: { [string]: any } do
 				model:SetAttribute(name, value)
 			end
-			petBillboard(pet.Id, Config.Pets[pet.Id].Income).Parent = model.PrimaryPart
+			petBillboard(pet).Parent = model.PrimaryPart
 			CollectionService:AddTag(model, "PenPet")
 		end
 		model:SetAttribute("OwnerId", profile.Player.UserId)
@@ -13992,6 +14330,10 @@ function PenService.Refresh(id: string)
 		local changed = false
 		if plot.Level > 0 and PenBuilder.TemplateId(plot.Level) == id then
 			plot.Level = 0
+			changed = true
+		end
+		if plot.HatchLevel > 0 and (HatcheryBuilder.TemplateId(plot.HatchLevel) == id or Config.Hatchery[plot.HatchLevel].Zone .. "Egg" == id) then
+			plot.HatchLevel = 0
 			changed = true
 		end
 		for uid, model in plot.Models do
@@ -14038,6 +14380,20 @@ local function upgrade(profile: Profile): (boolean, any?)
 	return true, profile.Data.PenLevel
 end
 
+local function upgradeHatchery(profile: Profile): (boolean, any?)
+	local nextLevel = Config.Hatchery[profile.Data.HatchLevel + 1]
+	if not nextLevel then
+		return false, "Dein Brutplatz ist schon auf Maximalstufe"
+	end
+	if not EconomyService.Spend(profile, nextLevel.Price) then
+		return false, "Nicht genug Geld"
+	end
+	profile.Data.HatchLevel += 1
+	DataService.Mark(profile, "HatchLevel")
+	render(profile)
+	return true, profile.Data.HatchLevel
+end
+
 local function finite(value: any): boolean
 	return type(value) == "number" and value == value and math.abs(value) < 1000
 end
@@ -14048,11 +14404,12 @@ local function placeEgg(profile: Profile, uid: any, wish: any): (boolean, any?)
 	if not egg or egg.Nest then
 		return false, "Dieses Ei kann nicht platziert werden"
 	end
-	local nest = freeIndex(profile.Data.Eggs, "Nest", Config.Pen[profile.Data.PenLevel].Nests)
+	local nests = Config.Hatchery[profile.Data.HatchLevel].Nests
+	local nest = freeIndex(profile.Data.Eggs, "Nest", nests)
 	if not nest then
 		return false, "Alle Nester sind belegt"
 	end
-	if finite(wish) and wish % 1 == 0 and wish >= 1 and wish <= Config.Pen[profile.Data.PenLevel].Nests then
+	if finite(wish) and wish % 1 == 0 and wish >= 1 and wish <= nests then
 		local used = false
 		for _, other in profile.Data.Eggs do
 			used = used or other.Nest == wish
@@ -14060,7 +14417,7 @@ local function placeEgg(profile: Profile, uid: any, wish: any): (boolean, any?)
 		nest = if used then nest else wish
 	end
 	egg.Nest = nest
-	egg.ReadyAt = os.time() + Config.Eggs[egg.Id].HatchTime
+	egg.ReadyAt = os.time() + Formulas.HatchTime(egg.Id, profile.Data.HatchLevel)
 	DataService.Mark(profile, "Eggs")
 	render(profile)
 	return true, nest
@@ -14079,12 +14436,18 @@ function PenService.Hatch(profile: Profile, uid: any): (boolean, any?)
 		return false, "Zu viele Pets! Verkaufe zuerst welche."
 	end
 
-	local petId, chance = Loot.Roll(Config.Eggs[egg.Id].Pets, Formulas.PetLuck(data.Rebirths))
+	local luck = Formulas.PetLuck(data.Rebirths)
+	local petId, petChance, roll = Loot.Roll(Config.Eggs[egg.Id].Pets, luck)
+	local sizeId, sizeChance = Loot.Roll(Config.Sizes.List, luck)
+	local chance = petChance * sizeChance -- genau dieses Pet in genau dieser Grösse
+	local size = Config.Sizes.ById[sizeId]
+	local luckyMax = Config.Game.Reveal.LuckyMax
+	local _, _, revealSeconds = Formulas.RevealTimes(chance, size.Order)
 	local info = Config.Pets[petId]
 	local newUid = DataService.NewUid(profile)
 	local slot = if Config.Game.AutoPlacePets then freeIndex(data.Pets, "Slot", Config.Pen[data.PenLevel].Slots) else nil
 	data.Eggs[uid] = nil
-	data.Pets[newUid] = { Id = petId, Slot = slot }
+	data.Pets[newUid] = { Id = petId, Size = if size.Order > 1 then sizeId else nil, Slot = slot }
 	local isNew = not data.Index[petId]
 	data.Index[petId] = (data.Index[petId] or 0) + 1
 	data.Stats.Hatched += 1
@@ -14094,20 +14457,22 @@ function PenService.Hatch(profile: Profile, uid: any): (boolean, any?)
 	Net.Events.PetHatched:FireClient(profile.Player, {
 		Egg = egg.Id,
 		Pet = petId,
+		Size = sizeId,
+		Lucky = luckyMax - math.floor(roll * luckyMax), -- der gewürfelte Wert: je höher, desto seltener
 		Chance = chance,
 		New = isNew,
 		Placed = slot ~= nil,
-		Origin = if plot then Config.Map.PlotCFrame(plot.Index) * Config.Map.NestOffset(egg.Nest) * CFrame.new(0, 0.5, 0) else nil,
+		Origin = if plot then Config.Map.HatcheryCFrame(plot.Index) * Config.Map.NestOffset(egg.Nest) * CFrame.new(0, 0.5, 0) else nil,
 	})
 
 	local hideKey = profile.Session .. newUid
-	hiddenUntil[hideKey] = os.clock() + REVEAL_SECONDS
+	hiddenUntil[hideKey] = os.clock() + revealSeconds
 	render(profile)
-	task.delay(REVEAL_SECONDS + 0.05, function()
+	task.delay(revealSeconds + 0.05, function()
 		hiddenUntil[hideKey] = nil
 		render(profile)
-		if Config.Rarities[info.Rarity].Order >= Config.Rarities[Config.Game.AnnounceFromRarity].Order then
-			Net.Events.Announce:FireAllClients(profile.Player.DisplayName, petId, chance)
+		if Config.Rarities[info.Rarity].Order >= Config.Rarities[Config.Game.AnnounceFromRarity].Order or size.Order >= Config.Sizes.ById[Config.Game.AnnounceFromSize].Order then
+			Net.Events.Announce:FireAllClients(profile.Player.DisplayName, petId, chance, sizeId)
 		end
 	end)
 	return true, petId
@@ -14125,7 +14490,7 @@ local function placePet(profile: Profile, uid: any, x: any, z: any): (boolean, a
 	end
 	pet.Slot = slot
 	if finite(x) and finite(z) then
-		local spot = PetPath.Nearest(profile.Data.PenLevel, x, z, PetPath.Radius(pet.Id))
+		local spot = PetPath.Nearest(profile.Data.PenLevel, x, z, PetPath.Radius(pet))
 		pet.Spot = { math.round(spot.X * 100) / 100, math.round(spot.Z * 100) / 100 }
 	end
 	DataService.Mark(profile, "Pets")
@@ -14150,7 +14515,7 @@ local function placeBest(profile: Profile): (boolean, any?)
 		table.insert(list, pet)
 	end
 	table.sort(list, function(a, b)
-		local x, y = Config.Pets[a.Id].Income, Config.Pets[b.Id].Income
+		local x, y = Formulas.PetIncome(a), Formulas.PetIncome(b)
 		if x ~= y then
 			return x > y
 		end
@@ -14191,6 +14556,12 @@ function PenService.HomeCFrame(profile: Profile): CFrame?
 	return Config.Map.PlotCFrame(plot.Index) * CFrame.new(0, 4, 4) * CFrame.Angles(0, math.pi, 0)
 end
 
+-- Vor dem Brutplatz, Blick auf die Eier
+function PenService.HatcheryCFrame(profile: Profile): CFrame?
+	local plot = plots[profile]
+	return if plot then Config.Map.HatcheryCFrame(plot.Index) * CFrame.new(0, 4, -4) * CFrame.Angles(0, math.pi, 0) else nil
+end
+
 local function claimPlot(profile: Profile)
 	for index = 1, Config.Map.PlotCount do
 		if not taken[index] then
@@ -14200,7 +14571,7 @@ local function claimPlot(profile: Profile)
 			folder:SetAttribute("OwnerId", profile.Player.UserId)
 			folder:SetAttribute("Index", index)
 			folder.Parent = plotsFolder
-			plots[profile] = { Index = index, Folder = folder, Level = 0, Models = {}, Keys = {}, Since = {} }
+			plots[profile] = { Index = index, Folder = folder, Level = 0, HatchLevel = 0, Models = {}, Keys = {}, Since = {} }
 			render(profile)
 			return
 		end
@@ -14226,6 +14597,7 @@ function PenService.Start()
 	end)
 
 	Remotes.Handle("UpgradePen", 0.3, upgrade)
+	Remotes.Handle("UpgradeHatchery", 0.3, upgradeHatchery)
 	Remotes.Handle("PlaceEgg", 0.1, placeEgg)
 	Remotes.Handle("HatchEgg", 0.3, PenService.Hatch)
 	Remotes.Handle("PlacePet", 0.1, placePet)
@@ -14237,7 +14609,7 @@ return PenService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="64">
+      <Item class="ModuleScript" referent="67">
         <Properties>
           <string name="Name">PlotParts</string>
           <string name="Source"><![CDATA[--!strict
@@ -14278,12 +14650,12 @@ function PlotParts.Text(parent: Instance, name: string, content: string, color: 
 	label.Parent = parent
 end
 
-function PlotParts.Surface(board: BasePart, face: Enum.NormalId): SurfaceGui
+function PlotParts.Surface(board: BasePart, face: Enum.NormalId, pixels: number?): SurfaceGui
 	local gui = Instance.new("SurfaceGui")
 	gui.Name = "Sign"
 	gui.Face = face
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = 40
+	gui.PixelsPerStud = pixels or 40
 	gui.Parent = board
 	return gui
 end
@@ -14327,12 +14699,12 @@ return PlotParts
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="65">
+      <Item class="ModuleScript" referent="68">
         <Properties>
           <string name="Name">PondService</string>
           <string name="Source"><![CDATA[--!strict
 -- Trainings-Teich neben dem Gehege: Modell der aktuellen Stufe, Upgrade-Schild, Ausbau und Training.
--- Wer an seinem Teich steht, bekommt jede Sekunde Kraft. Ausgebaut wird mit Geld per Klick auf das Schild (Config/Ponds.luau).
+-- Wer vor seinem Teich auf "Trainieren" drückt, bekommt alle 5 Sekunden Kraft, bis er aufhört oder weggeht. Ausgebaut wird mit Geld per Klick auf das Schild (Config/Ponds.luau).
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -14354,6 +14726,8 @@ type Profile = DataService.Profile
 local PondService = {}
 
 local shown: { [Profile]: number } = {} -- gebaute Stufe
+local training: { [Profile]: number } = {} -- Zeitpunkt des nächsten Kraft-Gewinns
+local SECONDS = Config.Game.Training.Seconds
 
 function PondService.Level(profile: Profile): number
 	return profile.Data.PondLevel
@@ -14395,10 +14769,23 @@ local function render(profile: Profile)
 		Title = if nextPond then "TEICH UPGRADE" else "MAX TEICH",
 		Name = if nextPond then `{nextPond.Icon} {nextPond.Name}` else `{pond.Icon} {pond.Name}`,
 		-- der Besitzer sieht hier die Werte mit seiner Angel (client/UpgradeSigns.luau)
-		Stats = { if nextPond then `💪 +{Format.Short(pond.Strength)}/s > +{Format.Short(nextPond.Strength)}/s` else `💪 +{Format.Short(pond.Strength)}/s` },
+		Stats = { if nextPond then `💪 +{Format.Short(pond.Strength)} > +{Format.Short(nextPond.Strength)}` else `💪 +{Format.Short(pond.Strength)}` },
 		Price = if nextPond then nextPond.Price else nil,
 		Wood = pond.Wood, Board = pond.Board,
 	})
+	-- E-Taste vor dem Teich; der Client des Besitzers wertet sie aus (client/Training.luau)
+	local spot = PlotParts.Part(structure, Vector3.new(1, 1, 1), origin * CFrame.new(0, 3, -11.5), Color3.new(1, 1, 1))
+	spot.Name = "TrainSpot"
+	spot.Transparency = 1
+	spot.CanCollide = false
+	spot.CastShadow = false
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "TrainPrompt"
+	prompt.ActionText = "Trainieren"
+	prompt.ObjectText = pond.Name
+	prompt.MaxActivationDistance = 9
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = spot
 	structure.Parent = folder
 end
 
@@ -14431,18 +14818,50 @@ local function upgrade(profile: Profile): (boolean, any?)
 	return true, profile.Data.PondLevel
 end
 
--- Eine Sekunde Training für jeden, der an seinem Teich steht
-local function train(profile: Profile)
+local function canTrain(profile: Profile): boolean
 	local character = profile.Player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local training = root ~= nil and humanoid ~= nil and humanoid.Health > 0 and PondService.IsAt(profile, root.Position)
-	local level = if training then PondService.Level(profile) else nil
-	profile.Player:SetAttribute("Training", level) -- alle Clients zeigen daraus das Angeln
-	if level then
-		local amount = Formulas.TrainStrength(level, Formulas.StrengthMultiplier(profile.Data, profile.Passes))
-		EconomyService.AddStrength(profile, amount)
-		Net.Events.Trained:FireClient(profile.Player, amount)
+	return root ~= nil and humanoid ~= nil and humanoid.Health > 0 and PondService.IsAt(profile, root.Position)
+end
+
+local function stop(profile: Profile)
+	training[profile] = nil
+	profile.Player:SetAttribute("Training", nil)
+end
+
+-- Knopf "Trainieren" / "Aufhören"
+local function setTraining(profile: Profile, on: any): (boolean, any?)
+	if on ~= true then
+		stop(profile)
+		return true
+	end
+	if not canTrain(profile) then
+		return false, "Stell dich vor deinen Teich"
+	end
+	if not training[profile] then
+		training[profile] = os.clock() + SECONDS
+		profile.Player:SetAttribute("Training", PondService.Level(profile)) -- alle Clients zeigen daraus das Angeln
+	end
+	return true
+end
+
+-- Gibt allen Trainierenden ihre Kraft, sobald ihre Zeit um ist
+local function update()
+	local now = os.clock()
+	for profile, due in training do
+		if profile.Released or not canTrain(profile) then
+			stop(profile)
+			continue
+		end
+		local level = PondService.Level(profile)
+		profile.Player:SetAttribute("Training", level)
+		if now >= due then
+			training[profile] = math.max(due + SECONDS, now)
+			local amount = Formulas.TrainStrength(level, Formulas.StrengthMultiplier(profile.Data, profile.Passes))
+			EconomyService.AddStrength(profile, amount)
+			Net.Events.Trained:FireClient(profile.Player, amount)
+		end
 	end
 end
 
@@ -14463,18 +14882,18 @@ end
 -- Nach PenService starten: der Platz muss schon vergeben sein
 function PondService.Start()
 	Remotes.Handle("UpgradePond", 0.3, upgrade)
+	Remotes.Handle("SetTraining", 0.1, setTraining)
 	DataService.OnLoaded(function(profile)
 		render(profile)
 		table.insert(profile.OnRelease, function()
 			shown[profile] = nil
+			training[profile] = nil
 		end)
 	end)
 	task.spawn(function()
 		while true do
-			task.wait(1)
-			for _, profile in DataService.All() do
-				train(profile)
-			end
+			task.wait(0.2)
+			update()
 		end
 	end)
 end
@@ -14483,7 +14902,7 @@ return PondService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="66">
+      <Item class="ModuleScript" referent="69">
         <Properties>
           <string name="Name">Remotes</string>
           <string name="Source"><![CDATA[--!strict
@@ -14537,7 +14956,7 @@ return Remotes
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="67">
+      <Item class="ModuleScript" referent="70">
         <Properties>
           <string name="Name">RewardService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14626,7 +15045,7 @@ return RewardService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="68">
+      <Item class="ModuleScript" referent="71">
         <Properties>
           <string name="Name">RodStand</string>
           <string name="Source"><![CDATA[--!strict
@@ -14850,7 +15269,7 @@ return RodStand
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="69">
+      <Item class="ModuleScript" referent="72">
         <Properties>
           <string name="Name">Scenery</string>
           <string name="Source"><![CDATA[--!strict
@@ -15986,7 +16405,7 @@ return Scenery
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="70">
+      <Item class="ModuleScript" referent="73">
         <Properties>
           <string name="Name">StoreService</string>
           <string name="Source"><![CDATA[--!strict
@@ -16073,11 +16492,11 @@ return StoreService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="71">
+      <Item class="ModuleScript" referent="74">
         <Properties>
           <string name="Name">UpgradeSign</string>
           <string name="Source"><![CDATA[--!strict
--- Upgrade-Schild neben Gehege und Teich: was als Nächstes kommt, darunter der grüne Knopf mit dem Preis.
+-- Upgrade-Schild neben Gehege, Teich und Brutplatz: was als Nächstes kommt, darunter der grüne Knopf mit dem Preis.
 -- Den Klick wertet client/UpgradeSigns.luau aus, geprüft und bezahlt wird im jeweiligen Service.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -16086,7 +16505,7 @@ local Format = require(ReplicatedStorage.Shared.Format)
 local PlotParts = require(script.Parent.PlotParts)
 
 export type Content = {
-	Kind: string, -- "Pond" oder "Pen"
+	Kind: string, -- "Pond", "Pen" oder "Hatchery"
 	Title: string,
 	Name: string, -- nächste Stufe
 	Stats: { string }, -- Werte nebeneinander
@@ -16098,13 +16517,18 @@ local YELLOW = Color3.fromRGB(255, 222, 60)
 
 return function(parent: Instance, at: CFrame, content: Content)
 	local width, height = Config.Map.Sign.Width, Config.Map.Sign.Height
-	for _, x in { -width / 2 + 0.5, width / 2 - 0.5 } do
-		PlotParts.Part(parent, Vector3.new(0.9, 3, 0.9), at * CFrame.new(x, -height / 2, 0.4), content.Wood)
+	local k = height / 6.6 -- alle Masse unten gelten für eine 6,6 hohe Tafel
+	local function block(size: Vector3, x: number, y: number, z: number, color: Color3, neon: boolean?): Part
+		return PlotParts.Part(parent, size * k, at * CFrame.new(x * k, y * k, z * k), color, neon)
 	end
-	PlotParts.Part(parent, Vector3.new(width, height, 0.6), at * CFrame.new(0, 0, 0.35), content.Wood)
-	local board = PlotParts.Part(parent, Vector3.new(width - 0.6, height - 0.6, 0.6), at, content.Board)
+	local w = width / k
+	for side = -1, 1, 2 do
+		block(Vector3.new(0.9, 3, 0.9), side * (w / 2 - 0.5), -3.3, 0.4, content.Wood)
+	end
+	block(Vector3.new(w, 6.6, 0.6), 0, 0, 0.35, content.Wood)
+	local board = block(Vector3.new(w - 0.6, 6, 0.6), 0, 0, 0, content.Board)
 	board.Name = content.Kind .. "Sign"
-	local gui = PlotParts.Surface(board, Enum.NormalId.Front)
+	local gui = PlotParts.Surface(board, Enum.NormalId.Front, 40 / k)
 	PlotParts.Text(gui, "Title", content.Title, Color3.fromRGB(255, 226, 90), UDim2.fromScale(0.92, 0.17), UDim2.fromScale(0.04, 0.03))
 	PlotParts.Text(gui, "Next", content.Name, Color3.new(1, 1, 1), UDim2.fromScale(0.92, 0.2), UDim2.fromScale(0.04, 0.21))
 	for index, line in content.Stats do
@@ -16116,19 +16540,19 @@ return function(parent: Instance, at: CFrame, content: Content)
 	if not content.Price then
 		green, dark = Color3.fromRGB(112, 118, 142), Color3.fromRGB(70, 74, 96)
 	end
-	PlotParts.Part(parent, Vector3.new(width - 1.2, 2, 0.6), at * CFrame.new(0, -height / 2 + 1.5, -0.3), dark)
-	local button = PlotParts.Part(parent, Vector3.new(width - 1.6, 1.6, 0.6), at * CFrame.new(0, -height / 2 + 1.55, -0.6), green)
+	block(Vector3.new(w - 1.2, 2, 0.6), 0, -1.8, -0.3, dark)
+	local button = block(Vector3.new(w - 1.6, 1.6, 0.6), 0, -1.75, -0.6, green)
 	button.Name = "Button"
-	PlotParts.Text(PlotParts.Surface(button, Enum.NormalId.Front), "Price", if content.Price then Format.Money(content.Price) else "MAX", Color3.new(1, 1, 1), UDim2.fromScale(0.9, 0.8), UDim2.fromScale(0.05, 0.1))
+	PlotParts.Text(PlotParts.Surface(button, Enum.NormalId.Front, 40 / k), "Price", if content.Price then Format.Money(content.Price) else "MAX", Color3.new(1, 1, 1), UDim2.fromScale(0.9, 0.8), UDim2.fromScale(0.05, 0.1))
 	if not content.Price then
 		return
 	end
 	button:SetAttribute("Price", content.Price) -- der Client färbt den Knopf grau, solange das Geld fehlt
 	-- Leuchtpfeil über der Tafel
 	for step = 0, 4 do
-		PlotParts.Part(parent, Vector3.new(3.4 - step * 0.7, 0.36, 0.5), at * CFrame.new(0, height / 2 + 1.8 + step * 0.35, 0), YELLOW, true)
+		block(Vector3.new(3.4 - step * 0.7, 0.36, 0.5), 0, 5.1 + step * 0.35, 0, YELLOW, true)
 	end
-	PlotParts.Part(parent, Vector3.new(1.1, 1.3, 0.5), at * CFrame.new(0, height / 2 + 1, 0), YELLOW, true)
+	block(Vector3.new(1.1, 1.3, 0.5), 0, 4.3, 0, YELLOW, true)
 
 	for _, part in { board, button } do -- Hand-Zeiger über der Tafel
 		local click = Instance.new("ClickDetector")
@@ -16149,26 +16573,26 @@ end
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="72">
+  <Item class="SoundService" referent="75">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="73">
+  <Item class="StarterPlayer" referent="76">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <float name="CharacterWalkSpeed">26</float>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="74">
+    <Item class="StarterPlayerScripts" referent="77">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="75">
+      <Item class="Folder" referent="78">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="76">
+        <Item class="ModuleScript" referent="79">
           <Properties>
             <string name="Name">Ambience</string>
             <string name="Source"><![CDATA[--!strict
@@ -16247,7 +16671,7 @@ return Ambience
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="77">
+        <Item class="ModuleScript" referent="80">
           <Properties>
             <string name="Name">CastVisuals</string>
             <string name="Source"><![CDATA[--!strict
@@ -16466,7 +16890,7 @@ return CastVisuals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="78">
+        <Item class="ModuleScript" referent="81">
           <Properties>
             <string name="Name">FishingController</string>
             <string name="Source"><![CDATA[--!strict
@@ -16489,6 +16913,8 @@ local Hud = require(UI.Hud)
 local Panels = require(UI.Panels)
 local PowerBar = require(UI.PowerBar)
 local Reveal = require(UI.Reveal)
+local Freeze = require(script.Parent.Freeze)
+local Training = require(script.Parent.Training)
 
 local FishingController = {}
 
@@ -16566,6 +16992,7 @@ local function throw()
 		return
 	end
 	phase = "Casting"
+	Freeze.Set("Cast", true) -- bis das Ei da ist, bleibt die Figur stehen
 	local clicked = Workspace:GetServerTimeNow()
 	local current = round
 	round = nil
@@ -16578,6 +17005,7 @@ local function throw()
 		PowerBar.Hide()
 		retryAt = os.clock() + 0.5
 		phase = "Idle"
+		Freeze.Set("Cast", false)
 		return
 	end
 	PowerBar.SetPointer(result.Pointer)
@@ -16590,16 +17018,17 @@ local function throw()
 	local follow, restore = cameraFollower()
 	CastVisuals.Play(result, if Config.Game.Cast.CameraFollow then follow else nil)
 	restore()
+	Freeze.Set("Cast", false)
 	retryAt = os.clock() + 0.35
 	phase = "Idle"
 end
 
--- Der grosse Knopf unten: am Ufer werfen, sonst zum See reisen
+-- Der grosse Knopf unten: am Ufer werfen, am Teich trainieren, sonst zum See reisen
 function FishingController.Action()
 	if phase == "Aiming" then
 		throw()
-	elseif phase == "Idle" and not atShore() and Hotbar.IsHolding() then
-		Hud.Call("Teleport", "Base")
+	elseif phase == "Idle" and (Training.IsOn() or Training.IsNear()) then
+		Training.Set(not Training.IsOn())
 	elseif phase == "Idle" and not atShore() then
 		Hud.Call("Teleport", "Lake")
 	end
@@ -16646,8 +17075,12 @@ function FishingController.Start()
 			Hud.SetAction(nil)
 		elseif atShore() then
 			Hud.SetAction("WERFEN!")
-		elseif Hotbar.IsHolding() then -- Pet oder Ei in der Hand
-			Hud.SetAction(if Hotbar.NeedsTravel() then "GEHEGE!" else nil)
+		elseif Training.IsOn() then
+			Hud.SetAction("AUFHÖREN")
+		elseif Training.IsNear() then
+			Hud.SetAction("TRAINIEREN!")
+		elseif Hotbar.IsHolding() then -- Pet oder Ei in der Hand: der Klick in die Welt zählt
+			Hud.SetAction(nil)
 		else
 			Hud.SetAction("ANGELN!")
 		end
@@ -16669,11 +17102,78 @@ return FishingController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="79">
+        <Item class="ModuleScript" referent="82">
+          <Properties>
+            <string name="Name">Freeze</string>
+            <string name="Source"><![CDATA[--!strict
+-- Hält die eigene Figur fest, solange mindestens ein Grund besteht (Wurf, Training, Schlüpfen).
+local Players = game:GetService("Players")
+
+local Freeze = {}
+
+local reasons: { [string]: boolean } = {}
+local controls: any = nil
+
+-- Steuerung aus den Standard-Skripten von Roblox (Tastatur, Handy und Gamepad)
+local function getControls(): any
+	if not controls then
+		local scripts = Players.LocalPlayer:FindFirstChild("PlayerScripts")
+		local module = scripts and scripts:FindFirstChild("PlayerModule")
+		if module then
+			local ok, result = pcall(function()
+				return (require :: any)(module):GetControls()
+			end)
+			controls = if ok then result else nil
+		end
+	end
+	return controls
+end
+
+local function apply()
+	local current = getControls()
+	if not current then
+		return
+	end
+	if next(reasons) then
+		current:Disable()
+	else
+		current:Enable()
+	end
+end
+
+function Freeze.Set(reason: string, on: boolean)
+	if (reasons[reason] == true) ~= on then
+		if on then
+			reasons[reason] = true
+		else
+			reasons[reason] = nil
+		end
+		apply()
+	end
+end
+
+function Freeze.IsOn(): boolean
+	return next(reasons) ~= nil
+end
+
+function Freeze.Start()
+	Players.LocalPlayer.CharacterAdded:Connect(function()
+		task.wait(0.2) -- die Standard-Skripte richten sich erst auf die neue Figur ein
+		if next(reasons) then
+			apply()
+		end
+	end)
+end
+
+return Freeze
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="83">
           <Properties>
             <string name="Name">Hotbar</string>
             <string name="Source"><![CDATA[--!strict
--- Leiste unten: Pet oder Ei auswählen, dann ins eigene Gehege klicken oder tippen.
+-- Leiste unten: Pet oder Ei auswählen, dann ins eigene Gehege oder auf den Brutplatz klicken oder tippen.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -16681,6 +17181,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local PetPath = require(ReplicatedStorage.Shared.PetPath)
 local Creature = require(ReplicatedStorage.Shared.Builders.Creature)
 local EggBuilder = require(ReplicatedStorage.Shared.Builders.EggBuilder)
@@ -16699,8 +17200,8 @@ local EGG_SLOTS = 3 -- so viele Plätze bleiben für Eier, wenn es auch viele Pe
 local SIZE = 66
 local KEYS = { "One", "Two", "Three", "Four", "Five", "Six", "Seven" }
 
--- Gleiche Pets oder Eier teilen sich einen Platz
-type Stack = { Kind: string, Id: string, Uids: { string } }
+-- Gleiche Pets (mit gleicher Grösse) oder Eier teilen sich einen Platz
+type Stack = { Kind: string, Id: string, Size: string?, Uids: { string } }
 
 local bar: Frame
 local hint: TextLabel
@@ -16713,7 +17214,7 @@ local pointer: Vector3? -- letzte Mausposition
 local busy = false
 
 local function keyOf(stack: Stack): string
-	return stack.Kind .. stack.Id
+	return stack.Kind .. stack.Id .. (stack.Size or "")
 end
 
 local ownPlot = UpgradeSigns.OwnPlot
@@ -16730,22 +17231,23 @@ local function collect(kind: string): { Stack }
 	local result = {}
 	for uid, item in if kind == "Pet" then State.Data.Pets else State.Data.Eggs do
 		if not item.Slot and not item.Nest then
-			if not found[item.Id] then
-				found[item.Id] = { Kind = kind, Id = item.Id, Uids = {} }
-				table.insert(result, found[item.Id])
+			local key = item.Id .. (item.Size or "")
+			if not found[key] then
+				found[key] = { Kind = kind, Id = item.Id, Size = item.Size, Uids = {} }
+				table.insert(result, found[key])
 			end
-			table.insert(found[item.Id].Uids, uid)
+			table.insert(found[key].Uids, uid)
 		end
 	end
 	table.sort(result, function(a, b)
 		if (keyOf(a) == pinned) ~= (keyOf(b) == pinned) then
 			return keyOf(a) == pinned
 		end
-		if kind == "Pet" and Config.Pets[a.Id].Income ~= Config.Pets[b.Id].Income then
-			return Config.Pets[a.Id].Income > Config.Pets[b.Id].Income
+		if kind == "Pet" and Formulas.PetIncome(a) ~= Formulas.PetIncome(b) then
+			return Formulas.PetIncome(a) > Formulas.PetIncome(b)
 		end
 		local x, y = (Config :: any)[kind .. "s"][a.Id].Order, (Config :: any)[kind .. "s"][b.Id].Order
-		return if x ~= y then x > y else a.Id < b.Id
+		return if x ~= y then x > y else keyOf(a) < keyOf(b)
 	end)
 	return result
 end
@@ -16790,6 +17292,10 @@ render = function()
 		;(slot:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = if active then Theme.White else Theme.Ink
 		Thumb.New(stack.Kind, stack.Id, { Size = UDim2.new(1, -8, 1, -8), Position = UDim2.fromOffset(4, 1), ZIndex = 2, Parent = slot })
 		Theme.Text({ Text = tostring(index), Size = UDim2.fromOffset(16, 18), Position = UDim2.fromOffset(4, 2), Outline = 2, ZIndex = 5, Parent = slot })
+		if stack.Size then
+			local size = Formulas.Size(stack)
+			Theme.Text({ Text = size.Name, Size = UDim2.fromOffset(46, 17), Position = UDim2.fromOffset(18, 2), TextColor3 = size.Color, TextXAlignment = Enum.TextXAlignment.Right, Outline = 2, ZIndex = 5, Parent = slot })
+		end
 		if #stack.Uids > 1 then
 			Theme.Text({ Text = "x" .. #stack.Uids, Size = UDim2.fromOffset(34, 20), Position = UDim2.new(1, -36, 1, -22), Outline = 2, ZIndex = 5, Parent = slot })
 		end
@@ -16822,16 +17328,19 @@ local function refresh()
 	render()
 end
 
--- Stelle im eigenen Gehege, vom Eingang aus gemessen; nil, wenn der Klick daneben ging
-local function hitPen(ray: Ray): Vector3?
+-- Stelle im eigenen Gehege (Pet) oder auf dem Brutplatz (Ei), vom Eingang aus gemessen; nil, wenn der Klick daneben ging
+local function hitArea(ray: Ray, kind: string): Vector3?
 	local plot = ownPlot()
 	if not plot or ray.Direction.Y > -0.01 or UpgradeSigns.Hits(ray) then -- der Klick aufs Schild baut aus
 		return nil
 	end
 	local hit = ray.Origin + ray.Direction * ((PetPath.Floor - ray.Origin.Y) / ray.Direction.Y)
-	local at = Config.Map.PlotCFrame(plot):PointToObjectSpace(hit)
-	local size = Config.Pen[State.Data.PenLevel].Size
-	return if math.abs(at.X) <= size / 2 and at.Z >= 0 and at.Z <= size then Vector3.new(at.X, 0, at.Z) else nil
+	local origin, width, depth = Config.Map.PlotCFrame(plot), Config.Pen[State.Data.PenLevel].Size, Config.Pen[State.Data.PenLevel].Size
+	if kind == "Egg" then
+		origin, width, depth = Config.Map.HatcheryCFrame(plot), Config.Map.Hatchery.Width, Config.Map.Hatchery.Depth
+	end
+	local at = origin:PointToObjectSpace(hit)
+	return if math.abs(at.X) <= width / 2 and at.Z >= 0 and at.Z <= depth then Vector3.new(at.X, 0, at.Z) else nil
 end
 
 local function nearestNest(at: Vector3): number?
@@ -16842,7 +17351,7 @@ local function nearestNest(at: Vector3): number?
 		end
 	end
 	local best, distance = nil, math.huge
-	for nest = 1, Config.Pen[State.Data.PenLevel].Nests do
+	for nest = 1, Config.Hatchery[State.Data.HatchLevel].Nests do
 		local away = (Config.Map.NestOffset(nest).Position * Vector3.new(1, 0, 1) - at).Magnitude
 		if not used[nest] and away < distance then
 			best, distance = nest, away
@@ -16858,7 +17367,7 @@ local function click(ray: Ray)
 	if not stack or busy or (root and Config.Map.InShore(root.Position)) then
 		return
 	end
-	local at = hitPen(ray)
+	local at = hitArea(ray, stack.Kind)
 	if not at then
 		return
 	end
@@ -16880,7 +17389,7 @@ local function preview()
 	local stack = selected
 	local at = nil
 	if stack and pointer then
-		at = hitPen((Workspace.CurrentCamera :: Camera):ScreenPointToRay(pointer.X, pointer.Y))
+		at = hitArea((Workspace.CurrentCamera :: Camera):ScreenPointToRay(pointer.X, pointer.Y), stack.Kind)
 	end
 	local nest = if stack and at and stack.Kind == "Egg" then nearestNest(at) else nil
 	if not stack or not at or (stack.Kind == "Egg" and not nest) then
@@ -16889,7 +17398,7 @@ local function preview()
 	end
 	local plot = Config.Map.PlotCFrame(ownPlot() :: number)
 	if not ghost then
-		local model = if stack.Kind == "Pet" then PetBuilder.Build(stack.Id) else EggBuilder.Build(stack.Id, 1.05)
+		local model = if stack.Kind == "Pet" then PetBuilder.Build(stack.Id, Formulas.Size(stack).Scale) else EggBuilder.Build(stack.Id, 1.05)
 		model.Name = "HotbarGhost"
 		for _, part in model:GetDescendants() do
 			if part:IsA("BasePart") and part.Transparency < 1 then
@@ -16900,16 +17409,16 @@ local function preview()
 		ghost = model
 	end
 	if nest then
-		(ghost :: Model):PivotTo(plot * Config.Map.NestOffset(nest) * CFrame.new(0, 0.5, 0))
+		(ghost :: Model):PivotTo(Config.Map.HatcheryCFrame(ownPlot() :: number) * Config.Map.NestOffset(nest) * CFrame.new(0, 0.5, 0))
 	else
-		local spot = PetPath.Nearest(State.Data.PenLevel, at.X, at.Z, PetPath.Radius(stack.Id));
+		local spot = PetPath.Nearest(State.Data.PenLevel, at.X, at.Z, PetPath.Radius(stack));
 		(ghost :: Model):PivotTo(plot * CFrame.new(spot.X, PetPath.Floor, spot.Z))
 	end
 end
 
 -- Aus dem Rucksack, dem Eier-Fenster oder nach dem Schlüpfen in die Hand nehmen
-function Hotbar.Select(kind: string, id: string)
-	pinned = kind .. id
+function Hotbar.Select(kind: string, id: string, size: string?)
+	pinned = kind .. id .. (if size and size ~= "Normal" then size else "")
 	refresh()
 	for _, stack in stacks do
 		if keyOf(stack) == pinned then
@@ -16918,17 +17427,19 @@ function Hotbar.Select(kind: string, id: string)
 	end
 end
 
--- Ist etwas ausgewählt, aber der Spieler nicht an seinem Gehege?
-function Hotbar.NeedsTravel(): boolean
+-- Steht der Spieler dort, wo das Ausgewählte hingehört?
+local function isNear(): boolean
 	local plot = ownPlot()
 	local character = Players.LocalPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not selected or not plot or not root then
 		return false
 	end
-	local size = Config.Pen[State.Data.PenLevel].Size
-	local middle = (Config.Map.PlotCFrame(plot) * CFrame.new(0, 0, size / 2)).Position
-	return (middle - root.Position).Magnitude > size * 0.8 + 10
+	local origin, size = Config.Map.PlotCFrame(plot), Config.Pen[State.Data.PenLevel].Size
+	if selected.Kind == "Egg" then
+		origin, size = Config.Map.HatcheryCFrame(plot), Config.Map.Hatchery.Depth
+	end
+	return ((origin * CFrame.new(0, 0, size / 2)).Position - root.Position).Magnitude <= size * 0.8 + 10
 end
 
 function Hotbar.IsHolding(): boolean
@@ -16983,9 +17494,13 @@ function Hotbar.Start()
 	end)
 	RunService.RenderStepped:Connect(function()
 		preview()
-		hint.Visible = selected ~= nil and not Hotbar.NeedsTravel()
+		hint.Visible = selected ~= nil
 		if selected then
-			hint.Text = if selected.Kind == "Pet" then "Klicke irgendwo in dein Gehege!" else "Klicke in dein Gehege!"
+			if selected.Kind == "Pet" then
+				hint.Text = if isNear() then "Klicke irgendwo in dein Gehege!" else "Geh zu deinem Gehege, um das Pet abzusetzen"
+			else
+				hint.Text = if isNear() then "Klicke auf deinen Brutplatz!" else "Geh zu deinem Brutplatz neben dem Gehege"
+			end
 		end
 	end)
 end
@@ -16994,7 +17509,7 @@ return Hotbar
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="80">
+        <Item class="LocalScript" referent="84">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -17003,6 +17518,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
+local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Net = require(ReplicatedStorage.Shared.Net)
 
 local Client = script.Parent
@@ -17010,6 +17526,7 @@ local State = require(Client.State)
 local Sfx = require(Client.Sfx)
 local Hud = require(Client.UI.Hud)
 local Panels = require(Client.UI.Panels)
+local Freeze = require(Client.Freeze)
 local Reveal = require(Client.UI.Reveal)
 local Hotbar = require(Client.Hotbar)
 local UpgradeSigns = require(Client.UpgradeSigns)
@@ -17020,6 +17537,7 @@ local Ambience = require(Client.Ambience)
 
 State.Start() -- wartet, bis der Server den Spielstand geladen hat
 
+Freeze.Start()
 Hud.Start(Panels.Open, FishingController.Action)
 Panels.Start()
 Hotbar.Start()
@@ -17041,14 +17559,14 @@ end)
 Net.Events.PetHatched.OnClientEvent:Connect(function(result)
 	Panels.Close()
 	if not result.Placed then
-		Hotbar.Select("Pet", result.Pet)
+		Hotbar.Select("Pet", result.Pet, result.Size)
 	end
 	Reveal.Play(result)
 end)
 
-Net.Events.Announce.OnClientEvent:Connect(function(playerName: string, petId: string, chance: number)
+Net.Events.Announce.OnClientEvent:Connect(function(playerName: string, petId: string, chance: number, sizeId: string?)
 	local pet = Config.Pets[petId]
-	Hud.Toast(`{playerName}: {pet.Name} ({Config.Rarities[pet.Rarity].Name}, {Format.Odds(chance)})`, "Info")
+	Hud.Toast(`{playerName}: {Formulas.PetName({ Id = petId, Size = sizeId })} ({Config.Rarities[pet.Rarity].Name}, {Format.Odds(chance)})`, "Info")
 end)
 
 -- Stände auf der Map öffnen ihr Fenster
@@ -17062,6 +17580,14 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt)
 		end
 		return
 	end
+	if prompt.Name == "TrainPrompt" then
+		if UpgradeSigns.IsOwn(prompt) then
+			Training.Set(true)
+		else
+			Hud.Toast("Das ist nicht dein Teich", "Info")
+		end
+		return
+	end
 	local panel = prompt:GetAttribute("Panel")
 	if type(panel) == "string" and not Panels.IsOpen() then
 		Panels.Open(panel, prompt:GetAttribute("Item") :: any)
@@ -17070,7 +17596,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="81">
+        <Item class="ModuleScript" referent="85">
           <Properties>
             <string name="Name">Sfx</string>
             <string name="Source"><![CDATA[--!strict
@@ -17101,7 +17627,7 @@ return Sfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="82">
+        <Item class="ModuleScript" referent="86">
           <Properties>
             <string name="Name">State</string>
             <string name="Source"><![CDATA[--!strict
@@ -17162,11 +17688,12 @@ return State
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="83">
+        <Item class="ModuleScript" referent="87">
           <Properties>
             <string name="Name">Training</string>
             <string name="Source"><![CDATA[--!strict
--- Training am Teich: Wer an seinem Teich steht, angelt von selbst. Der Server zählt jede Sekunde Kraft dazu und
+-- Training am Teich: Wer davor auf "Trainieren" drückt, angelt von selbst weiter und bleibt dabei stehen, bis er aufhört.
+-- Der Server zählt alle 5 Sekunden Kraft dazu und
 -- setzt am Spieler das Attribut "Training" (Stufe des Teichs); hier entstehen daraus Angel-Bewegung, Fische und "+20".
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17179,12 +17706,16 @@ local Format = require(ReplicatedStorage.Shared.Format)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PondBuilder = require(ReplicatedStorage.Shared.Builders.PondBuilder)
 local CastVisuals = require(script.Parent.CastVisuals)
+local Freeze = require(script.Parent.Freeze)
+local UpgradeSigns = require(script.Parent.UpgradeSigns)
+local Hud = require(script.Parent.UI.Hud)
 local Theme = require(script.Parent.UI.Theme)
 
 local Training = {}
 
-local CYCLE = 1 -- jede Sekunde ein Fisch
-local BITE = 0.35 -- so lange zuckt der Köder, dann springt der Fisch heraus
+local CYCLE = Config.Game.Training.Seconds -- so oft beisst ein Fisch
+local BITE = CYCLE - 0.8 -- dann springt der Fisch heraus
+local NIBBLE = 1.6 -- so lange zuckt der Köder davor
 local GOLD_EVERY = 6 -- jeder sechste Fisch ist golden (nur Optik)
 local MAX_DISTANCE = 150
 
@@ -17260,7 +17791,11 @@ local function animate(player: Player, angler: Angler)
 		angler.Fish.Parent = nil
 		angler.Gold.Parent = nil
 	end
-	local dip = if since < BITE then -0.7 * math.abs(math.sin(since * 18)) else 0
+	local dip = math.sin(since * 2.4) * 0.12
+	if since > BITE - NIBBLE and since < BITE then
+		local pull = (since - BITE + NIBBLE) / NIBBLE
+		dip = -(0.25 + 0.6 * pull) * math.abs(math.sin(since * (9 + 9 * pull)))
+	end
 	angler.Bobber.CFrame = CFrame.new(angler.Water + Vector3.new(0, dip, 0))
 	angler.Cap.CFrame = CFrame.new(angler.Water + Vector3.new(0, dip + 0.45, 0))
 	if since < BITE then
@@ -17312,10 +17847,56 @@ local function popup(amount: number)
 	end)
 end
 
+function Training.IsOn(): boolean
+	return Players.LocalPlayer:GetAttribute("Training") ~= nil
+end
+
+-- Steht die eigene Figur vor ihrem Teich?
+function Training.IsNear(): boolean
+	local plot = UpgradeSigns.OwnPlot()
+	local character = Players.LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	return plot ~= nil and root ~= nil and Config.Map.InPond(plot, root.CFrame.Position)
+end
+
+local busy = false
+function Training.Set(on: boolean)
+	if busy then
+		return
+	end
+	busy = true
+	pcall(Hud.Call, "SetTraining", on)
+	busy = false
+end
+
+-- Beim Training steht die Figur fest, und der Hinweis mit der E-Taste verschwindet
+local checked = 0
+local function lock()
+	local on = Training.IsOn()
+	Freeze.Set("Training", on)
+	if os.clock() - checked < 0.25 then
+		return
+	end
+	checked = os.clock()
+	local plot = UpgradeSigns.OwnFolder()
+	local prompt = plot and plot:FindFirstChild("TrainPrompt", true) :: ProximityPrompt?
+	if prompt then
+		prompt.Enabled = not on
+	end
+end
+
 function Training.Start()
+	-- E, Leertaste oder B auf dem Gamepad hört wieder auf
+	UserInputService.InputBegan:Connect(function(input)
+		local key = input.KeyCode
+		if Training.IsOn() and not UserInputService:GetFocusedTextBox() and (key == Enum.KeyCode.E or key == Enum.KeyCode.Space or key == Enum.KeyCode.ButtonB) then
+			Training.Set(false)
+		end
+	end)
 	Net.Events.Trained.OnClientEvent:Connect(popup)
 	Players.PlayerRemoving:Connect(stop)
 	RunService.RenderStepped:Connect(function(delta)
+		lock()
 		local camera = (Workspace.CurrentCamera :: Camera).CFrame.Position
 		for _, player in Players:GetPlayers() do
 			refresh(player)
@@ -17333,7 +17914,7 @@ function Training.Start()
 		for _, angler in anglers do
 			if angler.Joint then
 				local since = (os.clock() - angler.Started) % CYCLE
-				local pull = math.sin(math.pi * math.clamp((since - BITE + 0.1) / 0.5, 0, 1))
+				local pull = math.sin(math.pi * math.clamp((since - BITE + 0.1) / 0.6, 0, 1))
 				angler.Joint.Transform = CFrame.Angles(math.rad(42 + 42 * pull), 0, 0)
 			end
 		end
@@ -17344,11 +17925,11 @@ return Training
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="84">
+        <Item class="Folder" referent="88">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="85">
+          <Item class="ModuleScript" referent="89">
             <Properties>
               <string name="Name">Hud</string>
               <string name="Source"><![CDATA[--!strict
@@ -17468,7 +18049,7 @@ end
 local actionButton: TextButton
 local actionText = ""
 
--- Grosser Knopf unten: "ANGELN!" abseits des Ufers, "WERFEN!" an der Power-Bar, nil = ausgeblendet
+-- Grosser Knopf unten: "ANGELN!" abseits des Ufers, "WERFEN!" an der Power-Bar, "TRAINIEREN!" / "AUFHÖREN" am Teich, nil = ausgeblendet
 function Hud.SetAction(text: string?)
 	if (text or "") ~= actionText then
 		actionText = text or ""
@@ -17588,7 +18169,7 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 					loose = true
 				end
 			end
-			Hud.Badge("Eier", loose and used < Config.Pen[data.PenLevel].Nests)
+			Hud.Badge("Eier", loose and used < Config.Hatchery[data.HatchLevel].Nests)
 			task.wait(1)
 		end
 	end)
@@ -17598,7 +18179,7 @@ return Hud
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="86">
+          <Item class="ModuleScript" referent="90">
             <Properties>
               <string name="Name">Panels</string>
               <string name="Source"><![CDATA[--!strict
@@ -17843,7 +18424,7 @@ local function sortedPets(): { any }
 		if (a.Item.Slot ~= nil) ~= (b.Item.Slot ~= nil) then
 			return a.Item.Slot == nil -- noch nicht platzierte zuerst
 		end
-		local x, y = Config.Pets[a.Item.Id].Income, Config.Pets[b.Item.Id].Income
+		local x, y = Formulas.PetIncome(a.Item), Formulas.PetIncome(b.Item)
 		return if x ~= y then x > y else a.Uid < b.Uid
 	end)
 end
@@ -18104,7 +18685,11 @@ local function inventory(parent: Frame, kind: string, items: { any }, actions: {
 		strokes[entry.Uid] = box:FindFirstChildOfClass("UIStroke") :: UIStroke
 		Thumb.New(kind, entry.Item.Id, { Size = UDim2.new(1, -6, 1, -6), Position = UDim2.fromOffset(3, 2), ZIndex = 2, Parent = box })
 		if kind == "Pet" then
-			Theme.Text({ Text = Format.Money(info.Income), Size = UDim2.fromOffset(66, 17), Position = UDim2.new(1, -70, 1, -20), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 4, Parent = box })
+			Theme.Text({ Text = Format.Money(Formulas.PetIncome(entry.Item)), Size = UDim2.fromOffset(66, 17), Position = UDim2.new(1, -70, 1, -20), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 4, Parent = box })
+		end
+		if entry.Item.Size then
+			local size = Formulas.Size(entry.Item)
+			Theme.Text({ Text = size.Name, Size = UDim2.fromOffset(60, 18), Position = UDim2.fromOffset(5, 3), TextColor3 = size.Color, TextXAlignment = LEFT, ZIndex = 4, Parent = box })
 		end
 		if used then -- grüner Haken: steht im Gehege
 			local mark = Theme.Box(Theme.Green, { Size = UDim2.fromOffset(26, 26), Position = UDim2.new(1, -20, 0, -6), ZIndex = 5, Parent = box }, 13, 2.5)
@@ -18126,26 +18711,26 @@ local function inventory(parent: Frame, kind: string, items: { any }, actions: {
 end
 
 -- Grosses Bild mit Strahlen, Name und Seltenheit
-local function portrait(parent: Frame, kind: string, id: string, info: any, height: number)
+local function portrait(parent: Frame, kind: string, id: string, info: any, height: number, title: string?)
 	local color = rarityColor(info.Rarity)
 	local box = Theme.Box(Theme.Dark(color), { Size = UDim2.new(1, -28, 0, height), Position = UDim2.fromOffset(14, 14), Parent = parent }, 16, 3)
 	Theme.Rays(box, height - 8, UDim2.fromScale(0.5, 0.5), color, 0.75)
 	Thumb.New(kind, id, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(height, height), Position = UDim2.fromScale(0.5, 0.5), ZIndex = 2, Parent = box })
-	Theme.Text({ Text = info.Name, Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, height + 20), Outline = 3.5, Parent = parent })
+	Theme.Text({ Text = title or info.Name, Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, height + 20), Outline = 3.5, Parent = parent })
 	Theme.Pill(Config.Rarities[info.Rarity].Name, color, { AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(130, 26), Position = UDim2.new(0.5, 0, 0, height + 54), Parent = parent })
 end
 
 definitions.Eier = {
-	Title = "Eier", Color = Theme.Pink, Keys = { "Eggs", "PenLevel" }, Fixed = true,
+	Title = "Eier", Color = Theme.Pink, Keys = { "Eggs", "HatchLevel" }, Fixed = true,
 	Render = function(parent)
 		local data = State.Data
 		local eggs = sortedEggs()
 		pill(`{#eggs} Eier`)
-		pill(`Nester {count(data.Eggs, "Nest")}/{Config.Pen[data.PenLevel].Nests}`, 2)
+		pill(`Nester {count(data.Eggs, "Nest")}/{Config.Hatchery[data.HatchLevel].Nests}`, 2)
 		inventory(parent, "Egg", eggs, {
-			{ "Zum Gehege", Theme.Green, function()
+			{ "Zum Brutplatz", Theme.Green, function()
 				closePanel()
-				Hud.Call("Teleport", "Base")
+				Hud.Call("Teleport", "Eggs")
 			end },
 			{ "Verkaufen", Theme.Red, function()
 				tab.Sell = "Eier"
@@ -18211,19 +18796,19 @@ definitions.Pets = {
 				tab.Sell = "Pets"
 				openPanel("Sell")
 			end },
-		}, "Noch keine Pets. Lege ein Ei ins Nest und lass es schlüpfen!", function(side, entry)
+		}, "Noch keine Pets. Lege ein Ei auf den Brutplatz und lass es schlüpfen!", function(side, entry)
 			local pet = Config.Pets[entry.Item.Id]
-			portrait(side, "Pet", entry.Item.Id, pet, 150)
+			portrait(side, "Pet", entry.Item.Id, pet, 150, Formulas.PetName(entry.Item))
 			local line = Theme.New("Frame", { Size = UDim2.new(1, -28, 0, 44), Position = UDim2.fromOffset(14, 246), BackgroundColor3 = Theme.Ink, BackgroundTransparency = 0.45, Parent = side }, { Theme.Corner(12) })
 			Thumb.New("Icon", "Money", { Size = UDim2.fromOffset(46, 46), Position = UDim2.fromOffset(6, -2), Parent = line })
-			Theme.Text({ Text = Format.Money(pet.Income) .. "/s", Size = UDim2.new(1, -66, 0, 26), Position = UDim2.fromOffset(56, 9), TextColor3 = Theme.Money, TextXAlignment = LEFT, Parent = line })
+			Theme.Text({ Text = Format.Money(Formulas.PetIncome(entry.Item)) .. "/s", Size = UDim2.new(1, -66, 0, 26), Position = UDim2.fromOffset(56, 9), TextColor3 = Theme.Money, TextXAlignment = LEFT, Parent = line })
 			local placed = entry.Item.Slot ~= nil
 			button(side, if placed then "Einpacken" else "Auswählen", if placed then Theme.Orange else Theme.Green, UDim2.new(1, -28, 0, 50), UDim2.new(0, 14, 1, -62), function()
 				if placed then
 					Hud.Call("StorePet", entry.Uid)
 				else
 					closePanel()
-					Hotbar.Select("Pet", entry.Item.Id)
+					Hotbar.Select("Pet", entry.Item.Id, entry.Item.Size)
 				end
 			end)
 		end)
@@ -18247,7 +18832,7 @@ definitions.Angeln = {
 			openPanel("Shop")
 		end)
 
-		-- Kraft pro Sekunde am eigenen Teich ohne den Anteil der Angel
+		-- Kraft je Durchgang am eigenen Teich ohne den Anteil der Angel
 		local current = Formulas.Rod(data.EquippedRod)
 		local perRod = Formulas.StrengthMultiplier(data, data.Passes) / (if current then current.Multiplier else 1)
 		local shown: { number }, owned, nextRod = {}, 0, 0
@@ -18285,7 +18870,7 @@ definitions.Angeln = {
 				Theme.Shine(frame, 22)
 			end
 			Theme.Title({ Text = rod.Name, Size = UDim2.fromOffset(276, 42), Position = UDim2.fromOffset(12, 230), Outline = 5, Parent = frame })
-			Theme.Text({ Text = `+{Format.Short(Formulas.TrainStrength(data.PondLevel, perRod * rod.Multiplier))} Kraft/s`, Size = UDim2.fromOffset(276, 26), Position = UDim2.fromOffset(12, 279), Parent = frame })
+			Theme.Text({ Text = `+{Format.Short(Formulas.TrainStrength(data.PondLevel, perRod * rod.Multiplier))} Kraft / {Config.Game.Training.Seconds} s`, Size = UDim2.fromOffset(276, 26), Position = UDim2.fromOffset(12, 279), Parent = frame })
 			-- weisse Kaufzeile: links Preis, rechts Knopf
 			local line = Theme.New("Frame", { Size = UDim2.fromOffset(276, 60), Position = UDim2.fromOffset(12, 316), BackgroundColor3 = Theme.White, Parent = frame }, { Theme.Corner(16), Theme.Stroke(3) })
 			Theme.Text({ Text = if data.Rods[rod.Id] then "Gehört dir" elseif rod.Price == 0 then "Gratis" else Format.Money(rod.Price), Size = UDim2.fromOffset(118, 28), Position = UDim2.fromOffset(14, 16), TextXAlignment = LEFT, TextColor3 = Theme.Ink, Outline = false, Parent = line })
@@ -18368,8 +18953,8 @@ definitions.Sell = {
 				break
 			end
 			local info: any = if kind == "Egg" then Config.Eggs[entry.Item.Id] else Config.Pets[entry.Item.Id]
-			local value = (if kind == "Egg" then Formulas.EggValue(entry.Item.Id) else Formulas.PetValue(entry.Item.Id)) * multiplier
-			local frame = card(cards, kind, entry.Item.Id, info.Name, info.Rarity, index)
+			local value = (if kind == "Egg" then Formulas.EggValue(entry.Item.Id) else Formulas.PetValue(entry.Item)) * multiplier
+			local frame = card(cards, kind, entry.Item.Id, if kind == "Pet" then Formulas.PetName(entry.Item) else info.Name, info.Rarity, index)
 			button(frame, Format.Money(value), Theme.Green, UDim2.new(1, -16, 0, 38), UDim2.new(0, 8, 1, -46), function()
 				buy("SellItem", kind, entry.Uid)
 			end)
@@ -18710,7 +19295,7 @@ return Panels
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="87">
+          <Item class="ModuleScript" referent="91">
             <Properties>
               <string name="Name">PowerBar</string>
               <string name="Source"><![CDATA[--!strict
@@ -18836,11 +19421,12 @@ return PowerBar
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="88">
+          <Item class="ModuleScript" referent="92">
             <Properties>
               <string name="Name">Reveal</string>
               <string name="Source"><![CDATA[--!strict
--- Schlupf-Animation: Kamera-Zoom, Wackeln, Lichtblitz, Pet mit Seltenheit und Chance.
+-- Schlupf-Animation auf einer eigenen Bühne hoch über der Insel: Das Ei wackelt und platzt, das Pet erscheint,
+-- darüber klettert die Zahl bis zur echten Chance ("1 ZU 100.000"), danach wächst das Pet auf seine Grösse.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -18851,6 +19437,7 @@ local Format = require(ReplicatedStorage.Shared.Format)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local EggBuilder = require(ReplicatedStorage.Shared.Builders.EggBuilder)
 local PetBuilder = require(ReplicatedStorage.Shared.Builders.PetBuilder)
+local Freeze = require(script.Parent.Parent.Freeze)
 local Hud = require(script.Parent.Hud)
 local Sfx = require(script.Parent.Parent.Sfx)
 local State = require(script.Parent.Parent.State)
@@ -18859,8 +19446,8 @@ local Thumb = require(script.Parent.Thumb)
 
 local Reveal = { Active = false }
 
-local WOBBLE_SECONDS = 1.7
-local SHOW_SECONDS = 2.7
+local STAGE_HEIGHT = 420 -- so hoch über dem Brutplatz: kein Zaun, kein anderes Ei und keine Figur steht im Bild
+local TIERS = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Secret" }
 
 local gui: ScreenGui
 local flash: Frame
@@ -18871,6 +19458,11 @@ local oddsLabel: TextLabel
 local incomeLabel: TextLabel
 local newLabel: TextLabel
 local infoScale: UIScale
+local odds: Frame
+local oddsScale: UIScale
+local luckyLabel: TextLabel
+local sizeLabel: TextLabel
+local sizeScale: UIScale
 local cinema: Frame
 local eggCard: Frame
 local queue: { any } = {}
@@ -18891,7 +19483,7 @@ local function confetti(parent: Instance, origin: CFrame, colors: { Color3 }, am
 	end
 end
 
--- Karte oben rechts: aus welchem Ei das Pet stammt und mit welchem Glück
+-- Karte unten links: aus welchem Ei das Pet stammt und mit welchem Glück
 local function fillEggCard(eggId: string)
 	for _, child in eggCard:GetChildren() do
 		if child:IsA("GuiObject") then
@@ -18916,46 +19508,127 @@ local function fillEggCard(eggId: string)
 	})
 end
 
+type Stage = { Folder: Folder, Rays: { { Part: BasePart, Angle: number } }, Lights: { BasePart }, Backdrop: BasePart }
+
+local function block(parent: Instance, size: Vector3, at: CFrame, color: Color3, neon: boolean, transparency: number?): BasePart
+	local part = Instance.new("Part")
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CastShadow = false
+	part.Size = size
+	part.CFrame = at
+	part.Color = color
+	part.Material = if neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	part.Transparency = transparency or 0
+	part.Parent = parent
+	return part
+end
+
+-- Bühne: runde Stufen, dunkler Hintergrund und Strahlen, die sich hinter dem Pet drehen
+local function buildStage(origin: CFrame): Stage
+	local folder = Instance.new("Folder")
+	folder.Name = "RevealStage"
+	folder.Parent = Workspace
+	local stage: Stage = { Folder = folder, Rays = {}, Lights = {}, Backdrop = block(folder, Vector3.new(220, 160, 1), origin * CFrame.new(0, 0, 34), Color3.fromRGB(24, 16, 62), false) }
+	for index, ring in { { 7.4, Color3.fromRGB(54, 44, 116) }, { 5.6, Color3.fromRGB(86, 70, 176) } } :: { { any } } do
+		for turn = 0, 3 do
+			block(folder, Vector3.new(ring[1] * 2, 0.6, ring[1] * 0.83), origin * CFrame.new(0, -0.9 + index * 0.3, 0) * CFrame.Angles(0, turn * math.pi / 4, 0), ring[2], false)
+		end
+	end
+	for index = 0, 15 do -- leuchtende Steine am Rand
+		table.insert(stage.Lights, block(folder, Vector3.new(0.9, 0.5, 0.9), origin * CFrame.Angles(0, index * math.pi / 8, 0) * CFrame.new(0, -0.2, -6.7), Theme.White, true))
+	end
+	for index = 0, 11 do
+		table.insert(stage.Rays, { Part = block(folder, Vector3.new(if index % 2 == 0 then 5 else 3, 60, 0.4), CFrame.new(), Theme.White, true, 0.82), Angle = index * math.pi / 6 })
+	end
+	return stage
+end
+
+local function paintStage(stage: Stage, origin: CFrame, color: Color3, time: number, power: number)
+	stage.Backdrop.Color = Color3.fromRGB(24, 16, 62):Lerp(Theme.Dark(color), 0.35 + 0.35 * power)
+	for index, ray in stage.Rays do
+		ray.Part.Color = color:Lerp(Theme.White, if index % 2 == 0 then 0.45 else 0.1)
+		ray.Part.Transparency = 0.9 - 0.3 * power
+		ray.Part.CFrame = origin * CFrame.new(0, 3, 30 + index * 0.05) * CFrame.Angles(0, 0, ray.Angle + time * (0.25 + power)) * CFrame.new(0, 33, 0)
+	end
+	for index, light in stage.Lights do
+		light.Color = if (index + math.floor(time * (4 + power * 10))) % 4 == 0 then Theme.White else color
+	end
+end
+
+-- Ring, der sich vom Pet aus über die Bühne ausbreitet
+local function shockwave(stage: Stage, origin: CFrame, color: Color3)
+	for index = 0, 23 do
+		local at = origin * CFrame.Angles(0, index * math.pi / 12, 0)
+		local piece = block(stage.Folder, Vector3.new(1.1, 0.35, 0.5), at * CFrame.new(0, 0.3, -1.5), color:Lerp(Theme.White, index % 2 * 0.6), true)
+		Theme.Tween(piece, 0.7, { CFrame = at * CFrame.new(0, 0.6, -15), Transparency = 1 })
+	end
+end
+
+-- Eigene Figur und alle anderen ausblenden, auch Aura und Schrift
+local function hideCharacters(hide: boolean)
+	for _, player in Players:GetPlayers() do
+		for _, item in if player.Character then player.Character:GetDescendants() else {} do
+			if item:IsA("BasePart") or item:IsA("Decal") or item:IsA("ParticleEmitter") or item:IsA("Beam") or item:IsA("Trail") then
+				(item :: any).LocalTransparencyModifier = if hide then 1 else 0
+			end
+		end
+	end
+end
+
+-- Farbe der Seltenheit, an der die kletternde Zahl gerade vorbeikommt
+local function tierColor(oneIn: number): Color3
+	local tier = math.clamp(math.floor(math.log10(math.max(oneIn, 1)) * 0.8) + 1, 1, #TIERS)
+	return Config.Rarities[TIERS[tier]].Color
+end
+
 local function play(result: any)
 	local camera = Workspace.CurrentCamera :: Camera
 	local character = Players.LocalPlayer.Character
+	local settings = Config.Game.Reveal
 	local pet = Config.Pets[result.Pet]
 	local rarity = Config.Rarities[pet.Rarity]
-	local origin: CFrame = result.Origin
-		or (if character then character:GetPivot() * CFrame.new(0, -3, -8) * CFrame.Angles(0, math.pi, 0) else CFrame.new(0, 5, 0))
+	local item = { Id = result.Pet, Size = result.Size }
+	local size = Formulas.Size(item)
+	local climbSeconds, growSeconds = Formulas.RevealTimes(result.Chance, size.Order)
+	local ground = result.Origin or (if character then character:GetPivot() else CFrame.new(0, 5, 0))
+	local origin: CFrame = CFrame.new(ground.Position + Vector3.new(0, STAGE_HEIGHT, 0))
 
+	Freeze.Set("Reveal", true) -- während der Animation bleibt die Figur stehen
 	Hud.SetVisible(false)
 	fillEggCard(result.Egg)
 	cinema.Visible = true
-	local stage = Instance.new("Folder")
-	stage.Name = "RevealStage"
-	stage.Parent = Workspace
-	local egg = EggBuilder.Build(result.Egg, 1.05)
+	local stage = buildStage(origin)
+	local egg = EggBuilder.Build(result.Egg, 1.25)
 	egg:PivotTo(origin)
-	egg.Parent = stage
+	egg.Parent = stage.Folder
 
 	local oldType, oldFov = camera.CameraType, camera.FieldOfView
 	camera.CameraType = Enum.CameraType.Scriptable
-	local startFrame = camera.CFrame
-	local focus = origin.Position + Vector3.new(0, 2.3, 0)
+	camera.FieldOfView = 60
 	-- Eier und Pets blicken nach -Z, also filmt die Kamera von dort
-	local far = CFrame.lookAt((origin * CFrame.new(1.4, 3.6, -10.5)).Position, focus)
-	local near = CFrame.lookAt((origin * CFrame.new(0, 2.8, -6.6)).Position, focus)
+	local function view(distance: number, height: number): CFrame
+		return CFrame.lookAt((origin * CFrame.new(0, height, -distance)).Position, (origin * CFrame.new(0, height * 0.82, 0)).Position)
+	end
+	local far, near = view(11, 2.9), view(6.6, 2.5)
+	local eggColor = Config.Eggs[result.Egg].Base
 
 	-- 1. Zoom + immer heftigeres Wackeln
 	local started = os.clock()
 	local lastBeat = -1
+	flash.BackgroundColor3 = Color3.new()
+	flash.BackgroundTransparency = 0
+	Theme.Tween(flash, 0.35, { BackgroundTransparency = 1 })
 	while true do
 		local time = os.clock() - started
-		if time >= WOBBLE_SECONDS then
+		if time >= settings.Wobble then
 			break
 		end
-		local progress = time / WOBBLE_SECONDS
-		if time < 0.45 then
-			camera.CFrame = startFrame:Lerp(far, 1 - (1 - time / 0.45) ^ 3)
-		else
-			camera.CFrame = far:Lerp(near, (progress - 0.26) / 0.74)
-		end
+		local progress = time / settings.Wobble
+		hideCharacters(true)
+		camera.CFrame = far:Lerp(near, progress * progress)
+		paintStage(stage, origin, eggColor, time, progress)
 		local beat = math.floor(progress * progress * 9)
 		if beat ~= lastBeat then
 			lastBeat = beat
@@ -18967,44 +19640,146 @@ local function play(result: any)
 	end
 
 	-- 2. Lichtblitz verdeckt den Tausch Ei -> Pet
-	flash.BackgroundColor3 = rarity.Color:Lerp(Theme.White, 0.7)
+	flash.BackgroundColor3 = Theme.White
 	flash.BackgroundTransparency = 0
 	Sfx.Play("Flash")
 	egg:Destroy()
-	local model = PetBuilder.Build(result.Pet, 0.9 / rarity.Scale)
-	model:PivotTo(origin)
-	model.Parent = stage
-	confetti(stage, origin, { rarity.Color, pet.Primary, pet.Accent, Theme.White }, 14 + rarity.Order * 8)
-	Theme.Tween(flash, 0.7, { BackgroundTransparency = 1 })
-	Sfx.Play("Reveal", 0.9 + rarity.Order * 0.05)
+	local model: Model
+	local function show(scale: number)
+		if model then
+			model:Destroy()
+		end
+		model = PetBuilder.Build(result.Pet, 0.9 / rarity.Scale * scale)
+		model:PivotTo(origin)
+		model.Parent = stage.Folder
+	end
+	show(1)
+	confetti(stage.Folder, origin, { eggColor, pet.Primary, pet.Accent, Theme.White }, 14)
+	Theme.Tween(flash, 0.5, { BackgroundTransparency = 1 })
 
-	-- 3. Seltenheit, Name, exakte Chance
-	rarityLabel.Text = rarity.Name:upper()
-	rarityLabel.TextColor3 = rarity.Color
-	nameLabel.Text = pet.Name
-	oddsLabel.Text = Format.Odds(result.Chance)
-	incomeLabel.Text = `{Format.Money(pet.Income)}/s` .. (if result.Placed then "  ·  im Gehege" else "  ·  im Rucksack")
-	newLabel.Visible = result.New
-	info.Visible = true
-	infoScale.Scale = 0.2
-	Theme.Tween(infoScale, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
-
+	-- 3. Pet ist zu sehen, darüber klettert die Zahl
+	local oneIn = 1 / result.Chance
+	local isCommon = oneIn < settings.OddsFrom
+	local lucky = result.Lucky or 1
+	odds.Visible = true
+	luckyLabel.Text = if isCommon then "GLÜCKSZAHL" else ""
 	started = os.clock()
-	while os.clock() - started < SHOW_SECONDS do
+	local lastStep = -1
+	local color = Theme.White
+	while true do
 		local time = os.clock() - started
-		local pop = 1 - (1 - math.min(time / 0.4, 1)) ^ 3
-		local shake = math.max(0, 0.35 - time) * (rarity.Order / 7)
-		camera.CFrame = far * CFrame.new(math.sin(time * 70) * shake, math.cos(time * 63) * shake, 1.4 - pop * 0.6)
-		local hop = math.abs(math.sin(time * 5)) * 0.5 * math.max(0, 1 - time / 1.6)
-		model:PivotTo(origin * CFrame.new(0, hop, 0) * CFrame.Angles(0, (1 - pop) * math.pi * 2 + math.sin(time * 1.6) * 0.45, 0))
+		local progress = math.min(time / climbSeconds, 1)
+		-- kurz vor dem Ziel wird die Zahl langsamer
+		local eased = 1 - (1 - progress) ^ 2.2
+		if isCommon then
+			oddsLabel.Text = Format.Grouped(math.max(1, math.round(lucky * eased)))
+		else
+			local value = if progress >= 1 then oneIn else oneIn ^ eased
+			oddsLabel.Text = "1 ZU " .. Format.Grouped(math.round(value))
+			color = tierColor(value)
+		end
+		oddsLabel.TextColor3 = color
+		local step = math.floor(eased * climbSeconds * 9)
+		if step ~= lastStep then
+			lastStep = step
+			Sfx.Play("Click", 0.7 + eased * 1.2)
+			oddsScale.Scale = 1.1
+		end
+		oddsScale.Scale += (1 + eased * 0.12 - oddsScale.Scale) * 0.25
+		local power = if isCommon then 0.2 else math.min(1, math.log10(oneIn) / 8) * eased
+		hideCharacters(true)
+		paintStage(stage, origin, color, time + 2, power)
+		local shake = power * eased * 0.12
+		camera.CFrame = near:Lerp(far, 0.45) * CFrame.new(math.sin(time * 71) * shake, math.cos(time * 63) * shake, 0)
+		local hop = math.abs(math.sin(time * 5)) * 0.4 * math.max(0, 1 - time / 1.4)
+		model:PivotTo(origin * CFrame.new(0, hop, 0) * CFrame.Angles(0, math.sin(time * 2.2) * 0.5, 0))
+		if progress >= 1 then
+			break
+		end
 		RunService.RenderStepped:Wait()
 	end
 
-	info.Visible = false
-	cinema.Visible = false
-	stage:Destroy()
+	-- 4. Die Zahl steht: Knall in der Farbe der Seltenheit
+	color = rarity.Color
+	oddsLabel.TextColor3 = color
+	luckyLabel.Text = if isCommon then "GLÜCKSZAHL" else `GLÜCKSZAHL {Format.Grouped(lucky)}`
+	oddsScale.Scale = 1.7
+	Theme.Tween(oddsScale, 0.4, { Scale = 1.12 }, Enum.EasingStyle.Back)
+	flash.BackgroundColor3 = color:Lerp(Theme.White, 0.4)
+	flash.BackgroundTransparency = if isCommon then 0.7 else 0.25
+	Theme.Tween(flash, 0.5, { BackgroundTransparency = 1 })
+	Sfx.Play("Reveal", 0.9 + rarity.Order * 0.05)
+	shockwave(stage, origin, color)
+	confetti(stage.Folder, origin, { color, pet.Primary, pet.Accent, Theme.White }, 10 + rarity.Order * 12)
+
+	local loud = math.min(1, math.log10(oneIn) / 8)
+	local scale, step = 1, 1
+	local function frame(time: number, shake: number)
+		hideCharacters(true)
+		paintStage(stage, origin, color, time * 1.6, 0.35 + loud * 0.65)
+		-- je grösser das Pet, desto weiter weg steht die Kamera
+		local pull = view(9.4 * (0.4 + 0.6 * scale), 2.6 * (0.4 + 0.6 * scale))
+		camera.CFrame = camera.CFrame:Lerp(pull, 0.2) * CFrame.new(math.sin(time * 70) * shake, math.cos(time * 63) * shake, 0)
+		model:PivotTo(origin * CFrame.new(0, math.abs(math.sin(time * 5)) * 0.4 * shake, 0) * CFrame.Angles(0, math.sin(time * 1.6) * 0.45, 0))
+		RunService.RenderStepped:Wait()
+	end
+
+	-- 5. Besondere Grösse: das Pet wächst Stufe für Stufe
+	started = os.clock()
+	while step < size.Order do
+		step += 1
+		local current = Config.Sizes.List[step]
+		scale = current.Scale
+		show(scale)
+		sizeLabel.Text = current.Name .. "!"
+		sizeLabel.TextColor3 = current.Color
+		sizeLabel.Visible = true
+		sizeScale.Scale = 1.9
+		Theme.Tween(sizeScale, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
+		Sfx.Play("Flash", 0.8 + step * 0.12)
+		shockwave(stage, origin, current.Color)
+		confetti(stage.Folder, origin, { current.Color, Theme.White }, 8)
+		local begin = os.clock()
+		while os.clock() - begin < growSeconds / (size.Order - 1) do
+			frame(os.clock() - started, 0.25 * math.max(0, 1 - (os.clock() - begin) * 3))
+		end
+	end
+
+	-- 6. Name und Einkommen
+	rarityLabel.Text = rarity.Name:upper()
+	rarityLabel.TextColor3 = rarity.Color
+	nameLabel.Text = Formulas.PetName(item)
+	nameLabel.TextColor3 = size.Color
+	incomeLabel.Text = `{Format.Money(Formulas.PetIncome(item))}/s` .. (if result.Placed then "  ·  im Gehege" else "  ·  im Rucksack")
+	newLabel.Visible = result.New
+	info.Visible = true
+	infoScale.Scale = 0.2
+	Theme.Tween(infoScale, 0.4, { Scale = 1 }, Enum.EasingStyle.Back)
+	local begin = os.clock()
+	while os.clock() - begin < settings.Hold do
+		frame(os.clock() - started, loud * 0.3 * math.max(0, 1 - (os.clock() - begin) * 2.5))
+	end
 	camera.CameraType = if oldType == Enum.CameraType.Scriptable then Enum.CameraType.Custom else oldType
 	camera.FieldOfView = oldFov
+end
+
+-- Räumt immer auf, auch nach einem Fehler: Kamera, Anzeige und Figur dürfen nie hängen bleiben
+local function cleanUp()
+	info.Visible = false
+	odds.Visible = false
+	sizeLabel.Visible = false
+	cinema.Visible = false
+	flash.BackgroundTransparency = 1
+	local stage = Workspace:FindFirstChild("RevealStage")
+	if stage then
+		stage:Destroy()
+	end
+	local camera = Workspace.CurrentCamera :: Camera
+	if camera.CameraType == Enum.CameraType.Scriptable then
+		camera.CameraType = Enum.CameraType.Custom
+	end
+	hideCharacters(false)
+	Freeze.Set("Reveal", false)
 	Hud.SetVisible(true)
 end
 
@@ -19022,18 +19797,10 @@ function Reveal.Play(result: any)
 			return nil
 		end)
 		if not ok then
-			-- Kamera und HUD dürfen niemals hängen bleiben
 			warn("[Reveal]", err)
-			info.Visible = false
-			cinema.Visible = false
-			flash.BackgroundTransparency = 1
-			local stage = Workspace:FindFirstChild("RevealStage")
-			if stage then
-				stage:Destroy()
-			end
-			(Workspace.CurrentCamera :: Camera).CameraType = Enum.CameraType.Custom
-			Hud.SetVisible(true)
+			;(Workspace.CurrentCamera :: Camera).FieldOfView = 70
 		end
+		cleanUp()
 	end
 	Reveal.Active = false
 end
@@ -19055,28 +19822,40 @@ function Reveal.Start()
 			Theme.New("UIGradient", { Rotation = side * 180, Transparency = NumberSequence.new(0.35, 1) }),
 		})
 	end
-	local corner = Theme.New("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0.1, 12), Size = UDim2.fromOffset(312, 118), BackgroundTransparency = 1, ZIndex = 3, Parent = cinema })
+	local corner = Theme.New("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 14, 0.9, -12), Size = UDim2.fromOffset(312, 118), BackgroundTransparency = 1, ZIndex = 3, Parent = cinema })
 	Theme.AutoScale(corner)
 	eggCard = Theme.Box(Theme.Deep, { Size = UDim2.fromScale(1, 1), Parent = corner }, 20, 4)
 
+	-- oben die kletternde Zahl
+	local top = Theme.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.115), Size = UDim2.fromOffset(860, 150), BackgroundTransparency = 1, ZIndex = 6, Parent = gui,
+	})
+	Theme.AutoScale(top)
+	odds = Theme.New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, Parent = top })
+	oddsScale = Theme.New("UIScale", { Parent = odds })
+	luckyLabel = Theme.Text({ Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 104), Outline = 4, Parent = odds })
+	oddsLabel = Theme.Text({ Name = "Odds", Size = UDim2.new(1, 0, 0, 92), Position = UDim2.fromOffset(0, 8), Outline = 8, Parent = odds })
+
+	-- unten Grösse, Name und Einkommen
 	local holder = Theme.New("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.1), Size = UDim2.fromOffset(620, 180), BackgroundTransparency = 1, ZIndex = 6, Parent = gui,
+		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0.89), Size = UDim2.fromOffset(700, 220), BackgroundTransparency = 1, ZIndex = 6, Parent = gui,
 	})
 	Theme.AutoScale(holder)
+	sizeLabel = Theme.Text({ AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.new(1, 0, 0, 78), Position = UDim2.new(0.5, 0, 0, 30), Rotation = -4, Outline = 8, Visible = false, Parent = holder })
+	sizeScale = Theme.New("UIScale", { Parent = sizeLabel })
 	info = Theme.New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, Parent = holder })
 	infoScale = Theme.New("UIScale", { Parent = info })
-	nameLabel = Theme.Text({ Size = UDim2.new(1, 0, 0, 58), Position = UDim2.fromOffset(0, 10), Outline = 6, Parent = info })
-	rarityLabel = Theme.Text({ Size = UDim2.new(1, 0, 0, 32), Position = UDim2.fromOffset(0, 72), Outline = 4, Parent = info })
-	oddsLabel = Theme.Text({ Size = UDim2.new(1, 0, 0, 38), Position = UDim2.fromOffset(0, 106), TextColor3 = Theme.Yellow, Outline = 5, Parent = info })
-	incomeLabel = Theme.Text({ Size = UDim2.new(1, 0, 0, 25), Position = UDim2.fromOffset(0, 150), TextColor3 = Theme.Money, Outline = 3.5, Parent = info })
-	newLabel = Theme.Text({ Text = "NEU!", Size = UDim2.fromOffset(100, 38), Position = UDim2.fromOffset(18, 70), Rotation = -14, TextColor3 = Theme.Red, Outline = 5, Parent = info })
+	rarityLabel = Theme.Text({ Size = UDim2.new(1, 0, 0, 32), Position = UDim2.fromOffset(0, 74), Outline = 4, Parent = info })
+	nameLabel = Theme.Text({ Size = UDim2.new(1, 0, 0, 58), Position = UDim2.fromOffset(0, 108), Outline = 6, Parent = info })
+	incomeLabel = Theme.Text({ Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 172), TextColor3 = Theme.Money, Outline = 3.5, Parent = info })
+	newLabel = Theme.Text({ Text = "NEU!", Size = UDim2.fromOffset(110, 42), Position = UDim2.fromOffset(96, 66), Rotation = -14, TextColor3 = Theme.Red, Outline = 5, Parent = info })
 end
 
 return Reveal
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="89">
+          <Item class="ModuleScript" referent="93">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--!strict
@@ -19395,7 +20174,7 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="90">
+          <Item class="ModuleScript" referent="94">
             <Properties>
               <string name="Name">Thumb</string>
               <string name="Source"><![CDATA[--!strict
@@ -19500,11 +20279,11 @@ return Thumb
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="91">
+        <Item class="ModuleScript" referent="95">
           <Properties>
             <string name="Name">UpgradeSigns</string>
             <string name="Source"><![CDATA[--!strict
--- Upgrade-Schilder neben Gehege und Teich: ein Klick darauf baut aus. Es gibt dafür kein Fenster.
+-- Upgrade-Schilder neben Gehege, Teich und Brutplatz: ein Klick darauf baut aus. Es gibt dafür kein Fenster.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -19535,10 +20314,16 @@ local KINDS: { [string]: Kind } = {
 			return `Neues Gehege: {Config.Pen[level].Name}!`
 		end,
 	},
+	Hatchery = {
+		Folder = "Hatchery", Action = "UpgradeHatchery",
+		Text = function(level: number): string
+			return `Neuer Brutplatz: {Config.Hatchery[level].Name}!`
+		end,
+	},
 }
 local busy = false
 
-local function ownFolder(): Instance?
+function UpgradeSigns.OwnFolder(): Instance?
 	local folder = Workspace:FindFirstChild("Plots")
 	for _, plot in if folder then folder:GetChildren() else {} do
 		if plot:GetAttribute("OwnerId") == Players.LocalPlayer.UserId then
@@ -19550,12 +20335,12 @@ end
 
 -- Nummer des eigenen Geheges
 function UpgradeSigns.OwnPlot(): number?
-	local plot = ownFolder()
+	local plot = UpgradeSigns.OwnFolder()
 	return if plot then plot:GetAttribute("Index") :: number? else nil
 end
 
 function UpgradeSigns.IsOwn(part: Instance): boolean
-	local plot = ownFolder()
+	local plot = UpgradeSigns.OwnFolder()
 	return plot ~= nil and part:IsDescendantOf(plot)
 end
 
@@ -19574,7 +20359,7 @@ function UpgradeSigns.Upgrade(kind: string)
 	busy = false
 end
 
--- Welches eigene Schild trifft der Strahl? "Pond", "Pen" oder nil
+-- Welches eigene Schild trifft der Strahl? "Pond", "Pen", "Hatchery" oder nil
 function UpgradeSigns.Hits(ray: Ray): string?
 	local plot = UpgradeSigns.OwnPlot()
 	local character = Players.LocalPlayer.Character
@@ -19601,7 +20386,7 @@ end
 
 -- Preisknopf ist grün, sobald das Geld reicht. Am Teich steht die Kraft mit der eigenen Angel.
 local function paint()
-	local plot = ownFolder()
+	local plot = UpgradeSigns.OwnFolder()
 	for _, info in KINDS do
 		local folder = plot and plot:FindFirstChild(info.Folder)
 		local button = folder and folder:FindFirstChild("Button") :: BasePart?
@@ -19615,7 +20400,7 @@ local function paint()
 	if stats then
 		local data = State.Data
 		local function rate(level: number): string
-			return `+{Format.Short(Formulas.TrainStrength(level, Formulas.StrengthMultiplier(data, data.Passes)))}/s`
+			return `+{Format.Short(Formulas.TrainStrength(level, Formulas.StrengthMultiplier(data, data.Passes)))}`
 		end
 		stats.Text = if Config.Ponds[data.PondLevel + 1] then `💪 {rate(data.PondLevel)} > {rate(data.PondLevel + 1)}` else `💪 {rate(data.PondLevel)}`
 	end
@@ -19633,7 +20418,7 @@ return UpgradeSigns
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="92">
+        <Item class="ModuleScript" referent="96">
           <Properties>
             <string name="Name">WorldAnimator</string>
             <string name="Source"><![CDATA[--!strict
@@ -19733,7 +20518,7 @@ local function setupPet(entry: Entry)
 	local movement = Config.Movement
 	local gait = movement.Gaits[movement.Pets[get("PetId")] or "Walk"]
 	entry.Pet = {
-		Walk = { Level = get("Level"), Radius = PetPath.Radius(get("PetId")), Seed = get("Seed"), X = get("X"), Z = get("Z"), Since = get("Since"), Speed = gait.Speed },
+		Walk = { Level = get("Level"), Radius = PetPath.Radius({ Id = get("PetId"), Size = get("Size") }), Seed = get("Seed"), X = get("X"), Z = get("Z"), Since = get("Since"), Speed = gait.Speed },
 		Gait = gait, Plot = get("Plot"), Origin = Config.Map.PlotCFrame(get("Plot")),
 		Yaw = 0, Spot = Vector3.new(get("X"), 0, get("Z")), Push = Vector3.zero,
 	}
@@ -19905,7 +20690,7 @@ return WorldAnimator
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="93">
+  <Item class="Workspace" referent="97">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="FallenPartsDestroyHeight">-45</float>

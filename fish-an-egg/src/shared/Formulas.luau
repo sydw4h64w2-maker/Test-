@@ -117,19 +117,35 @@ function Formulas.StrengthMultiplier(data: any, passes: any): number
 		* (if passes.DoubleStrength then 2 else 1)
 end
 
+-- Grösse eines Pets aus dem Spielstand; ohne Eintrag ist es normal gross
+function Formulas.Size(pet: any): typeof(Config.Sizes.List[1])
+	return Config.Sizes.ById[pet.Size or "Normal"] or Config.Sizes.List[1]
+end
+
+-- Geld pro Sekunde eines Pets ({ Id, Size? }) ohne Gehege-Bonus
+function Formulas.PetIncome(pet: any): number
+	return Config.Pets[pet.Id].Income * Formulas.Size(pet).Income
+end
+
+-- "HUGE Fuchs"
+function Formulas.PetName(pet: any): string
+	local size = Formulas.Size(pet)
+	return if size.Order > 1 then `{size.Name} {Config.Pets[pet.Id].Name}` else Config.Pets[pet.Id].Name
+end
+
 -- Geld pro Sekunde aller im Gehege platzierten Pets
 function Formulas.Income(data: any, passes: any): number
 	local sum = 0
 	for _, pet in data.Pets do
 		local info = Config.Pets[pet.Id]
 		if pet.Slot and info then
-			sum += info.Income
+			sum += Formulas.PetIncome(pet)
 		end
 	end
 	return sum * Formulas.MoneyMultiplier(data, passes)
 end
 
--- Kraft pro Sekunde am Teich
+-- Kraft am Teich je Durchgang (alle Game.Training.Seconds Sekunden)
 function Formulas.TrainStrength(level: number, multiplier: number): number
 	return Config.Ponds[level].Strength * multiplier
 end
@@ -140,6 +156,19 @@ end
 
 function Formulas.PetLuck(rebirths: number): number
 	return math.min(1 + Game.Rebirth.LuckBonus * rebirths, Game.Rebirth.MaxLuck)
+end
+
+-- Sekunden, die ein Ei in diesem Brutplatz braucht
+function Formulas.HatchTime(eggId: string, hatchLevel: number): number
+	return math.ceil(Config.Eggs[eggId].HatchTime / Config.Hatchery[hatchLevel].Speed)
+end
+
+-- Dauer der Schlupf-Animation: Klettern der Zahl, Wachsen auf die Endgrösse und alles zusammen
+function Formulas.RevealTimes(chance: number, sizeOrder: number): (number, number, number)
+	local info = Game.Reveal
+	local climb = math.min(info.ClimbMax, info.ClimbBase + info.ClimbPerDigit * math.max(0, math.log10(1 / chance)))
+	local grow = info.PerSize * (sizeOrder - 1)
+	return climb, grow, info.Wobble + climb + grow + info.Hold
 end
 
 ----------------------------------------------------------------- Verkauf & Belohnungen
@@ -154,8 +183,8 @@ function Formulas.EggValue(eggId: string): number
 	return 1
 end
 
-function Formulas.PetValue(petId: string): number
-	return math.floor(Config.Pets[petId].Income * Game.Sell.PetSeconds)
+function Formulas.PetValue(pet: any): number
+	return math.floor(Formulas.PetIncome(pet) * Game.Sell.PetSeconds)
 end
 
 function Formulas.Day(now: number): number

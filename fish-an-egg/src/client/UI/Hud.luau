@@ -115,7 +115,7 @@ end
 local actionButton: TextButton
 local actionText = ""
 
--- Grosser Knopf unten: "ANGELN!" abseits des Ufers, "WERFEN!" an der Power-Bar, nil = ausgeblendet
+-- Grosser Knopf unten: "ANGELN!" abseits des Ufers, "WERFEN!" an der Power-Bar, "TRAINIEREN!" / "AUFHÖREN" am Teich, nil = ausgeblendet
 function Hud.SetAction(text: string?)
 	if (text or "") ~= actionText then
 		actionText = text or ""
@@ -235,7 +235,7 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 					loose = true
 				end
 			end
-			Hud.Badge("Eier", loose and used < Config.Pen[data.PenLevel].Nests)
+			Hud.Badge("Eier", loose and used < Config.Hatchery[data.HatchLevel].Nests)
 			task.wait(1)
 		end
 	end)

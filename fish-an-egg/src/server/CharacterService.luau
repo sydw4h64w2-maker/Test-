@@ -1,5 +1,5 @@
 --!strict
--- Angel in der Hand und Schnellreisen (Base / Teich / Rods / Sell / See).
+-- Angel in der Hand und Schnellreisen (Base / Brutplatz / Teich / Rods / Sell / See).
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -62,6 +62,8 @@ local function teleport(profile: Profile, target: any): (boolean, any?)
 	local destination: CFrame?
 	if target == "Base" then
 		destination = PenService.HomeCFrame(profile)
+	elseif target == "Eggs" then
+		destination = PenService.HatcheryCFrame(profile)
 	elseif target == "Pond" then
 		destination = PondService.HomeCFrame(profile)
 	elseif target == "Lake" then

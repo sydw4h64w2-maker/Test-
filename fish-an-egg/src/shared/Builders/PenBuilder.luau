@@ -22,17 +22,14 @@ function PenBuilder.Sculpt(level: number): Sculpt.Sculpt
 	local entry = Config.Pen[level]
 	local figure = Sculpt.new()
 	local solids: { { Size: Vector3, At: CFrame } } = {}
-	local nests, slots = {}, {}
-	for index = 1, entry.Nests do
-		nests[index] = Config.Map.NestOffset(index).Position
-	end
+	local slots = {}
 	for index = 1, entry.Slots do
 		slots[index] = Config.Map.SlotOffset(index, entry.Columns).Position
 	end
 	local half = entry.Size / 2
 	local lastRow = slots[entry.Slots].Z + 3
 	local pen: PenShapes.Pen = {
-		Size = entry.Size, Half = half, Nests = nests, Slots = slots, SignY = 10,
+		Size = entry.Size, Half = half, Slots = slots, SignY = 10,
 		Back = (lastRow + entry.Size) / 2,
 		Side = (half + (entry.Columns - 1) * 4 + 3) / 2,
 		Solid = function(size, at)

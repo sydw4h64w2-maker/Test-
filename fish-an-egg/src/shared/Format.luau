@@ -41,11 +41,13 @@ function Format.Grouped(value: number): string
 	return (grouped:gsub("^%.", ""))
 end
 
--- 0.00000001 -> "1 zu 100.000.000"; bei häufigen Dingen mit einer Nachkommastelle
+local COMMON_BELOW = 5 -- alles, was öfter als 1 zu 5 kommt, heisst einfach "Häufig"
+
+-- 0.00000001 -> "1 zu 100.000.000"
 function Format.Odds(chance: number): string
 	local oneIn = 1 / chance
-	if oneIn < 100 and math.abs(oneIn - math.round(oneIn)) > 0.05 then
-		return "1 zu " .. (string.format("%.1f", oneIn):gsub("%.", ","))
+	if oneIn < COMMON_BELOW then
+		return "Häufig"
 	end
 	return "1 zu " .. Format.Grouped(math.round(oneIn))
 end

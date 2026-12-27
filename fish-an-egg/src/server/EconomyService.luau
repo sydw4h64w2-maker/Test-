@@ -100,7 +100,7 @@ local function sellItem(profile: Profile, kind: any, uid: any): (boolean, any?)
 		data.Eggs[uid] = nil
 		DataService.Mark(profile, "Eggs")
 	elseif kind == "Pet" and data.Pets[uid] and not data.Pets[uid].Slot then
-		value = Formulas.PetValue(data.Pets[uid].Id)
+		value = Formulas.PetValue(data.Pets[uid])
 		data.Pets[uid] = nil
 		DataService.Mark(profile, "Pets")
 	else
@@ -123,7 +123,7 @@ local function sellAll(profile: Profile, kind: any, maxRarity: any): (boolean, a
 	for uid, item in items do
 		local info = if kind == "Egg" then Config.Eggs[item.Id] else Config.Pets[item.Id]
 		if not item.Nest and not item.Slot and Config.Rarities[info.Rarity].Order <= limit.Order then
-			total += if kind == "Egg" then Formulas.EggValue(item.Id) else Formulas.PetValue(item.Id)
+			total += if kind == "Egg" then Formulas.EggValue(item.Id) else Formulas.PetValue(item)
 			count += 1
 			items[uid] = nil
 		end

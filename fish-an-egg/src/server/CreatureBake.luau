@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Creature = require(Shared.Builders.Creature)
 local EggBuilder = require(Shared.Builders.EggBuilder)
+local HatcheryBuilder = require(Shared.Builders.HatcheryBuilder)
 local PetBuilder = require(Shared.Builders.PetBuilder)
 local PenBuilder = require(Shared.Builders.PenBuilder)
 local PondBuilder = require(Shared.Builders.PondBuilder)
@@ -102,6 +103,11 @@ function CreatureBake.Start(onReady: (id: string) -> ())
 	for index in Config.Pen do
 		table.insert(queue, { Id = PenBuilder.TemplateId(index), Order = index * 3 - 2.8, Sculpt = function()
 			return PenBuilder.Sculpt(index)
+		end })
+	end
+	for index in Config.Hatchery do
+		table.insert(queue, { Id = HatcheryBuilder.TemplateId(index), Order = index * 3 - 2.75, Sculpt = function()
+			return HatcheryBuilder.Sculpt(index)
 		end })
 	end
 	for index in Config.Ponds do

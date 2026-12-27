@@ -23,6 +23,8 @@ player.UserId = 1
 local gui = roblox.Instance.new("PlayerGui")
 gui.Name = "PlayerGui"
 gui.Parent = player
+local spawned = Harness.signal()
+roblox.implementProperty("Player", "CharacterAdded", function() return spawned end)
 
 local frame = Harness.signal()
 local tween = {
@@ -81,7 +83,7 @@ local n = 0
 for id, pet in Config.Pets do
 	n += 1
 	if pet.Order % 3 == 0 then
-		pets["u" .. n] = { Id = id, Slot = if pet.Order <= 15 then pet.Order // 3 else nil }
+		pets["u" .. n] = { Id = id, Slot = if pet.Order <= 15 then pet.Order // 3 else nil, Size = ({ [18] = "Mega", [24] = "Huge", [30] = "Titan", [36] = "Big", [57] = "Giga" })[pet.Order] }
 		index[id] = 1
 	end
 end
@@ -91,7 +93,7 @@ for id, egg in Config.Eggs do
 end
 local data = {
 	Money = 2_345_678, Strength = 45_300, PondLevel = 13, Rods = { Wood = true, Bamboo = true, Iron = true, Gold = true }, EquippedRod = "Gold",
-	PenLevel = 3, Eggs = eggs, Pets = pets, Index = index, Rebirths = 1, Daily = { Day = os.time() // 86400 - 1, Streak = 2 },
+	PenLevel = 3, HatchLevel = 3, Eggs = eggs, Pets = pets, Index = index, Rebirths = 1, Daily = { Day = os.time() // 86400 - 1, Streak = 2 },
 	Playtime = { Day = os.time() // 86400, Seconds = 640, Claimed = { ["1"] = true } }, Stats = { Casts = 5, Hatched = 3, BestDistance = 120 }, Passes = {},
 }
 serverNet.Functions.GetState.OnServerInvoke = function() return data end
@@ -233,6 +235,9 @@ test("Hotbar: auswählen, ins Gehege klicken, fertig", function()
 	assert(not Panels.IsOpen() and Hotbar.IsHolding(), "Ei nicht ausgewählt")
 	for _, egg in data.Eggs do if egg.Nest == 2 then egg.Nest = nil end end
 	touch:Fire(roblox.Vector2.new(640, 360), false)
+	assert(not sentEgg, "Ei landet im Gehege statt auf dem Brutplatz")
+	camera.CFrame = Config.Map.HatcheryCFrame(3) * roblox.CFrame.new(0, 40, 8)
+	touch:Fire(roblox.Vector2.new(640, 360), false)
 	assert(sentEgg and data.Eggs[sentEgg[1]] and sentEgg[2] == 2, "Ei nicht ins freie Nest gelegt")
 	-- gewähltes Ei wieder weglegen
 	for _, item in bar:GetDescendants() do
@@ -326,12 +331,13 @@ test("Klick auf ein Schild baut nur das eigene Gehege oder den eigenen Teich aus
 		return (kind or "Pond") == Signs.Hits(roblox.Ray.new(from, ((sign * CFrame(target)).Position - from).Unit))
 	end
 	assert(hits(3, Vector3(-8, 4, -16), Vector3(0, 0, 0)), "Mitte der Tafel nicht getroffen")
-	assert(hits(3, Vector3(-8, 4, -16), Vector3(3, -3, 0)), "Knopf nicht getroffen")
+	assert(hits(3, Vector3(-8, 4, -16), Vector3(1.6, -1.1, 0)), "Knopf nicht getroffen")
 	assert(not hits(3, Vector3(-8, 4, -16), Vector3(-9, 0, 0)), "Klick aufs Wasser zählt als Tafel")
 	assert(not hits(3, Vector3(0, 0, 16), Vector3(0, 0, 0)), "von hinten")
 	assert(not hits(5, Vector3(-8, 4, -16), Vector3(0, 0, 0)), "fremde Tafel")
 	assert(hits(3, Vector3(-8, 4, -16), Vector3(0, 0, 0), "Pen"), "Schild am Gehege nicht getroffen")
 	assert(not hits(3, Vector3(0, 0, 16), Vector3(0, 0, 0), "Pen"), "Gehege-Schild von hinten")
+	assert(hits(3, Vector3(-8, 4, -16), Vector3(0, 0, 0), "Hatchery"), "Schild am Brutplatz nicht getroffen")
 	Signs.Upgrade("Pond")
 	Signs.Upgrade("Pen")
 	equal(calls, 1)
@@ -351,7 +357,7 @@ test("Am Teich angelt die Figur von selbst", function()
 	player:SetAttribute("Training", 13)
 	local jumps, inside = 0, false
 	local started = os.clock()
-	while os.clock() - started < 2.6 do
+	while os.clock() - started < 5.6 do
 		frame:Fire(1 / 30)
 		local show = workspaceFolder:FindFirstChild("Training")
 		assert(show, "Köder fehlt")
@@ -360,7 +366,7 @@ test("Am Teich angelt die Figur von selbst", function()
 		inside = fish ~= nil
 		task.wait(0.03)
 	end
-	assert(jumps >= 2 and jumps <= 3, `{jumps} Fische in 2,6 s`)
+	equal(jumps, 1, "Fische in 5,6 s")
 	serverNet.Events.Trained:FireClient(player, 20)
 	task.wait()
 	assert(root:FindFirstChild("Gain"), "+20 fehlt")
@@ -380,7 +386,8 @@ test("Power-Bar und Wurf-Anzeige", function()
 	snapshot("PowerBar")
 	PowerBar.Hide()
 end)
-test("Reveal spielt vollständig ab und gibt die Kamera frei", function()
+test("Reveal: Zahl klettert, Figur steht fest, danach ist alles wieder frei", function()
+	local seen, held
 	local running = true
 	task.spawn(function()
 		while running do
@@ -388,10 +395,17 @@ test("Reveal spielt vollständig ab und gibt die Kamera frei", function()
 			task.wait()
 		end
 	end)
-	task.delay(3, function() snapshot("Reveal") end)
-	serverNet.Events.PetHatched:FireClient(player, { Egg = "CosmosEgg", Pet = "VoidColossus", Chance = 1e-8, New = true, Placed = true, Origin = roblox.CFrame.new(20, 1, -50) })
-	task.wait(5.2)
+	task.delay(4.5, function()
+		seen = gui.Reveal:FindFirstChild("Odds", true).Text
+		held = h.Require(client.Freeze).IsOn()
+		snapshot("RevealZahl")
+	end)
+	task.delay(8.9, function() snapshot("Reveal") end)
+	serverNet.Events.PetHatched:FireClient(player, { Egg = "CosmosEgg", Pet = "VoidColossus", Size = "Huge", Lucky = 999999991, Chance = 1e-9, New = true, Placed = true, Origin = roblox.CFrame.new(20, 1, -50) })
+	task.wait(12.6)
 	running = false
+	assert(seen:match("^1 ZU ") and #seen > 6 and seen ~= "1 ZU 1.000.000.000", "Zahl klettert nicht: " .. tostring(seen))
+	assert(held and not h.Require(client.Freeze).IsOn(), "Figur nicht festgehalten oder hängt fest")
 	assert(not workspaceFolder:FindFirstChild("RevealStage"), "Bühne blieb stehen")
 	assert(camera.CameraType ~= roblox.Enum.CameraType.Scriptable, "Kamera hängt")
 	assert(gui.Hud.Enabled, "HUD bleibt aus")

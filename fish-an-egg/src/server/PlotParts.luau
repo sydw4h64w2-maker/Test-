@@ -36,12 +36,12 @@ function PlotParts.Text(parent: Instance, name: string, content: string, color: 
 	label.Parent = parent
 end
 
-function PlotParts.Surface(board: BasePart, face: Enum.NormalId): SurfaceGui
+function PlotParts.Surface(board: BasePart, face: Enum.NormalId, pixels: number?): SurfaceGui
 	local gui = Instance.new("SurfaceGui")
 	gui.Name = "Sign"
 	gui.Face = face
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = 40
+	gui.PixelsPerStud = pixels or 40
 	gui.Parent = board
 	return gui
 end

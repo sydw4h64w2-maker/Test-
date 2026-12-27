@@ -8,6 +8,8 @@ return {
 	Pets = require(script.Pets),
 	Rods = require(script.Rods),
 	Movement = require(script.Movement),
+	Hatchery = require(script.Hatchery),
+	Sizes = require(script.Sizes),
 	Pen = require(script.Pen),
 	Ponds = require(script.Ponds),
 	Rewards = require(script.Rewards),

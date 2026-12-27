@@ -1,7 +1,7 @@
 --!strict
 -- Das Aussehen jeder Gehege-Stufe, eine Funktion je Id aus Config/Pen.luau.
 -- Ursprung ist die Mitte des Eingangs, +Z führt hinein. Der Boden liegt bei Y = 0.6.
--- Frei bleiben müssen: das Tor (X -6 bis 6, unter Y = 7), die Nester (Z 5 bis 11) und die Pet-Plätze.
+-- Frei bleiben müssen: das Tor (X -6 bis 6, unter Y = 7) und die Pet-Plätze.
 local Config = require(script.Parent.Parent.Config)
 local K = require(script.Parent.PetParts)
 local Kit = require(script.Parent.ShapeKit)
@@ -14,7 +14,6 @@ export type Pen = {
 	Half: number,
 	Back: number, -- Z der Mitte des freien Streifens hinter den Pets
 	Side: number, -- X der Mitte des freien Streifens neben den Pets
-	Nests: { Vector3 },
 	Slots: { Vector3 },
 	SignY: number, -- Höhe des Namensschilds, setzt die Form
 	Solid: (size: Vector3, at: CFrame) -> (), -- unsichtbares Hindernis
@@ -73,22 +72,14 @@ local function fence(v: S, pen: Pen, step: number, post: ((frame: CFrame, index:
 	end
 end
 
--- Baut etwas an jedem Nest oder Pet-Platz, alles in der Gruppe "Places"
+-- Baut etwas an jedem Pet-Platz, alles in der Gruppe "Slots"
 local function each(v: S, list: { Vector3 }, build: (frame: CFrame, index: number) -> ())
-	v:Group("Places")
-	if v.Current.Name ~= "Places" then
-		v:Group("Places", at(0, 0, 0))
+	v:Group("Slots")
+	if v.Current.Name ~= "Slots" then
+		v:Group("Slots", at(0, 0, 0))
 	end
 	for index, spot in list do
 		build(CFrame.new(spot), index)
-	end
-end
-
--- Rundes Nest: Ring aus Zweigen, Kristallen, Steinen ... um eine weiche Mitte
-local function nest(v: S, frame: CFrame, count: number, size: Vector3, tilt: number, inner: Color3, color: (index: number) -> Color3, neon: boolean?)
-	drum(v, frame * at(0, 0.1, 0), 1.6, 0.4, inner)
-	for index = 0, count - 1 do
-		v:Box(size, frame * rot(0, index * 360 / count, 0) * at(0, 0.25 + index % 2 * 0.1, -1.7) * rot(tilt, 0, (index % 3 - 1) * 9), color(index), neon)
 	end
 end
 
@@ -142,11 +133,6 @@ function Shapes.Farm(v, pen)
 	v:Put(0.9, 1.1, 0.9, 7.9, 10.4, 0.7, rgb(255, 214, 90), true)
 	v:Put(1.1, 0.2, 1.1, 7.9, 11.0, 0.7, INK)
 	v:Put(1.1, 0.2, 1.1, 7.9, 9.8, 0.7, INK)
-	each(v, pen.Nests, function(frame)
-		nest(v, frame, 11, vec(1.25, 0.3, 0.42), 0, rgb(250, 222, 130), function(index)
-			return if index % 2 == 0 then straw else rgb(196, 150, 62)
-		end)
-	end)
 	each(v, pen.Slots, function(frame)
 		v:Box(vec(5, 0.14, 5), frame * at(0, 0.03, 0), rgb(176, 128, 78))
 		v:Box(vec(4.3, 0.2, 4.3), frame * at(0, 0.04, 0), rgb(206, 158, 100))
@@ -263,11 +249,6 @@ function Shapes.Garden(v, pen)
 		roses({ vec(side * (GAP + 0.4), 0.8, 0.9), vec(side * (GAP + 0.6), 10.2, 0.9) }, 9, 0)
 	end
 	roses({ vec(GAP + 0.3, 10.2, 0.9), vec(GAP + 0.3, 16.1, 0.9), vec(-GAP - 0.3, 16.1, 0.9), vec(-GAP - 0.3, 10.2, 0.9) }, 15, 1)
-	each(v, pen.Nests, function(frame)
-		nest(v, frame, 10, vec(1.0, 0.5, 0.6), 24, rgb(255, 238, 200), function(index)
-			return blooms[index % 5 + 1]
-		end)
-	end)
 	each(v, pen.Slots, function(frame)
 		drum(v, frame * at(0, 0.02, 0), 2.7, 0.16, rgb(236, 226, 220))
 		drum(v, frame * at(0, 0.05, 0), 2.2, 0.18, rgb(255, 200, 220))
@@ -386,14 +367,6 @@ function Shapes.Pirate(v, pen)
 			v:Put(4.4, 0.4, 0.26, 0, 14.6, z + angle * 0.001, WHITE, false, 0, 0, angle)
 		end
 	end
-	each(v, pen.Nests, function(frame)
-		nest(v, frame, 12, vec(1.1, 0.42, 0.42), 0, sand, function(index)
-			return if index % 2 == 0 then hemp else shade(hemp, -0.2)
-		end)
-		for index = 0, 3 do
-			v:Box(vec(0.5, 0.2, 0.5), frame * rot(0, index * 90 + 30, 0) * at(0, 0.6, -1.75), K.Gold)
-		end
-	end)
 	each(v, pen.Slots, function(frame)
 		for index = 0, 4 do
 			v:Box(vec(1.0, 0.2, 5 - index % 2 * 0.4), frame * at((index - 2) * 1.04, 0.05, 0), if index % 2 == 0 then plank else shade(plank, 0.12))
@@ -512,15 +485,6 @@ function Shapes.Circus(v, pen)
 	for ray = 0, 4 do -- Stern
 		v:Spike(at(0, 15.6, 0.7) * rot(0, 0, ray * 72), 1.7, 1, gold, rgb(255, 240, 150))
 	end
-	each(v, pen.Nests, function(frame, index)
-		drum(v, frame * at(0, 0.3, 0), 2, 0.8, if index % 2 == 0 then blue else red) -- Podest
-		nest(v, frame * at(0, 0.45, 0), 8, vec(0.7, 0.34, 0.4), 0, cream, function(part)
-			return if part % 2 == 0 then gold else cream
-		end)
-		for star = 0, 3 do
-			v:Box(vec(0.7, 0.4, 0.2), frame * rot(0, star * 90, 0) * at(0, 0.3, -2), gold)
-		end
-	end)
 	each(v, pen.Slots, function(frame, index)
 		drum(v, frame * at(0, 0.09, 0), 2.7, 0.2, gold)
 		drum(v, frame * at(0, 0.12, 0), 2.35, 0.24, if index % 2 == 0 then blue else red)
@@ -642,13 +606,6 @@ function Shapes.Castle(v, pen)
 		v:Put(1.8, 0.4, 5.2, -4.6 + index * 1.84, 0.4, -2.4, if index % 2 == 0 then rgb(140, 92, 54) else rgb(120, 76, 44))
 	end
 	v:Put(11.4, 0.2, 0.5, 0, 0.66, -4.4, rgb(70, 74, 88))
-	each(v, pen.Nests, function(frame)
-		v:Box(vec(4, 0.5, 4), frame * at(0, 0.1, 0), royal) -- Samtkissen
-		v:Box(vec(3.3, 0.7, 3.3), frame * at(0, 0.18, 0), shade(royal, 0.16))
-		for index = 0, 3 do
-			v:Box(Vector3.one * 0.7, frame * rot(0, index * 90, 0) * at(2, 0.3, 2), gold)
-		end
-	end)
 	each(v, pen.Slots, function(frame)
 		v:Box(vec(5.4, 0.2, 5.4), frame * at(0, 0.05, 0), light)
 		v:Box(vec(4.6, 0.26, 4.6), frame * at(0, 0.05, 0), royal)
@@ -775,11 +732,6 @@ function Shapes.Temple(v, pen)
 	for index = 0, 4 do
 		vine(at(-5 + index * 2.5, 13.2, -0.2), 0.7, index + 40)
 	end
-	each(v, pen.Nests, function(frame)
-		nest(v, frame, 9, vec(1.35, 0.6, 0.6), 0, moss, function(index)
-			return if index % 3 == 0 then gold else dark
-		end)
-	end)
 	each(v, pen.Slots, function(frame)
 		v:Box(vec(5.4, 0.22, 5.4), frame * at(0, 0.04, 0), dark)
 		v:Box(vec(4.7, 0.3, 4.7), frame * at(0, 0.04, 0), stone)
@@ -883,12 +835,6 @@ function Shapes.Ice(v, pen)
 			v:Box(vec(0.28, 1, 0.34), arm * at(side * 0.4, 1.7, 0) * rot(0, 0, side * -48), glow, true)
 		end
 	end
-	each(v, pen.Nests, function(frame)
-		drum(v, frame * at(0, 0.1, 0), 1.7, 0.5, snow)
-		for index = 0, 8 do
-			v:Spike(frame * rot(0, index * 40, 0) * at(0, 0.1, -1.7) * rot(24, 0, 0), 1 + index % 2 * 0.5, 0.65, if index % 2 == 0 then ice else deep:Lerp(ice, 0.4), snow)
-		end
-	end)
 	each(v, pen.Slots, function(frame)
 		drum(v, frame * at(0, 0.04, 0), 2.8, 0.18, snow)
 		drum(v, frame * at(0, 0.06, 0), 2.3, 0.2, deep:Lerp(ice, 0.5))
@@ -1023,12 +969,6 @@ function Shapes.Dragon(v, pen)
 	for index = skull, #v.Current.Pieces do -- hoch und zurück, damit das Schild frei bleibt
 		v.Current.Pieces[index].At += vec(0, 0.9, 2)
 	end
-	each(v, pen.Nests, function(frame)
-		drum(v, frame * at(0, 0.12, 0), 1.7, 0.5, lava, true)
-		for index = 0, 7 do
-			v:Spike(frame * rot(0, index * 45, 0) * at(0, 0, -1.75) * rot(16, 0, 0), 1.4 + index % 2 * 0.5, 0.95, dark, rock)
-		end
-	end)
 	each(v, pen.Slots, function(frame)
 		v:Box(vec(5.4, 0.2, 5.4), frame * at(0, 0.04, 0), iron)
 		v:Box(vec(4.8, 0.26, 4.8), frame * at(0, 0.03, 0), lava, true)
@@ -1154,14 +1094,6 @@ function Shapes.Sky(v, pen)
 	end
 	v:Put(1.7, 1.7, 0.7, 0, 18.4, 0.7, rgb(255, 240, 160), true, 0, 0, 45)
 	v:Put(1.7, 1.7, 0.72, 0, 18.4, 0.7, rgb(255, 240, 160), true)
-	each(v, pen.Nests, function(frame, index)
-		local spot = frame.Position
-		for part = 0, 7 do -- Wolkennest
-			local at2 = (frame * rot(0, part * 45, 0) * at(0, 0.2, -1.6)).Position
-			v:Put(1.4, 0.9 + part % 2 * 0.3, 1.3, at2.X, at2.Y, at2.Z, if part % 2 == 0 then cloud else rgb(214, 230, 252), false, 0, part * 45)
-		end
-		drum(v, CFrame.new(spot + vec(0, 0.1, 0)), 1.4, 0.4, if index % 2 == 0 then rgb(255, 232, 170) else rgb(190, 220, 255))
-	end)
 	each(v, pen.Slots, function(frame)
 		drum(v, frame * at(0, 0.04, 0), 2.9, 0.2, gold)
 		drum(v, frame * at(0, 0.06, 0), 2.6, 0.24, marble)
@@ -1278,17 +1210,6 @@ function Shapes.Galaxy(v, pen)
 	for index = 0, 11 do
 		v:Box(vec(1.8, 0.35, 0.35), at(0, 9.4, 1.9) * rot(0, 0, index * 30) * at(0, 10.9, 0), if index % 3 == 0 then WHITE elseif index % 3 == 1 then pink else violet, true)
 	end
-	each(v, pen.Nests, function(frame, index)
-		drum(v, frame * at(0, 0.15, 0), 1.9, 0.6, white) -- Brutkapsel
-		drum(v, frame * at(0, 0.3, 0), 1.5, 0.5, if index % 2 == 0 then cyan else pink, true)
-		for prong = 0, 3 do
-			K.Horn(v, {
-				(frame * rot(0, prong * 90 + 45, 0) * at(0, 0.3, -1.9)).Position,
-				(frame * rot(0, prong * 90 + 45, 0) * at(0, 1.4, -2.3)).Position,
-				(frame * rot(0, prong * 90 + 45, 0) * at(0, 2.1, -1.8)).Position,
-			}, 3, 0.45, 0.25, hull, white, cyan, true)
-		end
-	end)
 	each(v, pen.Slots, function(frame, index)
 		drum(v, frame * at(0, 0.04, 0), 2.9, 0.2, hull)
 		drum(v, frame * at(0, 0.05, 0), 2.6, 0.24, if index % 2 == 0 then cyan else violet, true)

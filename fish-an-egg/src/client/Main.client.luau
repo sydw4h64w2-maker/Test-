@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
+local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Net = require(ReplicatedStorage.Shared.Net)
 
 local Client = script.Parent
@@ -11,6 +12,7 @@ local State = require(Client.State)
 local Sfx = require(Client.Sfx)
 local Hud = require(Client.UI.Hud)
 local Panels = require(Client.UI.Panels)
+local Freeze = require(Client.Freeze)
 local Reveal = require(Client.UI.Reveal)
 local Hotbar = require(Client.Hotbar)
 local UpgradeSigns = require(Client.UpgradeSigns)
@@ -21,6 +23,7 @@ local Ambience = require(Client.Ambience)
 
 State.Start() -- wartet, bis der Server den Spielstand geladen hat
 
+Freeze.Start()
 Hud.Start(Panels.Open, FishingController.Action)
 Panels.Start()
 Hotbar.Start()
@@ -42,14 +45,14 @@ end)
 Net.Events.PetHatched.OnClientEvent:Connect(function(result)
 	Panels.Close()
 	if not result.Placed then
-		Hotbar.Select("Pet", result.Pet)
+		Hotbar.Select("Pet", result.Pet, result.Size)
 	end
 	Reveal.Play(result)
 end)
 
-Net.Events.Announce.OnClientEvent:Connect(function(playerName: string, petId: string, chance: number)
+Net.Events.Announce.OnClientEvent:Connect(function(playerName: string, petId: string, chance: number, sizeId: string?)
 	local pet = Config.Pets[petId]
-	Hud.Toast(`{playerName}: {pet.Name} ({Config.Rarities[pet.Rarity].Name}, {Format.Odds(chance)})`, "Info")
+	Hud.Toast(`{playerName}: {Formulas.PetName({ Id = petId, Size = sizeId })} ({Config.Rarities[pet.Rarity].Name}, {Format.Odds(chance)})`, "Info")
 end)
 
 -- Stände auf der Map öffnen ihr Fenster
@@ -60,6 +63,14 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt)
 			UpgradeSigns.Upgrade(upgrade)
 		else
 			Hud.Toast("Das Schild gehört dir nicht", "Info")
+		end
+		return
+	end
+	if prompt.Name == "TrainPrompt" then
+		if UpgradeSigns.IsOwn(prompt) then
+			Training.Set(true)
+		else
+			Hud.Toast("Das ist nicht dein Teich", "Info")
 		end
 		return
 	end

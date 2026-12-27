@@ -139,7 +139,7 @@ end)
 test("Map: ohne Verschmelzen entsteht die grobe Fassung", function()
 	local _, count, unions = buildMap(function() error("nicht verfügbar") end)
 	print("    Bauteile:", count)
-	assert(unions == 0 and count > 5000 and count < 26000)
+	assert(unions == 0 and count > 5000 and count < 28500)
 end)
 
 test("Map: Modelle aus Blender ersetzen die Vorlagen", function()
@@ -245,7 +245,7 @@ test("Gehege: jede Stufe sieht anders aus, wächst und bietet genug freien Platz
 		assert(shape and not seen[shape], level.Id .. ": keine eigene Bauform")
 		seen[shape] = true
 		if last then
-			assert(level.Size > last.Size and level.Slots > last.Slots and level.Nests >= last.Nests, level.Id .. ": wächst nicht")
+			assert(level.Size > last.Size and level.Slots > last.Slots, level.Id .. ": wächst nicht")
 			assert(level.Price > last.Price and level.Boost > last.Boost, level.Id .. ": Preis oder Bonus steigt nicht")
 		end
 		last = level
@@ -256,7 +256,6 @@ test("Gehege: jede Stufe sieht anders aus, wächst und bietet genug freien Platz
 		-- Plätze: innerhalb des Zauns, ohne Überschneidung, nichts Festes darauf oder im Eingang
 		local spots = {}
 		for slot = 1, level.Slots do table.insert(spots, { At = Map.SlotOffset(slot, level.Columns).Position, R = 2.7 }) end
-		for nest = 1, level.Nests do table.insert(spots, { At = Map.NestOffset(nest).Position, R = 2.2 }) end
 		for i, a in spots do
 			assert(math.abs(a.At.X) + a.R <= level.Size / 2 - 1.4 and a.At.Z + a.R <= level.Size - 1.4, `{level.Id}: Platz {i} ragt in den Zaun`)
 			for j = i + 1, #spots do
@@ -279,7 +278,7 @@ test("Gehege: jede Stufe sieht anders aus, wächst und bietet genug freien Platz
 		for _, group in figure.Groups do
 			for _, piece in group.Pieces do
 				local low, high = Creature.Bounds({ piece })
-				if group.Name ~= "Places" and low.Y < 6 and high.Y > 1.3 and not group.Name:match("^Orbit") then
+				if group.Name ~= "Slots" and low.Y < 6 and high.Y > 1.3 and not group.Name:match("^Orbit") then
 					local hit = blocks(low, high)
 					assert(not hit, `{level.Id} {group.Name}: Teil bei {piece.At.Position} steht auf Platz {hit}`)
 				end
@@ -298,9 +297,44 @@ test("Gehege: jede Stufe sieht anders aus, wächst und bietet genug freien Platz
 		for other = 1, Map.PlotCount do
 			local spot = Map.PlotCFrame(other):PointToObjectSpace(pond.Position)
 			assert(math.abs(spot.X) >= last.Size / 2 + 11 or spot.Z < 0, "Teich steht in einem Gehege")
+			local eggs = Map.HatcheryCFrame(plot) * roblox.CFrame.new(0, 0, Map.Hatchery.Depth / 2)
+			assert(math.abs(Map.PlotCFrame(other):PointToObjectSpace(eggs.Position).X) >= last.Size / 2 + Map.Hatchery.Width / 2, "Brutplatz steht in einem Gehege")
+			assert((Map.PondCFrame(other).Position - eggs.Position).Magnitude > 22.5, "Brutplatz steht in einem Teich")
 			equal(Map.InPond(other, (pond * roblox.CFrame.new(0, 3, -13)).Position), other == plot, "Trainingszone")
 		end
 	end
+end)
+
+test("Brutplatz: 10 eigene Stufen, Nester frei, Schild im Weg von niemandem", function()
+	local h = Harness.new({})
+	local Builder, Creature, Map = h.Require(h.Shared.Builders.HatcheryBuilder), h.Require(h.Shared.Builders.Creature), Config.Map
+	equal(#Config.Hatchery, 10)
+	for level, info in Config.Hatchery do
+		assert(Builder.Deco[info.Id], info.Id .. ": keine eigene Deko")
+		local figure = Builder.Sculpt(level)
+		for _, section in Creature.Sections(figure) do
+			assert(#section.Pieces < 400, `{info.Id} {section.Name}: {#section.Pieces} Teile`)
+		end
+		for nest = 1, info.Nests do
+			local at = Map.NestOffset(nest).Position
+			assert(math.abs(at.X) + 2.2 < Map.Hatchery.Width / 2 and at.Z - 2.2 > 1 and at.Z + 1.8 < 16, info.Id .. ": Nest im Zaun")
+			for _, group in figure.Groups do
+				for _, piece in group.Pieces do
+					local low, high = Creature.Bounds({ piece })
+					local x, z = math.clamp(at.X, low.X, high.X) - at.X, math.clamp(at.Z, low.Z, high.Z) - at.Z
+					assert(group.Name == "Places" or high.Y < 1.3 or x * x + z * z > 1.7, `{info.Id} {group.Name}: Teil steht auf Nest {nest}`)
+				end
+			end
+		end
+	end
+end)
+
+test("Schlucht: eine unsichtbare Wand sperrt das Ufer in voller Breite ab", function()
+	local folder = buildMap(function() error("nicht verfügbar") end)
+	local wall = folder:FindFirstChild("Barrier", true)
+	assert(wall and wall.CanCollide and wall.Anchored and wall.Transparency == 1, "Wand fehlt")
+	assert(wall.Size.X >= Config.Map.HubHalfWidth * 2 and wall.CFrame.Y + wall.Size.Y / 2 > 60 and wall.CFrame.Y - wall.Size.Y / 2 < 0, "Lücke")
+	assert(wall.CFrame.Z - wall.Size.Z / 2 >= Config.Map.Shore.ZMax, "Wand steht im Angelbereich")
 end)
 
 test("Teiche: 20 eigene Formen, keine ragt heraus oder versperrt den Wurf", function()
@@ -337,10 +371,11 @@ test("Bewegung: Pets laufen in jedem Gehege überall hin, nie durch Hindernisse 
 		assert(Config.Movement.Gaits[Config.Movement.Pets[id]], id .. ": keine Gangart")
 	end
 	for level, pen in Config.Pen do
-		for _, id in { "Bunny", "VoidColossus" } do
+		for _, item in { { Id = "Bunny" }, { Id = "VoidColossus" }, { Id = "VoidColossus", Size = "Titan" } } do
+			local id = item.Id
 			local gait = Config.Movement.Gaits[Config.Movement.Pets[id]]
 			local spot = Config.Map.SlotOffset(pen.Slots, pen.Columns).Position
-			local walk = { Level = level, Radius = PetPath.Radius(id), Seed = level * 77, X = spot.X, Z = spot.Z, Since = 1000, Speed = gait.Speed }
+			local walk = { Level = level, Radius = PetPath.Radius(item), Seed = level * 77, X = spot.X, Z = spot.Z, Since = 1000, Speed = gait.Speed }
 			local low, high, last, moved, rested = roblox.Vector3.one * 999, roblox.Vector3.one * -999, nil, 0, 0
 			local leg
 			for tick = 0, 6000 do -- zehn Minuten
@@ -483,7 +518,7 @@ test("Käufe: ohne Geld nein, mit Geld ja, Reihenfolge erzwungen", function()
 	equal((game1.Call("BuyRod", "Iron")), false, "Angel übersprungen")
 	task.wait(0.25)
 	equal((game1.Call("BuyRod", "Bamboo")), true)
-	near(profile.Data.Money, 1e6 - 750, 5)
+	near(profile.Data.Money, 1e6 - Config.Rods[2].Price, 5)
 	equal(profile.Data.EquippedRod, "Bamboo")
 end)
 test("Ungültige Eingaben werden abgewiesen", function()
@@ -494,7 +529,7 @@ test("Ungültige Eingaben werden abgewiesen", function()
 		equal((game1.Call(table.unpack(case))), false, case[1])
 	end
 end)
-test("Training: am eigenen Teich stehen gibt jede Sekunde Kraft, das Schild baut ihn gegen Geld aus", function()
+test("Training: auf Knopfdruck alle 5 Sekunden Kraft am eigenen Teich, das Schild baut ihn gegen Geld aus", function()
 	local data = profile.Data
 	local cf = game1.Config.Map.PondCFrame(1)
 	task.wait(3) -- das Ei aus dem letzten Wurf am See kommt noch an
@@ -505,32 +540,44 @@ test("Training: am eigenen Teich stehen gibt jede Sekunde Kraft, das Schild baut
 	local puddle = plots:FindFirstChild("PondPuddle", true)
 	assert(puddle and (puddle.PrimaryPart.CFrame.Position - cf.Position).Magnitude < 0.01, "Teich fehlt")
 	local user = profile.Player
-	local perSecond = Formulas.TrainStrength(1, Formulas.StrengthMultiplier(data, {}))
-	equal(perSecond, 20 * Formulas.Rod(data.EquippedRod).Multiplier, "20 mal Angel")
+	local perCatch = Formulas.TrainStrength(1, Formulas.StrengthMultiplier(data, {}))
+	equal(perCatch, 20 * Formulas.Rod(data.EquippedRod).Multiplier, "20 mal Angel")
 	-- fremder Teich zählt nicht
 	root.Position = (game1.Config.Map.PondCFrame(2) * roblox.CFrame.new(0, 3, -13)).Position
-	task.wait(1.3)
-	equal(data.Strength, before, "fremder Teich")
+	equal((game1.Call("SetTraining", true)), false, "fremder Teich")
 	equal(user:GetAttribute("Training"), nil)
 	root.Position = (cf * roblox.CFrame.new(0, 3, -13)).Position
 	local money = data.Money
 	equal((game1.Call("StartBar")), false, "am Teich gibt es keine Power-Bar")
-	task.wait(3.2)
-	local ticks = (data.Strength - before) / perSecond
-	assert(ticks >= 2 and ticks <= 4 and ticks % 1 == 0, `{ticks} Sekunden gezählt`)
+	task.wait(0.5)
+	equal(user:GetAttribute("Training"), nil, "trainiert ohne Knopfdruck")
+	assert(plots:FindFirstChild("TrainPrompt", true), "Knopf am Teich fehlt")
+	assert(game1.Call("SetTraining", true))
+	task.wait(4.5)
+	equal(data.Strength, before, "Kraft zu früh")
+	task.wait(1.2)
+	near(data.Strength, before + perCatch, 1e-6, "genau ein Gewinn nach 5 Sekunden")
 	equal(user:GetAttribute("Training"), 1)
 	equal(data.PondLevel, 1, "Training allein baut den Teich nicht aus")
 	local event
 	for _, entry in game1.Events do
 		event = if entry[1] == "Trained" then entry else event
 	end
-	equal(event[2], perSecond)
+	equal(event[2], perCatch)
 	root.Position = back
-	task.wait(1.2)
+	task.wait(0.4)
 	local after = data.Strength
-	task.wait(1.2)
+	task.wait(0.6)
 	equal(data.Strength, after, "Kraft ohne Teich")
 	equal(user:GetAttribute("Training"), nil, "Anzeige läuft weiter")
+	-- wieder anfangen und mit dem Knopf aufhören
+	root.Position = (cf * roblox.CFrame.new(0, 3, -13)).Position
+	assert(game1.Call("SetTraining", true))
+	equal(user:GetAttribute("Training"), 1)
+	task.wait(0.15)
+	assert(game1.Call("SetTraining", false))
+	equal(user:GetAttribute("Training"), nil, "hört nicht auf")
+	root.Position = back
 	-- Ausbau am Schild
 	local price = game1.Config.Ponds[2].Price
 	local sign = plots:FindFirstChild("PondSign", true)
@@ -611,14 +658,52 @@ test("Pet steht dort, wo man hinklickt", function()
 	-- Klick auf Zaun, Eingang oder Gebäude: nächste freie Stelle
 	for _, at in { { 0, 0 }, { 17.5, 15 }, { 0, 34 }, { 900, -900 } } do
 		local moved = place(at[1], at[2])
-		assert(PetPath.Free(1, moved[1], moved[2], PetPath.Radius(pet.Id) - 0.1), "Pet steckt fest")
+		assert(PetPath.Free(1, moved[1], moved[2], PetPath.Radius(pet) - 0.1), "Pet steckt fest")
 	end
 	-- unsinnige Werte: normaler Platz
 	for _, bad in { { 0 / 0, 15 }, { 5, math.huge }, { "5", 15 }, { 5 }, { {}, {} } } do
 		equal(place(bad[1], bad[2]), nil)
 	end
 end)
+test("Brutplatz: eigenes Schild, mehr Nester, Eier schlüpfen schneller", function()
+	local data, folder = profile.Data, game1.Workspace.Plots
+	assert(folder:FindFirstChild("HatcheryStraw", true), "Brutplatz fehlt")
+	local sign = folder:FindFirstChild("HatcherySign", true)
+	equal(sign:FindFirstChildOfClass("ProximityPrompt"):GetAttribute("Upgrade"), "Hatchery")
+	local money = data.Money
+	data.Money = 0
+	equal((game1.Call("UpgradeHatchery")), false, "ohne Geld")
+	data.Money = money + Config.Hatchery[2].Price
+	task.wait(0.35)
+	assert(game1.Call("UpgradeHatchery"))
+	equal(data.HatchLevel, 2)
+	assert(folder:FindFirstChild("HatcheryBlossom", true) and not folder:FindFirstChild("HatcheryStraw", true), "nicht umgebaut")
+	data.Eggs.x1, data.Eggs.x2 = { Id = "CosmosEgg" }, { Id = "CosmosEgg" }
+	assert(game1.Call("PlaceEgg", "x1", 3), "drittes Nest")
+	equal(data.Eggs.x1.Nest, 3)
+	near(data.Eggs.x1.ReadyAt - clock, 300 / 1.1, 2)
+	task.wait(0.12)
+	assert(game1.Call("PlaceEgg", "x2", 4))
+	assert(data.Eggs.x2.Nest <= 3, "Nest gibt es noch nicht")
+	data.Eggs.x1, data.Eggs.x2 = nil, nil
+end)
+test("Riesige Pets verdienen mehr und stehen gross im Gehege", function()
+	local data = profile.Data
+	local before = Formulas.Income(data, {})
+	data.Pets.big = { Id = "Fox", Size = "Titan" }
+	assert(game1.Call("PlacePet", "big"))
+	near(Formulas.Income(data, {}) - before, Config.Pets.Fox.Income * 1500 * Formulas.MoneyMultiplier(data, {}), 1e-3)
+	local model
+	for _, item in game1.Workspace.Plots:GetDescendants() do
+		if item:GetAttribute("Size") == "Titan" then model = item end
+	end
+	assert(model and model:FindFirstChild("Info", true).Row2.Text == "TITAN Fuchs", "Titan fehlt")
+	task.wait(0.12)
+	assert(game1.Call("StorePet", "big"))
+	data.Pets.big = nil
+end)
 test("Gehege-Ausbau", function()
+	profile.Data.Money += Config.Pen[2].Price
 	assert(game1.Call("UpgradePen"))
 	equal(profile.Data.PenLevel, 2)
 end)

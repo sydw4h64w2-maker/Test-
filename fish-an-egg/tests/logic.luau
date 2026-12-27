@@ -70,10 +70,10 @@ test("Alle Tabellen verweisen auf vorhandene Eier/Pets, Chancen summieren zu 1",
 		assert(seen[id], id .. " ist in keinem Ei")
 	end
 end)
-test("Seltenstes Pet: exakt 1 zu 100.000.000", function()
+test("Seltenstes Pet: exakt 1 zu 1.000.000.000", function()
 	for _, entry in Formulas.Chances(Config.Eggs.CosmosEgg.Pets, 1) do
 		if entry.Id == "VoidColossus" then
-			equal(Format.Odds(entry.Chance), "1 zu 100.000.000")
+			equal(Format.Odds(entry.Chance), "1 zu 1.000.000.000")
 		end
 	end
 end)
@@ -105,8 +105,35 @@ test("Training: 20 Teiche, jeder besser als der vorige", function()
 			assert(pond.Strength > last.Strength and pond.Price > last.Price, pond.Name)
 		end
 	end
-	equal(Formulas.TrainStrength(1, Config.Rods[1].Multiplier), 20, "Angel 1 gibt 20 Kraft pro Sekunde")
+	equal(Formulas.TrainStrength(1, Config.Rods[1].Multiplier), 20, "Angel 1 gibt 20 Kraft je Durchgang")
 	near(Formulas.TrainStrength(2, 3), Config.Ponds[2].Strength * 3, 1e-9)
+end)
+test("Keine mickrigen Chancen: alles ist Häufig oder mindestens 1 zu 10, Grössen lohnen sich", function()
+	for id, egg in Config.Eggs do
+		local small = 0
+		for _, entry in Formulas.Chances(egg.Pets, 1) do
+			local text = Format.Odds(entry.Chance)
+			if text == "Häufig" then small += 1 else assert(1 / entry.Chance >= 10, id .. " " .. text) end
+		end
+		equal(small, 1, id .. ": häufige Pets")
+	end
+	local last
+	for index, size in Config.Sizes.List do
+		equal(size.Order, index)
+		equal(Config.Sizes.ById[size.Id], size)
+		if last then
+			assert(size.Scale > last.Scale and size.Income > last.Income and (size.OneIn or 0) > (last.OneIn or 0), size.Id)
+			equal(Formulas.PetIncome({ Id = "Fox", Size = size.Id }), Config.Pets.Fox.Income * size.Income)
+		end
+		last = size
+	end
+	equal(Formulas.PetName({ Id = "Fox", Size = "Huge" }), "HUGE Fuchs")
+	equal(Formulas.PetName({ Id = "Fox" }), "Fuchs")
+	for index, level in Config.Hatchery do
+		local before = Config.Hatchery[index - 1]
+		assert(not before or (level.Price > before.Price and level.Nests > before.Nests and level.Speed > before.Speed), level.Id)
+	end
+	equal(Formulas.HatchTime("CosmosEgg", 10), 120)
 end)
 test("Loot-Verteilung entspricht den Chancen", function()
 	local Loot = h.Require(h.Tree("src/server", "Server").Loot)
@@ -127,38 +154,40 @@ print("Balancing (Bot: Ø-Wurf, kauft gierig, abwechselnd 6 s am See und 6 s am 
 do
 	local rng = Harness.Random.new(5)
 	local Loot = h.Require(h.Tree("src/server", "Server").Loot)
-	local data = { Money = 50, Strength = Config.Game.Start.Strength, PondLevel = 1, EquippedRod = "Wood", PenLevel = 1, Rebirths = 0, Pets = {}, Eggs = {} }
+	local data = { Money = 50, Strength = Config.Game.Start.Strength, PondLevel = 1, EquippedRod = "Wood", PenLevel = 1, HatchLevel = 1, Rebirths = 0, Pets = {}, Eggs = {} }
 	local time, rodIndex, bestZone = 0, 1, 1
-	local queue, log = {}, {}
-	while time < 12 * 3600 do
+	local queue, log, reached = {}, {}, {}
+	while time < 20 * 3600 do
 		time += 6
 		data.Money += Formulas.Income(data, {}) * 6
 		local distance = Formulas.ThrowDistance(data.Strength, rng:NextNumber(0.8, 1.15))
 		local zone, zoneIndex = Formulas.ZoneAt(distance)
 		if zoneIndex > bestZone then
 			bestZone = zoneIndex
+			reached[zoneIndex] = time
 			table.insert(log, `{zone.Name} {Format.Time(time)}`)
 		end
 		local eggId = Loot.Roll(zone.Eggs, 1, rng:NextNumber())
 		local level = Config.Pen[data.PenLevel]
 		if time % 12 == 0 then
 			-- am Teich gibt es kein Ei
-		elseif #queue < level.Nests then
-			table.insert(queue, { Id = eggId, Ready = time + Config.Eggs[eggId].HatchTime })
+		elseif #queue < Config.Hatchery[data.HatchLevel].Nests then
+			table.insert(queue, { Id = eggId, Ready = time + Formulas.HatchTime(eggId, data.HatchLevel) })
 		else
 			data.Money += Formulas.EggValue(eggId) * Formulas.MoneyMultiplier(data, {})
 		end
 		for index = #queue, 1, -1 do
 			if queue[index].Ready <= time then
 				local petId = Loot.Roll(Config.Eggs[table.remove(queue, index).Id].Pets, 1, rng:NextNumber())
-				table.insert(data.Pets, { Id = petId, Slot = 1 })
-				table.sort(data.Pets, function(a, b) return Config.Pets[a.Id].Income > Config.Pets[b.Id].Income end)
+				table.insert(data.Pets, { Id = petId, Size = (Loot.Roll(Config.Sizes.List, 1, rng:NextNumber())), Slot = 1 })
+				table.sort(data.Pets, function(a, b) return Formulas.PetIncome(a) > Formulas.PetIncome(b) end)
 				while #data.Pets > level.Slots do
-					data.Money += Formulas.PetValue(table.remove(data.Pets).Id) * Formulas.MoneyMultiplier(data, {})
+					data.Money += Formulas.PetValue(table.remove(data.Pets)) * Formulas.MoneyMultiplier(data, {})
 				end
 			end
 		end
 		local rod, pen, pond = Config.Rods[rodIndex + 1], Config.Pen[data.PenLevel + 1], Config.Ponds[data.PondLevel + 1]
+		local hatch = Config.Hatchery[data.HatchLevel + 1]
 		if rod and data.Money >= rod.Price then
 			data.Money -= rod.Price
 			rodIndex += 1
@@ -166,19 +195,24 @@ do
 		elseif pen and data.Money >= pen.Price then
 			data.Money -= pen.Price
 			data.PenLevel += 1
+		elseif hatch and data.Money >= hatch.Price then
+			data.Money -= hatch.Price
+			data.HatchLevel += 1
 		elseif pond and data.Money >= pond.Price then
 			data.Money -= pond.Price
 			data.PondLevel += 1
 		end
 		-- jede zweite Runde steht der Bot am Teich statt am See
 		if time % 12 == 0 then
-			data.Strength += 6 * Formulas.TrainStrength(data.PondLevel, Formulas.StrengthMultiplier(data, {}))
+			data.Strength += 6 / Config.Game.Training.Seconds * Formulas.TrainStrength(data.PondLevel, Formulas.StrengthMultiplier(data, {}))
 		end
 	end
 	print("  Zonen erreicht: " .. table.concat(log, " | "))
-	print(`  nach 12 h: Angel {data.EquippedRod}, Gehege {data.PenLevel}, Teich {data.PondLevel}, Kraft {Format.Short(data.Strength)}, {Format.Money(Formulas.Income(data, {}))}/s`)
+	print(`  nach 20 h: Angel {data.EquippedRod}, Gehege {data.PenLevel}, Brutplatz {data.HatchLevel}, Teich {data.PondLevel}, Kraft {Format.Short(data.Strength)}, {Format.Money(Formulas.Income(data, {}))}/s`)
 	test("Fortschritt ist weder zu schnell noch blockiert", function()
 		assert(#log >= 4, "Bot bleibt stecken")
+		assert(reached[2] >= 4 * 60, "zweite Welt zu früh")
+		assert(not reached[10] or reached[10] >= 7 * 3600, "letzte Welt zu früh")
 	end)
 end
 

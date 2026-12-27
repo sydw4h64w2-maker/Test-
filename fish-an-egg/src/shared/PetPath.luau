@@ -11,7 +11,6 @@ local PetPath = {}
 PetPath.Floor = 0.8 -- Standhöhe über dem Boden der Insel
 
 local HEADROOM = 5 -- was höher hängt, stört kein Pet
-local NEST_RADIUS = 2
 local ENTRANCE = 3 -- so tief bleibt der Eingang frei
 local SQRT2 = math.sqrt(2)
 
@@ -39,7 +38,7 @@ local function grid(level: number): Grid
 		end
 	end
 	for _, group in PenBuilder.Sculpt(level).Groups do
-		if group.Name ~= "Places" and not group.Name:match("^Orbit") then
+		if group.Name ~= "Slots" and not group.Name:match("^Orbit") then
 			for _, piece in group.Pieces do
 				local low, high = Creature.Bounds({ piece })
 				if low.Y < HEADROOM and high.Y > 1.3 then
@@ -52,10 +51,6 @@ local function grid(level: number): Grid
 		block(Creature.Bounds({ solid } :: any))
 	end
 	block(Vector3.new(-half, 0, 0), Vector3.new(half, 0, ENTRANCE))
-	for nest = 1, entry.Nests do
-		local center = Config.Map.NestOffset(nest).Position
-		block(center - Vector3.one * NEST_RADIUS, center + Vector3.one * NEST_RADIUS)
-	end
 	-- Abstände in zwei Durchgängen über das Raster verteilen
 	local function relax(x: number, z: number, dx: number, dz: number, cost: number)
 		local nx, nz, cell = x + dx, z + dz, z * size + x + 1
@@ -137,9 +132,12 @@ local function area(map: Grid, radius: number): Area
 	return best
 end
 
--- Platzbedarf eines Pets
-function PetPath.Radius(petId: string): number
-	return 1.8 * Config.Rarities[Config.Pets[petId].Rarity].Scale
+local MAX_RADIUS = 3.6 -- riesige Pets dürfen mit dem Rand über Deko ragen, sonst fänden sie keinen Weg
+
+-- Platzbedarf eines Pets ({ Id, Size? })
+function PetPath.Radius(pet: any): number
+	local size = Config.Sizes.ById[pet.Size or "Normal"] or Config.Sizes.List[1]
+	return math.min(MAX_RADIUS, 1.8 * Config.Rarities[Config.Pets[pet.Id].Rarity].Scale * size.Scale)
 end
 
 function PetPath.Free(level: number, x: number, z: number, radius: number): boolean

@@ -499,6 +499,15 @@ local function dock(parent: Instance)
 	end
 end
 
+-- Unsichtbare Wand am Ufer; die Würfe fliegen einfach hindurch
+local function barrier(parent: Instance)
+	local wall = box(parent, vec((Map.HubHalfWidth + Map.TerraceDepth * 3) * 2, Map.Barrier.Height, 1), vec(0, Map.Barrier.Height / 2 - 6, Map.Barrier.Z), WHITE)
+	wall.Name = "Barrier"
+	wall.Transparency = 1
+	wall.CastShadow = false
+	wall.CanQuery = false -- Klicks und Kamera gehen hindurch
+end
+
 -- Ausgestellte Angeln am Angelstand
 local displays: { [string]: RodStand.Display } = {}
 
@@ -541,6 +550,7 @@ function MapBuilder.Build(): Folder
 	lake(ground, decor, random)
 	sea(ground)
 	dock(decor)
+	barrier(ground)
 	Scenery.Air(decor, vec(0, 22, -18), vec(130, 36, 44), { WHITE, rgb(210, 232, 255) }, 26, -0.35)
 	displays = RodStand.Build(map, Map.Stands.Rods)
 	for id in displays do

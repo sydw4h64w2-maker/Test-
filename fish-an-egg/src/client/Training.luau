@@ -1,5 +1,6 @@
 --!strict
--- Training am Teich: Wer an seinem Teich steht, angelt von selbst. Der Server zählt jede Sekunde Kraft dazu und
+-- Training am Teich: Wer davor auf "Trainieren" drückt, angelt von selbst weiter und bleibt dabei stehen, bis er aufhört.
+-- Der Server zählt alle 5 Sekunden Kraft dazu und
 -- setzt am Spieler das Attribut "Training" (Stufe des Teichs); hier entstehen daraus Angel-Bewegung, Fische und "+20".
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,12 +13,16 @@ local Format = require(ReplicatedStorage.Shared.Format)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PondBuilder = require(ReplicatedStorage.Shared.Builders.PondBuilder)
 local CastVisuals = require(script.Parent.CastVisuals)
+local Freeze = require(script.Parent.Freeze)
+local UpgradeSigns = require(script.Parent.UpgradeSigns)
+local Hud = require(script.Parent.UI.Hud)
 local Theme = require(script.Parent.UI.Theme)
 
 local Training = {}
 
-local CYCLE = 1 -- jede Sekunde ein Fisch
-local BITE = 0.35 -- so lange zuckt der Köder, dann springt der Fisch heraus
+local CYCLE = Config.Game.Training.Seconds -- so oft beisst ein Fisch
+local BITE = CYCLE - 0.8 -- dann springt der Fisch heraus
+local NIBBLE = 1.6 -- so lange zuckt der Köder davor
 local GOLD_EVERY = 6 -- jeder sechste Fisch ist golden (nur Optik)
 local MAX_DISTANCE = 150
 
@@ -93,7 +98,11 @@ local function animate(player: Player, angler: Angler)
 		angler.Fish.Parent = nil
 		angler.Gold.Parent = nil
 	end
-	local dip = if since < BITE then -0.7 * math.abs(math.sin(since * 18)) else 0
+	local dip = math.sin(since * 2.4) * 0.12
+	if since > BITE - NIBBLE and since < BITE then
+		local pull = (since - BITE + NIBBLE) / NIBBLE
+		dip = -(0.25 + 0.6 * pull) * math.abs(math.sin(since * (9 + 9 * pull)))
+	end
 	angler.Bobber.CFrame = CFrame.new(angler.Water + Vector3.new(0, dip, 0))
 	angler.Cap.CFrame = CFrame.new(angler.Water + Vector3.new(0, dip + 0.45, 0))
 	if since < BITE then
@@ -145,10 +154,56 @@ local function popup(amount: number)
 	end)
 end
 
+function Training.IsOn(): boolean
+	return Players.LocalPlayer:GetAttribute("Training") ~= nil
+end
+
+-- Steht die eigene Figur vor ihrem Teich?
+function Training.IsNear(): boolean
+	local plot = UpgradeSigns.OwnPlot()
+	local character = Players.LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	return plot ~= nil and root ~= nil and Config.Map.InPond(plot, root.CFrame.Position)
+end
+
+local busy = false
+function Training.Set(on: boolean)
+	if busy then
+		return
+	end
+	busy = true
+	pcall(Hud.Call, "SetTraining", on)
+	busy = false
+end
+
+-- Beim Training steht die Figur fest, und der Hinweis mit der E-Taste verschwindet
+local checked = 0
+local function lock()
+	local on = Training.IsOn()
+	Freeze.Set("Training", on)
+	if os.clock() - checked < 0.25 then
+		return
+	end
+	checked = os.clock()
+	local plot = UpgradeSigns.OwnFolder()
+	local prompt = plot and plot:FindFirstChild("TrainPrompt", true) :: ProximityPrompt?
+	if prompt then
+		prompt.Enabled = not on
+	end
+end
+
 function Training.Start()
+	-- E, Leertaste oder B auf dem Gamepad hört wieder auf
+	UserInputService.InputBegan:Connect(function(input)
+		local key = input.KeyCode
+		if Training.IsOn() and not UserInputService:GetFocusedTextBox() and (key == Enum.KeyCode.E or key == Enum.KeyCode.Space or key == Enum.KeyCode.ButtonB) then
+			Training.Set(false)
+		end
+	end)
 	Net.Events.Trained.OnClientEvent:Connect(popup)
 	Players.PlayerRemoving:Connect(stop)
 	RunService.RenderStepped:Connect(function(delta)
+		lock()
 		local camera = (Workspace.CurrentCamera :: Camera).CFrame.Position
 		for _, player in Players:GetPlayers() do
 			refresh(player)
@@ -166,7 +221,7 @@ function Training.Start()
 		for _, angler in anglers do
 			if angler.Joint then
 				local since = (os.clock() - angler.Started) % CYCLE
-				local pull = math.sin(math.pi * math.clamp((since - BITE + 0.1) / 0.5, 0, 1))
+				local pull = math.sin(math.pi * math.clamp((since - BITE + 0.1) / 0.6, 0, 1))
 				angler.Joint.Transform = CFrame.Angles(math.rad(42 + 42 * pull), 0, 0)
 			end
 		end

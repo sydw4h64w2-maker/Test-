@@ -7,7 +7,7 @@ local FUNCTIONS = {
 	"GetState",
 	"StartBar", "StopBar",
 	"BuyRod", "EquipRod", "Rebirth",
-	"UpgradePen", "UpgradePond", "PlaceEgg", "HatchEgg", "PlacePet", "StorePet", "PlaceBestPets",
+	"UpgradePen", "UpgradePond", "UpgradeHatchery", "SetTraining", "PlaceEgg", "HatchEgg", "PlacePet", "StorePet", "PlaceBestPets",
 	"SellItem", "SellAll",
 	"ClaimPlaytime", "ClaimDaily",
 	"Teleport",
@@ -16,7 +16,7 @@ local EVENTS = {
 	"StateChanged", -- Server -> Client: geänderte Felder des Spielstands
 	"CastStarted", -- Server -> alle: Wurf-Animation abspielen
 	"EggCaught", -- Server -> Client: Ei ist im Inventar
-	"Trained", -- Server -> Client: Kraft dieser Sekunde am Trainings-Teich
+	"Trained", -- Server -> Client: Kraft dieses Durchgangs am Trainings-Teich
 	"PetHatched", -- Server -> Client: Reveal-Animation
 	"Notify", -- Server -> Client: Hinweistext
 	"Announce", -- Server -> alle: seltenes Pet geschlüpft
