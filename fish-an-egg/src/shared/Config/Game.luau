@@ -59,10 +59,20 @@ return {
 
 	-- Schlupf-Animation: je seltener das Pet, desto länger klettert die Zahl
 	Reveal = {
-		Wobble = 1.7,
-		ClimbBase = 1.1, -- Sekunden, bis die Zahl steht ...
-		ClimbPerDigit = 0.4, -- ... und je Stelle von "1 zu X" dazu
-		ClimbMax = 5.5,
+		Wobble = 1.3, -- das Ei wackelt, Licht bricht heraus
+		Shuffle = 1.7, -- dunkle Umrisse wechseln sich ab
+		-- Danach die Show. Je seltener (Seltenheit oder Grösse, 1 bis 7), desto mehr davon ist zu sehen:
+		Acts = {
+			{ Id = "Dissolve", Seconds = 0.9, From = 3 }, -- der Umriss zerfällt zu einem Stern
+			{ Id = "Erupt", Seconds = 0.9, From = 3 }, -- die Welt schiesst aus dem Boden
+			{ Id = "Rise", Seconds = 1, From = 4 }, -- ein Riesenei wächst
+			{ Id = "Awaken", Seconds = 1.3, From = 6 }, -- Lichtsäule vom Himmel
+			{ Id = "Crack", Seconds = 1, From = 4 }, -- es reisst auf ...
+			{ Id = "Shatter", Seconds = 0.5, From = 4 }, -- ... und platzt
+		},
+		ClimbBase = 0.9, -- Sekunden, bis die Zahl steht ...
+		ClimbPerDigit = 0.25, -- ... und je Stelle von "1 zu X" dazu
+		ClimbMax = 3.5,
 		PerSize = 0.55, -- je Grössenstufe über Normal
 		Hold = 1.7,
 		OddsFrom = 10, -- ab "1 zu 10" zeigt das Spiel die Chance, häufigere Pets heissen "HÄUFIG"

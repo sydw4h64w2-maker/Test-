@@ -11763,10 +11763,20 @@ return {
 
 	-- Schlupf-Animation: je seltener das Pet, desto länger klettert die Zahl
 	Reveal = {
-		Wobble = 1.7,
-		ClimbBase = 1.1, -- Sekunden, bis die Zahl steht ...
-		ClimbPerDigit = 0.4, -- ... und je Stelle von "1 zu X" dazu
-		ClimbMax = 5.5,
+		Wobble = 1.3, -- das Ei wackelt, Licht bricht heraus
+		Shuffle = 1.7, -- dunkle Umrisse wechseln sich ab
+		-- Danach die Show. Je seltener (Seltenheit oder Grösse, 1 bis 7), desto mehr davon ist zu sehen:
+		Acts = {
+			{ Id = "Dissolve", Seconds = 0.9, From = 3 }, -- der Umriss zerfällt zu einem Stern
+			{ Id = "Erupt", Seconds = 0.9, From = 3 }, -- die Welt schiesst aus dem Boden
+			{ Id = "Rise", Seconds = 1, From = 4 }, -- ein Riesenei wächst
+			{ Id = "Awaken", Seconds = 1.3, From = 6 }, -- Lichtsäule vom Himmel
+			{ Id = "Crack", Seconds = 1, From = 4 }, -- es reisst auf ...
+			{ Id = "Shatter", Seconds = 0.5, From = 4 }, -- ... und platzt
+		},
+		ClimbBase = 0.9, -- Sekunden, bis die Zahl steht ...
+		ClimbPerDigit = 0.25, -- ... und je Stelle von "1 zu X" dazu
+		ClimbMax = 3.5,
 		PerSize = 0.55, -- je Grössenstufe über Normal
 		Hold = 1.7,
 		OddsFrom = 10, -- ab "1 zu 10" zeigt das Spiel die Chance, häufigere Pets heissen "HÄUFIG"
@@ -12924,12 +12934,21 @@ function Formulas.HatchTime(eggId: string, hatchLevel: number, passes: any?): nu
 	return math.ceil(Config.Eggs[eggId].HatchTime / Config.Hatchery[hatchLevel].Speed / Formulas.Boost(passes, "Hatch"))
 end
 
+-- Wie gross die Show wird: die Seltenheit zählt, eine besondere Grösse hebt sie an
+function Formulas.RevealTier(rarityOrder: number, sizeOrder: number): number
+	return math.max(rarityOrder, sizeOrder)
+end
+
 -- Dauer der Schlupf-Animation: Klettern der Zahl, Wachsen auf die Endgrösse und alles zusammen
-function Formulas.RevealTimes(chance: number, sizeOrder: number): (number, number, number)
+function Formulas.RevealTimes(chance: number, sizeOrder: number, rarityOrder: number): (number, number, number)
 	local info = Game.Reveal
 	local climb = math.min(info.ClimbMax, info.ClimbBase + info.ClimbPerDigit * math.max(0, math.log10(1 / chance)))
 	local grow = info.PerSize * (sizeOrder - 1)
-	return climb, grow, info.Wobble + climb + grow + info.Hold
+	local show = 0
+	for _, act in info.Acts do
+		show += if Formulas.RevealTier(rarityOrder, sizeOrder) >= act.From then act.Seconds else 0
+	end
+	return climb, grow, info.Wobble + info.Shuffle + show + climb + grow + info.Hold
 end
 
 ----------------------------------------------------------------- Verkauf & Belohnungen
@@ -18047,8 +18066,8 @@ function PenService.Hatch(profile: Profile, uid: any): (boolean, any?)
 	local chance = petChance * sizeChance -- genau dieses Pet in genau dieser Grösse
 	local size = Config.Sizes.ById[sizeId]
 	local luckyMax = Config.Game.Reveal.LuckyMax
-	local _, _, revealSeconds = Formulas.RevealTimes(chance, size.Order)
 	local info = Config.Pets[petId]
+	local _, _, revealSeconds = Formulas.RevealTimes(chance, size.Order, Config.Rarities[info.Rarity].Order)
 	local newUid = DataService.NewUid(profile)
 	local slot = if Config.Game.AutoPlacePets then freeIndex(data.Pets, "Slot", Config.Pen[data.PenLevel].Slots) else nil
 	data.Eggs[uid] = nil
@@ -23192,6 +23211,444 @@ end)
         </Item>
         <Item class="ModuleScript" referent="116">
           <Properties>
+            <string name="Name">RevealStage</string>
+            <string name="Source"><![CDATA[--!strict
+-- Bühne der Schlupf-Animation: runder Boden, Himmel und ein eigener Look je Welt.
+-- Alle Bilder hängen nur vom übergebenen Fortschritt (0 bis 1) ab; den Ablauf macht UI/Reveal.luau.
+local Workspace = game:GetService("Workspace")
+
+local RevealStage = {}
+RevealStage.__index = RevealStage
+
+local rgb, vec, cf, turn = Color3.fromRGB, Vector3.new, CFrame.new, CFrame.Angles
+local WHITE = rgb(255, 255, 255)
+local FLOOR = -0.6 -- Oberkante des grossen Bodens, das Podest in der Mitte liegt auf 0
+local WALL = 54
+
+type Put = (size: Vector3, at: CFrame, color: Color3, neon: boolean?) -> ()
+type Look = {
+	Floor: { Color3 }, Low: Color3, High: Color3, -- Boden, Himmel unten und oben
+	Glow: Color3, Shell: { Color3 }, -- Ring und Riesenei
+	Spike: (put: Put, height: number, variant: number) -> (), -- was aus dem Boden schiesst, y = 0 ist der Boden
+}
+
+local function shade(color: Color3, amount: number): Color3
+	return color:Lerp(Color3.new(), amount)
+end
+
+-- Kristall: drei Stufen, die oben spitz zulaufen
+local function shard(colors: { Color3 }, tip: Color3): (Put, number, number) -> ()
+	return function(put, height, variant)
+		local wide = 0.7 + height * 0.13
+		local color = colors[variant % #colors + 1]
+		put(vec(wide, height * 0.62, wide), cf(0, height * 0.31, 0) * turn(0, math.pi / 4, 0), color)
+		put(vec(wide * 0.68, height * 0.3, wide * 0.68), cf(0, height * 0.72, 0) * turn(0, math.pi / 4, 0), color:Lerp(WHITE, 0.25))
+		put(vec(wide * 0.34, height * 0.2, wide * 0.34), cf(0, height * 0.92, 0) * turn(0, math.pi / 4, 0), tip, true)
+		put(vec(wide * 0.6, height * 0.34, wide * 0.6), cf(wide * 0.8, height * 0.15, 0.2) * turn(0, 0.4, -0.35), shade(color, 0.15))
+	end
+end
+
+local LOOKS: { [string]: Look } = {
+	Meadow = {
+		Floor = { rgb(74, 160, 62), rgb(98, 190, 74) }, Low = rgb(40, 120, 110), High = rgb(16, 34, 74), Glow = rgb(170, 255, 90), Shell = { rgb(110, 210, 80), rgb(76, 176, 66), rgb(255, 230, 90) },
+		Spike = function(put, height, variant)
+			local petal = ({ rgb(255, 110, 150), rgb(255, 210, 70), rgb(140, 170, 255) })[variant % 3 + 1]
+			put(vec(0.5, height * 0.8, 0.5), cf(0, height * 0.4, 0), rgb(66, 150, 54))
+			put(vec(1.7, 0.3, 0.8), cf(0.8, height * 0.36, 0) * turn(0, 0, 0.5), rgb(110, 205, 70))
+			put(vec(1.5, 0.3, 0.8), cf(-0.7, height * 0.5, 0) * turn(0, 0, -0.5), rgb(110, 205, 70))
+			for index = 0, 3 do
+				put(vec(3, 0.45, 1), cf(0, height * 0.82, 0) * turn(0, index * math.pi / 4, 0), petal)
+			end
+			put(vec(1.1, 0.8, 1.1), cf(0, height * 0.82 + 0.2, 0), rgb(255, 236, 120), true)
+		end,
+	},
+	Sakura = {
+		Floor = { rgb(214, 140, 176), rgb(240, 178, 206) }, Low = rgb(190, 80, 140), High = rgb(48, 20, 72), Glow = rgb(255, 150, 210), Shell = { rgb(255, 176, 212), rgb(255, 130, 186), rgb(255, 240, 246) },
+		Spike = function(put, height, variant)
+			local lean = if variant % 2 == 0 then 0.25 else -0.25
+			put(vec(0.8, height * 0.6, 0.8), cf(0, height * 0.28, 0) * turn(0, 0, lean * 0.5), rgb(96, 58, 52))
+			put(vec(0.5, height * 0.35, 0.5), cf(lean * 3, height * 0.55, 0) * turn(0, 0, -lean * 2), rgb(96, 58, 52))
+			put(vec(2.8, 1.5, 2.6), cf(-lean, height * 0.72, 0), rgb(255, 150, 196))
+			put(vec(2, 1.3, 2), cf(lean * 4, height * 0.82, 0.3), rgb(255, 184, 216))
+			put(vec(1.5, 1, 1.6), cf(0, height * 0.95, -0.2), rgb(255, 214, 234))
+		end,
+	},
+	Desert = {
+		Floor = { rgb(214, 170, 96), rgb(236, 196, 120) }, Low = rgb(220, 120, 50), High = rgb(70, 26, 54), Glow = rgb(255, 214, 80), Shell = { rgb(236, 190, 100), rgb(206, 150, 70), rgb(60, 190, 200) },
+		Spike = function(put, height, variant)
+			put(vec(2.2, 0.6, 2.2), cf(0, 0.3, 0), rgb(176, 126, 66))
+			put(vec(1.5, height * 0.8, 1.5), cf(0, height * 0.4, 0), rgb(222, 176, 100))
+			for index = 1, 3 do
+				put(vec(1.62, 0.28, 1.62), cf(0, height * 0.2 * index, 0), if (index + variant) % 2 == 0 then rgb(40, 190, 200) else rgb(255, 214, 80), true)
+			end
+			put(vec(1.1, height * 0.12, 1.1), cf(0, height * 0.85, 0), rgb(255, 206, 70))
+			put(vec(0.6, height * 0.1, 0.6), cf(0, height * 0.95, 0), rgb(255, 240, 160), true)
+		end,
+	},
+	Candy = {
+		Floor = { rgb(255, 160, 210), rgb(255, 214, 234) }, Low = rgb(240, 90, 170), High = rgb(74, 30, 110), Glow = rgb(255, 120, 200), Shell = { rgb(255, 130, 190), rgb(255, 255, 255), rgb(120, 220, 255) },
+		Spike = function(put, height, variant)
+			local red = ({ rgb(240, 60, 90), rgb(90, 200, 255), rgb(170, 110, 255) })[variant % 3 + 1]
+			for index = 0, 5 do
+				put(vec(0.8, height * 0.13, 0.8), cf(0, height * (0.065 + index * 0.13), 0), if index % 2 == 0 then red else WHITE)
+			end
+			if variant % 2 == 0 then
+				put(vec(1.6, 0.8, 0.8), cf(0.5, height * 0.82, 0), red)
+				put(vec(0.8, 0.9, 0.8), cf(1.6, height * 0.78, 0), WHITE)
+			else
+				for index = 0, 3 do
+					put(vec(3 - index * 0.75, 3 - index * 0.75, 0.7 + index * 0.15), cf(0, height * 0.86, 0) * turn(0, 0, index * 0.4), if index % 2 == 0 then red else WHITE)
+				end
+			end
+		end,
+	},
+	Snow = {
+		Floor = { rgb(120, 176, 226), rgb(168, 212, 246) }, Low = rgb(40, 130, 190), High = rgb(10, 24, 66), Glow = rgb(110, 240, 255), Shell = { rgb(120, 214, 255), rgb(70, 160, 240), rgb(220, 248, 255) },
+		Spike = shard({ rgb(110, 206, 255), rgb(70, 160, 240), rgb(170, 232, 255) }, rgb(230, 255, 255)),
+	},
+	Reef = {
+		Floor = { rgb(40, 110, 176), rgb(60, 140, 200) }, Low = rgb(20, 130, 170), High = rgb(6, 20, 70), Glow = rgb(70, 255, 220), Shell = { rgb(255, 120, 100), rgb(255, 170, 90), rgb(80, 220, 210) },
+		Spike = function(put, height, variant)
+			local color = ({ rgb(255, 100, 110), rgb(255, 160, 70), rgb(200, 100, 255) })[variant % 3 + 1]
+			put(vec(1, height * 0.6, 1), cf(0, height * 0.3, 0), color)
+			for side = -1, 1, 2 do
+				local y = height * (if side == 1 then 0.42 else 0.56)
+				put(vec(1.5, 0.7, 0.8), cf(side, y, 0), shade(color, 0.12))
+				put(vec(0.75, height * 0.32, 0.75), cf(side * 1.6, y + height * 0.14, 0), color)
+				put(vec(0.95, 0.5, 0.95), cf(side * 1.6, y + height * 0.31, 0), color:Lerp(WHITE, 0.6), true)
+			end
+			put(vec(1.2, 0.5, 1.2), cf(0, height * 0.62, 0), color:Lerp(WHITE, 0.6), true)
+		end,
+	},
+	Volcano = {
+		Floor = { rgb(60, 46, 54), rgb(80, 60, 66) }, Low = rgb(200, 60, 24), High = rgb(40, 8, 20), Glow = rgb(255, 120, 30), Shell = { rgb(66, 48, 56), rgb(90, 60, 62), rgb(48, 34, 44) },
+		Spike = function(put, height, variant)
+			local wide = 1.1 + height * 0.1
+			put(vec(wide * 1.2, height * 0.4, wide * 1.2), cf(0, height * 0.2, 0) * turn(0, variant, 0), rgb(56, 42, 50))
+			put(vec(wide * 0.85, height * 0.45, wide * 0.85), cf(0.1, height * 0.55, 0) * turn(0, variant + 0.5, 0), rgb(76, 56, 60))
+			put(vec(wide * 0.5, height * 0.25, wide * 0.5), cf(0, height * 0.86, 0) * turn(0, variant, 0), rgb(255, 110, 24), true)
+			put(vec(0.35, height * 0.7, 0.3), cf(0, height * 0.38, -wide * 0.6), rgb(255, 170, 50), true)
+			put(vec(0.3, height * 0.5, 0.35), cf(wide * 0.6, height * 0.3, 0), rgb(255, 90, 20), true)
+		end,
+	},
+	Mushroom = {
+		Floor = { rgb(52, 74, 96), rgb(66, 94, 110) }, Low = rgb(30, 120, 120), High = rgb(24, 12, 60), Glow = rgb(90, 255, 200), Shell = { rgb(190, 80, 220), rgb(130, 60, 200), rgb(110, 255, 210) },
+		Spike = function(put, height, variant)
+			local cap = ({ rgb(200, 70, 220), rgb(60, 200, 210), rgb(240, 80, 110) })[variant % 3 + 1]
+			put(vec(0.9, height * 0.75, 0.9), cf(0, height * 0.37, 0), rgb(226, 214, 200))
+			put(vec(3.4, 0.7, 3.4), cf(0, height * 0.75, 0), cap)
+			put(vec(2.5, 0.7, 2.5), cf(0, height * 0.75 + 0.6, 0), cap:Lerp(WHITE, 0.15))
+			put(vec(1.4, 0.5, 1.4), cf(0, height * 0.75 + 1.1, 0), cap:Lerp(WHITE, 0.3))
+			put(vec(2.6, 0.2, 2.6), cf(0, height * 0.75 - 0.42, 0), rgb(150, 255, 220), true)
+			put(vec(0.6, 0.6, 0.2), cf(0.8, height * 0.75, -1.7), WHITE, true)
+			put(vec(0.45, 0.45, 0.2), cf(-0.9, height * 0.75 + 0.1, -1.7), WHITE, true)
+		end,
+	},
+	Crystal = {
+		Floor = { rgb(90, 70, 170), rgb(120, 94, 206) }, Low = rgb(130, 60, 200), High = rgb(24, 12, 70), Glow = rgb(210, 140, 255), Shell = { rgb(170, 110, 255), rgb(120, 80, 230), rgb(255, 150, 240) },
+		Spike = shard({ rgb(170, 110, 255), rgb(255, 120, 220), rgb(110, 120, 255) }, rgb(255, 230, 255)),
+	},
+	Cosmos = {
+		Floor = { rgb(48, 34, 104), rgb(66, 48, 136) }, Low = rgb(90, 30, 140), High = rgb(8, 6, 30), Glow = rgb(160, 120, 255), Shell = { rgb(56, 36, 120), rgb(90, 50, 170), rgb(255, 210, 90) },
+		Spike = function(put, height, variant)
+			local star = ({ rgb(255, 214, 90), rgb(120, 230, 255), rgb(255, 130, 230) })[variant % 3 + 1]
+			put(vec(1.2, height * 0.55, 1.2), cf(0, height * 0.27, 0) * turn(0, math.pi / 4, 0), rgb(54, 38, 116))
+			put(vec(0.7, height * 0.25, 0.7), cf(0, height * 0.62, 0) * turn(0, math.pi / 4, 0), rgb(100, 70, 190))
+			for index = 0, 2 do
+				put(vec(2.1, 0.5, 0.5), cf(0, height * 0.88, 0) * turn(0, 0, index * math.pi / 3), star, true)
+			end
+			put(vec(2.6, 0.16, 0.5), cf(0, height * 0.6, 0) * turn(0, variant, 0.3), star, true)
+			put(vec(0.5, 0.16, 2.6), cf(0, height * 0.6, 0) * turn(0.3, variant, 0), star, true)
+		end,
+	},
+}
+RevealStage.Looks = LOOKS
+
+local function block(parent: Instance, size: Vector3, at: CFrame, color: Color3, neon: boolean?, transparency: number?): BasePart
+	local part = Instance.new("Part")
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Size = size
+	part.CFrame = at
+	part.Color = color
+	part.Material = if neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	part.Transparency = transparency or 0
+	part.Parent = parent
+	return part
+end
+
+type Bit = { Part: BasePart, At: CFrame }
+type Spike = { Bits: { Bit }, Base: CFrame, Delay: number, Height: number }
+
+-- 0 -> 1 mit kleinem Überschwung
+local function back(x: number): number
+	return 1 + 2.4 * (x - 1) ^ 3 + 1.4 * (x - 1) ^ 2
+end
+
+local function growSpike(stage: any, folder: Instance, base: CFrame, height: number, variant: number, delay: number): Spike
+	local spike: Spike = { Bits = {}, Base = base, Delay = delay, Height = height }
+	stage.Look.Spike(function(size, at, color, neon)
+		table.insert(spike.Bits, { Part = block(folder, size, stage.Origin * base * at, color, neon), At = at })
+	end, height, variant)
+	return spike
+end
+
+-- origin: Mitte des Podests, das Pet blickt nach -Z zur Kamera
+function RevealStage.new(origin: CFrame, zoneId: string): any
+	local look = LOOKS[zoneId] or LOOKS.Meadow
+	local folder = Instance.new("Folder")
+	folder.Name = "RevealStage"
+	folder.Parent = Workspace
+	local random = Random.new(#zoneId * 7 + 3)
+	local self = setmetatable({
+		Folder = folder, Origin = origin, Look = look, Glow = look.Glow, Rays = {}, Lights = {}, RingParts = {}, Aurora = {}, Spikes = {}, Shell = {}, Core = {}, Beams = {}, Dust = {}, Seal = {},
+	}, RevealStage) :: any
+
+	-- Schachbrett-Boden und Podest
+	for x = -6, 6 do
+		for z = -6, 6 do
+			if x * x + z * z <= 40 then
+				block(folder, vec(8.6, 1, 8.6), origin * cf(x * 8.6, FLOOR - 0.5, z * 8.6), look.Floor[(x + z) % 2 + 1])
+			end
+		end
+	end
+	for index, ring in { { 7.4, shade(look.Floor[1], 0.45) }, { 5.6, shade(look.Floor[2], 0.2) } } :: { { any } } do
+		for step = 0, 3 do
+			block(folder, vec(ring[1] * 2, 0.6, ring[1] * 0.83), origin * cf(0, -0.9 + index * 0.3, 0) * turn(0, step * math.pi / 4, 0), ring[2])
+		end
+	end
+	for index = 0, 15 do
+		table.insert(self.Lights, block(folder, vec(0.9, 0.5, 0.9), origin * turn(0, index * math.pi / 8, 0) * cf(0, -0.2, -6.7), WHITE, true))
+	end
+
+	-- Himmel: drei Bänder ringsum, Decke, Sterne und Polarlicht
+	for index = 0, 17 do
+		local wall = origin * turn(0, index * math.pi / 9, 0)
+		for band = 0, 2 do
+			block(folder, vec(20, 25, 1), wall * cf(0, 6 + band * 24.8, -WALL), look.Low:Lerp(look.High, ({ 0.25, 0.65, 0.95 })[band + 1]))
+		end
+	end
+	block(folder, vec(WALL * 2.2, 1, WALL * 2.2), origin * cf(0, 68, 0), look.High)
+	for _ = 1, 46 do
+		local size = random:NextNumber(0.25, 0.8)
+		block(folder, vec(size, size, size), origin * turn(0, random:NextNumber(0, 6.28), 0) * cf(0, random:NextNumber(14, 62), -WALL + 2) * turn(0, 0, 0.78), look.Glow:Lerp(WHITE, 0.7), true)
+	end
+	for index = 0, 21 do
+		table.insert(self.Aurora, block(folder, vec(6, 16, 0.4), origin, look.Glow:Lerp(look.Low, index % 3 * 0.25), true, 0.86))
+	end
+	-- Landschaft am Rand
+	for index = 0, 11 do
+		local at = turn(0, (index + 0.5) * math.pi / 6, 0) * cf(0, FLOOR, -random:NextNumber(36, 46)) * turn(0, random:NextNumber(0, 6), 0)
+		growSpike(self, folder, at, random:NextNumber(12, 20), index, 0)
+	end
+
+	for index = 0, 11 do
+		table.insert(self.Rays, { Part = block(folder, vec(if index % 2 == 0 then 5 else 3, 60, 0.4), origin, WHITE, true, 1), Angle = index * math.pi / 6 })
+	end
+	for _ = 0, 39 do
+		table.insert(self.RingParts, block(folder, vec(1, 0.2, 0.3), origin, look.Glow, true, 1))
+	end
+	return self
+end
+
+-- Polarlicht, Lichter am Podest und Strahlen hinter dem Pet. power 0: keine Strahlen
+function RevealStage.Paint(self: any, color: Color3, time: number, power: number)
+	local origin = self.Origin
+	for index, strip in self.Aurora do
+		local wave = math.sin(time * 0.7 + index * 0.9)
+		strip.CFrame = origin * turn(0, index * math.pi / 11 + time * 0.03, 0) * cf(0, 34 + wave * 4 + index % 3 * 6, -WALL + 3)
+		strip.Transparency = 0.84 + wave * 0.08
+	end
+	for index, ray in self.Rays do
+		ray.Part.Color = color:Lerp(WHITE, if index % 2 == 0 then 0.45 else 0.1)
+		ray.Part.Transparency = if power <= 0 then 1 else 0.92 - 0.3 * power
+		ray.Part.CFrame = origin * cf(0, 3, 30 + index * 0.05) * turn(0, 0, ray.Angle + time * (0.25 + power)) * cf(0, 33, 0)
+	end
+	for index, light in self.Lights do
+		light.Color = if (index + math.floor(time * (4 + power * 10))) % 4 == 0 then WHITE else color
+	end
+end
+
+-- Leuchtender Ring am Boden
+function RevealStage.Ring(self: any, radius: number, transparency: number, color: Color3)
+	local count = #self.RingParts
+	local y = if radius < 7 then 0.12 else FLOOR + 0.12
+	for index, part in self.RingParts do
+		part.Size = vec(radius * 2 * math.pi / count + 0.1, 0.2, 0.22 + radius * 0.025)
+		part.CFrame = self.Origin * turn(0, index * 2 * math.pi / count, 0) * cf(0, y, -radius)
+		part.Transparency = transparency
+		part.Color = color
+	end
+end
+
+-- Lichtstrahlen, die aus dem wackelnden Ei brechen
+function RevealStage.Burst(self: any, progress: number, height: number, time: number)
+	if #self.Beams == 0 then
+		for _ = 1, 10 do
+			table.insert(self.Beams, block(self.Folder, vec(0.2, 1, 0.2), self.Origin, self.Glow:Lerp(WHITE, 0.6), true, 1))
+		end
+	end
+	for index, beam in self.Beams do
+		local share = math.clamp(progress * 13 - 2 - index, 0, 1)
+		local length = share * (5 + index % 3 * 2.5)
+		beam.Size = vec(0.12 + share * 0.3, math.max(0.05, length), 0.12 + share * 0.3)
+		beam.Transparency = if share <= 0 then 1 else 0.35
+		beam.CFrame = self.Origin * cf(0, height, 0) * turn(0, index * 2.4 + time * 0.8, 0) * turn(0, 0, 0.5 + index * 0.71 % 1.9) * cf(0, length / 2, 0)
+	end
+end
+
+-- Umriss zerfällt in Würfel: sie wirbeln hoch, sammeln sich zu einem Stern und stürzen auf den Boden
+function RevealStage.Dissolve(self: any, progress: number, model: Model?, from: Color3, to: Color3)
+	local dust = self.Dust
+	if #dust == 0 and model then
+		local random = Random.new(4)
+		local parts = {}
+		for _, item in model:GetDescendants() do
+			if item:IsA("BasePart") and item.Transparency < 1 then
+				table.insert(parts, item)
+			end
+		end
+		for index = 1, if #parts > 0 then 130 else 0 do
+			local part = parts[random:NextInteger(1, #parts)]
+			local spot = part.CFrame * cf(random:NextNumber(-0.45, 0.45) * part.Size.X, random:NextNumber(-0.45, 0.45) * part.Size.Y, random:NextNumber(-0.45, 0.45) * part.Size.Z)
+			table.insert(dust, { Part = block(self.Folder, vec(1, 1, 1), spot, from, true), From = self.Origin:PointToObjectSpace(spot.Position), Size = random:NextNumber(0.16, 0.42), Late = index / 130 * 0.3 })
+		end
+	end
+	for index, bit in dust do
+		local own = math.clamp((progress - bit.Late * 0.6) / 0.55, 0, 1)
+		local rise = own * own
+		local flat = vec(bit.From.X, 0, bit.From.Z) * (1 - rise) + vec(math.cos(index), 0, math.sin(index)) * math.sin(own * math.pi) * 1.6
+		local spot = turn(0, rise * 5, 0) * flat + vec(0, bit.From.Y + (9 - bit.From.Y) * rise, 0)
+		local size = if progress >= 1 then 0.01 else bit.Size * (1 - rise * 0.75)
+		bit.Part.Size = vec(size, size, size)
+		bit.Part.CFrame = self.Origin * cf(spot) * turn(own * 6, own * 5, 0)
+		bit.Part.Color = from:Lerp(to, own)
+		bit.Part.Transparency = if progress >= 1 then 1 else 0
+	end
+	-- der Stern: wächst oben, fällt am Schluss
+	if not self.Star then
+		self.Star = {}
+		for index = 0, 3 do
+			table.insert(self.Star, { Part = block(self.Folder, vec(1, 1, 1), self.Origin, WHITE, true), Angle = index * math.pi / 4 })
+		end
+	end
+	local grown = math.clamp((progress - 0.35) / 0.4, 0, 1)
+	local fall = math.clamp((progress - 0.82) / 0.18, 0, 1)
+	for index, arm in self.Star do
+		local long = (if index % 2 == 1 then 3.6 else 1.9) * grown
+		arm.Part.Size = vec(math.max(0.02, long), 0.3 * grown + 0.02, 0.3 * grown + 0.02)
+		arm.Part.CFrame = self.Origin * cf(0, 9 - fall * fall * 9, 0) * turn(0, 0, arm.Angle)
+		arm.Part.Transparency = if progress >= 1 or grown <= 0 then 1 else 0
+		arm.Part.Color = to:Lerp(WHITE, 0.6)
+	end
+end
+
+-- Stacheln der Welt schiessen von innen nach aussen aus dem Boden, dazu ein Siegel aus Lichtlinien.
+-- Vorne bleibt eine Gasse für die Kamera frei.
+function RevealStage.Erupt(self: any, progress: number, color: Color3)
+	if #self.Spikes == 0 then
+		local random = Random.new(11)
+		for ring, info in { { 10, 9, 3.6 }, { 15.5, 15, 5.6 }, { 22, 19, 8.4 } } do
+			local radius, count, height = info[1], info[2], info[3]
+			for index = 0, count - 1 do
+				local angle = (index + ring * 0.5) * 2 * math.pi / count
+				local front = math.abs((angle + math.pi) % (2 * math.pi) - math.pi)
+				if front > 0.62 then
+					local base = turn(0, angle, 0) * cf(0, FLOOR, -radius - random:NextNumber(-1, 1)) * turn(-0.3 - random:NextNumber(0, 0.15), random:NextNumber(-0.3, 0.3), 0)
+					table.insert(self.Spikes, growSpike(self, self.Folder, base, height * random:NextNumber(0.75, 1.25), index + ring, (ring - 1) * 0.22 + random:NextNumber(0, 0.12)))
+				end
+			end
+		end
+		for index = 0, 5 do
+			for side = 0, 1 do
+				table.insert(self.Seal, { Part = block(self.Folder, vec(0.2, 0.14, 1), self.Origin, color, true), Angle = index * math.pi / 3 + side * math.pi / 6, Inner = side == 1 })
+			end
+		end
+	end
+	for _, spike in self.Spikes do
+		local own = math.clamp((progress - spike.Delay) / 0.3, 0, 1)
+		local lift = if own <= 0 then -1.3 else back(own) - 1
+		for _, bit in spike.Bits do
+			bit.Part.CFrame = self.Origin * spike.Base * cf(0, lift * spike.Height, 0) * bit.At
+			bit.Part.Transparency = if own <= 0 then 1 else 0
+		end
+	end
+	for _, line in self.Seal do
+		-- aussen ein Sechseck, innen Speichen
+		local radius = (if line.Inner then 7.6 else 9.2) * math.min(1, progress * 2.5)
+		line.Part.Size = if line.Inner then vec(0.24, 0.14, radius * 0.45) else vec(radius * 1.16, 0.14, 0.24)
+		line.Part.CFrame = self.Origin * turn(0, line.Angle, 0) * cf(0, FLOOR + 0.1, -radius)
+		line.Part.Color = color
+	end
+end
+
+local LAYERS = { 2.4, 3.3, 3.9, 4.1, 4, 3.7, 3.2, 2.5, 1.7, 0.8 } -- Halbmesser des Rieseneis von unten nach oben
+
+-- Riesenei. rise: aus dem Boden wachsen, crack: Schale öffnet sich und das Licht darin wird sichtbar, burst: sie fliegt davon
+function RevealStage.Giant(self: any, rise: number, crack: number, burst: number, time: number, color: Color3)
+	if #self.Shell == 0 then
+		local random = Random.new(5)
+		for layer, radius in LAYERS do
+			local count = math.max(4, math.floor(radius * 3))
+			for index = 0, count - 1 do
+				local pick = if layer % 4 == 0 then 3 elseif (index + layer) % 2 == 0 then 1 else 2
+				table.insert(self.Shell, {
+					Part = block(self.Folder, vec(2 * math.pi * radius / count + 0.16, 1.04, 0.7), self.Origin, self.Look.Shell[pick]),
+					Size = vec(2 * math.pi * radius / count + 0.16, 1.04, 0.7), Angle = (index + layer % 2 * 0.5) * 2 * math.pi / count, Radius = radius, Y = layer - 0.5, Loose = random:NextNumber(0.35, 1), Spin = random:NextNumber(-5, 5),
+				})
+			end
+			for step = 0, 1 do
+				local wide = radius * 1.5
+				table.insert(self.Core, { Part = block(self.Folder, vec(wide, 1.02, wide), self.Origin, color, true), Turn = step * math.pi / 4, Y = layer - 0.5 })
+			end
+		end
+	end
+	local sink = (1 - (if rise <= 0 then 0 else back(rise))) * -11
+	local pulse = 1 + math.sin(time * 9) * 0.02 * (1 + crack)
+	local shake = math.sin(time * 61) * crack * 0.1
+	local gap = 1 - crack * crack * 0.34 -- schrumpfende Schalen geben leuchtende Fugen frei
+	for _, tile in self.Shell do
+		tile.Part.Size = vec(tile.Size.X * gap, tile.Size.Y * gap, 0.7)
+		local open = crack * crack * tile.Loose * 0.5
+		local away = burst * (10 + tile.Loose * 22)
+		tile.Part.CFrame = self.Origin * cf(shake, sink + tile.Y * pulse + burst * (tile.Y - 2.5) * 2.4 - burst * burst * 7, 0) * turn(0, tile.Angle, 0)
+			* cf(0, 0, -(tile.Radius * pulse + open + away)) * turn(open * 0.3 * tile.Spin / 5 + burst * tile.Spin, burst * tile.Spin, 0)
+		tile.Part.Transparency = if rise <= 0 or burst >= 1 then 1 else math.max(0, burst * 2 - 1)
+	end
+	for _, core in self.Core do
+		core.Part.CFrame = self.Origin * cf(shake, sink + core.Y * pulse, 0) * turn(0, core.Turn, 0)
+		core.Part.Color = color:Lerp(WHITE, crack * 0.75)
+		core.Part.Transparency = if rise <= 0 or burst > 0 then 1 else 0
+	end
+end
+
+-- Säule aus Licht vom Himmel auf das Riesenei
+function RevealStage.Pillar(self: any, width: number, color: Color3)
+	if not self.Column then
+		self.Column = { block(self.Folder, vec(1, 1, 1), self.Origin, color, true), block(self.Folder, vec(1, 1, 1), self.Origin, WHITE, true) }
+	end
+	for index, part in self.Column do
+		local wide = math.max(0.05, width * (if index == 1 then 1 else 0.5))
+		part.Size = vec(wide, 68, wide)
+		part.CFrame = self.Origin * cf(0, 34, 0) * turn(0, width, 0)
+		part.Transparency = if width <= 0 then 1 elseif index == 1 then 0.6 else 0.25
+		part.Color = if index == 1 then color else WHITE
+	end
+end
+
+function RevealStage.Destroy(self: any)
+	self.Folder:Destroy()
+end
+
+return RevealStage
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="117">
+          <Properties>
             <string name="Name">Sfx</string>
             <string name="Source"><![CDATA[--!strict
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23221,7 +23678,7 @@ return Sfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="117">
+        <Item class="ModuleScript" referent="118">
           <Properties>
             <string name="Name">ShowFx</string>
             <string name="Source"><![CDATA[--!strict
@@ -23415,7 +23872,7 @@ return ShowFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="118">
+        <Item class="ModuleScript" referent="119">
           <Properties>
             <string name="Name">State</string>
             <string name="Source"><![CDATA[--!strict
@@ -23476,7 +23933,7 @@ return State
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="119">
+        <Item class="ModuleScript" referent="120">
           <Properties>
             <string name="Name">Trading</string>
             <string name="Source"><![CDATA[--!strict
@@ -23569,7 +24026,7 @@ return Trading
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="120">
+        <Item class="ModuleScript" referent="121">
           <Properties>
             <string name="Name">Training</string>
             <string name="Source"><![CDATA[--!strict
@@ -23806,7 +24263,7 @@ return Training
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="121">
+        <Item class="ModuleScript" referent="122">
           <Properties>
             <string name="Name">Tutorial</string>
             <string name="Source"><![CDATA[--!strict
@@ -24072,11 +24529,11 @@ return Tutorial
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="122">
+        <Item class="Folder" referent="123">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="123">
+          <Item class="ModuleScript" referent="124">
             <Properties>
               <string name="Name">AdminPanel</string>
               <string name="Source"><![CDATA[--!strict
@@ -24855,7 +25312,7 @@ return AdminPanel
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="124">
+          <Item class="ModuleScript" referent="125">
             <Properties>
               <string name="Name">Hud</string>
               <string name="Source"><![CDATA[--!strict
@@ -25199,7 +25656,7 @@ return Hud
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="125">
+          <Item class="ModuleScript" referent="126">
             <Properties>
               <string name="Name">MarketPanel</string>
               <string name="Source"><![CDATA[--!strict
@@ -25402,7 +25859,7 @@ return MarketPanel
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="126">
+          <Item class="ModuleScript" referent="127">
             <Properties>
               <string name="Name">Panels</string>
               <string name="Source"><![CDATA[--!strict
@@ -26928,7 +27385,7 @@ return Panels
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="127">
+          <Item class="ModuleScript" referent="128">
             <Properties>
               <string name="Name">PowerBar</string>
               <string name="Source"><![CDATA[--!strict
@@ -27054,12 +27511,14 @@ return PowerBar
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="128">
+          <Item class="ModuleScript" referent="129">
             <Properties>
               <string name="Name">Reveal</string>
               <string name="Source"><![CDATA[--!strict
--- Schlupf-Animation auf einer eigenen Bühne hoch über der Insel: Das Ei wackelt und platzt, das Pet erscheint,
--- darüber klettert die Zahl bis zur echten Chance ("1 ZU 100.000"), danach wächst das Pet auf seine Grösse.
+-- Schlupf-Animation auf einer eigenen Bühne hoch über der Insel (RevealStage.luau): Das Ei wackelt und platzt,
+-- dunkle Umrisse wechseln sich ab, bei seltenen Pets folgt eine grosse Show (Config.Game.Reveal.Acts).
+-- Dann erscheint das Pet, die Zahl klettert bis zur echten Chance ("1 ZU 100.000"), und es wächst auf seine Grösse.
+local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -27070,6 +27529,7 @@ local Format = require(ReplicatedStorage.Shared.Format)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local EggBuilder = require(ReplicatedStorage.Shared.Builders.EggBuilder)
 local PetBuilder = require(ReplicatedStorage.Shared.Builders.PetBuilder)
+local RevealStage = require(script.Parent.Parent.RevealStage)
 local Freeze = require(script.Parent.Parent.Freeze)
 local Hud = require(script.Parent.Hud)
 local Sfx = require(script.Parent.Parent.Sfx)
@@ -27098,6 +27558,11 @@ local sizeLabel: TextLabel
 local sizeScale: UIScale
 local cinema: Frame
 local eggCard: Frame
+local rainbow: UIGradient -- färbt die Zahl bunt
+local awaken: TextLabel
+local glow: BloomEffect? = nil
+local skipButton: TextButton
+local skipped = false
 local queue: { any } = {}
 
 function Reveal.Confetti(parent: Instance, origin: CFrame, colors: { Color3 }, amount: number)
@@ -27141,64 +27606,6 @@ local function fillEggCard(eggId: string)
 	})
 end
 
-type Stage = { Folder: Folder, Rays: { { Part: BasePart, Angle: number } }, Lights: { BasePart }, Backdrop: BasePart }
-
-local function block(parent: Instance, size: Vector3, at: CFrame, color: Color3, neon: boolean, transparency: number?): BasePart
-	local part = Instance.new("Part")
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CastShadow = false
-	part.Size = size
-	part.CFrame = at
-	part.Color = color
-	part.Material = if neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
-	part.Transparency = transparency or 0
-	part.Parent = parent
-	return part
-end
-
--- Bühne: runde Stufen, dunkler Hintergrund und Strahlen, die sich hinter dem Pet drehen
-local function buildStage(origin: CFrame): Stage
-	local folder = Instance.new("Folder")
-	folder.Name = "RevealStage"
-	folder.Parent = Workspace
-	local stage: Stage = { Folder = folder, Rays = {}, Lights = {}, Backdrop = block(folder, Vector3.new(220, 160, 1), origin * CFrame.new(0, 0, 34), Color3.fromRGB(24, 16, 62), false) }
-	for index, ring in { { 7.4, Color3.fromRGB(54, 44, 116) }, { 5.6, Color3.fromRGB(86, 70, 176) } } :: { { any } } do
-		for turn = 0, 3 do
-			block(folder, Vector3.new(ring[1] * 2, 0.6, ring[1] * 0.83), origin * CFrame.new(0, -0.9 + index * 0.3, 0) * CFrame.Angles(0, turn * math.pi / 4, 0), ring[2], false)
-		end
-	end
-	for index = 0, 15 do -- leuchtende Steine am Rand
-		table.insert(stage.Lights, block(folder, Vector3.new(0.9, 0.5, 0.9), origin * CFrame.Angles(0, index * math.pi / 8, 0) * CFrame.new(0, -0.2, -6.7), Theme.White, true))
-	end
-	for index = 0, 11 do
-		table.insert(stage.Rays, { Part = block(folder, Vector3.new(if index % 2 == 0 then 5 else 3, 60, 0.4), CFrame.new(), Theme.White, true, 0.82), Angle = index * math.pi / 6 })
-	end
-	return stage
-end
-
-local function paintStage(stage: Stage, origin: CFrame, color: Color3, time: number, power: number)
-	stage.Backdrop.Color = Color3.fromRGB(24, 16, 62):Lerp(Theme.Dark(color), 0.35 + 0.35 * power)
-	for index, ray in stage.Rays do
-		ray.Part.Color = color:Lerp(Theme.White, if index % 2 == 0 then 0.45 else 0.1)
-		ray.Part.Transparency = 0.9 - 0.3 * power
-		ray.Part.CFrame = origin * CFrame.new(0, 3, 30 + index * 0.05) * CFrame.Angles(0, 0, ray.Angle + time * (0.25 + power)) * CFrame.new(0, 33, 0)
-	end
-	for index, light in stage.Lights do
-		light.Color = if (index + math.floor(time * (4 + power * 10))) % 4 == 0 then Theme.White else color
-	end
-end
-
--- Ring, der sich vom Pet aus über die Bühne ausbreitet
-local function shockwave(stage: Stage, origin: CFrame, color: Color3)
-	for index = 0, 23 do
-		local at = origin * CFrame.Angles(0, index * math.pi / 12, 0)
-		local piece = block(stage.Folder, Vector3.new(1.1, 0.35, 0.5), at * CFrame.new(0, 0.3, -1.5), color:Lerp(Theme.White, index % 2 * 0.6), true)
-		Theme.Tween(piece, 0.7, { CFrame = at * CFrame.new(0, 0.6, -15), Transparency = 1 })
-	end
-end
-
 -- Eigene Figur und alle anderen ausblenden, auch Aura und Schrift
 function Reveal.HideCharacters(hide: boolean)
 	for _, player in Players:GetPlayers() do
@@ -27216,92 +27623,267 @@ local function tierColor(oneIn: number): Color3
 	return Config.Rarities[TIERS[tier]].Color
 end
 
+-- Macht aus einem Pet einen schwarzen Umriss mit leuchtendem Rand
+local function darken(model: Model, color: Color3)
+	for _, item in model:GetDescendants() do
+		if item:IsA("BasePart") then
+			item.Color = Color3.fromRGB(8, 10, 22)
+			item.Material = Enum.Material.SmoothPlastic
+			if item:IsA("UnionOperation") then
+				item.UsePartColor = true
+			elseif item:IsA("MeshPart") then
+				item.TextureID = ""
+			end
+		elseif item:IsA("ParticleEmitter") or item:IsA("Light") then
+			(item :: any).Enabled = false
+		end
+	end
+	Theme.New("Highlight", { FillColor = Color3.fromRGB(8, 10, 22), FillTransparency = 0, OutlineColor = color, Parent = model })
+end
+
+local function blink(color: Color3, strength: number, seconds: number)
+	flash.BackgroundColor3 = color
+	flash.BackgroundTransparency = 1 - strength
+	Theme.Tween(flash, seconds, { BackgroundTransparency = 1 })
+end
+
 local function play(result: any)
 	local camera = Workspace.CurrentCamera :: Camera
 	local character = Players.LocalPlayer.Character
 	local settings = Config.Game.Reveal
-	local pet = Config.Pets[result.Pet]
+	local pet, egg = Config.Pets[result.Pet], Config.Eggs[result.Egg]
 	local rarity = Config.Rarities[pet.Rarity]
 	local item = { Id = result.Pet, Size = result.Size }
 	local size = Formulas.Size(item)
-	local climbSeconds, growSeconds = Formulas.RevealTimes(result.Chance, size.Order)
+	local climbSeconds, growSeconds = Formulas.RevealTimes(result.Chance, size.Order, rarity.Order)
+	local tier = Formulas.RevealTier(rarity.Order, size.Order)
 	local ground = result.Origin or (if character then character:GetPivot() else CFrame.new(0, 5, 0))
 	local origin: CFrame = CFrame.new(ground.Position + Vector3.new(0, STAGE_HEIGHT, 0))
 
+	skipped = false
+	skipButton.Visible = true
 	Freeze.Set("Reveal", true) -- während der Animation bleibt die Figur stehen
 	Hud.SetVisible(false)
 	fillEggCard(result.Egg)
 	cinema.Visible = true
-	local stage = buildStage(origin)
-	local egg = EggBuilder.Build(result.Egg, 1.25)
-	egg:PivotTo(origin)
-	egg.Parent = stage.Folder
+	local stage = RevealStage.new(origin, egg.Zone)
+	glow = Theme.New("BloomEffect", { Name = "RevealGlow", Intensity = 0.7, Size = 30, Threshold = 1.6, Parent = Lighting })
 
 	local oldType, oldFov = camera.CameraType, camera.FieldOfView
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = 60
-	-- Eier und Pets blicken nach -Z, also filmt die Kamera von dort
-	local function view(distance: number, height: number): CFrame
-		return CFrame.lookAt((origin * CFrame.new(0, height, -distance)).Position, (origin * CFrame.new(0, height * 0.82, 0)).Position)
+	-- Eier und Pets blicken nach -Z, also filmt die Kamera von dort. angle: seitlich um die Bühne herum
+	local function view(distance: number, height: number, look: number?, angle: number?): CFrame
+		local around = origin * CFrame.Angles(0, angle or 0, 0)
+		return CFrame.lookAt((around * CFrame.new(0, height, -distance)).Position, (origin * CFrame.new(0, look or height * 0.82, 0)).Position)
+	end
+	local function shaken(at: CFrame, time: number, shake: number): CFrame
+		return at * CFrame.new(math.sin(time * 71) * shake, math.cos(time * 63) * shake, 0)
+	end
+	-- wiederholt `step` jedes Bild; beim Überspringen kommt nur noch das letzte Bild
+	local clock = os.clock()
+	local function run(seconds: number, step: (time: number, progress: number) -> ())
+		local started = os.clock()
+		while true do
+			local time = if skipped then seconds else os.clock() - started
+			local progress = math.min(time / seconds, 1)
+			Reveal.HideCharacters(true)
+			step(time, progress)
+			if progress >= 1 then
+				return
+			end
+			RunService.RenderStepped:Wait()
+		end
 	end
 	local far, near = view(11, 2.9), view(6.6, 2.5)
-	local eggColor = Config.Eggs[result.Egg].Base
+	local eggColor, zoneColor, color = egg.Base, stage.Glow, rarity.Color
 
-	-- 1. Zoom + immer heftigeres Wackeln
-	local started = os.clock()
-	local lastBeat = -1
+	-- 1. Zoom + immer heftigeres Wackeln, Licht bricht aus dem Ei
+	local model: Model = EggBuilder.Build(result.Egg, 1.25)
+	model:PivotTo(origin)
+	model.Parent = stage.Folder
 	flash.BackgroundColor3 = Color3.new()
 	flash.BackgroundTransparency = 0
 	Theme.Tween(flash, 0.35, { BackgroundTransparency = 1 })
-	while true do
-		local time = os.clock() - started
-		if time >= settings.Wobble then
-			break
-		end
-		local progress = time / settings.Wobble
-		Reveal.HideCharacters(true)
-		camera.CFrame = far:Lerp(near, progress * progress)
-		paintStage(stage, origin, eggColor, time, progress)
+	local lastBeat = -1
+	run(settings.Wobble, function(time, progress)
+		camera.CFrame = shaken(far:Lerp(near, progress * progress), time, progress * progress * 0.08)
+		stage:Paint(eggColor, time, 0)
+		stage:Burst(progress, 1.8, time)
 		local beat = math.floor(progress * progress * 9)
 		if beat ~= lastBeat then
 			lastBeat = beat
 			Sfx.Play("Wobble", 0.8 + progress)
 		end
 		local tilt = math.sin(time * (14 + progress * 26)) * math.rad(4 + progress * 18)
-		egg:PivotTo(origin * CFrame.Angles(0, 0, tilt) * CFrame.new(0, math.abs(tilt) * 0.5, 0))
-		RunService.RenderStepped:Wait()
-	end
-
-	-- 2. Lichtblitz verdeckt den Tausch Ei -> Pet
-	flash.BackgroundColor3 = Theme.White
-	flash.BackgroundTransparency = 0
+		model:PivotTo(origin * CFrame.Angles(0, 0, tilt) * CFrame.new(0, math.abs(tilt) * 0.5, 0))
+	end)
+	stage:Burst(0, 0, 0)
 	Sfx.Play("Flash")
-	egg:Destroy()
-	local model: Model
-	local function show(scale: number)
-		if model then
-			model:Destroy()
+	blink(Theme.White, 1, 0.35)
+	Reveal.Confetti(stage.Folder, origin, { eggColor, egg.Pattern, egg.Accent, Theme.White }, 18)
+
+	-- 2. Welches Pet wird es? Umrisse aus diesem Ei wechseln immer langsamer, der letzte ist der echte
+	model:Destroy()
+	local shapes: { string } = {}
+	for _, entry in egg.Pets do
+		if entry.Id ~= result.Pet then
+			table.insert(shapes, entry.Id)
 		end
+	end
+	local dark: { [string]: Model } = {}
+	local function shadow(id: string): Model
+		if not dark[id] then
+			dark[id] = PetBuilder.Build(id, 0.9 / Config.Rarities[Config.Pets[id].Rarity].Scale)
+			darken(dark[id], zoneColor)
+			dark[id]:PivotTo(origin)
+		end
+		return dark[id]
+	end
+	odds.Visible = true
+	oddsLabel.Text = "1 ZU ???"
+	oddsLabel.TextColor3 = Theme.White
+	luckyLabel.Text = ""
+	oddsScale.Scale = 1
+	rainbow.Enabled = true
+	local current = shadow(shapes[1] or result.Pet)
+	current.Parent = stage.Folder
+	lastBeat = 0
+	run(settings.Shuffle, function(time, progress)
+		local beat = math.min(11, math.floor((1 - (1 - progress) ^ 2) * 12))
+		if beat ~= lastBeat then
+			lastBeat = beat
+			current.Parent = nil
+			current = shadow(if beat >= 11 or #shapes == 0 then result.Pet else shapes[beat % #shapes + 1])
+			current.Parent = stage.Folder
+			Sfx.Play("Click", 0.7 + beat * 0.08)
+		end
+		local pop = math.sin(time * 9) * 0.12
+		stage:Ring(3.3 + pop, 0, zoneColor)
+		stage:Paint(zoneColor, time, 0)
+		rainbow.Offset = Vector2.new(math.sin(time * 2) * 0.4, 0)
+		camera.CFrame = view(8.6 - progress * 1.2, 2.5, 2)
+	end)
+
+	-- 3. Die grosse Show
+	local acts: { [string]: (number, number) -> () } = {}
+	function acts.Dissolve(time, progress)
+		stage:Dissolve(progress, current, zoneColor, color)
+		current.Parent = nil
+		stage:Ring(3.3 + progress * 26, progress, zoneColor:Lerp(color, progress))
+		stage:Paint(zoneColor, time, 0)
+		camera.CFrame = view(7.4 + progress * 9, 2.5 + progress * 4, 2 + progress * 4)
+	end
+	function acts.Erupt(time, progress)
+		stage:Erupt(progress, zoneColor)
+		stage:Ring(4 + progress * 34, progress, color)
+		stage:Paint(zoneColor, time, 0)
+		camera.CFrame = shaken(view(16.4 + progress * 5, 6.5 + progress * 9, 6 - progress * 4, progress * 0.35), time, 0.35 * (1 - progress))
+	end
+	function acts.Rise(time, progress)
+		stage:Giant(progress, 0, 0, time, zoneColor)
+		stage:Paint(zoneColor, time, 0)
+		camera.CFrame = shaken(view(21.4 - progress * 3, 15.5 - progress * 9, 2 + progress * 2.5, 0.35 - progress * 0.6), time, 0.1)
+	end
+	function acts.Awaken(time, progress)
+		stage:Giant(1, progress * 0.35, 0, time, zoneColor:Lerp(color, progress))
+		stage:Pillar(math.sin(math.min(1, progress * 1.4) * math.pi / 2) * 6 + math.sin(time * 30) * 0.3, color)
+		stage:Ring(6 + time * 14 % 16, 0.3 + time * 14 % 16 / 24, color)
+		stage:Paint(color, time, 0)
+		awaken.Visible = true
+		awaken.TextColor3 = color:Lerp(Theme.White, 0.4)
+		awaken.TextTransparency = 1 - math.sin(progress * math.pi) ^ 0.5
+		camera.CFrame = shaken(view(18.4, 6.5 - progress * 5, 4.5 + progress * 2, -0.25), time, 0.06 + progress * 0.1)
+	end
+	local cracked = if tier >= 6 then 0.35 else 0
+	function acts.Crack(time, progress)
+		awaken.Visible = false
+		-- die Schale springt in vier Rucken auf
+		local jump = (math.floor(progress * 4) + math.min(1, progress * 4 % 1 * 4)) / 4
+		stage:Giant(1, cracked + (1 - cracked) * math.min(1, jump), 0, time, color)
+		stage:Paint(color, time, 0)
+		if tier >= 6 then
+			stage:Pillar(6 * (1 - progress), color)
+		end
+		camera.CFrame = shaken(view(18.4 - progress * 3, if tier >= 6 then 1.5 + progress * 3 else 6.5 - progress * 2, 4.5, -0.25 + progress * 0.15), time, 0.05 + progress * 0.25)
+	end
+	function acts.Shatter(time, progress)
+		stage:Giant(1, 1, progress, time, color)
+		stage:Pillar(0, color)
+		stage:Ring(4 + progress * 36, progress, color)
+		stage:Paint(color, time, progress)
+		camera.CFrame = shaken(view(15.4 - progress * 4, 4.5 - progress * 1.6, 3.2 - progress * 0.8, -0.1 * (1 - progress)), time, 0.3 * (1 - progress))
+	end
+	local starts: { [string]: () -> () } = {
+		Dissolve = function()
+			odds.Visible = false
+			Sfx.Play("Catch", 0.6)
+		end,
+		Erupt = function()
+			blink(zoneColor:Lerp(Theme.White, 0.5), 0.6, 0.4)
+			Sfx.Play("Splash", 0.6)
+		end,
+		Rise = function()
+			Sfx.Play("Wobble", 0.5)
+		end,
+		Awaken = function()
+			Sfx.Play("Reveal", 0.6)
+		end,
+		Crack = function()
+			for index = 0, 3 do
+				task.delay(index * 0.25, function()
+					if not skipped then
+						Sfx.Play("Stop", 0.8 + index * 0.15)
+					end
+				end)
+			end
+		end,
+		Shatter = function()
+			blink(color:Lerp(Theme.White, 0.6), 1, 0.5)
+			Sfx.Play("Flash", 0.8)
+		end,
+	}
+	local function show(scale: number)
+		model:Destroy()
 		model = PetBuilder.Build(result.Pet, 0.9 / rarity.Scale * scale)
 		model:PivotTo(origin)
 		model.Parent = stage.Folder
 	end
-	show(1)
-	Reveal.Confetti(stage.Folder, origin, { eggColor, pet.Primary, pet.Accent, Theme.White }, 14)
-	Theme.Tween(flash, 0.5, { BackgroundTransparency = 1 })
+	local shown = false
+	for _, act in settings.Acts do
+		if tier >= act.From then
+			starts[act.Id]()
+			if act.Id == "Shatter" then
+				show(1) -- das Pet steht schon in der Schale, wenn sie wegfliegt
+				shown = true
+			end
+			run(act.Seconds, acts[act.Id])
+		end
+	end
+	awaken.Visible = false
+	for _, other in dark do
+		other:Destroy()
+	end
+	if not shown then
+		show(1)
+		blink(Theme.White, 1, 0.45)
+		Sfx.Play("Flash", 0.9)
+	end
+	stage:Ring(3.3, 1, color)
+	Reveal.Confetti(stage.Folder, origin, { zoneColor, pet.Primary, pet.Accent, Theme.White }, 14)
 
-	-- 3. Pet ist zu sehen, darüber klettert die Zahl
+	-- 4. Pet ist zu sehen, darüber klettert die Zahl
 	local oneIn = 1 / result.Chance
 	local isCommon = oneIn < settings.OddsFrom
 	local lucky = result.Lucky or 1
+	local loud = math.min(1, math.log10(oneIn) / 8)
+	local start = camera.CFrame
 	odds.Visible = true
+	rainbow.Enabled = false
 	luckyLabel.Text = if isCommon then "GLÜCKSZAHL" else ""
-	started = os.clock()
 	local lastStep = -1
-	local color = Theme.White
-	while true do
-		local time = os.clock() - started
-		local progress = math.min(time / climbSeconds, 1)
+	color = Theme.White
+	run(climbSeconds, function(time, progress)
 		-- kurz vor dem Ziel wird die Zahl langsamer
 		local eased = 1 - (1 - progress) ^ 2.2
 		if isCommon then
@@ -27319,66 +27901,61 @@ local function play(result: any)
 			oddsScale.Scale = 1.1
 		end
 		oddsScale.Scale += (1 + eased * 0.12 - oddsScale.Scale) * 0.25
-		local power = if isCommon then 0.2 else math.min(1, math.log10(oneIn) / 8) * eased
-		Reveal.HideCharacters(true)
-		paintStage(stage, origin, color, time + 2, power)
-		local shake = power * eased * 0.12
-		camera.CFrame = near:Lerp(far, 0.45) * CFrame.new(math.sin(time * 71) * shake, math.cos(time * 63) * shake, 0)
+		local power = if isCommon then 0.2 else loud * eased
+		stage:Paint(color, time + 2, power)
+		camera.CFrame = shaken(start:Lerp(near:Lerp(far, 0.45), math.min(1, time / 0.4)), time, power * eased * 0.12)
 		local hop = math.abs(math.sin(time * 5)) * 0.4 * math.max(0, 1 - time / 1.4)
 		model:PivotTo(origin * CFrame.new(0, hop, 0) * CFrame.Angles(0, math.sin(time * 2.2) * 0.5, 0))
-		if progress >= 1 then
-			break
-		end
-		RunService.RenderStepped:Wait()
-	end
+	end)
 
-	-- 4. Die Zahl steht: Knall in der Farbe der Seltenheit
+	-- 5. Die Zahl steht: Knall in der Farbe der Seltenheit
 	color = rarity.Color
-	oddsLabel.TextColor3 = color
+	rainbow.Enabled = tier >= 5 -- ab legendär bleibt sie bunt
+	oddsLabel.TextColor3 = if tier >= 5 then Theme.White else color
 	luckyLabel.Text = if isCommon then "GLÜCKSZAHL" else `GLÜCKSZAHL {Format.Grouped(lucky)}`
 	oddsScale.Scale = 1.7
 	Theme.Tween(oddsScale, 0.4, { Scale = 1.12 }, Enum.EasingStyle.Back)
-	flash.BackgroundColor3 = color:Lerp(Theme.White, 0.4)
-	flash.BackgroundTransparency = if isCommon then 0.7 else 0.25
-	Theme.Tween(flash, 0.5, { BackgroundTransparency = 1 })
+	blink(color:Lerp(Theme.White, 0.4), if isCommon then 0.3 else 0.75, 0.5)
 	Sfx.Play("Reveal", 0.9 + rarity.Order * 0.05)
-	shockwave(stage, origin, color)
 	Reveal.Confetti(stage.Folder, origin, { color, pet.Primary, pet.Accent, Theme.White }, 10 + rarity.Order * 12)
 
-	local loud = math.min(1, math.log10(oneIn) / 8)
+	clock = os.clock()
 	local scale, step = 1, 1
-	local function frame(time: number, shake: number)
-		Reveal.HideCharacters(true)
-		paintStage(stage, origin, color, time * 1.6, 0.35 + loud * 0.65)
+	local ringStart, ringColor = clock, color
+	local function frame(shake: number)
+		local time = os.clock() - clock
+		local spread = math.min(1, (os.clock() - ringStart) / 0.7)
+		stage:Ring(2 + spread * 26, spread, ringColor)
+		stage:Paint(color, time * 1.6, 0.35 + loud * 0.65)
+		rainbow.Offset = Vector2.new(math.sin(time * 2) * 0.4, 0)
 		-- je grösser das Pet, desto weiter weg steht die Kamera
 		local pull = view(9.4 * (0.4 + 0.6 * scale), 2.6 * (0.4 + 0.6 * scale))
-		camera.CFrame = camera.CFrame:Lerp(pull, 0.2) * CFrame.new(math.sin(time * 70) * shake, math.cos(time * 63) * shake, 0)
+		camera.CFrame = shaken(camera.CFrame:Lerp(pull, 0.2), time, shake)
 		model:PivotTo(origin * CFrame.new(0, math.abs(math.sin(time * 5)) * 0.4 * shake, 0) * CFrame.Angles(0, math.sin(time * 1.6) * 0.45, 0))
-		RunService.RenderStepped:Wait()
 	end
 
-	-- 5. Besondere Grösse: das Pet wächst Stufe für Stufe
-	started = os.clock()
+	-- 6. Besondere Grösse: das Pet wächst Stufe für Stufe
 	while step < size.Order do
 		step += 1
-		local current = Config.Sizes.List[step]
-		scale = current.Scale
+		local grown = Config.Sizes.List[step]
+		scale = grown.Scale
 		show(scale)
-		sizeLabel.Text = current.Name .. "!"
-		sizeLabel.TextColor3 = current.Color
+		sizeLabel.Text = grown.Name .. "!"
+		sizeLabel.TextColor3 = grown.Color
 		sizeLabel.Visible = true
 		sizeScale.Scale = 1.9
 		Theme.Tween(sizeScale, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
 		Sfx.Play("Flash", 0.8 + step * 0.12)
-		shockwave(stage, origin, current.Color)
-		Reveal.Confetti(stage.Folder, origin, { current.Color, Theme.White }, 8)
-		local begin = os.clock()
-		while os.clock() - begin < growSeconds / (size.Order - 1) do
-			frame(os.clock() - started, 0.25 * math.max(0, 1 - (os.clock() - begin) * 3))
-		end
+		ringStart, ringColor = os.clock(), grown.Color
+		Reveal.Confetti(stage.Folder, origin, { grown.Color, Theme.White }, 8)
+		run(growSeconds / (size.Order - 1), function(time)
+			frame(0.25 * math.max(0, 1 - time * 3))
+		end)
 	end
 
-	-- 6. Name und Einkommen
+	-- 7. Name und Einkommen, auch nach dem Überspringen in Ruhe zu lesen
+	skipped = false
+	skipButton.Visible = false
 	rarityLabel.Text = rarity.Name:upper()
 	rarityLabel.TextColor3 = rarity.Color
 	nameLabel.Text = Formulas.PetName(item)
@@ -27388,10 +27965,9 @@ local function play(result: any)
 	info.Visible = true
 	infoScale.Scale = 0.2
 	Theme.Tween(infoScale, 0.4, { Scale = 1 }, Enum.EasingStyle.Back)
-	local begin = os.clock()
-	while os.clock() - begin < settings.Hold do
-		frame(os.clock() - started, loud * 0.3 * math.max(0, 1 - (os.clock() - begin) * 2.5))
-	end
+	run(settings.Hold, function(time)
+		frame(loud * 0.3 * math.max(0, 1 - time * 2.5))
+	end)
 	camera.CameraType = if oldType == Enum.CameraType.Scriptable then Enum.CameraType.Custom else oldType
 	camera.FieldOfView = oldFov
 end
@@ -27402,6 +27978,11 @@ local function cleanUp()
 	odds.Visible = false
 	sizeLabel.Visible = false
 	cinema.Visible = false
+	awaken.Visible = false
+	if glow then
+		glow:Destroy()
+		glow = nil
+	end
 	flash.BackgroundTransparency = 1
 	local stage = Workspace:FindFirstChild("RevealStage")
 	if stage then
@@ -27459,6 +28040,16 @@ function Reveal.Start()
 	Theme.AutoScale(corner)
 	eggCard = Theme.Box(Theme.Deep, { Size = UDim2.fromScale(1, 1), Parent = corner }, 20, 4)
 
+	local side = Theme.New("Frame", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -14, 0.9, -12), Size = UDim2.fromOffset(210, 56), BackgroundTransparency = 1, ZIndex = 3, Parent = cinema })
+	Theme.AutoScale(side)
+	skipButton = Theme.Button({
+		Name = "Skip", Text = "Überspringen", Color = Theme.Blue, Radius = 18, Size = UDim2.fromScale(1, 1), Parent = side,
+		OnClick = function()
+			skipped = true
+		end,
+	})
+	awaken = Theme.Text({ Name = "Awaken", Text = "ETWAS ERWACHT ...", Size = UDim2.fromScale(0.7, 0.07), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.82), Outline = 5, Visible = false, ZIndex = 4, Parent = gui })
+
 	-- oben die kletternde Zahl
 	local top = Theme.New("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.115), Size = UDim2.fromOffset(860, 150), BackgroundTransparency = 1, ZIndex = 6, Parent = gui,
@@ -27468,6 +28059,13 @@ function Reveal.Start()
 	oddsScale = Theme.New("UIScale", { Parent = odds })
 	luckyLabel = Theme.Text({ Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 104), Outline = 4, Parent = odds })
 	oddsLabel = Theme.Text({ Name = "Odds", Size = UDim2.new(1, 0, 0, 92), Position = UDim2.fromOffset(0, 8), Outline = 8, Parent = odds })
+	rainbow = Theme.New("UIGradient", {
+		Enabled = false, Parent = oddsLabel,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 110, 110)), ColorSequenceKeypoint.new(0.2, Color3.fromRGB(255, 200, 60)), ColorSequenceKeypoint.new(0.4, Color3.fromRGB(130, 255, 110)),
+			ColorSequenceKeypoint.new(0.6, Color3.fromRGB(90, 220, 255)), ColorSequenceKeypoint.new(0.8, Color3.fromRGB(180, 130, 255)), ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 120, 210)),
+		}),
+	})
 
 	-- unten Grösse, Name und Einkommen
 	local holder = Theme.New("Frame", {
@@ -27488,7 +28086,7 @@ return Reveal
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="129">
+          <Item class="ModuleScript" referent="130">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--!strict
@@ -27807,7 +28405,7 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="130">
+          <Item class="ModuleScript" referent="131">
             <Properties>
               <string name="Name">Thumb</string>
               <string name="Source"><![CDATA[--!strict
@@ -27911,7 +28509,7 @@ return Thumb
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="131">
+          <Item class="ModuleScript" referent="132">
             <Properties>
               <string name="Name">TradePanel</string>
               <string name="Source"><![CDATA[--!strict
@@ -28096,7 +28694,7 @@ return TradePanel
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="132">
+        <Item class="ModuleScript" referent="133">
           <Properties>
             <string name="Name">UpgradeSigns</string>
             <string name="Source"><![CDATA[--!strict
@@ -28235,7 +28833,7 @@ return UpgradeSigns
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="133">
+        <Item class="ModuleScript" referent="134">
           <Properties>
             <string name="Name">WorldAnimator</string>
             <string name="Source"><![CDATA[--!strict
@@ -28507,7 +29105,7 @@ return WorldAnimator
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="134">
+  <Item class="Workspace" referent="135">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="FallenPartsDestroyHeight">-45</float>

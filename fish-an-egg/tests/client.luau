@@ -71,6 +71,7 @@ local serverNet, clientNet = Harness.network(player)
 h.Mock(h.Shared.Net, clientNet)
 
 local Config = h.Require(h.Shared.Config)
+local Formulas = h.Require(h.Shared.Formulas)
 local plots = roblox.Instance.new("Folder")
 plots.Name = "Plots"
 plots.Parent = workspaceFolder
@@ -167,6 +168,21 @@ local target = process.args[1]
 local function snapshot(name: string)
 	if target then
 		fs.writeFile(`{target}/ui-{name}.json`, serde.encode("json", dump(gui)))
+	end
+end
+
+-- Bauteile der Schlupf-Bühne samt Kamera, für Vorschaubilder
+local function dumpStage(name: string)
+	local list, stage = {}, workspaceFolder.RevealStage
+	for _, part in if target then stage:GetDescendants() else {} do
+		if part:IsA("BasePart") and part.Transparency < 1 then
+			table.insert(list, { c = { part.CFrame:GetComponents() }, s = { part.Size.X, part.Size.Y, part.Size.Z }, col = { part.Color.R, part.Color.G, part.Color.B }, n = part.Material == roblox.Enum.Material.Neon, t = part.Transparency, h = "Block" })
+		end
+	end
+	if target then
+		local eye = camera.CFrame
+		local look = eye.Position + eye.LookVector * 10
+		fs.writeFile(`{target}/stage-{name}.json`, serde.encode("json", { map = list, eye = { eye.X, eye.Y, eye.Z }, look = { look.X, look.Y, look.Z } }))
 	end
 end
 
@@ -702,20 +718,61 @@ test("Reveal: Zahl klettert, Figur steht fest, danach ist alles wieder frei", fu
 			task.wait()
 		end
 	end)
-	task.delay(4.5, function()
+	local acts = {}
+	for at, name in { [2.2] = "Umriss", [3.5] = "Zerfall", [4.4] = "Ausbruch", [5.6] = "Riesenei", [6.6] = "Erwacht", [7.8] = "Riss", [8.3] = "Platzt" } do
+		task.delay(at, function()
+			acts[name] = #workspaceFolder.RevealStage:GetDescendants()
+			dumpStage(name)
+		end)
+	end
+	task.delay(2.2, function() equal(gui.Reveal:FindFirstChild("Odds", true).Text, "1 ZU ???") snapshot("RevealUmriss") end)
+	task.delay(6.6, function() assert(gui.Reveal.Awaken.Visible) snapshot("RevealErwacht") end)
+	task.delay(10, function()
 		seen = gui.Reveal:FindFirstChild("Odds", true).Text
 		held = h.Require(client.Freeze).IsOn()
 		snapshot("RevealZahl")
 	end)
-	task.delay(8.9, function() snapshot("Reveal") end)
+	task.delay(13.8, function() snapshot("Reveal") dumpStage("Ende") end)
 	serverNet.Events.PetHatched:FireClient(player, { Egg = "CosmosEgg", Pet = "VoidColossus", Size = "Huge", Lucky = 999999991, Chance = 1e-9, New = true, Placed = true, Origin = roblox.CFrame.new(20, 1, -50) })
-	task.wait(12.6)
+	local _, _, total = Formulas.RevealTimes(1e-9, 3, 7)
+	task.wait(total + 0.6)
+	for _, name in { "Umriss", "Zerfall", "Ausbruch", "Riesenei", "Erwacht", "Riss", "Platzt" } do assert(acts[name], name .. " fehlt") end
+	assert(acts.Riesenei > acts.Ausbruch and acts.Ausbruch > acts.Umriss, "Show baut sich nicht auf")
 	running = false
 	assert(seen:match("^1 ZU ") and #seen > 6 and seen ~= "1 ZU 1.000.000.000", "Zahl klettert nicht: " .. tostring(seen))
 	assert(held and not h.Require(client.Freeze).IsOn(), "Figur nicht festgehalten oder hängt fest")
 	assert(not workspaceFolder:FindFirstChild("RevealStage"), "Bühne blieb stehen")
 	assert(camera.CameraType ~= roblox.Enum.CameraType.Scriptable, "Kamera hängt")
 	assert(gui.Hud.Enabled, "HUD bleibt aus")
+	assert(not lightingFolder:FindFirstChild("RevealGlow"), "Leuchten blieb an")
+end)
+test("Reveal: Überspringen zeigt sofort das Ergebnis, häufige Pets ohne grosse Show", function()
+	local running, most = true, 0
+	task.spawn(function()
+		while running do
+			frame:Fire(1 / 60)
+			local stage = workspaceFolder:FindFirstChild("RevealStage")
+			most = math.max(most, if stage then #stage:GetDescendants() else 0)
+			task.wait()
+		end
+	end)
+	local info = gui.Reveal:FindFirstChild("Skip", true)
+	local function hatch(pet, chance) serverNet.Events.PetHatched:FireClient(player, { Egg = "MeadowEgg", Pet = pet, Size = "Normal", Lucky = 5, Chance = chance, New = false, Placed = false }) end
+	local Reveal = h.Require(client.UI.Reveal)
+	hatch(Config.Eggs.MeadowEgg.Pets[6].Id, 1e-6)
+	task.wait(0.4)
+	Harness.SignalOf(info, "Activated"):Fire()
+	task.wait(0.4)
+	assert(not info.Visible and gui.Reveal:FindFirstChild("Odds", true).Text == "1 ZU 1.000.000", "nicht übersprungen")
+	task.wait(1.6)
+	assert(not Reveal.Active and gui.Hud.Enabled, "hängt nach dem Überspringen")
+	most = 0
+	local begin = os.clock()
+	hatch(Config.Eggs.MeadowEgg.Pets[1].Id, 0.9)
+	while Reveal.Active do task.wait() end
+	running = false
+	assert(os.clock() - begin < 6.2, "häufiges Pet dauert zu lange")
+	assert(not workspaceFolder:FindFirstChild("RevealStage"))
 end)
 test("Eiermarkt: Angebote kaufen, eigenen Preis einstellen", function()
 	local calls = {}

@@ -1,6 +1,8 @@
 --!strict
--- Schlupf-Animation auf einer eigenen Bühne hoch über der Insel: Das Ei wackelt und platzt, das Pet erscheint,
--- darüber klettert die Zahl bis zur echten Chance ("1 ZU 100.000"), danach wächst das Pet auf seine Grösse.
+-- Schlupf-Animation auf einer eigenen Bühne hoch über der Insel (RevealStage.luau): Das Ei wackelt und platzt,
+-- dunkle Umrisse wechseln sich ab, bei seltenen Pets folgt eine grosse Show (Config.Game.Reveal.Acts).
+-- Dann erscheint das Pet, die Zahl klettert bis zur echten Chance ("1 ZU 100.000"), und es wächst auf seine Grösse.
+local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -11,6 +13,7 @@ local Format = require(ReplicatedStorage.Shared.Format)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local EggBuilder = require(ReplicatedStorage.Shared.Builders.EggBuilder)
 local PetBuilder = require(ReplicatedStorage.Shared.Builders.PetBuilder)
+local RevealStage = require(script.Parent.Parent.RevealStage)
 local Freeze = require(script.Parent.Parent.Freeze)
 local Hud = require(script.Parent.Hud)
 local Sfx = require(script.Parent.Parent.Sfx)
@@ -39,6 +42,11 @@ local sizeLabel: TextLabel
 local sizeScale: UIScale
 local cinema: Frame
 local eggCard: Frame
+local rainbow: UIGradient -- färbt die Zahl bunt
+local awaken: TextLabel
+local glow: BloomEffect? = nil
+local skipButton: TextButton
+local skipped = false
 local queue: { any } = {}
 
 function Reveal.Confetti(parent: Instance, origin: CFrame, colors: { Color3 }, amount: number)
@@ -82,64 +90,6 @@ local function fillEggCard(eggId: string)
 	})
 end
 
-type Stage = { Folder: Folder, Rays: { { Part: BasePart, Angle: number } }, Lights: { BasePart }, Backdrop: BasePart }
-
-local function block(parent: Instance, size: Vector3, at: CFrame, color: Color3, neon: boolean, transparency: number?): BasePart
-	local part = Instance.new("Part")
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CastShadow = false
-	part.Size = size
-	part.CFrame = at
-	part.Color = color
-	part.Material = if neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
-	part.Transparency = transparency or 0
-	part.Parent = parent
-	return part
-end
-
--- Bühne: runde Stufen, dunkler Hintergrund und Strahlen, die sich hinter dem Pet drehen
-local function buildStage(origin: CFrame): Stage
-	local folder = Instance.new("Folder")
-	folder.Name = "RevealStage"
-	folder.Parent = Workspace
-	local stage: Stage = { Folder = folder, Rays = {}, Lights = {}, Backdrop = block(folder, Vector3.new(220, 160, 1), origin * CFrame.new(0, 0, 34), Color3.fromRGB(24, 16, 62), false) }
-	for index, ring in { { 7.4, Color3.fromRGB(54, 44, 116) }, { 5.6, Color3.fromRGB(86, 70, 176) } } :: { { any } } do
-		for turn = 0, 3 do
-			block(folder, Vector3.new(ring[1] * 2, 0.6, ring[1] * 0.83), origin * CFrame.new(0, -0.9 + index * 0.3, 0) * CFrame.Angles(0, turn * math.pi / 4, 0), ring[2], false)
-		end
-	end
-	for index = 0, 15 do -- leuchtende Steine am Rand
-		table.insert(stage.Lights, block(folder, Vector3.new(0.9, 0.5, 0.9), origin * CFrame.Angles(0, index * math.pi / 8, 0) * CFrame.new(0, -0.2, -6.7), Theme.White, true))
-	end
-	for index = 0, 11 do
-		table.insert(stage.Rays, { Part = block(folder, Vector3.new(if index % 2 == 0 then 5 else 3, 60, 0.4), CFrame.new(), Theme.White, true, 0.82), Angle = index * math.pi / 6 })
-	end
-	return stage
-end
-
-local function paintStage(stage: Stage, origin: CFrame, color: Color3, time: number, power: number)
-	stage.Backdrop.Color = Color3.fromRGB(24, 16, 62):Lerp(Theme.Dark(color), 0.35 + 0.35 * power)
-	for index, ray in stage.Rays do
-		ray.Part.Color = color:Lerp(Theme.White, if index % 2 == 0 then 0.45 else 0.1)
-		ray.Part.Transparency = 0.9 - 0.3 * power
-		ray.Part.CFrame = origin * CFrame.new(0, 3, 30 + index * 0.05) * CFrame.Angles(0, 0, ray.Angle + time * (0.25 + power)) * CFrame.new(0, 33, 0)
-	end
-	for index, light in stage.Lights do
-		light.Color = if (index + math.floor(time * (4 + power * 10))) % 4 == 0 then Theme.White else color
-	end
-end
-
--- Ring, der sich vom Pet aus über die Bühne ausbreitet
-local function shockwave(stage: Stage, origin: CFrame, color: Color3)
-	for index = 0, 23 do
-		local at = origin * CFrame.Angles(0, index * math.pi / 12, 0)
-		local piece = block(stage.Folder, Vector3.new(1.1, 0.35, 0.5), at * CFrame.new(0, 0.3, -1.5), color:Lerp(Theme.White, index % 2 * 0.6), true)
-		Theme.Tween(piece, 0.7, { CFrame = at * CFrame.new(0, 0.6, -15), Transparency = 1 })
-	end
-end
-
 -- Eigene Figur und alle anderen ausblenden, auch Aura und Schrift
 function Reveal.HideCharacters(hide: boolean)
 	for _, player in Players:GetPlayers() do
@@ -157,92 +107,267 @@ local function tierColor(oneIn: number): Color3
 	return Config.Rarities[TIERS[tier]].Color
 end
 
+-- Macht aus einem Pet einen schwarzen Umriss mit leuchtendem Rand
+local function darken(model: Model, color: Color3)
+	for _, item in model:GetDescendants() do
+		if item:IsA("BasePart") then
+			item.Color = Color3.fromRGB(8, 10, 22)
+			item.Material = Enum.Material.SmoothPlastic
+			if item:IsA("UnionOperation") then
+				item.UsePartColor = true
+			elseif item:IsA("MeshPart") then
+				item.TextureID = ""
+			end
+		elseif item:IsA("ParticleEmitter") or item:IsA("Light") then
+			(item :: any).Enabled = false
+		end
+	end
+	Theme.New("Highlight", { FillColor = Color3.fromRGB(8, 10, 22), FillTransparency = 0, OutlineColor = color, Parent = model })
+end
+
+local function blink(color: Color3, strength: number, seconds: number)
+	flash.BackgroundColor3 = color
+	flash.BackgroundTransparency = 1 - strength
+	Theme.Tween(flash, seconds, { BackgroundTransparency = 1 })
+end
+
 local function play(result: any)
 	local camera = Workspace.CurrentCamera :: Camera
 	local character = Players.LocalPlayer.Character
 	local settings = Config.Game.Reveal
-	local pet = Config.Pets[result.Pet]
+	local pet, egg = Config.Pets[result.Pet], Config.Eggs[result.Egg]
 	local rarity = Config.Rarities[pet.Rarity]
 	local item = { Id = result.Pet, Size = result.Size }
 	local size = Formulas.Size(item)
-	local climbSeconds, growSeconds = Formulas.RevealTimes(result.Chance, size.Order)
+	local climbSeconds, growSeconds = Formulas.RevealTimes(result.Chance, size.Order, rarity.Order)
+	local tier = Formulas.RevealTier(rarity.Order, size.Order)
 	local ground = result.Origin or (if character then character:GetPivot() else CFrame.new(0, 5, 0))
 	local origin: CFrame = CFrame.new(ground.Position + Vector3.new(0, STAGE_HEIGHT, 0))
 
+	skipped = false
+	skipButton.Visible = true
 	Freeze.Set("Reveal", true) -- während der Animation bleibt die Figur stehen
 	Hud.SetVisible(false)
 	fillEggCard(result.Egg)
 	cinema.Visible = true
-	local stage = buildStage(origin)
-	local egg = EggBuilder.Build(result.Egg, 1.25)
-	egg:PivotTo(origin)
-	egg.Parent = stage.Folder
+	local stage = RevealStage.new(origin, egg.Zone)
+	glow = Theme.New("BloomEffect", { Name = "RevealGlow", Intensity = 0.7, Size = 30, Threshold = 1.6, Parent = Lighting })
 
 	local oldType, oldFov = camera.CameraType, camera.FieldOfView
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = 60
-	-- Eier und Pets blicken nach -Z, also filmt die Kamera von dort
-	local function view(distance: number, height: number): CFrame
-		return CFrame.lookAt((origin * CFrame.new(0, height, -distance)).Position, (origin * CFrame.new(0, height * 0.82, 0)).Position)
+	-- Eier und Pets blicken nach -Z, also filmt die Kamera von dort. angle: seitlich um die Bühne herum
+	local function view(distance: number, height: number, look: number?, angle: number?): CFrame
+		local around = origin * CFrame.Angles(0, angle or 0, 0)
+		return CFrame.lookAt((around * CFrame.new(0, height, -distance)).Position, (origin * CFrame.new(0, look or height * 0.82, 0)).Position)
+	end
+	local function shaken(at: CFrame, time: number, shake: number): CFrame
+		return at * CFrame.new(math.sin(time * 71) * shake, math.cos(time * 63) * shake, 0)
+	end
+	-- wiederholt `step` jedes Bild; beim Überspringen kommt nur noch das letzte Bild
+	local clock = os.clock()
+	local function run(seconds: number, step: (time: number, progress: number) -> ())
+		local started = os.clock()
+		while true do
+			local time = if skipped then seconds else os.clock() - started
+			local progress = math.min(time / seconds, 1)
+			Reveal.HideCharacters(true)
+			step(time, progress)
+			if progress >= 1 then
+				return
+			end
+			RunService.RenderStepped:Wait()
+		end
 	end
 	local far, near = view(11, 2.9), view(6.6, 2.5)
-	local eggColor = Config.Eggs[result.Egg].Base
+	local eggColor, zoneColor, color = egg.Base, stage.Glow, rarity.Color
 
-	-- 1. Zoom + immer heftigeres Wackeln
-	local started = os.clock()
-	local lastBeat = -1
+	-- 1. Zoom + immer heftigeres Wackeln, Licht bricht aus dem Ei
+	local model: Model = EggBuilder.Build(result.Egg, 1.25)
+	model:PivotTo(origin)
+	model.Parent = stage.Folder
 	flash.BackgroundColor3 = Color3.new()
 	flash.BackgroundTransparency = 0
 	Theme.Tween(flash, 0.35, { BackgroundTransparency = 1 })
-	while true do
-		local time = os.clock() - started
-		if time >= settings.Wobble then
-			break
-		end
-		local progress = time / settings.Wobble
-		Reveal.HideCharacters(true)
-		camera.CFrame = far:Lerp(near, progress * progress)
-		paintStage(stage, origin, eggColor, time, progress)
+	local lastBeat = -1
+	run(settings.Wobble, function(time, progress)
+		camera.CFrame = shaken(far:Lerp(near, progress * progress), time, progress * progress * 0.08)
+		stage:Paint(eggColor, time, 0)
+		stage:Burst(progress, 1.8, time)
 		local beat = math.floor(progress * progress * 9)
 		if beat ~= lastBeat then
 			lastBeat = beat
 			Sfx.Play("Wobble", 0.8 + progress)
 		end
 		local tilt = math.sin(time * (14 + progress * 26)) * math.rad(4 + progress * 18)
-		egg:PivotTo(origin * CFrame.Angles(0, 0, tilt) * CFrame.new(0, math.abs(tilt) * 0.5, 0))
-		RunService.RenderStepped:Wait()
-	end
-
-	-- 2. Lichtblitz verdeckt den Tausch Ei -> Pet
-	flash.BackgroundColor3 = Theme.White
-	flash.BackgroundTransparency = 0
+		model:PivotTo(origin * CFrame.Angles(0, 0, tilt) * CFrame.new(0, math.abs(tilt) * 0.5, 0))
+	end)
+	stage:Burst(0, 0, 0)
 	Sfx.Play("Flash")
-	egg:Destroy()
-	local model: Model
-	local function show(scale: number)
-		if model then
-			model:Destroy()
+	blink(Theme.White, 1, 0.35)
+	Reveal.Confetti(stage.Folder, origin, { eggColor, egg.Pattern, egg.Accent, Theme.White }, 18)
+
+	-- 2. Welches Pet wird es? Umrisse aus diesem Ei wechseln immer langsamer, der letzte ist der echte
+	model:Destroy()
+	local shapes: { string } = {}
+	for _, entry in egg.Pets do
+		if entry.Id ~= result.Pet then
+			table.insert(shapes, entry.Id)
 		end
+	end
+	local dark: { [string]: Model } = {}
+	local function shadow(id: string): Model
+		if not dark[id] then
+			dark[id] = PetBuilder.Build(id, 0.9 / Config.Rarities[Config.Pets[id].Rarity].Scale)
+			darken(dark[id], zoneColor)
+			dark[id]:PivotTo(origin)
+		end
+		return dark[id]
+	end
+	odds.Visible = true
+	oddsLabel.Text = "1 ZU ???"
+	oddsLabel.TextColor3 = Theme.White
+	luckyLabel.Text = ""
+	oddsScale.Scale = 1
+	rainbow.Enabled = true
+	local current = shadow(shapes[1] or result.Pet)
+	current.Parent = stage.Folder
+	lastBeat = 0
+	run(settings.Shuffle, function(time, progress)
+		local beat = math.min(11, math.floor((1 - (1 - progress) ^ 2) * 12))
+		if beat ~= lastBeat then
+			lastBeat = beat
+			current.Parent = nil
+			current = shadow(if beat >= 11 or #shapes == 0 then result.Pet else shapes[beat % #shapes + 1])
+			current.Parent = stage.Folder
+			Sfx.Play("Click", 0.7 + beat * 0.08)
+		end
+		local pop = math.sin(time * 9) * 0.12
+		stage:Ring(3.3 + pop, 0, zoneColor)
+		stage:Paint(zoneColor, time, 0)
+		rainbow.Offset = Vector2.new(math.sin(time * 2) * 0.4, 0)
+		camera.CFrame = view(8.6 - progress * 1.2, 2.5, 2)
+	end)
+
+	-- 3. Die grosse Show
+	local acts: { [string]: (number, number) -> () } = {}
+	function acts.Dissolve(time, progress)
+		stage:Dissolve(progress, current, zoneColor, color)
+		current.Parent = nil
+		stage:Ring(3.3 + progress * 26, progress, zoneColor:Lerp(color, progress))
+		stage:Paint(zoneColor, time, 0)
+		camera.CFrame = view(7.4 + progress * 9, 2.5 + progress * 4, 2 + progress * 4)
+	end
+	function acts.Erupt(time, progress)
+		stage:Erupt(progress, zoneColor)
+		stage:Ring(4 + progress * 34, progress, color)
+		stage:Paint(zoneColor, time, 0)
+		camera.CFrame = shaken(view(16.4 + progress * 5, 6.5 + progress * 9, 6 - progress * 4, progress * 0.35), time, 0.35 * (1 - progress))
+	end
+	function acts.Rise(time, progress)
+		stage:Giant(progress, 0, 0, time, zoneColor)
+		stage:Paint(zoneColor, time, 0)
+		camera.CFrame = shaken(view(21.4 - progress * 3, 15.5 - progress * 9, 2 + progress * 2.5, 0.35 - progress * 0.6), time, 0.1)
+	end
+	function acts.Awaken(time, progress)
+		stage:Giant(1, progress * 0.35, 0, time, zoneColor:Lerp(color, progress))
+		stage:Pillar(math.sin(math.min(1, progress * 1.4) * math.pi / 2) * 6 + math.sin(time * 30) * 0.3, color)
+		stage:Ring(6 + time * 14 % 16, 0.3 + time * 14 % 16 / 24, color)
+		stage:Paint(color, time, 0)
+		awaken.Visible = true
+		awaken.TextColor3 = color:Lerp(Theme.White, 0.4)
+		awaken.TextTransparency = 1 - math.sin(progress * math.pi) ^ 0.5
+		camera.CFrame = shaken(view(18.4, 6.5 - progress * 5, 4.5 + progress * 2, -0.25), time, 0.06 + progress * 0.1)
+	end
+	local cracked = if tier >= 6 then 0.35 else 0
+	function acts.Crack(time, progress)
+		awaken.Visible = false
+		-- die Schale springt in vier Rucken auf
+		local jump = (math.floor(progress * 4) + math.min(1, progress * 4 % 1 * 4)) / 4
+		stage:Giant(1, cracked + (1 - cracked) * math.min(1, jump), 0, time, color)
+		stage:Paint(color, time, 0)
+		if tier >= 6 then
+			stage:Pillar(6 * (1 - progress), color)
+		end
+		camera.CFrame = shaken(view(18.4 - progress * 3, if tier >= 6 then 1.5 + progress * 3 else 6.5 - progress * 2, 4.5, -0.25 + progress * 0.15), time, 0.05 + progress * 0.25)
+	end
+	function acts.Shatter(time, progress)
+		stage:Giant(1, 1, progress, time, color)
+		stage:Pillar(0, color)
+		stage:Ring(4 + progress * 36, progress, color)
+		stage:Paint(color, time, progress)
+		camera.CFrame = shaken(view(15.4 - progress * 4, 4.5 - progress * 1.6, 3.2 - progress * 0.8, -0.1 * (1 - progress)), time, 0.3 * (1 - progress))
+	end
+	local starts: { [string]: () -> () } = {
+		Dissolve = function()
+			odds.Visible = false
+			Sfx.Play("Catch", 0.6)
+		end,
+		Erupt = function()
+			blink(zoneColor:Lerp(Theme.White, 0.5), 0.6, 0.4)
+			Sfx.Play("Splash", 0.6)
+		end,
+		Rise = function()
+			Sfx.Play("Wobble", 0.5)
+		end,
+		Awaken = function()
+			Sfx.Play("Reveal", 0.6)
+		end,
+		Crack = function()
+			for index = 0, 3 do
+				task.delay(index * 0.25, function()
+					if not skipped then
+						Sfx.Play("Stop", 0.8 + index * 0.15)
+					end
+				end)
+			end
+		end,
+		Shatter = function()
+			blink(color:Lerp(Theme.White, 0.6), 1, 0.5)
+			Sfx.Play("Flash", 0.8)
+		end,
+	}
+	local function show(scale: number)
+		model:Destroy()
 		model = PetBuilder.Build(result.Pet, 0.9 / rarity.Scale * scale)
 		model:PivotTo(origin)
 		model.Parent = stage.Folder
 	end
-	show(1)
-	Reveal.Confetti(stage.Folder, origin, { eggColor, pet.Primary, pet.Accent, Theme.White }, 14)
-	Theme.Tween(flash, 0.5, { BackgroundTransparency = 1 })
+	local shown = false
+	for _, act in settings.Acts do
+		if tier >= act.From then
+			starts[act.Id]()
+			if act.Id == "Shatter" then
+				show(1) -- das Pet steht schon in der Schale, wenn sie wegfliegt
+				shown = true
+			end
+			run(act.Seconds, acts[act.Id])
+		end
+	end
+	awaken.Visible = false
+	for _, other in dark do
+		other:Destroy()
+	end
+	if not shown then
+		show(1)
+		blink(Theme.White, 1, 0.45)
+		Sfx.Play("Flash", 0.9)
+	end
+	stage:Ring(3.3, 1, color)
+	Reveal.Confetti(stage.Folder, origin, { zoneColor, pet.Primary, pet.Accent, Theme.White }, 14)
 
-	-- 3. Pet ist zu sehen, darüber klettert die Zahl
+	-- 4. Pet ist zu sehen, darüber klettert die Zahl
 	local oneIn = 1 / result.Chance
 	local isCommon = oneIn < settings.OddsFrom
 	local lucky = result.Lucky or 1
+	local loud = math.min(1, math.log10(oneIn) / 8)
+	local start = camera.CFrame
 	odds.Visible = true
+	rainbow.Enabled = false
 	luckyLabel.Text = if isCommon then "GLÜCKSZAHL" else ""
-	started = os.clock()
 	local lastStep = -1
-	local color = Theme.White
-	while true do
-		local time = os.clock() - started
-		local progress = math.min(time / climbSeconds, 1)
+	color = Theme.White
+	run(climbSeconds, function(time, progress)
 		-- kurz vor dem Ziel wird die Zahl langsamer
 		local eased = 1 - (1 - progress) ^ 2.2
 		if isCommon then
@@ -260,66 +385,61 @@ local function play(result: any)
 			oddsScale.Scale = 1.1
 		end
 		oddsScale.Scale += (1 + eased * 0.12 - oddsScale.Scale) * 0.25
-		local power = if isCommon then 0.2 else math.min(1, math.log10(oneIn) / 8) * eased
-		Reveal.HideCharacters(true)
-		paintStage(stage, origin, color, time + 2, power)
-		local shake = power * eased * 0.12
-		camera.CFrame = near:Lerp(far, 0.45) * CFrame.new(math.sin(time * 71) * shake, math.cos(time * 63) * shake, 0)
+		local power = if isCommon then 0.2 else loud * eased
+		stage:Paint(color, time + 2, power)
+		camera.CFrame = shaken(start:Lerp(near:Lerp(far, 0.45), math.min(1, time / 0.4)), time, power * eased * 0.12)
 		local hop = math.abs(math.sin(time * 5)) * 0.4 * math.max(0, 1 - time / 1.4)
 		model:PivotTo(origin * CFrame.new(0, hop, 0) * CFrame.Angles(0, math.sin(time * 2.2) * 0.5, 0))
-		if progress >= 1 then
-			break
-		end
-		RunService.RenderStepped:Wait()
-	end
+	end)
 
-	-- 4. Die Zahl steht: Knall in der Farbe der Seltenheit
+	-- 5. Die Zahl steht: Knall in der Farbe der Seltenheit
 	color = rarity.Color
-	oddsLabel.TextColor3 = color
+	rainbow.Enabled = tier >= 5 -- ab legendär bleibt sie bunt
+	oddsLabel.TextColor3 = if tier >= 5 then Theme.White else color
 	luckyLabel.Text = if isCommon then "GLÜCKSZAHL" else `GLÜCKSZAHL {Format.Grouped(lucky)}`
 	oddsScale.Scale = 1.7
 	Theme.Tween(oddsScale, 0.4, { Scale = 1.12 }, Enum.EasingStyle.Back)
-	flash.BackgroundColor3 = color:Lerp(Theme.White, 0.4)
-	flash.BackgroundTransparency = if isCommon then 0.7 else 0.25
-	Theme.Tween(flash, 0.5, { BackgroundTransparency = 1 })
+	blink(color:Lerp(Theme.White, 0.4), if isCommon then 0.3 else 0.75, 0.5)
 	Sfx.Play("Reveal", 0.9 + rarity.Order * 0.05)
-	shockwave(stage, origin, color)
 	Reveal.Confetti(stage.Folder, origin, { color, pet.Primary, pet.Accent, Theme.White }, 10 + rarity.Order * 12)
 
-	local loud = math.min(1, math.log10(oneIn) / 8)
+	clock = os.clock()
 	local scale, step = 1, 1
-	local function frame(time: number, shake: number)
-		Reveal.HideCharacters(true)
-		paintStage(stage, origin, color, time * 1.6, 0.35 + loud * 0.65)
+	local ringStart, ringColor = clock, color
+	local function frame(shake: number)
+		local time = os.clock() - clock
+		local spread = math.min(1, (os.clock() - ringStart) / 0.7)
+		stage:Ring(2 + spread * 26, spread, ringColor)
+		stage:Paint(color, time * 1.6, 0.35 + loud * 0.65)
+		rainbow.Offset = Vector2.new(math.sin(time * 2) * 0.4, 0)
 		-- je grösser das Pet, desto weiter weg steht die Kamera
 		local pull = view(9.4 * (0.4 + 0.6 * scale), 2.6 * (0.4 + 0.6 * scale))
-		camera.CFrame = camera.CFrame:Lerp(pull, 0.2) * CFrame.new(math.sin(time * 70) * shake, math.cos(time * 63) * shake, 0)
+		camera.CFrame = shaken(camera.CFrame:Lerp(pull, 0.2), time, shake)
 		model:PivotTo(origin * CFrame.new(0, math.abs(math.sin(time * 5)) * 0.4 * shake, 0) * CFrame.Angles(0, math.sin(time * 1.6) * 0.45, 0))
-		RunService.RenderStepped:Wait()
 	end
 
-	-- 5. Besondere Grösse: das Pet wächst Stufe für Stufe
-	started = os.clock()
+	-- 6. Besondere Grösse: das Pet wächst Stufe für Stufe
 	while step < size.Order do
 		step += 1
-		local current = Config.Sizes.List[step]
-		scale = current.Scale
+		local grown = Config.Sizes.List[step]
+		scale = grown.Scale
 		show(scale)
-		sizeLabel.Text = current.Name .. "!"
-		sizeLabel.TextColor3 = current.Color
+		sizeLabel.Text = grown.Name .. "!"
+		sizeLabel.TextColor3 = grown.Color
 		sizeLabel.Visible = true
 		sizeScale.Scale = 1.9
 		Theme.Tween(sizeScale, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
 		Sfx.Play("Flash", 0.8 + step * 0.12)
-		shockwave(stage, origin, current.Color)
-		Reveal.Confetti(stage.Folder, origin, { current.Color, Theme.White }, 8)
-		local begin = os.clock()
-		while os.clock() - begin < growSeconds / (size.Order - 1) do
-			frame(os.clock() - started, 0.25 * math.max(0, 1 - (os.clock() - begin) * 3))
-		end
+		ringStart, ringColor = os.clock(), grown.Color
+		Reveal.Confetti(stage.Folder, origin, { grown.Color, Theme.White }, 8)
+		run(growSeconds / (size.Order - 1), function(time)
+			frame(0.25 * math.max(0, 1 - time * 3))
+		end)
 	end
 
-	-- 6. Name und Einkommen
+	-- 7. Name und Einkommen, auch nach dem Überspringen in Ruhe zu lesen
+	skipped = false
+	skipButton.Visible = false
 	rarityLabel.Text = rarity.Name:upper()
 	rarityLabel.TextColor3 = rarity.Color
 	nameLabel.Text = Formulas.PetName(item)
@@ -329,10 +449,9 @@ local function play(result: any)
 	info.Visible = true
 	infoScale.Scale = 0.2
 	Theme.Tween(infoScale, 0.4, { Scale = 1 }, Enum.EasingStyle.Back)
-	local begin = os.clock()
-	while os.clock() - begin < settings.Hold do
-		frame(os.clock() - started, loud * 0.3 * math.max(0, 1 - (os.clock() - begin) * 2.5))
-	end
+	run(settings.Hold, function(time)
+		frame(loud * 0.3 * math.max(0, 1 - time * 2.5))
+	end)
 	camera.CameraType = if oldType == Enum.CameraType.Scriptable then Enum.CameraType.Custom else oldType
 	camera.FieldOfView = oldFov
 end
@@ -343,6 +462,11 @@ local function cleanUp()
 	odds.Visible = false
 	sizeLabel.Visible = false
 	cinema.Visible = false
+	awaken.Visible = false
+	if glow then
+		glow:Destroy()
+		glow = nil
+	end
 	flash.BackgroundTransparency = 1
 	local stage = Workspace:FindFirstChild("RevealStage")
 	if stage then
@@ -400,6 +524,16 @@ function Reveal.Start()
 	Theme.AutoScale(corner)
 	eggCard = Theme.Box(Theme.Deep, { Size = UDim2.fromScale(1, 1), Parent = corner }, 20, 4)
 
+	local side = Theme.New("Frame", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -14, 0.9, -12), Size = UDim2.fromOffset(210, 56), BackgroundTransparency = 1, ZIndex = 3, Parent = cinema })
+	Theme.AutoScale(side)
+	skipButton = Theme.Button({
+		Name = "Skip", Text = "Überspringen", Color = Theme.Blue, Radius = 18, Size = UDim2.fromScale(1, 1), Parent = side,
+		OnClick = function()
+			skipped = true
+		end,
+	})
+	awaken = Theme.Text({ Name = "Awaken", Text = "ETWAS ERWACHT ...", Size = UDim2.fromScale(0.7, 0.07), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.82), Outline = 5, Visible = false, ZIndex = 4, Parent = gui })
+
 	-- oben die kletternde Zahl
 	local top = Theme.New("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.115), Size = UDim2.fromOffset(860, 150), BackgroundTransparency = 1, ZIndex = 6, Parent = gui,
@@ -409,6 +543,13 @@ function Reveal.Start()
 	oddsScale = Theme.New("UIScale", { Parent = odds })
 	luckyLabel = Theme.Text({ Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 104), Outline = 4, Parent = odds })
 	oddsLabel = Theme.Text({ Name = "Odds", Size = UDim2.new(1, 0, 0, 92), Position = UDim2.fromOffset(0, 8), Outline = 8, Parent = odds })
+	rainbow = Theme.New("UIGradient", {
+		Enabled = false, Parent = oddsLabel,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 110, 110)), ColorSequenceKeypoint.new(0.2, Color3.fromRGB(255, 200, 60)), ColorSequenceKeypoint.new(0.4, Color3.fromRGB(130, 255, 110)),
+			ColorSequenceKeypoint.new(0.6, Color3.fromRGB(90, 220, 255)), ColorSequenceKeypoint.new(0.8, Color3.fromRGB(180, 130, 255)), ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 120, 210)),
+		}),
+	})
 
 	-- unten Grösse, Name und Einkommen
 	local holder = Theme.New("Frame", {

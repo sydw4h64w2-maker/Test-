@@ -403,8 +403,8 @@ function PenService.Hatch(profile: Profile, uid: any): (boolean, any?)
 	local chance = petChance * sizeChance -- genau dieses Pet in genau dieser Grösse
 	local size = Config.Sizes.ById[sizeId]
 	local luckyMax = Config.Game.Reveal.LuckyMax
-	local _, _, revealSeconds = Formulas.RevealTimes(chance, size.Order)
 	local info = Config.Pets[petId]
+	local _, _, revealSeconds = Formulas.RevealTimes(chance, size.Order, Config.Rarities[info.Rarity].Order)
 	local newUid = DataService.NewUid(profile)
 	local slot = if Config.Game.AutoPlacePets then freeIndex(data.Pets, "Slot", Config.Pen[data.PenLevel].Slots) else nil
 	data.Eggs[uid] = nil

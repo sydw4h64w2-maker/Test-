@@ -244,12 +244,21 @@ function Formulas.HatchTime(eggId: string, hatchLevel: number, passes: any?): nu
 	return math.ceil(Config.Eggs[eggId].HatchTime / Config.Hatchery[hatchLevel].Speed / Formulas.Boost(passes, "Hatch"))
 end
 
+-- Wie gross die Show wird: die Seltenheit zählt, eine besondere Grösse hebt sie an
+function Formulas.RevealTier(rarityOrder: number, sizeOrder: number): number
+	return math.max(rarityOrder, sizeOrder)
+end
+
 -- Dauer der Schlupf-Animation: Klettern der Zahl, Wachsen auf die Endgrösse und alles zusammen
-function Formulas.RevealTimes(chance: number, sizeOrder: number): (number, number, number)
+function Formulas.RevealTimes(chance: number, sizeOrder: number, rarityOrder: number): (number, number, number)
 	local info = Game.Reveal
 	local climb = math.min(info.ClimbMax, info.ClimbBase + info.ClimbPerDigit * math.max(0, math.log10(1 / chance)))
 	local grow = info.PerSize * (sizeOrder - 1)
-	return climb, grow, info.Wobble + climb + grow + info.Hold
+	local show = 0
+	for _, act in info.Acts do
+		show += if Formulas.RevealTier(rarityOrder, sizeOrder) >= act.From then act.Seconds else 0
+	end
+	return climb, grow, info.Wobble + info.Shuffle + show + climb + grow + info.Hold
 end
 
 ----------------------------------------------------------------- Verkauf & Belohnungen
