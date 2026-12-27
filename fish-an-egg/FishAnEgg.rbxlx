@@ -11058,6 +11058,7 @@ return {
 	Hatchery = require(script.Hatchery),
 	Sizes = require(script.Sizes),
 	Fusion = require(script.Fusion),
+	IndexRewards = require(script.IndexRewards),
 	Quests = require(script.Quests),
 	Ranks = require(script.Ranks),
 	Tutorial = require(script.Tutorial),
@@ -11366,6 +11367,25 @@ return Hatchery
         </Item>
         <Item class="ModuleScript" referent="41">
           <Properties>
+            <string name="Name">IndexRewards</string>
+            <string name="Source"><![CDATA[--!strict
+-- Dauerhafte Boni für entdeckte Pets, in jeder Welt dieselben Stufen. Die Boni aller Welten werden zusammengezählt.
+-- Need = so viele verschiedene Pets der Welt, Bonus als Anteil (0.05 = +5 %). Möglich: Money, Strength, Luck.
+export type Step = { Need: number, Bonus: { [string]: number }, Text: string }
+
+local Steps: { Step } = {
+	{ Need = 3, Bonus = { Money = 0.05 }, Text = "+5 % Geld" },
+	{ Need = 4, Bonus = { Strength = 0.05 }, Text = "+5 % Kraft" },
+	{ Need = 5, Bonus = { Luck = 0.05 }, Text = "+5 % Glück" },
+	{ Need = 6, Bonus = { Money = 0.2, Strength = 0.2 }, Text = "+20 % Geld & Kraft" },
+}
+
+return Steps
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="42">
+          <Properties>
             <string name="Name">Map</string>
             <string name="Source"><![CDATA[--!strict
 -- Maße der Insel. Uferlinie liegt bei Z = 0, der See erstreckt sich nach +Z.
@@ -11465,7 +11485,7 @@ return Map
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="42">
+        <Item class="ModuleScript" referent="43">
           <Properties>
             <string name="Name">Movement</string>
             <string name="Source"><![CDATA[--!strict
@@ -11503,7 +11523,7 @@ return { Gaits = Gaits, Pets = Pets }
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="43">
+        <Item class="ModuleScript" referent="44">
           <Properties>
             <string name="Name">Pen</string>
             <string name="Source"><![CDATA[--!strict
@@ -11536,7 +11556,7 @@ return Levels
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="44">
+        <Item class="ModuleScript" referent="45">
           <Properties>
             <string name="Name">Pets</string>
             <string name="Source"><![CDATA[--!strict
@@ -11650,7 +11670,7 @@ return Pets
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="45">
+        <Item class="ModuleScript" referent="46">
           <Properties>
             <string name="Name">Ponds</string>
             <string name="Source"><![CDATA[--!strict
@@ -11693,7 +11713,7 @@ return Ponds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="46">
+        <Item class="ModuleScript" referent="47">
           <Properties>
             <string name="Name">Quests</string>
             <string name="Source"><![CDATA[--!strict
@@ -11733,7 +11753,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="47">
+        <Item class="ModuleScript" referent="48">
           <Properties>
             <string name="Name">Ranks</string>
             <string name="Source"><![CDATA[--!strict
@@ -11765,7 +11785,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="48">
+        <Item class="ModuleScript" referent="49">
           <Properties>
             <string name="Name">Rarities</string>
             <string name="Source"><![CDATA[--!strict
@@ -11793,7 +11813,7 @@ return Rarities
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="49">
+        <Item class="ModuleScript" referent="50">
           <Properties>
             <string name="Name">Rewards</string>
             <string name="Source"><![CDATA[--!strict
@@ -11824,7 +11844,7 @@ return Rewards
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="50">
+        <Item class="ModuleScript" referent="51">
           <Properties>
             <string name="Name">Rods</string>
             <string name="Source"><![CDATA[--!strict
@@ -11866,7 +11886,7 @@ return Rods
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="51">
+        <Item class="ModuleScript" referent="52">
           <Properties>
             <string name="Name">Sizes</string>
             <string name="Source"><![CDATA[--!strict
@@ -11894,7 +11914,7 @@ return { List = List, ById = ById }
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="52">
+        <Item class="ModuleScript" referent="53">
           <Properties>
             <string name="Name">Sounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -11918,7 +11938,7 @@ return Sounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="53">
+        <Item class="ModuleScript" referent="54">
           <Properties>
             <string name="Name">Store</string>
             <string name="Source"><![CDATA[--!strict
@@ -11984,7 +12004,7 @@ return { ShopRod = Store.ShopRod, Passes = Store.Passes, Products = Store.Produc
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="54">
+        <Item class="ModuleScript" referent="55">
           <Properties>
             <string name="Name">Tutorial</string>
             <string name="Source"><![CDATA[--!strict
@@ -12006,7 +12026,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="55">
+        <Item class="ModuleScript" referent="56">
           <Properties>
             <string name="Name">Zones</string>
             <string name="Source"><![CDATA[--!strict
@@ -12083,7 +12103,7 @@ return Zones
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="56">
+      <Item class="ModuleScript" referent="57">
         <Properties>
           <string name="Name">Format</string>
           <string name="Source"><![CDATA[--!strict
@@ -12170,7 +12190,7 @@ return Format
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="57">
+      <Item class="ModuleScript" referent="58">
         <Properties>
           <string name="Name">Formulas</string>
           <string name="Source"><![CDATA[--!strict
@@ -12285,7 +12305,48 @@ end
 function Formulas.Boost(passes: any, kind: string): number
 	local event = passes and passes.Events and passes.Events[kind]
 	local perk = passes and passes.Perks and passes.Perks[kind]
-	return (if event then event.Factor else 1) * (perk or 1)
+	local index = passes and passes.Index and passes.Index[kind]
+	return (if event then event.Factor else 1) * (perk or 1) * (index or 1)
+end
+
+function Formulas.IndexKey(zoneId: string, need: number): string
+	return zoneId .. need
+end
+
+-- So viele verschiedene Pets einer Welt sind entdeckt
+function Formulas.IndexCount(data: any, zoneId: string): number
+	local count = 0
+	for id in data.Index do
+		local pet = Config.Pets[id]
+		count += if pet and pet.Zone == zoneId then 1 else 0
+	end
+	return count
+end
+
+-- Summe aller abgeholten Index-Belohnungen als Faktoren
+function Formulas.IndexBoost(data: any): { [string]: number }
+	local boost = { Money = 1, Strength = 1, Luck = 1 }
+	for _, zone in Config.Zones do
+		for _, step in Config.IndexRewards do
+			if data.IndexRewards[Formulas.IndexKey(zone.Id, step.Need)] then
+				for kind, value in step.Bonus do
+					boost[kind] += value
+				end
+			end
+		end
+	end
+	return boost
+end
+
+-- Lässt sich in dieser Welt gerade etwas abholen?
+function Formulas.IndexReady(data: any, zoneId: string): boolean
+	local count = Formulas.IndexCount(data, zoneId)
+	for _, step in Config.IndexRewards do
+		if count >= step.Need and not data.IndexRewards[Formulas.IndexKey(zoneId, step.Need)] then
+			return true
+		end
+	end
+	return false
 end
 
 function Formulas.MoneyMultiplier(data: any, passes: any): number
@@ -12413,7 +12474,7 @@ return Formulas
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="58">
+      <Item class="ModuleScript" referent="59">
         <Properties>
           <string name="Name">Net</string>
           <string name="Source"><![CDATA[--!strict
@@ -12430,6 +12491,7 @@ local FUNCTIONS = {
 	"ClaimPlaytime", "ClaimDaily",
 	"Teleport",
 	"RedeemCode",
+	"ClaimIndex", -- (Zone, Anzahl Pets)
 	"ClaimQuest", -- Nummer der Aufgabe oder "Bonus"
 	"Tutorial", -- "Skip" oder (Admin) "Restart"
 	"Admin", -- (Aktion, UserId oder "All", ...), siehe AdminService
@@ -12480,7 +12542,7 @@ return Net
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="59">
+      <Item class="ModuleScript" referent="60">
         <Properties>
           <string name="Name">PetPath</string>
           <string name="Source"><![CDATA[--!strict
@@ -12827,7 +12889,7 @@ return PetPath
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="60">
+      <Item class="ModuleScript" referent="61">
         <Properties>
           <string name="Name">TextFont</string>
           <string name="Source"><![CDATA[--!strict
@@ -12838,15 +12900,15 @@ return Font.new("rbxasset://fonts/families/FredokaOne.json")
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="61">
+  <Item class="ServerScriptService" referent="62">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="62">
+    <Item class="Folder" referent="63">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="63">
+      <Item class="ModuleScript" referent="64">
         <Properties>
           <string name="Name">AdminService</string>
           <string name="Source"><![CDATA[--!strict
@@ -12875,6 +12937,7 @@ local CodeService = require(script.Parent.CodeService)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local FishingService = require(script.Parent.FishingService)
+local IndexService = require(script.Parent.IndexService)
 local Loot = require(script.Parent.Loot)
 local PenService = require(script.Parent.PenService)
 local PondService = require(script.Parent.PondService)
@@ -13485,6 +13548,7 @@ end
 
 function single.Reset(_, target)
 	DataService.Reset(target)
+	IndexService.Refresh(target)
 	refresh(target)
 	return true, "Spielstand zurückgesetzt"
 end
@@ -13889,7 +13953,7 @@ return AdminService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="64">
+      <Item class="ModuleScript" referent="65">
         <Properties>
           <string name="Name">Bake</string>
           <string name="Source"><![CDATA[--!strict
@@ -14043,7 +14107,7 @@ return Bake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="65">
+      <Item class="ModuleScript" referent="66">
         <Properties>
           <string name="Name">CharacterService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14160,7 +14224,7 @@ return CharacterService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="66">
+      <Item class="ModuleScript" referent="67">
         <Properties>
           <string name="Name">CodeService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14471,7 +14535,7 @@ return CodeService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="67">
+      <Item class="ModuleScript" referent="68">
         <Properties>
           <string name="Name">CreatureBake</string>
           <string name="Source"><![CDATA[--!strict
@@ -14660,7 +14724,7 @@ return CreatureBake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="68">
+      <Item class="ModuleScript" referent="69">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14710,6 +14774,7 @@ local function template(): any
 		Pets = {}, -- [uid] = { Id, Size?, Grade?, Slot?, Spot? = { x, z } }
 		NextUid = 1,
 		Index = {}, -- [petId] = Anzahl geschlüpft
+		IndexRewards = {}, -- ["Meadow3"] = true, siehe IndexService
 		Rebirths = 0,
 		Title = "", -- vom Admin-Panel vergeben, "" = keiner
 		Daily = { Day = 0, Streak = 0 },
@@ -15056,7 +15121,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="69">
+      <Item class="ModuleScript" referent="70">
         <Properties>
           <string name="Name">EconomyService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15266,7 +15331,7 @@ return EconomyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="70">
+      <Item class="ModuleScript" referent="71">
         <Properties>
           <string name="Name">FishingService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15430,7 +15495,7 @@ return FishingService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="71">
+      <Item class="ModuleScript" referent="72">
         <Properties>
           <string name="Name">FusionService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15500,7 +15565,7 @@ return FusionService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="72">
+      <Item class="ModuleScript" referent="73">
         <Properties>
           <string name="Name">FusionStand</string>
           <string name="Source"><![CDATA[--!strict
@@ -15609,7 +15674,62 @@ return FusionStand
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="73">
+      <Item class="ModuleScript" referent="74">
+        <Properties>
+          <string name="Name">IndexService</string>
+          <string name="Source"><![CDATA[--!strict
+-- Index-Belohnungen: wer genug Pets einer Welt entdeckt hat, holt sich einen dauerhaften Bonus ab.
+-- Data.IndexRewards = { ["Meadow3"] = true }. Die Summe liegt in Passes.Index, Formulas.Boost rechnet sie ein.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Formulas = require(ReplicatedStorage.Shared.Formulas)
+local DataService = require(script.Parent.DataService)
+local Remotes = require(script.Parent.Remotes)
+
+type Profile = DataService.Profile
+
+local IndexService = {}
+
+function IndexService.Refresh(profile: Profile)
+	profile.Passes.Index = Formulas.IndexBoost(profile.Data)
+	DataService.Mark(profile, "Passes")
+end
+
+local function claim(profile: Profile, zoneId: any, need: any): (boolean, any?)
+	local zone, step = nil, nil
+	for _, entry in Config.Zones do
+		zone = if entry.Id == zoneId then entry else zone
+	end
+	for _, entry in Config.IndexRewards do
+		step = if entry.Need == need then entry else step
+	end
+	if not zone or not step then
+		return false, "Unbekannte Belohnung"
+	end
+	local claimed = profile.Data.IndexRewards
+	local key = Formulas.IndexKey(zone.Id, step.Need)
+	if claimed[key] then
+		return false, "Schon abgeholt"
+	elseif Formulas.IndexCount(profile.Data, zone.Id) < step.Need then
+		return false, `Dafür brauchst du {step.Need} Pets aus dieser Welt`
+	end
+	claimed[key] = true
+	DataService.Mark(profile, "IndexRewards")
+	IndexService.Refresh(profile)
+	return true, step.Text
+end
+
+function IndexService.Start()
+	Remotes.Handle("ClaimIndex", 0.2, claim)
+	DataService.OnLoaded(IndexService.Refresh)
+end
+
+return IndexService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="75">
         <Properties>
           <string name="Name">Loot</string>
           <string name="Source"><![CDATA[--!strict
@@ -15644,7 +15764,7 @@ return Loot
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="74">
+      <Item class="Script" referent="76">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -15664,6 +15784,7 @@ local FusionStand = require(script.Parent.FusionStand)
 local RewardService = require(script.Parent.RewardService)
 local StoreService = require(script.Parent.StoreService)
 local AdminService = require(script.Parent.AdminService)
+local IndexService = require(script.Parent.IndexService)
 local QuestService = require(script.Parent.QuestService)
 local RankService = require(script.Parent.RankService)
 local CodeService = require(script.Parent.CodeService)
@@ -15694,6 +15815,7 @@ TutorialService.Start()
 CodeService.Start()
 RankService.Start()
 QuestService.Start()
+IndexService.Start()
 DataService.Start() -- zuletzt: ab hier werden Spieler geladen
 CreatureBake.Start(function(id)
 	PenService.Refresh(id)
@@ -15705,7 +15827,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="75">
+      <Item class="ModuleScript" referent="77">
         <Properties>
           <string name="Name">MapBuilder</string>
           <string name="Source"><![CDATA[--!strict
@@ -16295,7 +16417,7 @@ return MapBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="76">
+      <Item class="ModuleScript" referent="78">
         <Properties>
           <string name="Name">PenService</string>
           <string name="Source"><![CDATA[--!strict
@@ -16884,7 +17006,7 @@ return PenService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="77">
+      <Item class="ModuleScript" referent="79">
         <Properties>
           <string name="Name">PlotParts</string>
           <string name="Source"><![CDATA[--!strict
@@ -16974,7 +17096,7 @@ return PlotParts
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="78">
+      <Item class="ModuleScript" referent="80">
         <Properties>
           <string name="Name">PondService</string>
           <string name="Source"><![CDATA[--!strict
@@ -17181,7 +17303,7 @@ return PondService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="79">
+      <Item class="ModuleScript" referent="81">
         <Properties>
           <string name="Name">QuestLog</string>
           <string name="Source"><![CDATA[--!strict
@@ -17264,7 +17386,7 @@ return QuestLog
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="80">
+      <Item class="ModuleScript" referent="82">
         <Properties>
           <string name="Name">QuestService</string>
           <string name="Source"><![CDATA[--!strict
@@ -17334,7 +17456,7 @@ return QuestService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="81">
+      <Item class="ModuleScript" referent="83">
         <Properties>
           <string name="Name">RankBoards</string>
           <string name="Source"><![CDATA[--!strict
@@ -17478,7 +17600,7 @@ return RankBoards
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="82">
+      <Item class="ModuleScript" referent="84">
         <Properties>
           <string name="Name">RankService</string>
           <string name="Source"><![CDATA[--!strict
@@ -17763,7 +17885,7 @@ return RankService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="83">
+      <Item class="ModuleScript" referent="85">
         <Properties>
           <string name="Name">Remotes</string>
           <string name="Source"><![CDATA[--!strict
@@ -17817,7 +17939,7 @@ return Remotes
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="84">
+      <Item class="ModuleScript" referent="86">
         <Properties>
           <string name="Name">RewardService</string>
           <string name="Source"><![CDATA[--!strict
@@ -17906,7 +18028,7 @@ return RewardService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="85">
+      <Item class="ModuleScript" referent="87">
         <Properties>
           <string name="Name">RodStand</string>
           <string name="Source"><![CDATA[--!strict
@@ -18130,7 +18252,7 @@ return RodStand
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="86">
+      <Item class="ModuleScript" referent="88">
         <Properties>
           <string name="Name">Scenery</string>
           <string name="Source"><![CDATA[--!strict
@@ -19266,7 +19388,7 @@ return Scenery
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="87">
+      <Item class="ModuleScript" referent="89">
         <Properties>
           <string name="Name">StoreService</string>
           <string name="Source"><![CDATA[--!strict
@@ -19353,7 +19475,7 @@ return StoreService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="88">
+      <Item class="ModuleScript" referent="90">
         <Properties>
           <string name="Name">TutorialService</string>
           <string name="Source"><![CDATA[--!strict
@@ -19490,7 +19612,7 @@ return TutorialService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="89">
+      <Item class="ModuleScript" referent="91">
         <Properties>
           <string name="Name">UpgradeSign</string>
           <string name="Source"><![CDATA[--!strict
@@ -19571,26 +19693,26 @@ end
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="90">
+  <Item class="SoundService" referent="92">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="91">
+  <Item class="StarterPlayer" referent="93">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <float name="CharacterWalkSpeed">26</float>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="92">
+    <Item class="StarterPlayerScripts" referent="94">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="93">
+      <Item class="Folder" referent="95">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="94">
+        <Item class="ModuleScript" referent="96">
           <Properties>
             <string name="Name">AdminTools</string>
             <string name="Source"><![CDATA[--!strict
@@ -19746,7 +19868,7 @@ return AdminTools
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="95">
+        <Item class="ModuleScript" referent="97">
           <Properties>
             <string name="Name">Ambience</string>
             <string name="Source"><![CDATA[--!strict
@@ -19834,7 +19956,7 @@ return Ambience
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="96">
+        <Item class="ModuleScript" referent="98">
           <Properties>
             <string name="Name">CastVisuals</string>
             <string name="Source"><![CDATA[--!strict
@@ -20053,7 +20175,7 @@ return CastVisuals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="97">
+        <Item class="ModuleScript" referent="99">
           <Properties>
             <string name="Name">ChatTitles</string>
             <string name="Source"><![CDATA[--!strict
@@ -20110,7 +20232,7 @@ return ChatTitles
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="98">
+        <Item class="ModuleScript" referent="100">
           <Properties>
             <string name="Name">EventFx</string>
             <string name="Source"><![CDATA[--!strict
@@ -20166,7 +20288,7 @@ return EventFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="99">
+        <Item class="ModuleScript" referent="101">
           <Properties>
             <string name="Name">FishingController</string>
             <string name="Source"><![CDATA[--!strict
@@ -20378,7 +20500,7 @@ return FishingController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="100">
+        <Item class="ModuleScript" referent="102">
           <Properties>
             <string name="Name">Freeze</string>
             <string name="Source"><![CDATA[--!strict
@@ -20451,7 +20573,7 @@ return Freeze
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="101">
+        <Item class="ModuleScript" referent="103">
           <Properties>
             <string name="Name">FusionMachine</string>
             <string name="Source"><![CDATA[--!strict
@@ -20755,7 +20877,7 @@ return FusionMachine
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="102">
+        <Item class="ModuleScript" referent="104">
           <Properties>
             <string name="Name">Hotbar</string>
             <string name="Source"><![CDATA[--!strict
@@ -21108,7 +21230,7 @@ return Hotbar
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="103">
+        <Item class="LocalScript" referent="105">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -21208,7 +21330,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="104">
+        <Item class="ModuleScript" referent="106">
           <Properties>
             <string name="Name">Sfx</string>
             <string name="Source"><![CDATA[--!strict
@@ -21239,7 +21361,7 @@ return Sfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="105">
+        <Item class="ModuleScript" referent="107">
           <Properties>
             <string name="Name">ShowFx</string>
             <string name="Source"><![CDATA[--!strict
@@ -21433,7 +21555,7 @@ return ShowFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="106">
+        <Item class="ModuleScript" referent="108">
           <Properties>
             <string name="Name">State</string>
             <string name="Source"><![CDATA[--!strict
@@ -21494,7 +21616,7 @@ return State
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="107">
+        <Item class="ModuleScript" referent="109">
           <Properties>
             <string name="Name">Training</string>
             <string name="Source"><![CDATA[--!strict
@@ -21731,7 +21853,7 @@ return Training
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="108">
+        <Item class="ModuleScript" referent="110">
           <Properties>
             <string name="Name">Tutorial</string>
             <string name="Source"><![CDATA[--!strict
@@ -21997,11 +22119,11 @@ return Tutorial
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="109">
+        <Item class="Folder" referent="111">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="110">
+          <Item class="ModuleScript" referent="112">
             <Properties>
               <string name="Name">AdminPanel</string>
               <string name="Source"><![CDATA[--!strict
@@ -22780,7 +22902,7 @@ return AdminPanel
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="111">
+          <Item class="ModuleScript" referent="113">
             <Properties>
               <string name="Name">Hud</string>
               <string name="Source"><![CDATA[--!strict
@@ -23070,6 +23192,11 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 				end
 			end
 			Hud.Badge("Rewards", reward)
+			local index = false
+			for _, zone in Config.Zones do
+				index = index or Formulas.IndexReady(data, zone.Id)
+			end
+			Hud.Badge("Index", index)
 			local quest, all = false, #data.Quests.List > 0
 			for _, entry in data.Quests.List do
 				local done = entry.Have >= entry.Goal
@@ -23095,7 +23222,7 @@ return Hud
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="112">
+          <Item class="ModuleScript" referent="114">
             <Properties>
               <string name="Name">Panels</string>
               <string name="Source"><![CDATA[--!strict
@@ -24018,7 +24145,7 @@ definitions.Sell = {
 
 tab.Index = Config.Zones[1].Name
 definitions.Index = {
-	Title = "Index", Color = Theme.Blue, Keys = { "Index", "Rebirths" },
+	Title = "Index", Color = Theme.Blue, Keys = { "Index", "IndexRewards", "Rebirths", "Passes" },
 	Render = function(parent)
 		list(parent, 10)
 		local data = State.Data
@@ -24031,13 +24158,16 @@ definitions.Index = {
 		pill(`Glück x{Format.Short(Formulas.PetLuck(data.Rebirths, data.Passes))}`, 2)
 		local selector = grid(parent, 2, 116, 36)
 		for index, zone in Config.Zones do
-			Theme.Button({
+			local item = Theme.Button({
 				Text = zone.Name, Color = if tab.Index == zone.Name then Theme.Green else Theme.Navy, Radius = 18, LayoutOrder = index, Parent = selector,
 				OnClick = function()
 					tab.Index = zone.Name
 					queueRender()
 				end,
 			})
+			if Formulas.IndexReady(data, zone.Id) then -- hier gibt es etwas abzuholen
+				Theme.Pill("!", Theme.Red, { Size = UDim2.fromOffset(24, 24), Position = UDim2.new(1, -17, 0, -8), ZIndex = 6, Parent = item })
+			end
 		end
 		local zoneId = ""
 		for _, zone in Config.Zones do
@@ -24054,7 +24184,37 @@ definitions.Index = {
 				odds[entry.Id][index] = Format.Odds(entry.Chance)
 			end
 		end
-		local cards = grid(parent, 3, 216, 192)
+		-- Belohnungen dieser Welt
+		local count = Formulas.IndexCount(data, zoneId)
+		local boost = Formulas.IndexBoost(data)
+		local function percent(kind: string): string
+			return `+{math.floor((boost[kind] - 1) * 100 + 0.5)} %`
+		end
+		local rewards = Theme.Box(Theme.Yellow, { Name = "Rewards", Size = UDim2.fromOffset(672, 132), LayoutOrder = 3, Parent = parent }, 20, 4)
+		Theme.Dots(rewards, 14, Theme.White, 0.65)
+		Theme.Text({ Text = `{tab.Index}: {count} Pets entdeckt`, Size = UDim2.fromOffset(330, 28), Position = UDim2.fromOffset(16, 8), TextXAlignment = LEFT, Outline = 3.5, ZIndex = 3, Parent = rewards })
+		Theme.Text({
+			Text = `Dein Bonus: Geld {percent("Money")} · Kraft {percent("Strength")} · Glück {percent("Luck")}`, Size = UDim2.fromOffset(300, 20), Position = UDim2.fromOffset(356, 12),
+			TextXAlignment = Enum.TextXAlignment.Right, Outline = 2.5, ZIndex = 3, Parent = rewards,
+		})
+		for index, step in Config.IndexRewards do
+			local claimed = data.IndexRewards[Formulas.IndexKey(zoneId, step.Need)]
+			local ready = count >= step.Need and not claimed
+			local item = button(rewards, step.Text, if claimed then Theme.Teal elseif ready then Theme.Green else Theme.Gray, UDim2.fromOffset(153, 76), UDim2.fromOffset(14 + (index - 1) * 163.5, 44), function()
+				if ready then
+					local ok, text = Hud.Call("ClaimIndex", zoneId, step.Need)
+					if ok then
+						Sfx.Play("Reveal")
+						Hud.Toast(`Für immer {text}!`, "Success")
+					end
+				end
+			end)
+			item.Name = "Step" .. step.Need
+			local label = item:FindFirstChild("Label") :: TextLabel
+			label.Size, label.Position = UDim2.new(1, -14, 0, 28), UDim2.fromOffset(7, 9)
+			Theme.Text({ Text = if claimed then "Abgeholt" elseif ready then "Abholen!" else `{count} / {step.Need} Pets`, Size = UDim2.new(1, -20, 0, 20), Position = UDim2.fromOffset(10, 44), TextColor3 = if ready then Theme.Yellow else Theme.White, Outline = 2.5, ZIndex = 4, Parent = item })
+		end
+		local cards = grid(parent, 4, 216, 192)
 		for id, pet in Config.Pets do
 			if pet.Zone == zoneId then
 				local known = data.Index[id] ~= nil
@@ -24488,7 +24648,7 @@ return Panels
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="113">
+          <Item class="ModuleScript" referent="115">
             <Properties>
               <string name="Name">PowerBar</string>
               <string name="Source"><![CDATA[--!strict
@@ -24614,7 +24774,7 @@ return PowerBar
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="114">
+          <Item class="ModuleScript" referent="116">
             <Properties>
               <string name="Name">Reveal</string>
               <string name="Source"><![CDATA[--!strict
@@ -25048,7 +25208,7 @@ return Reveal
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="115">
+          <Item class="ModuleScript" referent="117">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--!strict
@@ -25367,7 +25527,7 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="116">
+          <Item class="ModuleScript" referent="118">
             <Properties>
               <string name="Name">Thumb</string>
               <string name="Source"><![CDATA[--!strict
@@ -25472,7 +25632,7 @@ return Thumb
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="117">
+        <Item class="ModuleScript" referent="119">
           <Properties>
             <string name="Name">UpgradeSigns</string>
             <string name="Source"><![CDATA[--!strict
@@ -25611,7 +25771,7 @@ return UpgradeSigns
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="118">
+        <Item class="ModuleScript" referent="120">
           <Properties>
             <string name="Name">WorldAnimator</string>
             <string name="Source"><![CDATA[--!strict
@@ -25883,7 +26043,7 @@ return WorldAnimator
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="119">
+  <Item class="Workspace" referent="121">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="FallenPartsDestroyHeight">-45</float>

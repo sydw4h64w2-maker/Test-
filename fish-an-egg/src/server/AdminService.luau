@@ -24,6 +24,7 @@ local CodeService = require(script.Parent.CodeService)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local FishingService = require(script.Parent.FishingService)
+local IndexService = require(script.Parent.IndexService)
 local Loot = require(script.Parent.Loot)
 local PenService = require(script.Parent.PenService)
 local PondService = require(script.Parent.PondService)
@@ -634,6 +635,7 @@ end
 
 function single.Reset(_, target)
 	DataService.Reset(target)
+	IndexService.Refresh(target)
 	refresh(target)
 	return true, "Spielstand zurückgesetzt"
 end

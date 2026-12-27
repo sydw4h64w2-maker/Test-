@@ -918,7 +918,7 @@ definitions.Sell = {
 
 tab.Index = Config.Zones[1].Name
 definitions.Index = {
-	Title = "Index", Color = Theme.Blue, Keys = { "Index", "Rebirths" },
+	Title = "Index", Color = Theme.Blue, Keys = { "Index", "IndexRewards", "Rebirths", "Passes" },
 	Render = function(parent)
 		list(parent, 10)
 		local data = State.Data
@@ -931,13 +931,16 @@ definitions.Index = {
 		pill(`Glück x{Format.Short(Formulas.PetLuck(data.Rebirths, data.Passes))}`, 2)
 		local selector = grid(parent, 2, 116, 36)
 		for index, zone in Config.Zones do
-			Theme.Button({
+			local item = Theme.Button({
 				Text = zone.Name, Color = if tab.Index == zone.Name then Theme.Green else Theme.Navy, Radius = 18, LayoutOrder = index, Parent = selector,
 				OnClick = function()
 					tab.Index = zone.Name
 					queueRender()
 				end,
 			})
+			if Formulas.IndexReady(data, zone.Id) then -- hier gibt es etwas abzuholen
+				Theme.Pill("!", Theme.Red, { Size = UDim2.fromOffset(24, 24), Position = UDim2.new(1, -17, 0, -8), ZIndex = 6, Parent = item })
+			end
 		end
 		local zoneId = ""
 		for _, zone in Config.Zones do
@@ -954,7 +957,37 @@ definitions.Index = {
 				odds[entry.Id][index] = Format.Odds(entry.Chance)
 			end
 		end
-		local cards = grid(parent, 3, 216, 192)
+		-- Belohnungen dieser Welt
+		local count = Formulas.IndexCount(data, zoneId)
+		local boost = Formulas.IndexBoost(data)
+		local function percent(kind: string): string
+			return `+{math.floor((boost[kind] - 1) * 100 + 0.5)} %`
+		end
+		local rewards = Theme.Box(Theme.Yellow, { Name = "Rewards", Size = UDim2.fromOffset(672, 132), LayoutOrder = 3, Parent = parent }, 20, 4)
+		Theme.Dots(rewards, 14, Theme.White, 0.65)
+		Theme.Text({ Text = `{tab.Index}: {count} Pets entdeckt`, Size = UDim2.fromOffset(330, 28), Position = UDim2.fromOffset(16, 8), TextXAlignment = LEFT, Outline = 3.5, ZIndex = 3, Parent = rewards })
+		Theme.Text({
+			Text = `Dein Bonus: Geld {percent("Money")} · Kraft {percent("Strength")} · Glück {percent("Luck")}`, Size = UDim2.fromOffset(300, 20), Position = UDim2.fromOffset(356, 12),
+			TextXAlignment = Enum.TextXAlignment.Right, Outline = 2.5, ZIndex = 3, Parent = rewards,
+		})
+		for index, step in Config.IndexRewards do
+			local claimed = data.IndexRewards[Formulas.IndexKey(zoneId, step.Need)]
+			local ready = count >= step.Need and not claimed
+			local item = button(rewards, step.Text, if claimed then Theme.Teal elseif ready then Theme.Green else Theme.Gray, UDim2.fromOffset(153, 76), UDim2.fromOffset(14 + (index - 1) * 163.5, 44), function()
+				if ready then
+					local ok, text = Hud.Call("ClaimIndex", zoneId, step.Need)
+					if ok then
+						Sfx.Play("Reveal")
+						Hud.Toast(`Für immer {text}!`, "Success")
+					end
+				end
+			end)
+			item.Name = "Step" .. step.Need
+			local label = item:FindFirstChild("Label") :: TextLabel
+			label.Size, label.Position = UDim2.new(1, -14, 0, 28), UDim2.fromOffset(7, 9)
+			Theme.Text({ Text = if claimed then "Abgeholt" elseif ready then "Abholen!" else `{count} / {step.Need} Pets`, Size = UDim2.new(1, -20, 0, 20), Position = UDim2.fromOffset(10, 44), TextColor3 = if ready then Theme.Yellow else Theme.White, Outline = 2.5, ZIndex = 4, Parent = item })
+		end
+		local cards = grid(parent, 4, 216, 192)
 		for id, pet in Config.Pets do
 			if pet.Zone == zoneId then
 				local known = data.Index[id] ~= nil

@@ -110,7 +110,48 @@ end
 function Formulas.Boost(passes: any, kind: string): number
 	local event = passes and passes.Events and passes.Events[kind]
 	local perk = passes and passes.Perks and passes.Perks[kind]
-	return (if event then event.Factor else 1) * (perk or 1)
+	local index = passes and passes.Index and passes.Index[kind]
+	return (if event then event.Factor else 1) * (perk or 1) * (index or 1)
+end
+
+function Formulas.IndexKey(zoneId: string, need: number): string
+	return zoneId .. need
+end
+
+-- So viele verschiedene Pets einer Welt sind entdeckt
+function Formulas.IndexCount(data: any, zoneId: string): number
+	local count = 0
+	for id in data.Index do
+		local pet = Config.Pets[id]
+		count += if pet and pet.Zone == zoneId then 1 else 0
+	end
+	return count
+end
+
+-- Summe aller abgeholten Index-Belohnungen als Faktoren
+function Formulas.IndexBoost(data: any): { [string]: number }
+	local boost = { Money = 1, Strength = 1, Luck = 1 }
+	for _, zone in Config.Zones do
+		for _, step in Config.IndexRewards do
+			if data.IndexRewards[Formulas.IndexKey(zone.Id, step.Need)] then
+				for kind, value in step.Bonus do
+					boost[kind] += value
+				end
+			end
+		end
+	end
+	return boost
+end
+
+-- Lässt sich in dieser Welt gerade etwas abholen?
+function Formulas.IndexReady(data: any, zoneId: string): boolean
+	local count = Formulas.IndexCount(data, zoneId)
+	for _, step in Config.IndexRewards do
+		if count >= step.Need and not data.IndexRewards[Formulas.IndexKey(zoneId, step.Need)] then
+			return true
+		end
+	end
+	return false
 end
 
 function Formulas.MoneyMultiplier(data: any, passes: any): number

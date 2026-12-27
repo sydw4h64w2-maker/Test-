@@ -45,6 +45,7 @@ local function template(): any
 		Pets = {}, -- [uid] = { Id, Size?, Grade?, Slot?, Spot? = { x, z } }
 		NextUid = 1,
 		Index = {}, -- [petId] = Anzahl geschlüpft
+		IndexRewards = {}, -- ["Meadow3"] = true, siehe IndexService
 		Rebirths = 0,
 		Title = "", -- vom Admin-Panel vergeben, "" = keiner
 		Daily = { Day = 0, Streak = 0 },

@@ -285,6 +285,11 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 				end
 			end
 			Hud.Badge("Rewards", reward)
+			local index = false
+			for _, zone in Config.Zones do
+				index = index or Formulas.IndexReady(data, zone.Id)
+			end
+			Hud.Badge("Index", index)
 			local quest, all = false, #data.Quests.List > 0
 			for _, entry in data.Quests.List do
 				local done = entry.Have >= entry.Goal

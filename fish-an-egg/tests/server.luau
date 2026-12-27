@@ -116,7 +116,7 @@ local function boot(player)
 	local ranking = h.Require(h.Shared.Config).Ranks
 	ranking.ShowAdmins = true -- der Testspieler ist Admin
 	ranking.RefreshSeconds, ranking.LocalSeconds = 1, 1 -- sonst dauert der Test eine Minute
-	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "FusionService", "RewardService", "StoreService", "CharacterService", "AdminService", "TutorialService", "CodeService", "RankService", "QuestService" } do
+	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "FusionService", "RewardService", "StoreService", "CharacterService", "AdminService", "TutorialService", "CodeService", "RankService", "QuestService", "IndexService" } do
 		h.Require(tree[name]).Start()
 	end
 	data.Start()
@@ -511,6 +511,29 @@ test("Neuer Spieler startet mit Standardwerten", function()
 	equal(profile.Data.Money, Config.Game.Start.Money)
 	equal(profile.Data.EquippedRod, "Wood")
 end)
+test("Index-Belohnungen: dauerhaft, nur einmal, nur mit genug Pets der Welt", function()
+	local data, passes = profile.Data, profile.Passes
+	local index = data.Index
+	local function claim(...) task.wait(0.22) return game1.Call("ClaimIndex", ...) end
+	local money, strength, luck = Formulas.MoneyMultiplier(data, passes), Formulas.StrengthMultiplier(data, passes), Formulas.PetLuck(0, passes)
+	data.Index = { Bunny = 9, Fox = 1, LuckyCat = 1, Koi = 1 }
+	equal((claim("Meadow", 3)), false, "zu früh")
+	data.Index.StagBeetle = 1
+	for _, bad in { { "Quatsch", 3 }, { "Meadow", 2 }, { "Meadow", "3" }, { {}, 0 / 0 }, { "Meadow", 4 }, { "Sakura", 3 } } do
+		equal((claim(bad[1], bad[2])), false)
+	end
+	local ok, text = claim("Meadow", 3)
+	assert(ok, text)
+	near(Formulas.MoneyMultiplier(data, passes), money * 1.05, 1e-9)
+	equal((claim("Meadow", 3)), false, "zweimal")
+	for _, id in { "MossDeer", "Treant", "GaiaButterfly" } do data.Index[id] = 1 end
+	for _, need in { 4, 5, 6 } do assert(claim("Meadow", need)) end
+	near(Formulas.MoneyMultiplier(data, passes), money * 1.25, 1e-9)
+	near(Formulas.StrengthMultiplier(data, passes), strength * 1.25, 1e-9)
+	near(Formulas.PetLuck(0, passes), luck * 1.05, 1e-9)
+	near(Formulas.Boost(passes, "Hatch"), 1, 1e-9)
+	data.Index, data.IndexRewards, passes.Index = index, {}, nil
+end)
 test("Aufgaben: vier verschiedene am Tag, zählen mit, jede Belohnung nur einmal", function()
 	local data, log = profile.Data, game1.QuestLog
 	local start = { Money = data.Money, Strength = data.Strength, Eggs = data.Eggs, Hatched = data.Stats.Hatched }
@@ -561,7 +584,7 @@ test("Aufgaben: vier verschiedene am Tag, zählen mit, jede Belohnung nur einmal
 	log.Ease(profile)
 	assert(data.Quests.List[1].Goal < 60 and data.Quests.List[1].Have <= data.Quests.List[1].Goal)
 	data.Money, data.Strength, data.Eggs, data.Stats.Hatched = start.Money, start.Strength, start.Eggs, start.Hatched
-	data.Quests = { Day = clock // 86400, List = { { Id = "Catch", Goal = 99, Have = 0 }, { Id = "Hatch", Goal = 99, Have = 0 }, { Id = "Train", Goal = 99, Have = 0 }, { Id = "Fuse", Goal = 99, Have = 0 } }, Egg = "MeadowRareEgg", Bonus = false }
+	data.Quests = quests
 end)
 test("Bestenlisten: Tags für die ersten drei, über alle Server", function()
 	local data = profile.Data
@@ -727,6 +750,7 @@ test("Einführung: jeder Schritt zählt erst, wenn er geschafft ist, am Ende gib
 	data.Money, data.Stats.Casts, data.Stats.Hatched = Config.Game.Start.Money, 0, 0
 end)
 section("ablauf")
+profile.Data.Quests = { Day = clock // 86400, List = { { Id = "Catch", Goal = 99, Have = 0 }, { Id = "Hatch", Goal = 99, Have = 0 }, { Id = "Train", Goal = 99, Have = 0 }, { Id = "Fuse", Goal = 99, Have = 0 } }, Egg = "MeadowRareEgg", Bonus = false }
 test("Wurf: Server berechnet Weite selbst, Ei kommt erst nach dem Einholen", function()
 	local good, round = game1.Call("StartBar")
 	assert(good, round)

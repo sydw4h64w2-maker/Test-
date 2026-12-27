@@ -12,6 +12,7 @@ local FUNCTIONS = {
 	"ClaimPlaytime", "ClaimDaily",
 	"Teleport",
 	"RedeemCode",
+	"ClaimIndex", -- (Zone, Anzahl Pets)
 	"ClaimQuest", -- Nummer der Aufgabe oder "Bonus"
 	"Tutorial", -- "Skip" oder (Admin) "Restart"
 	"Admin", -- (Aktion, UserId oder "All", ...), siehe AdminService

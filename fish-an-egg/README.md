@@ -48,6 +48,7 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
 - **Schlupf-Animation:** `client/UI/Reveal.luau`, Dauer in `Config/Game.luau` unter `Reveal`. Sie läuft auf einer Bühne hoch über der Insel.
 - **Einführung:** Schritte, Texte und Belohnung in `Config/Tutorial.luau`, geprüft wird in `server/TutorialService.luau`, Karte und Pfeile zeichnet
   `client/Tutorial.luau`. Admins können sie unter „Ich“ noch einmal ansehen.
+- **Index-Belohnungen:** Stufen und Boni in `Config/IndexRewards.luau`, abgeholt wird in `server/IndexService.luau`.
 - **Aufgaben:** Liste, Ziele und Belohnungen in `Config/Quests.luau`, gezählt wird in `server/QuestLog.luau`, abgeholt in `server/QuestService.luau`.
 - **Bestenlisten:** Tafeln, Medaillen und Abstände in `Config/Ranks.luau`, gezählt wird in `server/RankService.luau` (über alle Server), das Tor baut
   `server/RankBoards.luau`. Admins zählen nicht mit (`ShowAdmins`), nur in Studio sieht man sich zum Testen selbst.

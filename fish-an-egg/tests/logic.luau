@@ -11,6 +11,19 @@ local Formulas = h.Require(h.Shared.Formulas)
 local Format = h.Require(h.Shared.Format)
 
 print("Logik")
+test("Index: jede Welt hat genug Pets für alle Belohnungen", function()
+	local all = { Index = {}, IndexRewards = {} }
+	for id in Config.Pets do all.Index[id] = 1 end
+	for _, zone in Config.Zones do
+		for _, step in Config.IndexRewards do
+			assert(Formulas.IndexCount(all, zone.Id) >= step.Need, zone.Id)
+			all.IndexRewards[Formulas.IndexKey(zone.Id, step.Need)] = true
+		end
+	end
+	local boost = Formulas.IndexBoost(all)
+	near(boost.Money, 3.5, 1e-9)
+	near(boost.Luck, 1.5, 1e-9)
+end)
 test("Power-Bar läuft 0 -> 1 -> 0", function()
 	near(Formulas.BarPosition(0, 2), 0, 1e-9)
 	near(Formulas.BarPosition(1, 2), 1, 1e-9)

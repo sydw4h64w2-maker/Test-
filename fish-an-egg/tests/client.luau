@@ -104,7 +104,7 @@ local data = {
 	Quests = { Day = 1, Egg = "CandyRareEgg", Bonus = false, List = {
 		{ Id = "Catch", Goal = 10, Have = 10 }, { Id = "Distance", Goal = 140, Have = 96 }, { Id = "Hatch", Goal = 5, Have = 5, Claimed = true }, { Id = "Train", Goal = 30, Have = 0 },
 	} },
-	Tutorial = 2, Money = 2_345_678, Strength = 45_300, PondLevel = 13, Rods = { Wood = true, Bamboo = true, Iron = true, Gold = true }, EquippedRod = "Gold",
+	IndexRewards = {}, Tutorial = 2, Money = 2_345_678, Strength = 45_300, PondLevel = 13, Rods = { Wood = true, Bamboo = true, Iron = true, Gold = true }, EquippedRod = "Gold",
 	PenLevel = 3, HatchLevel = 3, Eggs = eggs, Pets = pets, Index = index, Rebirths = 1, Daily = { Day = os.time() // 86400 - 1, Streak = 2 },
 	Playtime = { Day = os.time() // 86400, Seconds = 640, Claimed = { ["1"] = true } }, Stats = { Casts = 5, Hatched = 3, BestDistance = 120 }, Passes = {},
 }
@@ -531,6 +531,23 @@ test("Aufgaben: nur Geschafftes lässt sich abholen", function()
 	task.wait(0.05)
 	equal(got[2], "Bonus")
 	Panels.Close()
+end)
+test("Index: Belohnungen einer Welt abholen", function()
+	local got = {}
+	serverNet.Functions.ClaimIndex.OnServerInvoke = function(_, zone, need) table.insert(got, zone .. need) return true, "+5 % Geld" end
+	local full = { Bunny = 1, Fox = 2, StagBeetle = 1, MossDeer = 1 }
+	serverNet.Events.StateChanged:FireClient(player, { Index = full, IndexRewards = { Meadow3 = true } })
+	Panels.Open("Index")
+	gui.Toasts.Enabled = false
+	snapshot("IndexRewards")
+	gui.Toasts.Enabled = true
+	local rewards = gui.Panels:FindFirstChild("Rewards", true)
+	for _, need in { 3, 4, 5, 6 } do Harness.SignalOf(rewards["Step" .. need], "Activated"):Fire() end
+	task.wait(0.05)
+	equal(table.concat(got, ","), "Meadow4")
+	Panels.Close()
+	serverNet.Events.StateChanged:FireClient(player, { Index = index, IndexRewards = {} })
+	task.wait(0.05)
 end)
 test("Codes: eingeben, einlösen, Geschenk erscheint", function()
 	local sent
