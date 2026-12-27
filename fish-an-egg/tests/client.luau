@@ -728,10 +728,10 @@ test("Reveal: Zahl klettert, Figur steht fest, danach ist alles wieder frei", fu
 			dumpStage(name)
 		end)
 	end
-	task.delay(2.6, function() equal(gui.Reveal:FindFirstChild("Odds", true).Text, "1 ZU ???") snapshot("RevealUmriss") end)
+	task.delay(2.6, function() equal(gui.Reveal:FindFirstChild("Odds", true):GetAttribute("Text"), "1 ZU ???") snapshot("RevealUmriss") end)
 	task.delay(8.6, function() assert(gui.Reveal.Awaken.Visible) snapshot("RevealErwacht") end)
 	task.delay(13, function()
-		seen = gui.Reveal:FindFirstChild("Odds", true).Text
+		seen = gui.Reveal:FindFirstChild("Odds", true):GetAttribute("Text")
 		held = h.Require(client.Freeze).IsOn()
 		snapshot("RevealZahl")
 	end)
@@ -749,6 +749,25 @@ test("Reveal: Zahl klettert, Figur steht fest, danach ist alles wieder frei", fu
 	assert(gui.Hud.Enabled, "HUD bleibt aus")
 	for _, name in { "RevealGlow", "RevealTint", "RevealFocus" } do assert(not lightingFolder:FindFirstChild(name), name .. " blieb an") end
 	assert(lightingFolder.ClockTime == 14 and lightingFolder.Ambient == roblox.Color3.fromRGB(87, 92, 128), "Licht der Insel nicht wiederhergestellt")
+end)
+test("Zahl beim Schlüpfen: Ziffern wachsen von rechts, färben sich und räumen auf", function()
+	local Counter = h.Require(client.UI.OddsCounter)
+	local counter = Counter.new(roblox.Instance.new("Frame"))
+	counter:Reset()
+	counter:Set("1 ZU", "990")
+	local ones = counter.Glyphs[1]
+	counter:Set("1 ZU", "1.000.000.000")
+	equal(#counter.Glyphs, 13)
+	assert(counter.Glyphs[1] == ones, "Einer bleiben nicht Einer")
+	counter:Paint(roblox.Color3.new(1, 0.7, 0), true)
+	counter:Land()
+	for _ = 1, 20 do counter:Step() task.wait(0.01) end
+	local left, right = counter.Glyphs[13], counter.Glyphs[1]
+	assert(left.X < right.X and math.abs(left.Goal) < 420 and math.abs(right.Goal) < 420, "Zahl passt nicht ins Bild")
+	assert(counter.Flare.Visible, "kein Lichtblitz")
+	counter:Set("1 ZU", "???")
+	equal(#counter.Row:GetChildren(), 18)
+	equal(counter.Frame:GetAttribute("Text"), "1 ZU ???")
 end)
 test("Reveal: jedes Pet hat eine runde Fassung ohne Würfel", function()
 	local PetBuilder, Creature = h.Require(h.Shared.Builders.PetBuilder), h.Require(h.Shared.Builders.Creature)
@@ -836,7 +855,7 @@ test("Reveal: Überspringen zeigt sofort das Ergebnis, häufige Pets ohne grosse
 	task.wait(0.4)
 	Harness.SignalOf(info, "Activated"):Fire()
 	task.wait(0.4)
-	assert(not info.Visible and gui.Reveal:FindFirstChild("Odds", true).Text == "1 ZU 1.000.000", "nicht übersprungen")
+	assert(not info.Visible and gui.Reveal:FindFirstChild("Odds", true):GetAttribute("Text") == "1 ZU 1.000.000", "nicht übersprungen")
 	task.wait(1.6)
 	assert(not Reveal.Active and gui.Hud.Enabled, "hängt nach dem Überspringen")
 	most = 0

@@ -17,6 +17,7 @@ local RevealFx = require(script.Parent.Parent.RevealFx)
 local RevealStage = require(script.Parent.Parent.RevealStage)
 local Freeze = require(script.Parent.Parent.Freeze)
 local Hud = require(script.Parent.Hud)
+local OddsCounter = require(script.Parent.OddsCounter)
 local Sfx = require(script.Parent.Parent.Sfx)
 local State = require(script.Parent.Parent.State)
 local Theme = require(script.Parent.Theme)
@@ -36,18 +37,14 @@ local flash: Frame
 local info: Frame
 local rarityLabel: TextLabel
 local nameLabel: TextLabel
-local oddsLabel: TextLabel
 local incomeLabel: TextLabel
 local newLabel: TextLabel
 local infoScale: UIScale
-local odds: Frame
-local oddsScale: UIScale
-local luckyLabel: TextLabel
+local odds: OddsCounter.Counter -- die grosse Zahl
 local sizeLabel: TextLabel
 local sizeScale: UIScale
 local cinema: Frame
 local eggCard: Frame
-local rainbow: UIGradient -- färbt die Zahl bunt
 local awaken: TextLabel
 local skipButton: TextButton
 local skipped = false
@@ -234,12 +231,9 @@ local function play(result: any)
 		end
 		return dark[id]
 	end
-	odds.Visible = true
-	oddsLabel.Text = "1 ZU ???"
-	oddsLabel.TextColor3 = Theme.White
-	luckyLabel.Text = ""
-	oddsScale.Scale = 1
-	rainbow.Enabled = true
+	odds:Reset()
+	odds:Set("1 ZU", "???")
+	odds:Paint(Theme.White, true)
 	local current = shadow(shapes[1] or result.Pet)
 	current.Parent = stage.Folder
 	lastBeat = 0
@@ -260,7 +254,7 @@ local function play(result: any)
 		local pop = math.sin(time * 9) * 0.12
 		stage:Ring(3.3 + pop, 0, zoneColor)
 		stage:Paint(zoneColor, time, 0)
-		rainbow.Offset = Vector2.new(math.sin(time * 2) * 0.4, 0)
+		odds:Step()
 		camera.CFrame = view(8.6 - progress * 1.2, 2.5, 2)
 	end)
 
@@ -352,7 +346,7 @@ local function play(result: any)
 	end
 	local starts: { [string]: () -> () } = {
 		Dissolve = function()
-			odds.Visible = false
+			odds.Frame.Visible = false
 			Sfx.Play("Catch", 0.6)
 		end,
 		Erupt = function()
@@ -424,29 +418,28 @@ local function play(result: any)
 	local lucky = result.Lucky or 1
 	local loud = math.min(1, math.log10(oneIn) / 8)
 	local start = camera.CFrame
-	odds.Visible = true
-	rainbow.Enabled = false
-	luckyLabel.Text = if isCommon then "GLÜCKSZAHL" else ""
+	odds:Reset()
+	odds:Paint(Theme.White, false)
 	local lastStep = -1
 	color = Theme.White
 	run(climbSeconds, function(time, progress)
 		-- kurz vor dem Ziel wird die Zahl langsamer
 		local eased = 1 - (1 - progress) ^ 2.2
 		if isCommon then
-			oddsLabel.Text = Format.Grouped(math.max(1, math.round(lucky * eased)))
+			odds:Set("GLÜCKSZAHL", Format.Grouped(math.max(1, math.round(lucky * eased))))
 		else
 			local value = if progress >= 1 then oneIn else oneIn ^ eased
-			oddsLabel.Text = "1 ZU " .. Format.Grouped(math.round(value))
+			odds:Set("1 ZU", Format.Grouped(math.round(value)))
 			color = tierColor(value)
 		end
-		oddsLabel.TextColor3 = color
+		odds:Paint(color, false)
 		local step = math.floor(eased * climbSeconds * 9)
 		if step ~= lastStep then
 			lastStep = step
 			Sfx.Play("Click", 0.7 + eased * 1.2)
-			oddsScale.Scale = 1.1
+			odds.Scale.Scale = 1.06 + eased * 0.1
 		end
-		oddsScale.Scale += (1 + eased * 0.12 - oddsScale.Scale) * 0.25
+		odds:Step()
 		local power = if isCommon then 0.2 else loud * eased
 		stage:Paint(color, time + 2, power)
 		stage:Weather(time)
@@ -458,12 +451,9 @@ local function play(result: any)
 
 	-- 5. Die Zahl steht: Knall in der Farbe der Seltenheit
 	color = rarity.Color
-	rainbow.Enabled = tier >= 5 -- ab legendär bleibt sie bunt
-	oddsLabel.TextColor3 = if tier >= 5 then Theme.White else color
-	luckyLabel.Text = if isCommon then "GLÜCKSZAHL" else `GLÜCKSZAHL {Format.Grouped(lucky)}`
-	oddsScale.Scale = 1.7
-	Theme.Tween(oddsScale, 0.4, { Scale = 1.12 }, Enum.EasingStyle.Back)
-	blink(color:Lerp(Theme.White, 0.4), if isCommon then 0.3 else 0.75, 0.5)
+	odds:Paint(color, tier >= 6) -- ab mythisch läuft ein Regenbogen durch die Ziffern
+	odds:Land()
+	blink(color:Lerp(Theme.White, 0.4), if isCommon then 0.25 else 0.42, 0.4)
 	stage:Blast(0.5 + loud * 0.4, color, 7) -- über dem Pet, damit es sichtbar bleibt
 	Sfx.Play("Reveal", 0.9 + rarity.Order * 0.05)
 	Reveal.Confetti(stage.Folder, origin, { color, pet.Primary, pet.Accent, Theme.White }, 10 + rarity.Order * 12)
@@ -479,9 +469,9 @@ local function play(result: any)
 		stage:Sky(color, loud * (0.25 + (1 - spread) * 0.4))
 		stage:Weather(time)
 		stage:Paint(color, time * 1.6, 0.35 + loud * 0.65)
-		rainbow.Offset = Vector2.new(math.sin(time * 2) * 0.4, 0)
+		odds:Step()
 		-- je grösser das Pet, desto weiter weg steht die Kamera
-		local pull = view(8.1 * (0.4 + 0.6 * scale), 2.6 * (0.4 + 0.6 * scale))
+		local pull = view(8.9 * (0.4 + 0.6 * scale), 2.6 * (0.4 + 0.6 * scale))
 		camera.CFrame = shaken(camera.CFrame:Lerp(pull, 0.2), time, shake)
 		model:PivotTo(origin * CFrame.new(0, math.abs(math.sin(time * 5)) * 0.4 * shake, 0) * CFrame.Angles(0, math.sin(time * 1.6) * 0.45, 0))
 	end
@@ -513,7 +503,7 @@ local function play(result: any)
 	rarityLabel.TextColor3 = rarity.Color
 	nameLabel.Text = Formulas.PetName(item)
 	nameLabel.TextColor3 = size.Color
-	incomeLabel.Text = `{Format.Money(Formulas.PetIncome(item))}/s` .. (if result.Placed then "  ·  im Gehege" else "  ·  im Rucksack")
+	incomeLabel.Text = `{Format.Money(Formulas.PetIncome(item))}/s` .. (if result.Placed then "  ·  im Gehege" else "  ·  im Rucksack") .. (if isCommon then "" else `  ·  Glückszahl {Format.Grouped(lucky)}`)
 	newLabel.Visible = result.New
 	info.Visible = true
 	infoScale.Scale = 0.2
@@ -537,7 +527,7 @@ end
 -- Räumt immer auf, auch nach einem Fehler: Kamera, Anzeige und Figur dürfen nie hängen bleiben
 local function cleanUp()
 	info.Visible = false
-	odds.Visible = false
+	odds.Frame.Visible = false
 	sizeLabel.Visible = false
 	cinema.Visible = false
 	awaken.Visible = false
@@ -614,17 +604,7 @@ function Reveal.Start()
 		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.115), Size = UDim2.fromOffset(860, 150), BackgroundTransparency = 1, ZIndex = 6, Parent = gui,
 	})
 	Theme.AutoScale(top)
-	odds = Theme.New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, Parent = top })
-	oddsScale = Theme.New("UIScale", { Parent = odds })
-	luckyLabel = Theme.Text({ Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 104), Outline = 4, Parent = odds })
-	oddsLabel = Theme.Text({ Name = "Odds", Size = UDim2.new(1, 0, 0, 92), Position = UDim2.fromOffset(0, 8), Outline = 8, Parent = odds })
-	rainbow = Theme.New("UIGradient", {
-		Enabled = false, Parent = oddsLabel,
-		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 110, 110)), ColorSequenceKeypoint.new(0.2, Color3.fromRGB(255, 200, 60)), ColorSequenceKeypoint.new(0.4, Color3.fromRGB(130, 255, 110)),
-			ColorSequenceKeypoint.new(0.6, Color3.fromRGB(90, 220, 255)), ColorSequenceKeypoint.new(0.8, Color3.fromRGB(180, 130, 255)), ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 120, 210)),
-		}),
-	})
+	odds = OddsCounter.new(top)
 
 	-- unten Grösse, Name und Einkommen
 	local holder = Theme.New("Frame", {
