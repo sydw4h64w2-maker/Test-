@@ -2,7 +2,6 @@
 -- Schlupf-Animation auf einer eigenen Bühne hoch über der Insel (RevealStage.luau): Das Ei wackelt und platzt,
 -- dunkle Umrisse wechseln sich ab, bei seltenen Pets folgt eine grosse Show (Config.Game.Reveal.Acts).
 -- Dann erscheint das Pet, die Zahl klettert bis zur echten Chance ("1 ZU 100.000"), und es wächst auf seine Grösse.
-local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -14,6 +13,7 @@ local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local EggBuilder = require(ReplicatedStorage.Shared.Builders.EggBuilder)
 local PetBuilder = require(ReplicatedStorage.Shared.Builders.PetBuilder)
 local Starts = require(script.Parent.Parent.RevealOpenings)
+local RevealFx = require(script.Parent.Parent.RevealFx)
 local RevealStage = require(script.Parent.Parent.RevealStage)
 local Freeze = require(script.Parent.Parent.Freeze)
 local Hud = require(script.Parent.Hud)
@@ -49,7 +49,6 @@ local cinema: Frame
 local eggCard: Frame
 local rainbow: UIGradient -- färbt die Zahl bunt
 local awaken: TextLabel
-local glow: BloomEffect? = nil
 local skipButton: TextButton
 local skipped = false
 local queue: { any } = {}
@@ -157,7 +156,6 @@ local function play(result: any)
 	fillEggCard(result.Egg)
 	cinema.Visible = true
 	local stage = RevealStage.new(origin, egg.Zone, golden)
-	glow = Theme.New("BloomEffect", { Name = "RevealGlow", Intensity = 0.7, Size = 30, Threshold = 1.6, Parent = Lighting })
 
 	local oldType, oldFov = camera.CameraType, camera.FieldOfView
 	camera.CameraType = Enum.CameraType.Scriptable
@@ -214,6 +212,7 @@ local function play(result: any)
 	local broken = model:GetPivot()
 	stage:Opening(nil, 0)
 	stage:Burst(0, 0, 0)
+	stage:Blast(0.7, zoneColor, 2)
 	Sfx.Play("Flash")
 	blink(Theme.White, 1, 0.35)
 	Reveal.Confetti(stage.Folder, broken, { eggColor, egg.Pattern, egg.Accent, Theme.White }, 36)
@@ -278,7 +277,7 @@ local function play(result: any)
 	end
 	function acts.Erupt(time, progress)
 		stage:Erupt(progress, zoneColor)
-		stage:Ripple(progress, 9)
+		stage:Ripple(progress, 5)
 		stage:Weather(time)
 		stage:Sky(zoneColor, (1 - progress) ^ 2)
 		camera.FieldOfView = 60 + 28 * (1 - progress) ^ 2
@@ -307,7 +306,7 @@ local function play(result: any)
 		stage:Weather(time * 2)
 		stage:Sky(omen, 0.75 * progress + math.sin(time * 9) * 0.06)
 		stage:Bolts(time, math.floor(progress * 5), omen)
-		stage:Ripple(time % 1.1 / 1.1, 3)
+		stage:Ripple(time % 1.1 / 1.1, 2)
 		stage:Finale(1, progress * 0.35, 0, time, zoneColor:Lerp(color, progress))
 		stage:Omen(math.sin(math.min(1, progress * 1.4) * math.pi / 2), time, omen)
 		stage:Ring(6 + time * 14 % 16, 0.3 + time * 14 % 16 / 24, color)
@@ -327,7 +326,7 @@ local function play(result: any)
 		stage:Paint(color, time, 0)
 		stage:Weather(time * 3)
 		stage:Bolts(time, if tier >= 5 then 6 elseif progress > 0.5 then 3 else 0, color)
-		stage:Ripple(progress * 4 % 1, 4)
+		stage:Ripple(progress * 4 % 1, 2.5)
 		stage:Sky(omen, (if tier >= 6 then 0.7 else 0.15) + progress * 0.25)
 		camera.FieldOfView = 60 - progress * 14
 		if tier >= 6 then
@@ -340,7 +339,7 @@ local function play(result: any)
 		stage:Omen(0, time, color)
 		stage:Bolts(time, 0, color)
 		stage:Weather(time)
-		stage:Ripple(progress, 14)
+		stage:Ripple(progress, 4)
 		stage:Sky(color:Lerp(Theme.White, 0.4 * (1 - progress)), (1 - progress) * 0.9)
 		if titan then
 			titan:Destroy()
@@ -357,26 +356,33 @@ local function play(result: any)
 			Sfx.Play("Catch", 0.6)
 		end,
 		Erupt = function()
-			blink(zoneColor:Lerp(Theme.White, 0.5), 0.6, 0.4)
+			blink(zoneColor:Lerp(Theme.White, 0.5), 0.35, 0.3)
+			stage:Blast(1.3, zoneColor, 1.5, true)
 			Sfx.Play("Splash", 0.6)
 		end,
 		Rise = function()
+			stage:Blast(0.5, zoneColor, 1)
 			Sfx.Play("Wobble", 0.5)
 		end,
 		Awaken = function()
+			stage:Charge(70, omen)
 			Sfx.Play("Reveal", 0.6)
 		end,
 		Crack = function()
+			stage:Charge(120, color)
 			for index = 0, 3 do
 				task.delay(index * 0.325, function()
 					if not skipped then
+						stage:Blast(0.3 + index * 0.1, color, 5)
 						Sfx.Play("Stop", 0.8 + index * 0.15)
 					end
 				end)
 			end
 		end,
 		Shatter = function()
-			blink(color:Lerp(Theme.White, 0.6), 1, 0.5)
+			stage:Charge(0, color)
+			stage:Blast(1.6, color, 4, true)
+			blink(color:Lerp(Theme.White, 0.6), 0.55, 0.45)
 			Sfx.Play("Flash", 0.8)
 		end,
 	}
@@ -385,6 +391,8 @@ local function play(result: any)
 		model = PetBuilder.Build(result.Pet, 0.9 / rarity.Scale * scale)
 		model:PivotTo(origin)
 		model.Parent = stage.Folder
+		-- leuchtende Kante in der Farbe der Seltenheit
+		Theme.New("Highlight", { FillTransparency = 1, OutlineColor = rarity.Color:Lerp(Theme.White, 0.3), OutlineTransparency = 0.25, Parent = model })
 	end
 	local shown = false
 	for _, act in settings.Acts do
@@ -403,6 +411,7 @@ local function play(result: any)
 	end
 	if not shown then
 		show(1)
+		stage:Blast(0.6, rarity.Color, 2)
 		blink(Theme.White, 1, 0.45)
 		Sfx.Play("Flash", 0.9)
 	end
@@ -455,6 +464,7 @@ local function play(result: any)
 	oddsScale.Scale = 1.7
 	Theme.Tween(oddsScale, 0.4, { Scale = 1.12 }, Enum.EasingStyle.Back)
 	blink(color:Lerp(Theme.White, 0.4), if isCommon then 0.3 else 0.75, 0.5)
+	stage:Blast(0.5 + loud, color, 3)
 	Sfx.Play("Reveal", 0.9 + rarity.Order * 0.05)
 	Reveal.Confetti(stage.Folder, origin, { color, pet.Primary, pet.Accent, Theme.White }, 10 + rarity.Order * 12)
 
@@ -489,6 +499,7 @@ local function play(result: any)
 		Theme.Tween(sizeScale, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
 		Sfx.Play("Flash", 0.8 + step * 0.12)
 		ringStart, ringColor = os.clock(), grown.Color
+		stage:Blast(0.7, grown.Color, 3)
 		Reveal.Confetti(stage.Folder, origin, { grown.Color, Theme.White }, 8)
 		run(growSeconds / (size.Order - 1), function(time)
 			frame(0.25 * math.max(0, 1 - time * 3))
@@ -530,10 +541,7 @@ local function cleanUp()
 	sizeLabel.Visible = false
 	cinema.Visible = false
 	awaken.Visible = false
-	if glow then
-		glow:Destroy()
-		glow = nil
-	end
+	RevealFx.Restore()
 	flash.BackgroundTransparency = 1
 	local stage = Workspace:FindFirstChild("RevealStage")
 	if stage then

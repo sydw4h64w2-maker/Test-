@@ -38,6 +38,9 @@ local tween = {
 	end,
 }
 local lightingFolder = roblox.Instance.new("Lighting")
+lightingFolder.ClockTime = 14
+lightingFolder.Ambient = roblox.Color3.fromRGB(87, 92, 128)
+lightingFolder.OutdoorAmbient = roblox.Color3.fromRGB(107, 117, 158)
 local windmill = roblox.Instance.new("Model")
 local hub = roblox.Instance.new("Part")
 hub.Parent = windmill
@@ -744,7 +747,8 @@ test("Reveal: Zahl klettert, Figur steht fest, danach ist alles wieder frei", fu
 	assert(not workspaceFolder:FindFirstChild("RevealStage"), "Bühne blieb stehen")
 	assert(camera.CameraType ~= roblox.Enum.CameraType.Scriptable, "Kamera hängt")
 	assert(gui.Hud.Enabled, "HUD bleibt aus")
-	assert(not lightingFolder:FindFirstChild("RevealGlow"), "Leuchten blieb an")
+	for _, name in { "RevealGlow", "RevealTint", "RevealFocus" } do assert(not lightingFolder:FindFirstChild(name), name .. " blieb an") end
+	assert(lightingFolder.ClockTime == 14 and lightingFolder.Ambient == roblox.Color3.fromRGB(87, 92, 128), "Licht der Insel nicht wiederhergestellt")
 end)
 test("Reveal: jede Welt hat ein eigenes Finale, am Ende steht nichts vor dem Pet", function()
 	local Stage, Finales = h.Require(client.RevealStage), h.Require(client.RevealFinales)

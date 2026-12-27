@@ -7,7 +7,7 @@ local PI = math.pi
 local WHITE = rgb(255, 255, 255)
 
 export type State = { Rise: number, Crack: number, Burst: number, Time: number, Color: Color3 }
-export type Add = (color: Color3, neon: boolean?) -> BasePart
+export type Add = (color: Color3, neon: boolean?, shape: Enum.PartType?) -> BasePart
 -- Stelle relativ zur Bühnenmitte, Grösse, Durchsichtigkeit
 export type Put = (part: BasePart, at: CFrame, size: Vector3, fade: number) -> ()
 export type Finale = (add: Add, put: Put) -> (State) -> ()
@@ -25,19 +25,19 @@ local function late(burst: number): number
 	return math.clamp(burst * 2.5 - 1.5, 0, 1)
 end
 
-local function many(add: Add, count: number, colors: { Color3 }, neonEach: number?): { BasePart }
+local function many(add: Add, count: number, colors: { Color3 }, neonEach: number?, shape: Enum.PartType?): { BasePart }
 	local parts = {}
 	for index = 1, count do
-		table.insert(parts, add(colors[index % #colors + 1], neonEach ~= nil and index % neonEach == 0))
+		table.insert(parts, add(colors[index % #colors + 1], neonEach ~= nil and index % neonEach == 0, shape))
 	end
 	return parts
 end
 
--- runde Scheibe aus vier gedrehten Balken
-local function disc(put: Put, parts: { BasePart }, first: number, at: CFrame, radius: number, height: number, fade: number)
-	for step = 0, 3 do
-		put(parts[first + step], at * turn(0, step * PI / 4, 0), vec(radius * 2, height, radius * 0.83), fade)
-	end
+local ROUND, BALL = Enum.PartType.Cylinder, Enum.PartType.Ball
+
+-- runde, flach liegende Scheibe (Zylinder liegen in Roblox auf der Seite)
+local function disc(put: Put, part: BasePart, at: CFrame, radius: number, height: number, fade: number)
+	put(part, at * turn(0, 0, PI / 2), vec(height, radius * 2, radius * 2), fade)
 end
 
 local Finales: { [string]: Finale } = {}
@@ -58,7 +58,7 @@ function Finales.Meadow(add, put)
 		end
 	end
 	local leaves = many(add, 6, { rgb(80, 176, 62), rgb(110, 205, 70) })
-	local heart = many(add, 8, { rgb(255, 236, 120) }, 1)
+	local heart = many(add, 2, { rgb(255, 236, 120) }, 1, ROUND)
 	local closed, open = { 0.75, 0.2, -0.45, -0.95 }, { 1.45, 1.56, 1.5, 1.2 }
 	return function(state)
 		local grown = back(state.Rise)
@@ -79,7 +79,7 @@ function Finales.Meadow(add, put)
 			put(leaf, turn(0, index * PI / 3 + 0.2, 0) * cf(0, 0.05, -4.4 * grown) * turn(0.12, 0, 0), vec(1.7, 0.3, 4.6 * grown), if grown <= 0 then 1 else 0)
 		end
 		for layer = 0, 1 do
-			disc(put, heart, layer * 4 + 1, cf(0, 2 + layer * 1.6, 0), (1.4 + state.Crack * 0.6) * grown, 1.7, if state.Burst > 0 or grown <= 0 then 1 else 0)
+			disc(put, heart[layer + 1], cf(0, 2 + layer * 1.6, 0), (1.4 + state.Crack * 0.6) * grown, 1.7, if state.Burst > 0 or grown <= 0 then 1 else 0)
 		end
 	end
 end
@@ -212,8 +212,8 @@ function Finales.Reef(add, put)
 			end
 		end
 	end
-	local pearl = many(add, 12, { rgb(255, 240, 250) }, 1)
-	local bubbles = many(add, 26, { rgb(140, 240, 255), WHITE }, 1)
+	local pearl = { add(rgb(255, 240, 250), true, BALL) }
+	local bubbles = many(add, 26, { rgb(140, 240, 255), WHITE }, 1, BALL)
 	return function(state)
 		local sink = (1 - back(state.Rise)) * -9 - state.Burst * state.Burst * 9
 		local gape = 0.1 + state.Crack * (0.4 + math.sin(state.Time * 9) * 0.06) + out(state.Burst) * 1.1
@@ -224,9 +224,8 @@ function Finales.Reef(add, put)
 			local hinge = cf(0, 2.2 + sink, 3.6) * turn(if item.Half == 1 then gape else 0, 0, 0)
 			put(item.Part, hinge * turn(0, item.Angle, 0) * cf(0, side * arch, -1 - item.Step * 1.9) * turn(side * ({ 0.45, 0.2, -0.2, -0.5 })[item.Step + 1], 0, 0), vec(0.9 + item.Step * 0.42, 0.7, 2.2), fade)
 		end
-		for layer = 0, 2 do
-			disc(put, pearl, layer * 4 + 1, cf(0, 1.7 + layer * 0.85 + sink, -0.4), ({ 1.2, 1.7, 1.2 })[layer + 1] * (1 + state.Crack * 0.25), 0.87, if state.Rise <= 0 or state.Burst > 0 then 1 else 0)
-		end
+		local wide = 3.4 * (1 + state.Crack * 0.25)
+		put(pearl[1], cf(0, 2.5 + sink, -0.4), vec(wide, wide, wide), if state.Rise <= 0 or state.Burst > 0 then 1 else 0)
 		for index = 1, #pearl do
 			pearl[index].Color = state.Color:Lerp(WHITE, 0.65)
 		end
@@ -240,23 +239,23 @@ end
 
 -- Vulkan wächst, spuckt Lava und bricht aus
 function Finales.Volcano(add, put)
-	local cone = many(add, 28, { rgb(72, 52, 58), rgb(88, 62, 64), rgb(60, 44, 52), rgb(80, 56, 60) })
+	local cone = many(add, 14, { rgb(72, 52, 58), rgb(88, 62, 64), rgb(60, 44, 52), rgb(80, 56, 60) }, nil, ROUND)
 	local streams = many(add, 24, { rgb(255, 120, 30), rgb(255, 170, 50) }, 1)
-	local lake = many(add, 4, { rgb(255, 200, 80) }, 1)
+	local lake = { add(rgb(255, 200, 80), true, ROUND) }
 	local lava = many(add, 44, { rgb(255, 110, 24), rgb(255, 190, 60), rgb(255, 70, 20) }, 1)
 	return function(state)
 		local sink = (1 - back(state.Rise)) * -9 - state.Burst * state.Burst * 10
 		local fade = if state.Rise <= 0 then 1 else late(state.Burst)
 		local swell = 1 + math.sin(state.Time * 15) * 0.03 * state.Crack
-		for layer = 0, 6 do
-			disc(put, cone, layer * 4 + 1, cf(0, 0.5 + layer + sink, 0) * turn(0, layer * 0.3, 0), (5.2 - layer * 0.55) * swell, 1.04, fade)
+		for layer = 0, 13 do
+			disc(put, cone[layer + 1], cf(0, 0.25 + layer * 0.5 + sink, 0), (5.3 - layer * 0.28) * swell, 0.54, fade)
 		end
 		for index, part in streams do
 			-- vier Ströme, die über alle Stufen hinunterlaufen
 			local layer = index % 6
 			put(part, turn(0, index // 6 * 1.7 + 0.4 + layer * 0.06, 0) * cf(0, 1 + layer + sink, -(5 - layer * 0.55) * swell), vec(0.6 + state.Crack * 0.6, 1.1, 0.9), if state.Rise <= 0 then 1 else math.max(fade, 0.5 - state.Crack))
 		end
-		disc(put, lake, 1, cf(0, 7.05 + sink + state.Crack * 0.4, 0), 1.6 * swell, 0.5, fade)
+		disc(put, lake[1], cf(0, 7.05 + sink + state.Crack * 0.4, 0), 1.6 * swell, 0.5, fade)
 		for index, part in lava do
 			-- Wurfbahn: beim Ausbruch einmal weit, vorher immer wieder klein
 			local time = if state.Burst > 0 then state.Burst else (state.Time * 1.3 + index * 0.31) % 1
@@ -269,20 +268,20 @@ end
 
 -- Riesenpilz bläht sich auf und platzt zu Leuchtsporen
 function Finales.Mushroom(add, put)
-	local stalk, cap = many(add, 8, { rgb(232, 220, 206), rgb(214, 200, 190) }), many(add, 20, { rgb(190, 70, 220), rgb(206, 90, 232) })
-	local gills, dots = many(add, 4, { rgb(130, 255, 220) }, 1), many(add, 18, { rgb(180, 255, 236) }, 1)
+	local stalk, cap = many(add, 2, { rgb(232, 220, 206), rgb(214, 200, 190) }, nil, ROUND), many(add, 10, { rgb(190, 70, 220), rgb(206, 90, 232) }, nil, ROUND)
+	local gills, dots = { add(rgb(130, 255, 220), true, ROUND) }, many(add, 18, { rgb(180, 255, 236) }, 1)
 	local spores = many(add, 110, { rgb(110, 255, 210), rgb(200, 120, 255), WHITE }, 1)
 	return function(state)
 		local grown = back(state.Rise)
 		local puff = grown * (1 + state.Crack * 0.42 + math.sin(state.Time * 12) * 0.05 * (0.3 + state.Crack))
 		local gone = if state.Rise <= 0 or state.Burst > 0 then 1 else 0
 		for layer = 0, 1 do
-			disc(put, stalk, layer * 4 + 1, cf(0, (1.2 + layer * 2.2) * grown - state.Burst * 6, 0), (1.5 - layer * 0.25) * grown, 2.3 * grown, if state.Rise <= 0 then 1 else late(state.Burst))
+			disc(put, stalk[layer + 1], cf(0, (1.2 + layer * 2.2) * grown - state.Burst * 6, 0), (1.5 - layer * 0.25) * grown, 2.3 * grown, if state.Rise <= 0 then 1 else late(state.Burst))
 		end
 		local y = 4.6 * grown
-		disc(put, gills, 1, cf(0, y, 0), 3.5 * puff, 0.5, gone)
-		for layer = 0, 4 do
-			disc(put, cap, layer * 4 + 1, cf(0, y + 0.7 * puff * (layer + 0.5) + 0.2, 0) * turn(0, layer * 0.35, 0), ({ 4.4, 4.2, 3.6, 2.7, 1.5 })[layer + 1] * puff, 0.72 * puff, gone)
+		disc(put, gills[1], cf(0, y, 0), 3.5 * puff, 0.5, gone)
+		for layer = 0, 9 do
+			disc(put, cap[layer + 1], cf(0, y + 0.35 * puff * (layer + 0.5) + 0.2, 0), 4.5 * math.sqrt(1 - (layer / 10.4) ^ 2) * puff, 0.37 * puff, gone)
 		end
 		for index, dot in dots do
 			local layer = index % 3
@@ -334,7 +333,7 @@ end
 
 -- Schwarzes Loch saugt alles ein, fällt zusammen und wird zur Supernova
 function Finales.Cosmos(add, put)
-	local hole = many(add, 28, { rgb(6, 4, 14) })
+	local hole = add(rgb(4, 2, 10), false, BALL)
 	local rings = many(add, 96, { rgb(255, 190, 80), rgb(255, 120, 200), rgb(130, 200, 255), rgb(255, 236, 170) }, 1)
 	local nova = many(add, 60, { WHITE, rgb(255, 220, 120), rgb(160, 200, 255) }, 1)
 	return function(state)
@@ -342,10 +341,7 @@ function Finales.Cosmos(add, put)
 		local shrink = 1 - state.Crack ^ 3 * 0.88
 		local radius = 2.9 * grown * shrink * (1 + math.sin(state.Time * 14) * 0.03 * state.Crack)
 		local center = cf(0, 5.4, 0)
-		for layer = 0, 6 do
-			local y = (layer - 3) * 0.29
-			disc(put, hole, layer * 4 + 1, center * cf(0, y * radius, 0) * turn(0, layer * 0.4, 0), radius * math.sqrt(1 - y * y), radius * 0.3, if state.Rise <= 0 or state.Burst > 0 then 1 else 0)
-		end
+		put(hole, center, vec(radius, radius, radius) * 2, if state.Rise <= 0 or state.Burst > 0 then 1 else 0)
 		for index, part in rings do
 			local lane = index % 4
 			local orbit = (3.8 + lane * 0.75) * grown * (0.25 + 0.75 * shrink)
