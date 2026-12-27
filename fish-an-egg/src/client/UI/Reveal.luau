@@ -24,6 +24,10 @@ local Thumb = require(script.Parent.Thumb)
 local Reveal = { Active = false }
 
 local STAGE_HEIGHT = 420 -- so hoch über dem Brutplatz: kein Zaun, kein anderes Ei und keine Figur steht im Bild
+local AWAKEN = { -- Text zur Lichtsäule
+	Meadow = "ETWAS BLÜHT AUF ...", Sakura = "DER WIND DREHT SICH ...", Desert = "DAS SIEGEL BRICHT ...", Candy = "WAS IST DA DRIN?", Snow = "DIE KÄLTE KOMMT ...",
+	Reef = "DIE TIEFE ERWACHT ...", Volcano = "DIE ERDE BEBT ...", Mushroom = "NICHT EINATMEN ...", Crystal = "DIE KRISTALLE RUFEN ...", Cosmos = "ETWAS SIEHT DICH ...",
+}
 local TIERS = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Secret" }
 
 local gui: ScreenGui
@@ -140,6 +144,7 @@ local function play(result: any)
 	local item = { Id = result.Pet, Size = result.Size }
 	local size = Formulas.Size(item)
 	local climbSeconds, growSeconds = Formulas.RevealTimes(result.Chance, size.Order, rarity.Order)
+	local golden = result.Egg:find("RareEgg$") ~= nil
 	local tier = Formulas.RevealTier(rarity.Order, size.Order)
 	local ground = result.Origin or (if character then character:GetPivot() else CFrame.new(0, 5, 0))
 	local origin: CFrame = CFrame.new(ground.Position + Vector3.new(0, STAGE_HEIGHT, 0))
@@ -150,15 +155,16 @@ local function play(result: any)
 	Hud.SetVisible(false)
 	fillEggCard(result.Egg)
 	cinema.Visible = true
-	local stage = RevealStage.new(origin, egg.Zone)
+	local stage = RevealStage.new(origin, egg.Zone, golden)
 	glow = Theme.New("BloomEffect", { Name = "RevealGlow", Intensity = 0.7, Size = 30, Threshold = 1.6, Parent = Lighting })
 
 	local oldType, oldFov = camera.CameraType, camera.FieldOfView
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = 60
+	local side = if #egg.Zone % 2 == 0 then 1 else -1 -- von welcher Seite die Kamera kommt
 	-- Eier und Pets blicken nach -Z, also filmt die Kamera von dort. angle: seitlich um die Bühne herum
 	local function view(distance: number, height: number, look: number?, angle: number?): CFrame
-		local around = origin * CFrame.Angles(0, angle or 0, 0)
+		local around = origin * CFrame.Angles(0, (angle or 0) * side, 0)
 		return CFrame.lookAt((around * CFrame.new(0, height, -distance)).Position, (origin * CFrame.new(0, look or height * 0.82, 0)).Position)
 	end
 	local function shaken(at: CFrame, time: number, shake: number): CFrame
@@ -265,15 +271,16 @@ local function play(result: any)
 		camera.CFrame = shaken(view(16.4 + progress * 5, 6.5 + progress * 9, 6 - progress * 4, progress * 0.35), time, 0.35 * (1 - progress))
 	end
 	function acts.Rise(time, progress)
-		stage:Giant(progress, 0, 0, time, zoneColor)
+		stage:Finale(progress, 0, 0, time, zoneColor)
 		stage:Paint(zoneColor, time, 0)
 		camera.CFrame = shaken(view(21.4 - progress * 3, 15.5 - progress * 9, 2 + progress * 2.5, 0.35 - progress * 0.6), time, 0.1)
 	end
 	function acts.Awaken(time, progress)
-		stage:Giant(1, progress * 0.35, 0, time, zoneColor:Lerp(color, progress))
+		stage:Finale(1, progress * 0.35, 0, time, zoneColor:Lerp(color, progress))
 		stage:Pillar(math.sin(math.min(1, progress * 1.4) * math.pi / 2) * 6 + math.sin(time * 30) * 0.3, color)
 		stage:Ring(6 + time * 14 % 16, 0.3 + time * 14 % 16 / 24, color)
 		stage:Paint(color, time, 0)
+		awaken.Text = if golden then "GOLD ERWACHT ..." else AWAKEN[egg.Zone] or "ETWAS ERWACHT ..."
 		awaken.Visible = true
 		awaken.TextColor3 = color:Lerp(Theme.White, 0.4)
 		awaken.TextTransparency = 1 - math.sin(progress * math.pi) ^ 0.5
@@ -284,7 +291,7 @@ local function play(result: any)
 		awaken.Visible = false
 		-- die Schale springt in vier Rucken auf
 		local jump = (math.floor(progress * 4) + math.min(1, progress * 4 % 1 * 4)) / 4
-		stage:Giant(1, cracked + (1 - cracked) * math.min(1, jump), 0, time, color)
+		stage:Finale(1, cracked + (1 - cracked) * math.min(1, jump), 0, time, color)
 		stage:Paint(color, time, 0)
 		if tier >= 6 then
 			stage:Pillar(6 * (1 - progress), color)
@@ -292,7 +299,7 @@ local function play(result: any)
 		camera.CFrame = shaken(view(18.4 - progress * 3, if tier >= 6 then 1.5 + progress * 3 else 6.5 - progress * 2, 4.5, -0.25 + progress * 0.15), time, 0.05 + progress * 0.25)
 	end
 	function acts.Shatter(time, progress)
-		stage:Giant(1, 1, progress, time, color)
+		stage:Finale(1, 1, progress, time, color)
 		stage:Pillar(0, color)
 		stage:Ring(4 + progress * 36, progress, color)
 		stage:Paint(color, time, progress)
@@ -338,7 +345,7 @@ local function play(result: any)
 		if tier >= act.From then
 			starts[act.Id]()
 			if act.Id == "Shatter" then
-				show(1) -- das Pet steht schon in der Schale, wenn sie wegfliegt
+				show(1) -- das Pet steht schon da, wenn sich das Finale auflöst
 				shown = true
 			end
 			run(act.Seconds, acts[act.Id])

@@ -1,7 +1,9 @@
 --!strict
--- Bühne der Schlupf-Animation: runder Boden, Himmel und ein eigener Look je Welt.
+-- Bühne der Schlupf-Animation: runder Boden, Himmel und ein eigener Look je Welt. Das Finale steht in RevealFinales.luau.
 -- Alle Bilder hängen nur vom übergebenen Fortschritt (0 bis 1) ab; den Ablauf macht UI/Reveal.luau.
 local Workspace = game:GetService("Workspace")
+
+local Finales = require(script.Parent.RevealFinales)
 
 local RevealStage = {}
 RevealStage.__index = RevealStage
@@ -14,7 +16,7 @@ local WALL = 54
 type Put = (size: Vector3, at: CFrame, color: Color3, neon: boolean?) -> ()
 type Look = {
 	Floor: { Color3 }, Low: Color3, High: Color3, -- Boden, Himmel unten und oben
-	Glow: Color3, Shell: { Color3 }, -- Ring und Riesenei
+	Glow: Color3, -- Ring und Licht
 	Spike: (put: Put, height: number, variant: number) -> (), -- was aus dem Boden schiesst, y = 0 ist der Boden
 }
 
@@ -36,7 +38,7 @@ end
 
 local LOOKS: { [string]: Look } = {
 	Meadow = {
-		Floor = { rgb(74, 160, 62), rgb(98, 190, 74) }, Low = rgb(40, 120, 110), High = rgb(16, 34, 74), Glow = rgb(170, 255, 90), Shell = { rgb(110, 210, 80), rgb(76, 176, 66), rgb(255, 230, 90) },
+		Floor = { rgb(74, 160, 62), rgb(98, 190, 74) }, Low = rgb(40, 120, 110), High = rgb(16, 34, 74), Glow = rgb(170, 255, 90),
 		Spike = function(put, height, variant)
 			local petal = ({ rgb(255, 110, 150), rgb(255, 210, 70), rgb(140, 170, 255) })[variant % 3 + 1]
 			put(vec(0.5, height * 0.8, 0.5), cf(0, height * 0.4, 0), rgb(66, 150, 54))
@@ -49,7 +51,7 @@ local LOOKS: { [string]: Look } = {
 		end,
 	},
 	Sakura = {
-		Floor = { rgb(214, 140, 176), rgb(240, 178, 206) }, Low = rgb(190, 80, 140), High = rgb(48, 20, 72), Glow = rgb(255, 150, 210), Shell = { rgb(255, 176, 212), rgb(255, 130, 186), rgb(255, 240, 246) },
+		Floor = { rgb(214, 140, 176), rgb(240, 178, 206) }, Low = rgb(190, 80, 140), High = rgb(48, 20, 72), Glow = rgb(255, 150, 210),
 		Spike = function(put, height, variant)
 			local lean = if variant % 2 == 0 then 0.25 else -0.25
 			put(vec(0.8, height * 0.6, 0.8), cf(0, height * 0.28, 0) * turn(0, 0, lean * 0.5), rgb(96, 58, 52))
@@ -60,7 +62,7 @@ local LOOKS: { [string]: Look } = {
 		end,
 	},
 	Desert = {
-		Floor = { rgb(214, 170, 96), rgb(236, 196, 120) }, Low = rgb(220, 120, 50), High = rgb(70, 26, 54), Glow = rgb(255, 214, 80), Shell = { rgb(236, 190, 100), rgb(206, 150, 70), rgb(60, 190, 200) },
+		Floor = { rgb(214, 170, 96), rgb(236, 196, 120) }, Low = rgb(220, 120, 50), High = rgb(70, 26, 54), Glow = rgb(255, 214, 80),
 		Spike = function(put, height, variant)
 			put(vec(2.2, 0.6, 2.2), cf(0, 0.3, 0), rgb(176, 126, 66))
 			put(vec(1.5, height * 0.8, 1.5), cf(0, height * 0.4, 0), rgb(222, 176, 100))
@@ -72,7 +74,7 @@ local LOOKS: { [string]: Look } = {
 		end,
 	},
 	Candy = {
-		Floor = { rgb(255, 160, 210), rgb(255, 214, 234) }, Low = rgb(240, 90, 170), High = rgb(74, 30, 110), Glow = rgb(255, 120, 200), Shell = { rgb(255, 130, 190), rgb(255, 255, 255), rgb(120, 220, 255) },
+		Floor = { rgb(255, 160, 210), rgb(255, 214, 234) }, Low = rgb(240, 90, 170), High = rgb(74, 30, 110), Glow = rgb(255, 120, 200),
 		Spike = function(put, height, variant)
 			local red = ({ rgb(240, 60, 90), rgb(90, 200, 255), rgb(170, 110, 255) })[variant % 3 + 1]
 			for index = 0, 5 do
@@ -89,11 +91,19 @@ local LOOKS: { [string]: Look } = {
 		end,
 	},
 	Snow = {
-		Floor = { rgb(120, 176, 226), rgb(168, 212, 246) }, Low = rgb(40, 130, 190), High = rgb(10, 24, 66), Glow = rgb(110, 240, 255), Shell = { rgb(120, 214, 255), rgb(70, 160, 240), rgb(220, 248, 255) },
-		Spike = shard({ rgb(110, 206, 255), rgb(70, 160, 240), rgb(170, 232, 255) }, rgb(230, 255, 255)),
+		Floor = { rgb(120, 176, 226), rgb(168, 212, 246) }, Low = rgb(40, 130, 190), High = rgb(10, 24, 66), Glow = rgb(110, 240, 255),
+		Spike = function(put, height, variant)
+			put(vec(0.7, height * 0.3, 0.7), cf(0, height * 0.15, 0), rgb(104, 72, 60))
+			for step = 0, 3 do
+				local wide = (3.4 - step * 0.8) * (0.7 + height * 0.05)
+				put(vec(wide, height * 0.13, wide), cf(0, height * (0.32 + step * 0.17), 0) * turn(0, step * 0.5 + variant, 0), rgb(44, 110, 130))
+				put(vec(wide * 0.86, height * 0.06, wide * 0.86), cf(0, height * (0.41 + step * 0.17), 0) * turn(0, step * 0.5 + variant, 0), rgb(236, 248, 255))
+			end
+			put(vec(0.6, 0.6, 0.6), cf(0, height, 0) * turn(0, 0, math.pi / 4), ({ rgb(120, 240, 255), rgb(255, 220, 110) })[variant % 2 + 1], true)
+		end,
 	},
 	Reef = {
-		Floor = { rgb(40, 110, 176), rgb(60, 140, 200) }, Low = rgb(20, 130, 170), High = rgb(6, 20, 70), Glow = rgb(70, 255, 220), Shell = { rgb(255, 120, 100), rgb(255, 170, 90), rgb(80, 220, 210) },
+		Floor = { rgb(40, 110, 176), rgb(60, 140, 200) }, Low = rgb(20, 130, 170), High = rgb(6, 20, 70), Glow = rgb(70, 255, 220),
 		Spike = function(put, height, variant)
 			local color = ({ rgb(255, 100, 110), rgb(255, 160, 70), rgb(200, 100, 255) })[variant % 3 + 1]
 			put(vec(1, height * 0.6, 1), cf(0, height * 0.3, 0), color)
@@ -107,7 +117,7 @@ local LOOKS: { [string]: Look } = {
 		end,
 	},
 	Volcano = {
-		Floor = { rgb(60, 46, 54), rgb(80, 60, 66) }, Low = rgb(200, 60, 24), High = rgb(40, 8, 20), Glow = rgb(255, 120, 30), Shell = { rgb(66, 48, 56), rgb(90, 60, 62), rgb(48, 34, 44) },
+		Floor = { rgb(60, 46, 54), rgb(80, 60, 66) }, Low = rgb(200, 60, 24), High = rgb(40, 8, 20), Glow = rgb(255, 120, 30),
 		Spike = function(put, height, variant)
 			local wide = 1.1 + height * 0.1
 			put(vec(wide * 1.2, height * 0.4, wide * 1.2), cf(0, height * 0.2, 0) * turn(0, variant, 0), rgb(56, 42, 50))
@@ -118,7 +128,7 @@ local LOOKS: { [string]: Look } = {
 		end,
 	},
 	Mushroom = {
-		Floor = { rgb(52, 74, 96), rgb(66, 94, 110) }, Low = rgb(30, 120, 120), High = rgb(24, 12, 60), Glow = rgb(90, 255, 200), Shell = { rgb(190, 80, 220), rgb(130, 60, 200), rgb(110, 255, 210) },
+		Floor = { rgb(52, 74, 96), rgb(66, 94, 110) }, Low = rgb(30, 120, 120), High = rgb(24, 12, 60), Glow = rgb(90, 255, 200),
 		Spike = function(put, height, variant)
 			local cap = ({ rgb(200, 70, 220), rgb(60, 200, 210), rgb(240, 80, 110) })[variant % 3 + 1]
 			put(vec(0.9, height * 0.75, 0.9), cf(0, height * 0.37, 0), rgb(226, 214, 200))
@@ -131,11 +141,11 @@ local LOOKS: { [string]: Look } = {
 		end,
 	},
 	Crystal = {
-		Floor = { rgb(90, 70, 170), rgb(120, 94, 206) }, Low = rgb(130, 60, 200), High = rgb(24, 12, 70), Glow = rgb(210, 140, 255), Shell = { rgb(170, 110, 255), rgb(120, 80, 230), rgb(255, 150, 240) },
+		Floor = { rgb(90, 70, 170), rgb(120, 94, 206) }, Low = rgb(130, 60, 200), High = rgb(24, 12, 70), Glow = rgb(210, 140, 255),
 		Spike = shard({ rgb(170, 110, 255), rgb(255, 120, 220), rgb(110, 120, 255) }, rgb(255, 230, 255)),
 	},
 	Cosmos = {
-		Floor = { rgb(48, 34, 104), rgb(66, 48, 136) }, Low = rgb(90, 30, 140), High = rgb(8, 6, 30), Glow = rgb(160, 120, 255), Shell = { rgb(56, 36, 120), rgb(90, 50, 170), rgb(255, 210, 90) },
+		Floor = { rgb(48, 34, 104), rgb(66, 48, 136) }, Low = rgb(90, 30, 140), High = rgb(8, 6, 30), Glow = rgb(160, 120, 255),
 		Spike = function(put, height, variant)
 			local star = ({ rgb(255, 214, 90), rgb(120, 230, 255), rgb(255, 130, 230) })[variant % 3 + 1]
 			put(vec(1.2, height * 0.55, 1.2), cf(0, height * 0.27, 0) * turn(0, math.pi / 4, 0), rgb(54, 38, 116))
@@ -183,14 +193,14 @@ local function growSpike(stage: any, folder: Instance, base: CFrame, height: num
 end
 
 -- origin: Mitte des Podests, das Pet blickt nach -Z zur Kamera
-function RevealStage.new(origin: CFrame, zoneId: string): any
+function RevealStage.new(origin: CFrame, zoneId: string, golden: boolean): any
 	local look = LOOKS[zoneId] or LOOKS.Meadow
 	local folder = Instance.new("Folder")
 	folder.Name = "RevealStage"
 	folder.Parent = Workspace
 	local random = Random.new(#zoneId * 7 + 3)
 	local self = setmetatable({
-		Folder = folder, Origin = origin, Look = look, Glow = look.Glow, Rays = {}, Lights = {}, RingParts = {}, Aurora = {}, Spikes = {}, Shell = {}, Core = {}, Beams = {}, Dust = {}, Seal = {},
+		Folder = folder, Origin = origin, Look = look, Glow = look.Glow, Kind = if golden then "Golden" elseif LOOKS[zoneId] then zoneId else "Meadow", Rays = {}, Lights = {}, RingParts = {}, Aurora = {}, Spikes = {}, Beams = {}, Dust = {}, Seal = {},
 	}, RevealStage) :: any
 
 	-- Schachbrett-Boden und Podest
@@ -286,7 +296,10 @@ function RevealStage.Burst(self: any, progress: number, height: number, time: nu
 	end
 end
 
--- Umriss zerfällt in Würfel: sie wirbeln hoch, sammeln sich zu einem Stern und stürzen auf den Boden
+local STYLES = { Meadow = "Rise", Sakura = "Wind", Desert = "Crumble", Candy = "Pop", Snow = "Wind", Reef = "Rise", Volcano = "Crumble", Mushroom = "Pop", Crystal = "Rise", Cosmos = "Wind", Golden = "Pop" }
+
+-- Umriss zerfällt in Würfel, die sich oben zu einem Stern sammeln, der auf den Boden stürzt.
+-- Rise: sie wirbeln hoch, Wind: grosse Spirale, Crumble: erst rieselt alles zu Boden, Pop: Knall in alle Richtungen
 function RevealStage.Dissolve(self: any, progress: number, model: Model?, from: Color3, to: Color3)
 	local dust = self.Dust
 	if #dust == 0 and model then
@@ -308,6 +321,17 @@ function RevealStage.Dissolve(self: any, progress: number, model: Model?, from: 
 		local rise = own * own
 		local flat = vec(bit.From.X, 0, bit.From.Z) * (1 - rise) + vec(math.cos(index), 0, math.sin(index)) * math.sin(own * math.pi) * 1.6
 		local spot = turn(0, rise * 5, 0) * flat + vec(0, bit.From.Y + (9 - bit.From.Y) * rise, 0)
+		local style, arc = STYLES[self.Kind], math.sin(own * math.pi)
+		if style == "Wind" then
+			spot = turn(0, own * 9 + index * 0.02, 0) * (vec(flat.X, 0, flat.Z) + vec(arc * (3 + index % 5), 0, 0)) + vec(0, spot.Y, 0)
+		elseif style == "Crumble" then
+			local down = math.min(1, own * 2.6)
+			local lift = math.clamp(own * 1.7 - 0.7, 0, 1) ^ 2
+			spot = (vec(bit.From.X, bit.From.Y * (1 - down * down) + 0.2, bit.From.Z) + vec(math.cos(index), 0, math.sin(index)) * down * (1 + index % 4 * 0.6)):Lerp(vec(0, 9, 0), lift)
+		elseif style == "Pop" then
+			local tilt = index * 0.7 % 2.4 - 0.4
+			spot += vec(math.cos(index * 2.4) * math.cos(tilt), math.sin(tilt), math.sin(index * 2.4) * math.cos(tilt)) * arc * 6
+		end
 		local size = if progress >= 1 then 0.01 else bit.Size * (1 - rise * 0.75)
 		bit.Part.Size = vec(size, size, size)
 		bit.Part.CFrame = self.Origin * cf(spot) * turn(own * 6, own * 5, 0)
@@ -371,44 +395,25 @@ function RevealStage.Erupt(self: any, progress: number, color: Color3)
 	end
 end
 
-local LAYERS = { 2.4, 3.3, 3.9, 4.1, 4, 3.7, 3.2, 2.5, 1.7, 0.8 } -- Halbmesser des Rieseneis von unten nach oben
-
--- Riesenei. rise: aus dem Boden wachsen, crack: Schale öffnet sich und das Licht darin wird sichtbar, burst: sie fliegt davon
-function RevealStage.Giant(self: any, rise: number, crack: number, burst: number, time: number, color: Color3)
-	if #self.Shell == 0 then
-		local random = Random.new(5)
-		for layer, radius in LAYERS do
-			local count = math.max(4, math.floor(radius * 3))
-			for index = 0, count - 1 do
-				local pick = if layer % 4 == 0 then 3 elseif (index + layer) % 2 == 0 then 1 else 2
-				table.insert(self.Shell, {
-					Part = block(self.Folder, vec(2 * math.pi * radius / count + 0.16, 1.04, 0.7), self.Origin, self.Look.Shell[pick]),
-					Size = vec(2 * math.pi * radius / count + 0.16, 1.04, 0.7), Angle = (index + layer % 2 * 0.5) * 2 * math.pi / count, Radius = radius, Y = layer - 0.5, Loose = random:NextNumber(0.35, 1), Spin = random:NextNumber(-5, 5),
-				})
-			end
-			for step = 0, 1 do
-				local wide = radius * 1.5
-				table.insert(self.Core, { Part = block(self.Folder, vec(wide, 1.02, wide), self.Origin, color, true), Turn = step * math.pi / 4, Y = layer - 0.5 })
-			end
+-- Das Finale der Welt (RevealFinales.luau)
+function RevealStage.Finale(self: any, rise: number, crack: number, burst: number, time: number, color: Color3)
+	if not self.Step then
+		local shake = 0
+		local function add(tone: Color3, neon: boolean?): BasePart
+			return block(self.Folder, vec(1, 1, 1), self.Origin, tone, neon, 1)
+		end
+		local function put(part: BasePart, at: CFrame, size: Vector3, fade: number)
+			part.Size = vec(math.max(size.X, 0.05), math.max(size.Y, 0.05), math.max(size.Z, 0.05))
+			part.CFrame = self.Origin * cf(shake, 0, 0) * at
+			part.Transparency = fade
+		end
+		local step = Finales[self.Kind](add, put)
+		self.Step = function(state: Finales.State)
+			shake = math.sin(state.Time * 61) * state.Crack * (1 - state.Burst) * 0.1
+			step(state)
 		end
 	end
-	local sink = (1 - (if rise <= 0 then 0 else back(rise))) * -11
-	local pulse = 1 + math.sin(time * 9) * 0.02 * (1 + crack)
-	local shake = math.sin(time * 61) * crack * 0.1
-	local gap = 1 - crack * crack * 0.34 -- schrumpfende Schalen geben leuchtende Fugen frei
-	for _, tile in self.Shell do
-		tile.Part.Size = vec(tile.Size.X * gap, tile.Size.Y * gap, 0.7)
-		local open = crack * crack * tile.Loose * 0.5
-		local away = burst * (10 + tile.Loose * 22)
-		tile.Part.CFrame = self.Origin * cf(shake, sink + tile.Y * pulse + burst * (tile.Y - 2.5) * 2.4 - burst * burst * 7, 0) * turn(0, tile.Angle, 0)
-			* cf(0, 0, -(tile.Radius * pulse + open + away)) * turn(open * 0.3 * tile.Spin / 5 + burst * tile.Spin, burst * tile.Spin, 0)
-		tile.Part.Transparency = if rise <= 0 or burst >= 1 then 1 else math.max(0, burst * 2 - 1)
-	end
-	for _, core in self.Core do
-		core.Part.CFrame = self.Origin * cf(shake, sink + core.Y * pulse, 0) * turn(0, core.Turn, 0)
-		core.Part.Color = color:Lerp(WHITE, crack * 0.75)
-		core.Part.Transparency = if rise <= 0 or burst > 0 then 1 else 0
-	end
+	self.Step({ Rise = rise, Crack = crack, Burst = burst, Time = time, Color = color })
 end
 
 -- Säule aus Licht vom Himmel auf das Riesenei

@@ -45,7 +45,7 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
   Das häufigste Pet eines Eis steht als „Häufig“ da, alle anderen mindestens mit „1 zu 12“. Die angezeigten Zahlen sind die echten Chancen.
 - **Grössen:** `Config/Sizes.luau` (Normal, Gross, Huge, Mega, Giga, Titan) mit Chance, Modellgrösse und Geld-Multiplikator. Sie wird getrennt vom Pet
   ausgelost; die Schlupf-Animation zeigt beide Chancen malgenommen. Das häufigste Pet zeigt stattdessen seine Glückszahl, den gewürfelten Wert.
-- **Schlupf-Animation:** Ablauf in `client/UI/Reveal.luau`, Bühne und Look je Welt in `client/RevealStage.luau`, Dauer in `Config/Game.luau` unter `Reveal`. Sie läuft hoch über der Insel.
+- **Schlupf-Animation:** Ablauf in `client/UI/Reveal.luau`, Bühne je Welt in `client/RevealStage.luau`, die elf Finale in `client/RevealFinales.luau`, Dauer in `Config/Game.luau` unter `Reveal`. Sie läuft hoch über der Insel.
 - **Einführung:** Schritte, Texte und Belohnung in `Config/Tutorial.luau`, geprüft wird in `server/TutorialService.luau`, Karte und Pfeile zeichnet
   `client/Tutorial.luau`. Admins können sie unter „Ich“ noch einmal ansehen.
 - **Eiermarkt und Tauschen:** Ware, Preise und Grenzen in `Config/Market.luau`, Ablauf in `server/MarketService.luau` und `server/TradeService.luau`, Stand in `server/MarketStand.luau`.

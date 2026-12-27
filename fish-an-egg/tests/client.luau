@@ -746,6 +746,36 @@ test("Reveal: Zahl klettert, Figur steht fest, danach ist alles wieder frei", fu
 	assert(gui.Hud.Enabled, "HUD bleibt aus")
 	assert(not lightingFolder:FindFirstChild("RevealGlow"), "Leuchten blieb an")
 end)
+test("Reveal: jede Welt hat ein eigenes Finale, am Ende steht nichts vor dem Pet", function()
+	local Stage, Finales = h.Require(client.RevealStage), h.Require(client.RevealFinales)
+	local seen, count = {}, 0
+	local function check(zone, golden)
+		local stage = Stage.new(roblox.CFrame.new(), zone, golden)
+		local before = #stage.Folder:GetChildren()
+		assert(Finales[stage.Kind] and not seen[stage.Kind], zone .. " hat kein eigenes Finale")
+		seen[stage.Kind] = true
+		count += 1
+		for _, state in { { 0, 0, 0 }, { 0.5, 0, 0 }, { 1, 0.6, 0 }, { 1, 1, 0.4 }, { 1, 1, 1 } } do
+			stage:Finale(state[1], state[2], state[3], 1.3, stage.Glow)
+			local visible = 0
+			for index, part in stage.Folder:GetChildren() do
+				if index > before and part.Transparency < 1 then
+					visible += 1
+					assert(state[1] > 0, stage.Kind .. ": schon vor dem Auftritt sichtbar")
+					local spot = part.CFrame.Position
+					assert(spot == spot, stage.Kind .. ": Stelle ungültig")
+					if state[3] >= 1 then assert(part.Size.Y < 6 and (spot.Y < 0.9 or spot.Magnitude > 5), stage.Kind .. ": verdeckt das Pet") end
+				end
+			end
+			assert(state[1] == 0 or state[3] == 1 or visible > 15, stage.Kind .. " ist leer")
+		end
+		assert(#stage.Folder:GetChildren() - before < 260, stage.Kind .. ": zu viele Teile")
+		stage:Destroy()
+	end
+	for _, zone in Config.Zones do check(zone.Id, false) end
+	check("Meadow", true)
+	equal(count, 11)
+end)
 test("Reveal: Überspringen zeigt sofort das Ergebnis, häufige Pets ohne grosse Show", function()
 	local running, most = true, 0
 	task.spawn(function()

@@ -65,10 +65,10 @@ return {
 		Acts = {
 			{ Id = "Dissolve", Seconds = 0.9, From = 3 }, -- der Umriss zerfällt zu einem Stern
 			{ Id = "Erupt", Seconds = 0.9, From = 3 }, -- die Welt schiesst aus dem Boden
-			{ Id = "Rise", Seconds = 1, From = 4 }, -- ein Riesenei wächst
+			{ Id = "Rise", Seconds = 1, From = 4 }, -- das Finale der Welt erscheint (client/RevealFinales.luau)
 			{ Id = "Awaken", Seconds = 1.3, From = 6 }, -- Lichtsäule vom Himmel
-			{ Id = "Crack", Seconds = 1, From = 4 }, -- es reisst auf ...
-			{ Id = "Shatter", Seconds = 0.5, From = 4 }, -- ... und platzt
+			{ Id = "Crack", Seconds = 1, From = 4 }, -- es wird kritisch ...
+			{ Id = "Shatter", Seconds = 0.5, From = 4 }, -- ... und löst sich auf
 		},
 		ClimbBase = 0.9, -- Sekunden, bis die Zahl steht ...
 		ClimbPerDigit = 0.25, -- ... und je Stelle von "1 zu X" dazu
