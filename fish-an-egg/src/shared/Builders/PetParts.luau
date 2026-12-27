@@ -18,6 +18,10 @@ K.Bone, K.Ink, K.Mouth, K.White, K.Gold = rgb(255, 246, 222), rgb(18, 13, 26), r
 local ROUND = { vec(1, 0.56, 0.56), vec(0.56, 1, 0.56), vec(0.56, 0.56, 1), vec(0.85, 0.85, 0.48), vec(0.85, 0.48, 0.85), vec(0.48, 0.85, 0.85), vec(0.74, 0.74, 0.74) }
 function K.Ball(v: S, x: number, y: number, z: number, sx: number, sy: number, sz: number, color: Color3, neon: boolean?, turn: CFrame?)
 	local frame = CFrame.new(x, y, z) * (turn or CFrame.identity)
+	if v.Smooth then
+		v:Round(vec(sx, sy, sz) * 1.04, frame, color, neon)
+		return
+	end
 	for index, part in ROUND do
 		v:Box(vec(sx, sy, sz) * part, frame, if neon then color else shade(color, (index % 3 - 1) * 0.045), neon)
 	end
@@ -25,6 +29,14 @@ end
 
 -- Runder Schlauch entlang einer Kurve
 function K.Tube(v: S, points: { Vector3 }, count: number, width: (t: number) -> number, color: (index: number, t: number) -> Color3, neon: boolean?)
+	if v.Smooth then
+		v:Hose(points, count, function(t)
+			return width(t) * 1.03
+		end, function(index, t)
+			return color(index, t), neon
+		end)
+		return
+	end
 	v:Path(points, count, function(frame, t, index, length)
 		local w, tone = width(t), color(index, t)
 		v:Box(vec(w, length * 1.25, w * 0.72), frame, tone, neon)
@@ -185,6 +197,15 @@ end
 
 -- Horn, Geweihstange, Stosszahn oder Tentakel, wird zur Spitze dünner und kann dort leuchten
 function K.Horn(v: S, points: { Vector3 }, count: number, thick: number, thin: number, color: Color3, second: Color3, tip: Color3, neon: boolean?)
+	if v.Smooth then
+		v:Hose(points, count, function(t)
+			return (thick + (thin - thick) * t) * 1.08
+		end, function(index, t)
+			local last = t > 0.78
+			return if last then tip elseif index % 2 == 0 then color else second, neon and last
+		end)
+		return
+	end
 	v:Path(points, count, function(frame, t, index, length)
 		local width = thick + (thin - thick) * t
 		local last = t > 0.78
@@ -213,7 +234,11 @@ end
 -- Hut oder Kuppel aus flacher werdenden Schichten
 function K.Dome(v: S, frame: CFrame, radius: number, height: number, color: Color3, under: Color3?, glow: boolean?)
 	local layers = math.max(4, math.round(height / 0.24))
-	for layer = 0, layers - 1 do
+	if v.Smooth then
+		v:Round(vec(radius * 2.05, height * 1.5, radius * 2.05), frame * CFrame.new(0, height * 0.28, 0), color)
+		v:Round(vec(radius * 1.5, height * 1.2, radius * 1.5), frame * CFrame.new(0, height * 0.47, 0), shade(color, 0.12))
+	end
+	for layer = 0, if v.Smooth then -1 else layers - 1 do
 		local r = radius * math.sqrt(1 - (layer / layers) ^ 2)
 		for turn = 0, 2 do
 			v:Box(vec(r * 1.76, height / layers * 1.1 + turn * 0.004, r * 1.02), frame * CFrame.new(0, (layer + 0.5) * height / layers, 0) * rot(0, turn * 60, 0), shade(color, layer / layers * 0.2 - 0.08))

@@ -88,6 +88,21 @@ function Pets.LollySnail(v, c)
 		v:Two(0.3, 0.22, 0.4, 0.75, 0.14, -1.6 + index * 0.4, shade(c.P, if index % 2 == 0 then 0.2 else -0.1), false, 0, 0, 14)
 	end
 	for _, side in { -1, 1 } do -- Spirale auf beiden Seiten
+		if v.Smooth then
+			local face = at(side * 0.5, 3.1, 0.75) * rot(0, side * -90, 0)
+			v:Round(vec(4.9, 4.9, 1.1), face, CREAM)
+			for arm = 0, 2 do -- drei Spiralarme
+				for step = 0, 21 do
+					local t = step / 21
+					local a = arm * 120 + t * 330
+					local r = 0.35 + t * 1.75
+					local dot = 0.45 + t * 0.55
+					v:Round(vec(dot, dot * 1.5, 0.36), face * rot(0, 0, a) * at(0, r, -0.58 + t * t * 0.36) * rot(-t * 24, 0, 72), if arm == 0 then c.A elseif arm == 1 then c.S else shade(c.A, 0.45))
+				end
+			end
+			v:Round(vec(0.75, 0.75, 0.6), face * at(0, 0, -0.5), K.Gold, true)
+			continue
+		end
 		K.Pixels(v, at(side * 0.55, 3.1, 0.75) * rot(0, side * 90, 0) * at(-2.42, -2.42, 0), 22, 22, 0.22, 0.3, function(x, y)
 			local dx, dy = x - 10.5, y - 10.5
 			local r = math.sqrt(dx * dx + dy * dy)

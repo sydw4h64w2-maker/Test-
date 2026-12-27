@@ -228,7 +228,7 @@ local function play(result: any)
 	local dark: { [string]: Model } = {}
 	local function shadow(id: string): Model
 		if not dark[id] then
-			dark[id] = PetBuilder.Build(id, 0.9 / Config.Rarities[Config.Pets[id].Rarity].Scale)
+			dark[id] = PetBuilder.Smooth(id, 0.9 / Config.Rarities[Config.Pets[id].Rarity].Scale, 260)
 			darken(dark[id], zoneColor)
 			dark[id]:PivotTo(origin)
 		end
@@ -297,7 +297,7 @@ local function play(result: any)
 	function acts.Awaken(time, progress)
 		-- der Schatten des Pets steigt riesengross hinter der Bühne auf
 		if not titan then
-			local giant = PetBuilder.Build(result.Pet, 0.9 / rarity.Scale * 10)
+			local giant = PetBuilder.Smooth(result.Pet, 0.9 / rarity.Scale * 10, 420)
 			darken(giant, color)
 			giant.Parent = stage.Folder
 			titan = giant
@@ -388,7 +388,7 @@ local function play(result: any)
 	}
 	local function show(scale: number)
 		model:Destroy()
-		model = PetBuilder.Build(result.Pet, 0.9 / rarity.Scale * scale)
+		model = PetBuilder.Smooth(result.Pet, 0.9 / rarity.Scale * scale, 1200)
 		model:PivotTo(origin)
 		model.Parent = stage.Folder
 		-- leuchtende Kante in der Farbe der Seltenheit
@@ -451,7 +451,7 @@ local function play(result: any)
 		stage:Paint(color, time + 2, power)
 		stage:Weather(time)
 		camera.FieldOfView = 60
-		camera.CFrame = shaken(start:Lerp(near:Lerp(far, 0.45), math.min(1, time / 0.4)), time, power * eased * 0.12)
+		camera.CFrame = shaken(start:Lerp(near:Lerp(far, 0.3), math.min(1, time / 0.4)), time, power * eased * 0.12)
 		local hop = math.abs(math.sin(time * 5)) * 0.4 * math.max(0, 1 - time / 1.4)
 		model:PivotTo(origin * CFrame.new(0, hop, 0) * CFrame.Angles(0, math.sin(time * 2.2) * 0.5, 0))
 	end)
@@ -481,7 +481,7 @@ local function play(result: any)
 		stage:Paint(color, time * 1.6, 0.35 + loud * 0.65)
 		rainbow.Offset = Vector2.new(math.sin(time * 2) * 0.4, 0)
 		-- je grösser das Pet, desto weiter weg steht die Kamera
-		local pull = view(9.4 * (0.4 + 0.6 * scale), 2.6 * (0.4 + 0.6 * scale))
+		local pull = view(8.1 * (0.4 + 0.6 * scale), 2.6 * (0.4 + 0.6 * scale))
 		camera.CFrame = shaken(camera.CFrame:Lerp(pull, 0.2), time, shake)
 		model:PivotTo(origin * CFrame.new(0, math.abs(math.sin(time * 5)) * 0.4 * shake, 0) * CFrame.Angles(0, math.sin(time * 1.6) * 0.45, 0))
 	end

@@ -750,6 +750,24 @@ test("Reveal: Zahl klettert, Figur steht fest, danach ist alles wieder frei", fu
 	for _, name in { "RevealGlow", "RevealTint", "RevealFocus" } do assert(not lightingFolder:FindFirstChild(name), name .. " blieb an") end
 	assert(lightingFolder.ClockTime == 14 and lightingFolder.Ambient == roblox.Color3.fromRGB(87, 92, 128), "Licht der Insel nicht wiederhergestellt")
 end)
+test("Reveal: jedes Pet hat eine runde Fassung ohne Würfel", function()
+	local PetBuilder, Creature = h.Require(h.Shared.Builders.PetBuilder), h.Require(h.Shared.Builders.Creature)
+	for id in Config.Pets do
+		local round, blocky = {}, {}
+		for index, list in { round, blocky } do
+			for _, group in PetBuilder.Sculpt(id, index == 1).Groups do
+				if not group.Name:find("^Orbit") and not group.Name:find("^Floaters") then table.move(group.Pieces, 1, #group.Pieces, #list + 1, list) end
+			end
+		end
+		for _, piece in round do assert(piece.Round, id .. ": noch ein Würfel") end
+		assert(#round > 30 and #round < 1200, id .. ": " .. #round .. " Teile")
+		local low, high = Creature.Bounds(round)
+		local a, b = Creature.Bounds(blocky)
+		assert(math.abs(low.Y) < 0.01 and (high - low).Magnitude / (b - a).Magnitude > 0.7, id .. ": falsche Grösse")
+	end
+	local model = PetBuilder.Smooth("Fox", 1, 260)
+	assert(model:FindFirstChildWhichIsA("SpecialMesh", true), "keine runden Teile")
+end)
 test("Reveal: jede Welt hat ein eigenes Finale, am Ende steht nichts vor dem Pet", function()
 	local Stage, Finales = h.Require(client.RevealStage), h.Require(client.RevealFinales)
 	local seen, count = {}, 0

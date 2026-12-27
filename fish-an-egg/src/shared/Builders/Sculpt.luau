@@ -1,13 +1,14 @@
 --!strict
 -- Baukasten für fein gebaute Figuren (Pets, Eier). Eine Figur ist eine Liste von Gruppen (Körper, Kopf,
 -- Flügel ...), jede Gruppe eine Liste von Quadern. Creature.luau macht daraus ein Roblox-Modell.
+-- Mit Smooth entstehen runde Formen statt Quader (für die Grossaufnahme beim Schlüpfen).
 -- Vorne ist -Z, rechts ist +X.
 local Sculpt = {}
 Sculpt.__index = Sculpt
 
-export type Piece = { Size: Vector3, At: CFrame, Color: Color3, Neon: boolean, Keep: boolean }
+export type Piece = { Size: Vector3, At: CFrame, Color: Color3, Neon: boolean, Keep: boolean, Round: ("Ball" | "Rod")? }
 export type Group = { Name: string, Pivot: CFrame, Spin: number, Pieces: { Piece } }
-type Fields = { Groups: { Group }, Current: Group, Keep: boolean }
+type Fields = { Groups: { Group }, Current: Group, Keep: boolean, Smooth: boolean }
 export type Sculpt = typeof(setmetatable({} :: Fields, Sculpt))
 
 local vec = Vector3.new
@@ -46,9 +47,9 @@ function Sculpt.Bezier(points: { Vector3 }, t: number): Vector3
 	return list[1]
 end
 
-function Sculpt.new(): Sculpt
+function Sculpt.new(smooth: boolean?): Sculpt
 	local body: Group = { Name = "Body", Pivot = CFrame.identity, Spin = 0, Pieces = {} }
-	return setmetatable({ Groups = { body }, Current = body, Keep = false } :: Fields, Sculpt)
+	return setmetatable({ Groups = { body }, Current = body, Keep = false, Smooth = smooth == true } :: Fields, Sculpt)
 end
 
 -- Beginnt eine bewegliche Gruppe; ohne Drehpunkt geht es an der Gruppe dieses Namens weiter, ohne Namen am Körper.
@@ -68,7 +69,34 @@ function Sculpt.Group(self: Sculpt, name: string?, pivot: CFrame?, spin: number?
 end
 
 function Sculpt.Box(self: Sculpt, size: Vector3, at: CFrame, color: Color3, neon: boolean?)
+	if self.Smooth then -- etwas grösser, weil einer Kugel die Ecken fehlen
+		self:Round(size * 1.2, at, color, neon)
+		return
+	end
 	table.insert(self.Current.Pieces, { Size = size, At = at, Color = color, Neon = neon == true, Keep = self.Keep })
+end
+
+-- Ellipsoid, nur in glatten Figuren
+function Sculpt.Round(self: Sculpt, size: Vector3, at: CFrame, color: Color3, neon: boolean?)
+	table.insert(self.Current.Pieces, { Size = size, At = at, Color = color, Neon = neon == true, Keep = self.Keep, Round = "Ball" })
+end
+
+-- Runder Stab entlang +Y, nur in glatten Figuren
+function Sculpt.Rod(self: Sculpt, width: number, length: number, at: CFrame, color: Color3, neon: boolean?)
+	table.insert(self.Current.Pieces, { Size = vec(length, width, width), At = at * Sculpt.Rot(0, 0, 90), Color = color, Neon = neon == true, Keep = self.Keep, Round = "Rod" })
+end
+
+-- Glatter Schlauch: kurze Stäbe, an beiden Enden abgerundet; `look` liefert Farbe und Leuchten
+function Sculpt.Hose(self: Sculpt, points: { Vector3 }, count: number, width: (t: number) -> number, look: (index: number, t: number) -> (Color3, boolean?))
+	local fine = 3
+	self:Path(points, count * fine, function(at, t, index, length)
+		local wide = width(t)
+		local color, neon = look(math.ceil(index / fine), t)
+		self:Rod(wide, length + wide * 0.12, at, color, neon)
+		if index == 1 or index == count * fine then
+			self:Round(vec(wide, wide * 0.8, wide), at * CFrame.new(0, if index == 1 then -length / 2 else length / 2, 0), color, neon)
+		end
+	end)
 end
 
 -- Kurzform: Grösse, Mitte, Farbe, leuchtend?, Drehung in Grad
@@ -117,6 +145,13 @@ end
 
 -- Stachel/Zahn/Kralle: wird entlang +Y stufig dünner
 function Sculpt.Spike(self: Sculpt, at: CFrame, length: number, width: number, color: Color3, tip: Color3?, neon: boolean?)
+	if self.Smooth then
+		self:Round(vec(width * 1.25, length * 1.3, width * 1.25), at * CFrame.new(0, length * 0.33, 0), color, neon and tip == nil)
+		if tip then
+			self:Round(vec(width * 0.72, length * 0.8, width * 0.72), at * CFrame.new(0, length * 0.66, 0), tip, neon)
+		end
+		return
+	end
 	local steps = if length < 0.45 then 2 elseif length < 1.1 then 3 else 4
 	local part = length / steps
 	for index = 0, steps - 1 do
@@ -128,6 +163,12 @@ end
 
 -- Feder entlang +Y, flach in der XY-Ebene, mit dunklem Kiel und farbiger Spitze
 function Sculpt.Feather(self: Sculpt, at: CFrame, length: number, width: number, color: Color3, tip: Color3, neon: boolean?)
+	if self.Smooth then
+		self:Round(vec(width * 1.25, length * 1.05, 0.16), at * CFrame.new(0, length * 0.46, 0), color)
+		self:Round(vec(width * 0.9, length * 0.5, 0.15), at * CFrame.new(0, length * 0.76, 0), tip, neon)
+		self:Round(vec(width * 0.2, length * 0.8, 0.24), at * CFrame.new(0, length * 0.42, 0), Sculpt.Shade(color, 0.3))
+		return
+	end
 	self:Box(vec(width * 0.7, length * 0.3, 0.1), at * CFrame.new(0, length * 0.14, 0), Sculpt.Shade(color, -0.18))
 	self:Box(vec(width, length * 0.5, 0.13), at * CFrame.new(0, length * 0.45, 0), color)
 	self:Box(vec(width * 0.22, length * 0.72, 0.2), at * CFrame.new(0, length * 0.42, 0), Sculpt.Shade(color, 0.3))
@@ -151,7 +192,11 @@ function Sculpt.Fan(self: Sculpt, at: CFrame, from: number, to: number, count: n
 		local isBone = index % every == 0
 		local reach = length(t) * (if isBone then 1.08 else 0.9 - 0.07 * math.abs((index % every) - every / 2))
 		local ray = at * Sculpt.Rot(0, 0, -(from + (to - from) * t))
-		for ring = 0, 3 do
+		if self.Smooth then
+			self:Round(vec(reach * step * 2.6, reach * 1.1, 0.13), ray * CFrame.new(0, reach * 0.5, 0), inner:Lerp(outer, 0.35))
+			self:Round(vec(reach * step * 2.4, reach * 0.5, 0.15), ray * CFrame.new(0, reach * 0.78, 0), outer)
+		end
+		for ring = 0, if self.Smooth then -1 else 3 do
 			local a, b = reach * ring / 4, reach * (ring + 1) / 4
 			local color = inner:Lerp(outer, ring / 3)
 			self:Box(vec(b * step * 1.12, b - a + 0.02, 0.09), ray * CFrame.new(0, (a + b) / 2, 0), color, false)

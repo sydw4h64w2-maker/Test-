@@ -31,6 +31,11 @@ function Creature.Block(piece: Sculpt.Piece): Part
 	part.Color = piece.Color
 	part.Size = piece.Size
 	part.CFrame = piece.At
+	if piece.Round then
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = if piece.Round == "Ball" then Enum.MeshType.Sphere else Enum.MeshType.Cylinder
+		mesh.Parent = part
+	end
 	return part
 end
 

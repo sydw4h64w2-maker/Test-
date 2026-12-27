@@ -433,6 +433,11 @@ function Creature.Block(piece: Sculpt.Piece): Part
 	part.Color = piece.Color
 	part.Size = piece.Size
 	part.CFrame = piece.At
+	if piece.Round then
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = if piece.Round == "Ball" then Enum.MeshType.Sphere else Enum.MeshType.Cylinder
+		mesh.Parent = part
+	end
 	return part
 end
 
@@ -3544,10 +3549,10 @@ local function split(key: string): (string, string?)
 end
 
 -- Fertige Figur in Spielgrösse, mittig und mit dem tiefsten Punkt auf dem Boden
-function PetBuilder.Sculpt(key: string): Sculpt.Sculpt
+function PetBuilder.Sculpt(key: string, smooth: boolean?): Sculpt.Sculpt
 	local petId, grade = split(key)
 	local pet = Config.Pets[petId]
-	local v = Sculpt.new()
+	local v = Sculpt.new(smooth)
 	BUILDERS[petId](v, {
 		P = pet.Primary, S = pet.Secondary, A = pet.Accent,
 		Dark = Sculpt.Shade(pet.Primary, -0.55), Light = Sculpt.Shade(pet.Secondary, 0.3),
@@ -3600,6 +3605,20 @@ function PetBuilder.Build(key: string, scale: number?): Model
 	return model
 end
 
+-- Runde, glatte Fassung für die Grossaufnahme beim Schlüpfen. pieces: Obergrenze, für Umrisse reichen wenige
+function PetBuilder.Smooth(petId: string, scale: number, pieces: number): Model
+	local pet = Config.Pets[petId]
+	local rarity = Config.Rarities[pet.Rarity]
+	local model = Creature.Build(`Smooth{pieces}{petId}`, function()
+		return PetBuilder.Sculpt(petId, true)
+	end, scale, pieces)
+	if rarity.Particles > 0 then
+		local size = scale * rarity.Scale
+		Creature.Aura(model, Vector3.new(0, 2.4, 0) * size, 2.5 * size, pet.Accent, rarity.Particles, 8 + rarity.Order, 1)
+	end
+	return model
+end
+
 return PetBuilder
 ]]></string>
           </Properties>
@@ -3627,6 +3646,10 @@ K.Bone, K.Ink, K.Mouth, K.White, K.Gold = rgb(255, 246, 222), rgb(18, 13, 26), r
 local ROUND = { vec(1, 0.56, 0.56), vec(0.56, 1, 0.56), vec(0.56, 0.56, 1), vec(0.85, 0.85, 0.48), vec(0.85, 0.48, 0.85), vec(0.48, 0.85, 0.85), vec(0.74, 0.74, 0.74) }
 function K.Ball(v: S, x: number, y: number, z: number, sx: number, sy: number, sz: number, color: Color3, neon: boolean?, turn: CFrame?)
 	local frame = CFrame.new(x, y, z) * (turn or CFrame.identity)
+	if v.Smooth then
+		v:Round(vec(sx, sy, sz) * 1.04, frame, color, neon)
+		return
+	end
 	for index, part in ROUND do
 		v:Box(vec(sx, sy, sz) * part, frame, if neon then color else shade(color, (index % 3 - 1) * 0.045), neon)
 	end
@@ -3634,6 +3657,14 @@ end
 
 -- Runder Schlauch entlang einer Kurve
 function K.Tube(v: S, points: { Vector3 }, count: number, width: (t: number) -> number, color: (index: number, t: number) -> Color3, neon: boolean?)
+	if v.Smooth then
+		v:Hose(points, count, function(t)
+			return width(t) * 1.03
+		end, function(index, t)
+			return color(index, t), neon
+		end)
+		return
+	end
 	v:Path(points, count, function(frame, t, index, length)
 		local w, tone = width(t), color(index, t)
 		v:Box(vec(w, length * 1.25, w * 0.72), frame, tone, neon)
@@ -3794,6 +3825,15 @@ end
 
 -- Horn, Geweihstange, Stosszahn oder Tentakel, wird zur Spitze dünner und kann dort leuchten
 function K.Horn(v: S, points: { Vector3 }, count: number, thick: number, thin: number, color: Color3, second: Color3, tip: Color3, neon: boolean?)
+	if v.Smooth then
+		v:Hose(points, count, function(t)
+			return (thick + (thin - thick) * t) * 1.08
+		end, function(index, t)
+			local last = t > 0.78
+			return if last then tip elseif index % 2 == 0 then color else second, neon and last
+		end)
+		return
+	end
 	v:Path(points, count, function(frame, t, index, length)
 		local width = thick + (thin - thick) * t
 		local last = t > 0.78
@@ -3822,7 +3862,11 @@ end
 -- Hut oder Kuppel aus flacher werdenden Schichten
 function K.Dome(v: S, frame: CFrame, radius: number, height: number, color: Color3, under: Color3?, glow: boolean?)
 	local layers = math.max(4, math.round(height / 0.24))
-	for layer = 0, layers - 1 do
+	if v.Smooth then
+		v:Round(vec(radius * 2.05, height * 1.5, radius * 2.05), frame * CFrame.new(0, height * 0.28, 0), color)
+		v:Round(vec(radius * 1.5, height * 1.2, radius * 1.5), frame * CFrame.new(0, height * 0.47, 0), shade(color, 0.12))
+	end
+	for layer = 0, if v.Smooth then -1 else layers - 1 do
 		local r = radius * math.sqrt(1 - (layer / layers) ^ 2)
 		for turn = 0, 2 do
 			v:Box(vec(r * 1.76, height / layers * 1.1 + turn * 0.004, r * 1.02), frame * CFrame.new(0, (layer + 0.5) * height / layers, 0) * rot(0, turn * 60, 0), shade(color, layer / layers * 0.2 - 0.08))
@@ -4029,6 +4073,21 @@ function Pets.LollySnail(v, c)
 		v:Two(0.3, 0.22, 0.4, 0.75, 0.14, -1.6 + index * 0.4, shade(c.P, if index % 2 == 0 then 0.2 else -0.1), false, 0, 0, 14)
 	end
 	for _, side in { -1, 1 } do -- Spirale auf beiden Seiten
+		if v.Smooth then
+			local face = at(side * 0.5, 3.1, 0.75) * rot(0, side * -90, 0)
+			v:Round(vec(4.9, 4.9, 1.1), face, CREAM)
+			for arm = 0, 2 do -- drei Spiralarme
+				for step = 0, 21 do
+					local t = step / 21
+					local a = arm * 120 + t * 330
+					local r = 0.35 + t * 1.75
+					local dot = 0.45 + t * 0.55
+					v:Round(vec(dot, dot * 1.5, 0.36), face * rot(0, 0, a) * at(0, r, -0.58 + t * t * 0.36) * rot(-t * 24, 0, 72), if arm == 0 then c.A elseif arm == 1 then c.S else shade(c.A, 0.45))
+				end
+			end
+			v:Round(vec(0.75, 0.75, 0.6), face * at(0, 0, -0.5), K.Gold, true)
+			continue
+		end
 		K.Pixels(v, at(side * 0.55, 3.1, 0.75) * rot(0, side * 90, 0) * at(-2.42, -2.42, 0), 22, 22, 0.22, 0.3, function(x, y)
 			local dx, dy = x - 10.5, y - 10.5
 			local r = math.sqrt(dx * dx + dy * dy)
@@ -5689,6 +5748,33 @@ function Pets.Treant(v, c)
 	v:Group()
 end
 
+-- Glatter Flügel des Gaia-Falters: dunkler Rand, darauf farbige Felder, Adern und leuchtende Augenflecken
+local function smoothWing(v: Sculpt.Sculpt, c: K.Look)
+	local function half(upper: boolean, frame: CFrame, from: number, to: number, long: number, count: number)
+		for index = 0, count - 1 do
+			local t = index / (count - 1)
+			local reach = long * (if upper then 1 - t * 0.2 else 0.82 + math.sin(t * math.pi) * 0.22)
+			local ray = frame * rot(0, 0, -(from + (to - from) * t))
+			local wide = reach * 0.42
+			local tone = if upper then c.P:Lerp(c.S, t * 0.7) else c.S:Lerp(c.P, t * 0.6)
+			v:Round(vec(wide * 1.25, reach * 1.05, 0.12), ray * at(0, reach * 0.52, 0), c.Dark)
+			v:Round(vec(wide * 0.98, reach * 0.86, 0.17), ray * at(0, reach * 0.48, 0), tone)
+			v:Round(vec(wide * 0.6, reach * 0.42, 0.2), ray * at(0, reach * 0.3, 0), shade(tone, 0.28))
+			v:Round(vec(0.09, reach * 0.95, 0.24), ray * at(wide * 0.45, reach * 0.48, 0), c.Dark)
+			v:Round(vec(0.2, 0.2, 0.26), ray * at(0, reach * 0.96, 0), c.A, true) -- Perlen am Rand
+		end
+		local eye = frame * rot(0, 0, -(from + to) / 2) * at(0, long * 0.62, 0)
+		local size = long / 5
+		v:Round(vec(1.5 * size, 1.5 * size, 0.28), eye, c.Dark)
+		v:Round(vec(1.15 * size, 1.15 * size, 0.34), eye, c.A, true)
+		v:Round(vec(0.62 * size, 0.62 * size, 0.4), eye, K.White, true)
+	end
+	half(true, at(0.35, 4.3, 0.15) * rot(0, 14, 0), 24, 84, 5, 6)
+	half(false, at(0.35, 3.5, 0.25) * rot(0, 14, 0), 98, 158, 3.5, 5)
+	v:Round(vec(0.34, 1.7, 0.16), at(1.5, 0.1, 0.4) * rot(0, 14, 14), c.Dark) -- Schwänzchen
+	v:Round(vec(0.4, 0.5, 0.22), at(1.7, -0.7, 0.4) * rot(0, 14, 14), c.A, true)
+end
+
 -- Gaia-Falter: Schmetterling mit Fensterflügeln
 function Pets.GaiaButterfly(v, c)
 	K.Tube(v, { vec(0, 2.2, 0.2), vec(0, 3.2, 0), vec(0, 4.6, -0.2) }, 7, function(t)
@@ -5708,41 +5794,45 @@ function Pets.GaiaButterfly(v, c)
 	K.BugLeg(v, "LegFL", vec(-0.3, 3.4, -0.3), vec(-0.7, 3.1, -0.9), vec(-0.5, 2.4, -1.0), 0.13, c.Dark, c.A)
 	v:Group("WingR", at(0.3, 3.9, 0.1))
 	local cell = 0.27
-	K.Pixels(v, at(0.35, 3.4, 0.15) * rot(0, 14, 0), 16, 17, cell, 0.13, function(x, y) -- oberer Flügel
-		local dx, dy = x / 16, y / 17
-		local edge = 0.32 + math.sin(dx * 1.9) * 0.66
-		local low = 0.2 * (1 - dx) - 0.05 + math.max(0, dx - 0.7) * 0.8
-		if dy > edge or dy < low then
-			return nil
-		end
-		local spot = math.sqrt((dx - 0.62) ^ 2 + (dy - 0.6) ^ 2)
-		if dy > edge - 0.1 or dy < low + 0.06 or x == 15 then
-			return c.Dark
-		elseif spot < 0.08 then
-			return K.White, true
-		elseif spot < 0.15 then
-			return c.A, true
-		elseif spot < 0.2 then
-			return c.Dark
-		elseif math.abs((dy + 0.1) / (dx + 0.12) * 4 % 1 - 0.5) < 0.09 then
-			return c.Dark -- Adern
-		end
-		return if dy > 0.55 then c.P else c.P:Lerp(c.S, 1 - dy * 1.6)
-	end)
-	K.Pixels(v, at(0.35, 0.7, 0.25) * rot(0, 14, 0), 12, 12, cell, 0.13, function(x, y) -- unterer Flügel mit Schwänzchen
-		local dx, dy = (x - 5) / 6, (y - 7) / 5.5
-		local r = dx * dx + dy * dy
-		if x >= 7 and x <= 8 and y < 4 then
-			return if y < 1 then c.A else c.Dark, y < 1
-		elseif r > 1 or (x < 2 and y < 6) then
-			return nil
-		elseif r > 0.72 then
-			return c.Dark
-		elseif r < 0.12 then
-			return c.A, true
-		end
-		return if r < 0.3 then c.Dark else c.S:Lerp(c.P, r)
-	end)
+	if v.Smooth then
+		smoothWing(v, c)
+	else
+		K.Pixels(v, at(0.35, 3.4, 0.15) * rot(0, 14, 0), 16, 17, cell, 0.13, function(x, y) -- oberer Flügel
+			local dx, dy = x / 16, y / 17
+			local edge = 0.32 + math.sin(dx * 1.9) * 0.66
+			local low = 0.2 * (1 - dx) - 0.05 + math.max(0, dx - 0.7) * 0.8
+			if dy > edge or dy < low then
+				return nil
+			end
+			local spot = math.sqrt((dx - 0.62) ^ 2 + (dy - 0.6) ^ 2)
+			if dy > edge - 0.1 or dy < low + 0.06 or x == 15 then
+				return c.Dark
+			elseif spot < 0.08 then
+				return K.White, true
+			elseif spot < 0.15 then
+				return c.A, true
+			elseif spot < 0.2 then
+				return c.Dark
+			elseif math.abs((dy + 0.1) / (dx + 0.12) * 4 % 1 - 0.5) < 0.09 then
+				return c.Dark -- Adern
+			end
+			return if dy > 0.55 then c.P else c.P:Lerp(c.S, 1 - dy * 1.6)
+		end)
+		K.Pixels(v, at(0.35, 0.7, 0.25) * rot(0, 14, 0), 12, 12, cell, 0.13, function(x, y) -- unterer Flügel mit Schwänzchen
+			local dx, dy = (x - 5) / 6, (y - 7) / 5.5
+			local r = dx * dx + dy * dy
+			if x >= 7 and x <= 8 and y < 4 then
+				return if y < 1 then c.A else c.Dark, y < 1
+			elseif r > 1 or (x < 2 and y < 6) then
+				return nil
+			elseif r > 0.72 then
+				return c.Dark
+			elseif r < 0.12 then
+				return c.A, true
+			end
+			return if r < 0.3 then c.Dark else c.S:Lerp(c.P, r)
+		end)
+	end
 	v:MirrorGroup("WingL")
 	v:Group()
 	K.Orbit(v, "Petals", 2.6, 3.4, 10, 0.08, rot(8, 0, -6), function(frame, index)
@@ -11172,13 +11262,14 @@ return Shapes
             <string name="Source"><![CDATA[--!strict
 -- Baukasten für fein gebaute Figuren (Pets, Eier). Eine Figur ist eine Liste von Gruppen (Körper, Kopf,
 -- Flügel ...), jede Gruppe eine Liste von Quadern. Creature.luau macht daraus ein Roblox-Modell.
+-- Mit Smooth entstehen runde Formen statt Quader (für die Grossaufnahme beim Schlüpfen).
 -- Vorne ist -Z, rechts ist +X.
 local Sculpt = {}
 Sculpt.__index = Sculpt
 
-export type Piece = { Size: Vector3, At: CFrame, Color: Color3, Neon: boolean, Keep: boolean }
+export type Piece = { Size: Vector3, At: CFrame, Color: Color3, Neon: boolean, Keep: boolean, Round: ("Ball" | "Rod")? }
 export type Group = { Name: string, Pivot: CFrame, Spin: number, Pieces: { Piece } }
-type Fields = { Groups: { Group }, Current: Group, Keep: boolean }
+type Fields = { Groups: { Group }, Current: Group, Keep: boolean, Smooth: boolean }
 export type Sculpt = typeof(setmetatable({} :: Fields, Sculpt))
 
 local vec = Vector3.new
@@ -11217,9 +11308,9 @@ function Sculpt.Bezier(points: { Vector3 }, t: number): Vector3
 	return list[1]
 end
 
-function Sculpt.new(): Sculpt
+function Sculpt.new(smooth: boolean?): Sculpt
 	local body: Group = { Name = "Body", Pivot = CFrame.identity, Spin = 0, Pieces = {} }
-	return setmetatable({ Groups = { body }, Current = body, Keep = false } :: Fields, Sculpt)
+	return setmetatable({ Groups = { body }, Current = body, Keep = false, Smooth = smooth == true } :: Fields, Sculpt)
 end
 
 -- Beginnt eine bewegliche Gruppe; ohne Drehpunkt geht es an der Gruppe dieses Namens weiter, ohne Namen am Körper.
@@ -11239,7 +11330,34 @@ function Sculpt.Group(self: Sculpt, name: string?, pivot: CFrame?, spin: number?
 end
 
 function Sculpt.Box(self: Sculpt, size: Vector3, at: CFrame, color: Color3, neon: boolean?)
+	if self.Smooth then -- etwas grösser, weil einer Kugel die Ecken fehlen
+		self:Round(size * 1.2, at, color, neon)
+		return
+	end
 	table.insert(self.Current.Pieces, { Size = size, At = at, Color = color, Neon = neon == true, Keep = self.Keep })
+end
+
+-- Ellipsoid, nur in glatten Figuren
+function Sculpt.Round(self: Sculpt, size: Vector3, at: CFrame, color: Color3, neon: boolean?)
+	table.insert(self.Current.Pieces, { Size = size, At = at, Color = color, Neon = neon == true, Keep = self.Keep, Round = "Ball" })
+end
+
+-- Runder Stab entlang +Y, nur in glatten Figuren
+function Sculpt.Rod(self: Sculpt, width: number, length: number, at: CFrame, color: Color3, neon: boolean?)
+	table.insert(self.Current.Pieces, { Size = vec(length, width, width), At = at * Sculpt.Rot(0, 0, 90), Color = color, Neon = neon == true, Keep = self.Keep, Round = "Rod" })
+end
+
+-- Glatter Schlauch: kurze Stäbe, an beiden Enden abgerundet; `look` liefert Farbe und Leuchten
+function Sculpt.Hose(self: Sculpt, points: { Vector3 }, count: number, width: (t: number) -> number, look: (index: number, t: number) -> (Color3, boolean?))
+	local fine = 3
+	self:Path(points, count * fine, function(at, t, index, length)
+		local wide = width(t)
+		local color, neon = look(math.ceil(index / fine), t)
+		self:Rod(wide, length + wide * 0.12, at, color, neon)
+		if index == 1 or index == count * fine then
+			self:Round(vec(wide, wide * 0.8, wide), at * CFrame.new(0, if index == 1 then -length / 2 else length / 2, 0), color, neon)
+		end
+	end)
 end
 
 -- Kurzform: Grösse, Mitte, Farbe, leuchtend?, Drehung in Grad
@@ -11288,6 +11406,13 @@ end
 
 -- Stachel/Zahn/Kralle: wird entlang +Y stufig dünner
 function Sculpt.Spike(self: Sculpt, at: CFrame, length: number, width: number, color: Color3, tip: Color3?, neon: boolean?)
+	if self.Smooth then
+		self:Round(vec(width * 1.25, length * 1.3, width * 1.25), at * CFrame.new(0, length * 0.33, 0), color, neon and tip == nil)
+		if tip then
+			self:Round(vec(width * 0.72, length * 0.8, width * 0.72), at * CFrame.new(0, length * 0.66, 0), tip, neon)
+		end
+		return
+	end
 	local steps = if length < 0.45 then 2 elseif length < 1.1 then 3 else 4
 	local part = length / steps
 	for index = 0, steps - 1 do
@@ -11299,6 +11424,12 @@ end
 
 -- Feder entlang +Y, flach in der XY-Ebene, mit dunklem Kiel und farbiger Spitze
 function Sculpt.Feather(self: Sculpt, at: CFrame, length: number, width: number, color: Color3, tip: Color3, neon: boolean?)
+	if self.Smooth then
+		self:Round(vec(width * 1.25, length * 1.05, 0.16), at * CFrame.new(0, length * 0.46, 0), color)
+		self:Round(vec(width * 0.9, length * 0.5, 0.15), at * CFrame.new(0, length * 0.76, 0), tip, neon)
+		self:Round(vec(width * 0.2, length * 0.8, 0.24), at * CFrame.new(0, length * 0.42, 0), Sculpt.Shade(color, 0.3))
+		return
+	end
 	self:Box(vec(width * 0.7, length * 0.3, 0.1), at * CFrame.new(0, length * 0.14, 0), Sculpt.Shade(color, -0.18))
 	self:Box(vec(width, length * 0.5, 0.13), at * CFrame.new(0, length * 0.45, 0), color)
 	self:Box(vec(width * 0.22, length * 0.72, 0.2), at * CFrame.new(0, length * 0.42, 0), Sculpt.Shade(color, 0.3))
@@ -11322,7 +11453,11 @@ function Sculpt.Fan(self: Sculpt, at: CFrame, from: number, to: number, count: n
 		local isBone = index % every == 0
 		local reach = length(t) * (if isBone then 1.08 else 0.9 - 0.07 * math.abs((index % every) - every / 2))
 		local ray = at * Sculpt.Rot(0, 0, -(from + (to - from) * t))
-		for ring = 0, 3 do
+		if self.Smooth then
+			self:Round(vec(reach * step * 2.6, reach * 1.1, 0.13), ray * CFrame.new(0, reach * 0.5, 0), inner:Lerp(outer, 0.35))
+			self:Round(vec(reach * step * 2.4, reach * 0.5, 0.15), ray * CFrame.new(0, reach * 0.78, 0), outer)
+		end
+		for ring = 0, if self.Smooth then -1 else 3 do
 			local a, b = reach * ring / 4, reach * (ring + 1) / 4
 			local color = inner:Lerp(outer, ring / 3)
 			self:Box(vec(b * step * 1.12, b - a + 0.02, 0.09), ray * CFrame.new(0, (a + b) / 2, 0), color, false)
@@ -29889,7 +30024,7 @@ local function play(result: any)
 	local dark: { [string]: Model } = {}
 	local function shadow(id: string): Model
 		if not dark[id] then
-			dark[id] = PetBuilder.Build(id, 0.9 / Config.Rarities[Config.Pets[id].Rarity].Scale)
+			dark[id] = PetBuilder.Smooth(id, 0.9 / Config.Rarities[Config.Pets[id].Rarity].Scale, 260)
 			darken(dark[id], zoneColor)
 			dark[id]:PivotTo(origin)
 		end
@@ -29958,7 +30093,7 @@ local function play(result: any)
 	function acts.Awaken(time, progress)
 		-- der Schatten des Pets steigt riesengross hinter der Bühne auf
 		if not titan then
-			local giant = PetBuilder.Build(result.Pet, 0.9 / rarity.Scale * 10)
+			local giant = PetBuilder.Smooth(result.Pet, 0.9 / rarity.Scale * 10, 420)
 			darken(giant, color)
 			giant.Parent = stage.Folder
 			titan = giant
@@ -30049,7 +30184,7 @@ local function play(result: any)
 	}
 	local function show(scale: number)
 		model:Destroy()
-		model = PetBuilder.Build(result.Pet, 0.9 / rarity.Scale * scale)
+		model = PetBuilder.Smooth(result.Pet, 0.9 / rarity.Scale * scale, 1200)
 		model:PivotTo(origin)
 		model.Parent = stage.Folder
 		-- leuchtende Kante in der Farbe der Seltenheit
@@ -30112,7 +30247,7 @@ local function play(result: any)
 		stage:Paint(color, time + 2, power)
 		stage:Weather(time)
 		camera.FieldOfView = 60
-		camera.CFrame = shaken(start:Lerp(near:Lerp(far, 0.45), math.min(1, time / 0.4)), time, power * eased * 0.12)
+		camera.CFrame = shaken(start:Lerp(near:Lerp(far, 0.3), math.min(1, time / 0.4)), time, power * eased * 0.12)
 		local hop = math.abs(math.sin(time * 5)) * 0.4 * math.max(0, 1 - time / 1.4)
 		model:PivotTo(origin * CFrame.new(0, hop, 0) * CFrame.Angles(0, math.sin(time * 2.2) * 0.5, 0))
 	end)
@@ -30142,7 +30277,7 @@ local function play(result: any)
 		stage:Paint(color, time * 1.6, 0.35 + loud * 0.65)
 		rainbow.Offset = Vector2.new(math.sin(time * 2) * 0.4, 0)
 		-- je grösser das Pet, desto weiter weg steht die Kamera
-		local pull = view(9.4 * (0.4 + 0.6 * scale), 2.6 * (0.4 + 0.6 * scale))
+		local pull = view(8.1 * (0.4 + 0.6 * scale), 2.6 * (0.4 + 0.6 * scale))
 		camera.CFrame = shaken(camera.CFrame:Lerp(pull, 0.2), time, shake)
 		model:PivotTo(origin * CFrame.new(0, math.abs(math.sin(time * 5)) * 0.4 * shake, 0) * CFrame.Angles(0, math.sin(time * 1.6) * 0.45, 0))
 	end

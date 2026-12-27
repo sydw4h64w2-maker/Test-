@@ -241,6 +241,33 @@ function Pets.Treant(v, c)
 	v:Group()
 end
 
+-- Glatter Flügel des Gaia-Falters: dunkler Rand, darauf farbige Felder, Adern und leuchtende Augenflecken
+local function smoothWing(v: Sculpt.Sculpt, c: K.Look)
+	local function half(upper: boolean, frame: CFrame, from: number, to: number, long: number, count: number)
+		for index = 0, count - 1 do
+			local t = index / (count - 1)
+			local reach = long * (if upper then 1 - t * 0.2 else 0.82 + math.sin(t * math.pi) * 0.22)
+			local ray = frame * rot(0, 0, -(from + (to - from) * t))
+			local wide = reach * 0.42
+			local tone = if upper then c.P:Lerp(c.S, t * 0.7) else c.S:Lerp(c.P, t * 0.6)
+			v:Round(vec(wide * 1.25, reach * 1.05, 0.12), ray * at(0, reach * 0.52, 0), c.Dark)
+			v:Round(vec(wide * 0.98, reach * 0.86, 0.17), ray * at(0, reach * 0.48, 0), tone)
+			v:Round(vec(wide * 0.6, reach * 0.42, 0.2), ray * at(0, reach * 0.3, 0), shade(tone, 0.28))
+			v:Round(vec(0.09, reach * 0.95, 0.24), ray * at(wide * 0.45, reach * 0.48, 0), c.Dark)
+			v:Round(vec(0.2, 0.2, 0.26), ray * at(0, reach * 0.96, 0), c.A, true) -- Perlen am Rand
+		end
+		local eye = frame * rot(0, 0, -(from + to) / 2) * at(0, long * 0.62, 0)
+		local size = long / 5
+		v:Round(vec(1.5 * size, 1.5 * size, 0.28), eye, c.Dark)
+		v:Round(vec(1.15 * size, 1.15 * size, 0.34), eye, c.A, true)
+		v:Round(vec(0.62 * size, 0.62 * size, 0.4), eye, K.White, true)
+	end
+	half(true, at(0.35, 4.3, 0.15) * rot(0, 14, 0), 24, 84, 5, 6)
+	half(false, at(0.35, 3.5, 0.25) * rot(0, 14, 0), 98, 158, 3.5, 5)
+	v:Round(vec(0.34, 1.7, 0.16), at(1.5, 0.1, 0.4) * rot(0, 14, 14), c.Dark) -- Schwänzchen
+	v:Round(vec(0.4, 0.5, 0.22), at(1.7, -0.7, 0.4) * rot(0, 14, 14), c.A, true)
+end
+
 -- Gaia-Falter: Schmetterling mit Fensterflügeln
 function Pets.GaiaButterfly(v, c)
 	K.Tube(v, { vec(0, 2.2, 0.2), vec(0, 3.2, 0), vec(0, 4.6, -0.2) }, 7, function(t)
@@ -260,41 +287,45 @@ function Pets.GaiaButterfly(v, c)
 	K.BugLeg(v, "LegFL", vec(-0.3, 3.4, -0.3), vec(-0.7, 3.1, -0.9), vec(-0.5, 2.4, -1.0), 0.13, c.Dark, c.A)
 	v:Group("WingR", at(0.3, 3.9, 0.1))
 	local cell = 0.27
-	K.Pixels(v, at(0.35, 3.4, 0.15) * rot(0, 14, 0), 16, 17, cell, 0.13, function(x, y) -- oberer Flügel
-		local dx, dy = x / 16, y / 17
-		local edge = 0.32 + math.sin(dx * 1.9) * 0.66
-		local low = 0.2 * (1 - dx) - 0.05 + math.max(0, dx - 0.7) * 0.8
-		if dy > edge or dy < low then
-			return nil
-		end
-		local spot = math.sqrt((dx - 0.62) ^ 2 + (dy - 0.6) ^ 2)
-		if dy > edge - 0.1 or dy < low + 0.06 or x == 15 then
-			return c.Dark
-		elseif spot < 0.08 then
-			return K.White, true
-		elseif spot < 0.15 then
-			return c.A, true
-		elseif spot < 0.2 then
-			return c.Dark
-		elseif math.abs((dy + 0.1) / (dx + 0.12) * 4 % 1 - 0.5) < 0.09 then
-			return c.Dark -- Adern
-		end
-		return if dy > 0.55 then c.P else c.P:Lerp(c.S, 1 - dy * 1.6)
-	end)
-	K.Pixels(v, at(0.35, 0.7, 0.25) * rot(0, 14, 0), 12, 12, cell, 0.13, function(x, y) -- unterer Flügel mit Schwänzchen
-		local dx, dy = (x - 5) / 6, (y - 7) / 5.5
-		local r = dx * dx + dy * dy
-		if x >= 7 and x <= 8 and y < 4 then
-			return if y < 1 then c.A else c.Dark, y < 1
-		elseif r > 1 or (x < 2 and y < 6) then
-			return nil
-		elseif r > 0.72 then
-			return c.Dark
-		elseif r < 0.12 then
-			return c.A, true
-		end
-		return if r < 0.3 then c.Dark else c.S:Lerp(c.P, r)
-	end)
+	if v.Smooth then
+		smoothWing(v, c)
+	else
+		K.Pixels(v, at(0.35, 3.4, 0.15) * rot(0, 14, 0), 16, 17, cell, 0.13, function(x, y) -- oberer Flügel
+			local dx, dy = x / 16, y / 17
+			local edge = 0.32 + math.sin(dx * 1.9) * 0.66
+			local low = 0.2 * (1 - dx) - 0.05 + math.max(0, dx - 0.7) * 0.8
+			if dy > edge or dy < low then
+				return nil
+			end
+			local spot = math.sqrt((dx - 0.62) ^ 2 + (dy - 0.6) ^ 2)
+			if dy > edge - 0.1 or dy < low + 0.06 or x == 15 then
+				return c.Dark
+			elseif spot < 0.08 then
+				return K.White, true
+			elseif spot < 0.15 then
+				return c.A, true
+			elseif spot < 0.2 then
+				return c.Dark
+			elseif math.abs((dy + 0.1) / (dx + 0.12) * 4 % 1 - 0.5) < 0.09 then
+				return c.Dark -- Adern
+			end
+			return if dy > 0.55 then c.P else c.P:Lerp(c.S, 1 - dy * 1.6)
+		end)
+		K.Pixels(v, at(0.35, 0.7, 0.25) * rot(0, 14, 0), 12, 12, cell, 0.13, function(x, y) -- unterer Flügel mit Schwänzchen
+			local dx, dy = (x - 5) / 6, (y - 7) / 5.5
+			local r = dx * dx + dy * dy
+			if x >= 7 and x <= 8 and y < 4 then
+				return if y < 1 then c.A else c.Dark, y < 1
+			elseif r > 1 or (x < 2 and y < 6) then
+				return nil
+			elseif r > 0.72 then
+				return c.Dark
+			elseif r < 0.12 then
+				return c.A, true
+			end
+			return if r < 0.3 then c.Dark else c.S:Lerp(c.P, r)
+		end)
+	end
 	v:MirrorGroup("WingL")
 	v:Group()
 	K.Orbit(v, "Petals", 2.6, 3.4, 10, 0.08, rot(8, 0, -6), function(frame, index)

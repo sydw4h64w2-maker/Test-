@@ -44,10 +44,10 @@ local function split(key: string): (string, string?)
 end
 
 -- Fertige Figur in Spielgrösse, mittig und mit dem tiefsten Punkt auf dem Boden
-function PetBuilder.Sculpt(key: string): Sculpt.Sculpt
+function PetBuilder.Sculpt(key: string, smooth: boolean?): Sculpt.Sculpt
 	local petId, grade = split(key)
 	local pet = Config.Pets[petId]
-	local v = Sculpt.new()
+	local v = Sculpt.new(smooth)
 	BUILDERS[petId](v, {
 		P = pet.Primary, S = pet.Secondary, A = pet.Accent,
 		Dark = Sculpt.Shade(pet.Primary, -0.55), Light = Sculpt.Shade(pet.Secondary, 0.3),
@@ -96,6 +96,20 @@ function PetBuilder.Build(key: string, scale: number?): Model
 		else
 			Creature.Aura(model, center, 3 * size, Color3.fromRGB(255, 214, 70), 9, 9, 1)
 		end
+	end
+	return model
+end
+
+-- Runde, glatte Fassung für die Grossaufnahme beim Schlüpfen. pieces: Obergrenze, für Umrisse reichen wenige
+function PetBuilder.Smooth(petId: string, scale: number, pieces: number): Model
+	local pet = Config.Pets[petId]
+	local rarity = Config.Rarities[pet.Rarity]
+	local model = Creature.Build(`Smooth{pieces}{petId}`, function()
+		return PetBuilder.Sculpt(petId, true)
+	end, scale, pieces)
+	if rarity.Particles > 0 then
+		local size = scale * rarity.Scale
+		Creature.Aura(model, Vector3.new(0, 2.4, 0) * size, 2.5 * size, pet.Accent, rarity.Particles, 8 + rarity.Order, 1)
 	end
 	return model
 end
