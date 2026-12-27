@@ -3,6 +3,7 @@
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SocialService = game:GetService("SocialService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
@@ -964,7 +965,7 @@ definitions.Index = {
 		local count = Formulas.IndexCount(data, zoneId)
 		local boost = Formulas.IndexBoost(data)
 		local function percent(kind: string): string
-			return `+{math.floor((boost[kind] - 1) * 100 + 0.5)} %`
+			return `+{Formulas.Percent(boost[kind])} %`
 		end
 		local rewards = Theme.Box(Theme.Yellow, { Name = "Rewards", Size = UDim2.fromOffset(672, 132), LayoutOrder = 3, Parent = parent }, 20, 4)
 		Theme.Dots(rewards, 14, Theme.White, 0.65)
@@ -1265,6 +1266,48 @@ definitions.Market = {
 				table.insert(live, update)
 			end,
 		})
+	end,
+}
+
+definitions.Friends = {
+	Title = "Freunde", Color = Theme.Teal, Keys = { "Passes" }, Fixed = true, Size = Vector2.new(640, 470),
+	Render = function(parent)
+		local info = Config.Friends
+		local state = State.Data.Passes.Friends or { List = {} }
+		pill(`{#state.List} auf diesem Server`)
+		for index, entry in { { "Geld", "Money", Theme.Green }, { "Glück", "Luck", Theme.Purple } } :: { { any } } do
+			local box = Theme.Box(entry[3], { Name = entry[2], Size = UDim2.fromOffset(280, 96), Position = UDim2.fromOffset(4 + (index - 1) * 292, 4), Parent = parent }, 20, 4)
+			Theme.Dots(box, 8, Theme.White, 0.7)
+			Theme.Text({ Text = `+{Formulas.Percent(state[entry[2]] or 1)} % {entry[1]}`, Size = UDim2.new(1, -24, 0, 42), Position = UDim2.fromOffset(12, 12), Outline = 4, ZIndex = 3, Parent = box })
+			Theme.Text({ Text = `+{Formulas.Percent(1 + info.Bonus[entry[2]])} % je Freund`, Size = UDim2.new(1, -24, 0, 22), Position = UDim2.fromOffset(12, 60), Outline = 2.5, ZIndex = 3, Parent = box })
+		end
+		-- ein Platz je Freund, freie Plätze laden ein
+		for index = 1, info.Max do
+			local friend = state.List[index]
+			local slot = Theme.Box(if friend then Theme.Yellow else Theme.Navy, { Name = "Slot" .. index, Size = UDim2.fromOffset(106, 136), Position = UDim2.fromOffset(4 + (index - 1) * 116.5, 118), Parent = parent }, 20, 4)
+			if friend then
+				Theme.New("ImageLabel", {
+					Image = `rbxthumb://type=AvatarHeadShot&id={friend.Id}&w=100&h=100`, Size = UDim2.fromOffset(82, 82), Position = UDim2.fromOffset(12, 12), BackgroundColor3 = Theme.Navy, ZIndex = 3, Parent = slot,
+				}, { Theme.Corner(16), Theme.Stroke(3) })
+			else
+				Theme.Text({ Text = "?", Size = UDim2.fromOffset(82, 74), Position = UDim2.fromOffset(12, 16), TextTransparency = 0.5, Outline = false, ZIndex = 3, Parent = slot })
+			end
+			Theme.Text({ Text = if friend then friend.Name else "frei", Size = UDim2.new(1, -12, 0, 22), Position = UDim2.new(0, 6, 1, -34), Outline = 2.5, ZIndex = 3, Parent = slot })
+		end
+		button(parent, "Freunde einladen", Theme.Orange, UDim2.fromOffset(572, 68), UDim2.fromOffset(4, 270), function()
+			local player = Players.LocalPlayer
+			local ok, allowed = pcall(function()
+				return SocialService:CanSendGameInviteAsync(player)
+			end)
+			if ok and allowed then
+				ok = pcall(function()
+					SocialService:PromptGameInvite(player)
+				end)
+			end
+			if not ok or not allowed then
+				Hud.Toast("Einladen geht hier gerade nicht", "Error")
+			end
+		end)
 	end,
 }
 

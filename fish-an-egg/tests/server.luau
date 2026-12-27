@@ -88,6 +88,16 @@ local kicked = {}
 roblox.implementMethod("Player", "GetNetworkPing", function() return 0.05 end)
 roblox.implementMethod("Player", "Kick", function(player, reason) kicked[player.Name] = reason end)
 
+local befriended = {} -- [UserId] = { [UserId] = true }; "Fehler" = Roblox antwortet erst beim zweiten Mal
+roblox.implementMethod("Player", "IsFriendsWithAsync", function(player, id)
+	local value = befriended[player.UserId] and befriended[player.UserId][id] or false
+	if value == "Fehler" then
+		befriended[player.UserId][id] = true
+		error("HTTP 429")
+	end
+	return value
+end)
+
 local serverNow = 1000
 roblox.implementMethod("Workspace", "GetServerTimeNow", function() return serverNow end)
 
@@ -116,7 +126,7 @@ local function boot(player)
 	local ranking = h.Require(h.Shared.Config).Ranks
 	ranking.ShowAdmins = true -- der Testspieler ist Admin
 	ranking.RefreshSeconds, ranking.LocalSeconds = 1, 1 -- sonst dauert der Test eine Minute
-	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "FusionService", "RewardService", "StoreService", "CharacterService", "BossService", "MarketService", "TradeService", "AdminService", "TutorialService", "CodeService", "RankService", "QuestService", "IndexService" } do
+	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "FusionService", "RewardService", "StoreService", "CharacterService", "BossService", "MarketService", "TradeService", "FriendService", "AdminService", "TutorialService", "CodeService", "RankService", "QuestService", "IndexService" } do
 		h.Require(tree[name]).Start()
 	end
 	data.Start()
@@ -635,6 +645,30 @@ test("Eiermarkt: anbieten, kaufen, zurückholen, Händler mit begrenzter Ware", 
 	equal((me("Stock", slot, item.Index, item.Egg)), false, "ausverkauft")
 	equal(has(mine.Eggs, item.Egg), before + item.Count)
 end)
+test("Freunde-Bonus: beide bekommen ihn, höchstens fünf zählen, beim Gehen ist er weg", function()
+	local function boost(kind) return Formulas.Boost(profile.Passes, kind) end
+	local base = boost("Money")
+	equal(#profile.Passes.Friends.List, 0, "Fremde zählen nicht")
+	local buddies = {}
+	for id = 81, 86 do
+		befriended[id] = { [1] = if id == 82 then "Fehler" else true }
+		local buddy = newPlayer(id)
+		table.insert(buddies, buddy)
+		game1.Added:Fire(buddy)
+		if id == 81 then
+			task.wait(0.1)
+			equal(string.format("%.2f %.2f", boost("Money") / base, profile.Passes.Friends.Luck), "1.10 1.05")
+			equal(game1.Data.Get(buddy).Passes.Friends.List[1].Id, 1, "nur eine Seite hat den Bonus")
+		end
+	end
+	task.wait(2.3)
+	equal(#profile.Passes.Friends.List, 6, "Abfrage nicht wiederholt")
+	equal(string.format("%.2f %.2f", profile.Passes.Friends.Money, profile.Passes.Friends.Luck), "1.50 1.25")
+	for _, buddy in buddies do game1.Removing:Fire(buddy) end
+	task.wait(0.3)
+	equal(#profile.Passes.Friends.List, 0)
+	equal(boost("Money"), base)
+end)
 test("Boss: kommt, zählt faire Züge, belohnt nur wer mitzieht", function()
 	local data, boss, world = profile.Data, game1.Config.Boss, game1.Workspace
 	local home = root.Position
@@ -889,7 +923,7 @@ test("Einführung: jeder Schritt zählt erst, wenn er geschafft ist, am Ende gib
 		task.wait(0.5)
 		equal(data.Tutorial, expected, text)
 	end
-	data.Eggs = { t = { Id = "MeadowEgg" } }
+	data.Eggs, data.Pets = { t = { Id = "MeadowEgg" } }, {}
 	tick(1, "ohne Wurf")
 	data.Stats.Casts += 1
 	tick(2, "Wurf")

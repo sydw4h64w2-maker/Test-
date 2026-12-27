@@ -399,6 +399,30 @@ local function egg(v: S, x: number, y: number, z: number, size: number, color: C
 	end
 end
 
+-- Zwei Freunde Arm in Arm, darüber ein Herz
+function Icons.Friends(v)
+	for side = -1, 1, 2 do
+		local x = side * 1.25
+		local shirt = if side == 1 then rgb(70, 160, 255) else rgb(255, 120, 60)
+		local skin = if side == 1 then rgb(255, 214, 170) else rgb(196, 132, 88)
+		v:Put(1.9, 1.7, 1.1, x, 0.9, 0, shirt)
+		v:Put(0.55, 1.5, 0.9, side * 2.5, 0.95, 0, shade(shirt, 0.15))
+		v:Put(1.6, 1.5, 1.4, x, 2.5, 0, skin)
+		v:Put(1.75, 0.55, 1.55, x, 3.35, 0.05, if side == 1 then BARK else rgb(40, 32, 56))
+		for eye = -1, 1, 2 do
+			v:Put(0.24, 0.42, 0.12, x + eye * 0.36, 2.6, -0.74, rgb(26, 22, 48))
+		end
+		v:Put(0.6, 0.18, 0.12, x, 2.12, -0.74, WHITE)
+	end
+	v:Put(1.4, 0.45, 0.5, 0, 1.3, -0.6, rgb(255, 120, 60))
+	for step, width in { 0.5, 1.2, 1.8 } do
+		v:Put(width, 0.42, 0.7, 0, 3.7 + step * 0.4, -0.2, RED)
+	end
+	for side = -1, 1, 2 do
+		v:Put(0.75, 0.4, 0.7, side * 0.5, 5.3, -0.2, RED)
+	end
+end
+
 -- Zwei Pfeile im Kreis, dazwischen ein Ei und eine Pfote
 function Icons.Trade(v)
 	for side = -1, 1, 2 do

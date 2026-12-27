@@ -106,12 +106,27 @@ function Formulas.Rod(id: string): (typeof(Config.Rods[1])?, number)
 	return nil, 0
 end
 
--- Laufendes Event mal Bonus des eigenen Titels (beides Admin-Panel), sonst 1. Beides reist mit den Pässen zum Client.
+-- Laufendes Event mal Bonus des eigenen Titels (beides Admin-Panel) mal Index- und Freunde-Bonus, sonst 1. Beides reist mit den Pässen zum Client.
 function Formulas.Boost(passes: any, kind: string): number
 	local event = passes and passes.Events and passes.Events[kind]
 	local perk = passes and passes.Perks and passes.Perks[kind]
 	local index = passes and passes.Index and passes.Index[kind]
-	return (if event then event.Factor else 1) * (perk or 1) * (index or 1)
+	local friends = passes and passes.Friends and passes.Friends[kind]
+	return (if event then event.Factor else 1) * (perk or 1) * (index or 1) * (friends or 1)
+end
+
+-- 1.2 -> 20
+function Formulas.Percent(factor: number): number
+	return math.floor((factor - 1) * 100 + 0.5)
+end
+
+-- Faktoren bei so vielen Freunden auf dem Server
+function Formulas.FriendBoost(count: number): { [string]: number }
+	local boost = {}
+	for kind, bonus in Config.Friends.Bonus do
+		boost[kind] = 1 + bonus * math.min(count, Config.Friends.Max)
+	end
+	return boost
 end
 
 function Formulas.IndexKey(zoneId: string, need: number): string

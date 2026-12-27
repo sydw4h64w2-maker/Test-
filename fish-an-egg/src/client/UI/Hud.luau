@@ -205,18 +205,28 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 
 	-- rechts: Pets und Eier
 	local right = Theme.New("Frame", {
-		Name = "Side", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -22, 0.42, 0),
+		Name = "Side", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -22, 0.36, 0),
 		Size = UDim2.fromOffset(116, 256), BackgroundTransparency = 1, Parent = gui,
 	})
 	Theme.AutoScale(right)
 	tile("Pets", "Pets", "Pet", "Penguin", Theme.Orange, Vector2.new(116, 116), UDim2.new(), right)
 	tile("Eier", "Eier", "Icon", "Eggs", Theme.Purple, Vector2.new(116, 116), UDim2.fromOffset(0, 138), right)
 
-	events = Theme.New("Frame", { Name = "Events", Position = UDim2.fromOffset(-32, 274), Size = UDim2.fromOffset(148, 150), BackgroundTransparency = 1, Parent = right })
+	local friends = Theme.Button({
+		Name = "Friends", Color = Theme.Teal, Radius = 18, Size = UDim2.fromOffset(148, 48), Position = UDim2.fromOffset(-32, 272), Parent = right,
+		OnClick = function()
+			openPanel("Friends")
+		end,
+	})
+	Thumb.New("Icon", "Friends", { Size = UDim2.fromOffset(62, 62), Position = UDim2.fromOffset(-10, -11), ZIndex = 3, Parent = friends })
+	Theme.Text({ Text = "Freunde", Size = UDim2.fromOffset(88, 18), Position = UDim2.fromOffset(52, 5), Outline = 2.5, ZIndex = 3, Parent = friends })
+	local friendBonus = Theme.Text({ Name = "Bonus", Text = "", Size = UDim2.fromOffset(88, 20), Position = UDim2.fromOffset(52, 22), Outline = 2.5, ZIndex = 3, Parent = friends })
+
+	events = Theme.New("Frame", { Name = "Events", Position = UDim2.fromOffset(-32, 332), Size = UDim2.fromOffset(148, 150), BackgroundTransparency = 1, Parent = right })
 	local function addAdmin()
 		if State.Data.Passes.Admin and not right:FindFirstChild("Admin") then
-			tile("Admin", "Admin", "Icon", "Crown", Theme.Red, Vector2.new(116, 80), UDim2.fromOffset(0, 274), right)
-			events.Position = UDim2.fromOffset(-32, 368)
+			tile("Admin", "Admin", "Icon", "Crown", Theme.Red, Vector2.new(116, 80), UDim2.fromOffset(0, 336), right)
+			events.Position = UDim2.fromOffset(-32, 428)
 		end
 	end
 
@@ -272,6 +282,9 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 		end
 		if changes.Passes then
 			addAdmin()
+			local boost = Formulas.Percent(data.Passes.Friends and data.Passes.Friends.Money or 1)
+			friendBonus.Text = if boost > 0 then `+{boost} %` else "Einladen"
+			friendBonus.TextColor3 = if boost > 0 then Theme.Yellow else Theme.White
 			showEvents()
 		end
 		if changes.Strength then

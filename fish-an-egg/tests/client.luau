@@ -48,6 +48,7 @@ windmill.Parent = workspaceFolder
 local turned
 local petModel
 local everyone = { player }
+local invited = 0
 local h = Harness.new({
 	Lighting = lightingFolder,
 	Workspace = workspaceFolder,
@@ -59,6 +60,7 @@ local h = Harness.new({
 	UserInputService = { InputBegan = Harness.signal(), InputChanged = Harness.signal(), TouchTapInWorld = Harness.signal() },
 	ProximityPromptService = { PromptTriggered = Harness.signal() },
 	MarketplaceService = {},
+	SocialService = { CanSendGameInviteAsync = function() return true end, PromptGameInvite = function() invited += 1 end },
 	CollectionService = {
 		GetInstanceAddedSignal = function() return Harness.signal() end,
 		GetInstanceRemovedSignal = function() return Harness.signal() end,
@@ -176,7 +178,7 @@ local Panels = h.Require(client.UI.Panels)
 task.wait(0.1)
 h.Require(client.UI.Hud).SetAction("ANGELN!")
 snapshot("Hud")
-for _, name in { "Shop", "Angeln", "Eier", "Pets", "Fusion", "Sell", "Index", "Rebirth", "Rewards", "Daily", "Codes", "Quests", "Market", "Trade" } do
+for _, name in { "Shop", "Angeln", "Eier", "Pets", "Fusion", "Sell", "Index", "Rebirth", "Rewards", "Daily", "Codes", "Quests", "Market", "Trade", "Friends" } do
 	test("Fenster " .. name, function()
 		Panels.Open(name)
 		assert(Panels.IsOpen())
@@ -321,9 +323,9 @@ test("HUD: oben leer, links das Menü, rechts Pets und Eier", function()
 		return table.concat(list, " ")
 	end
 	equal(names(gui.Hud.Menu), "Shop Rebirth Index Rewards Daily Quests Codes Trade Market")
-	equal(names(gui.Hud.Side), "Pets Eier")
+	equal(names(gui.Hud.Side), "Pets Eier Friends")
 	assert(not gui.Hud:FindFirstChild("Top") and not gui.Hud:FindFirstChild("Gifts"), "oben steht noch etwas")
-	for _, name in { "Shop", "Rebirth", "Index", "Rewards", "Daily", "Codes", "Quests", "Trade", "Market", "Pets", "Eier" } do
+	for _, name in { "Shop", "Rebirth", "Index", "Rewards", "Daily", "Codes", "Quests", "Trade", "Market", "Friends", "Pets", "Eier" } do
 		Harness.SignalOf(gui.Hud:FindFirstChild(name, true), "Activated"):Fire()
 		assert(Panels.IsOpen(), name .. " öffnet kein Fenster")
 		Panels.Close()
@@ -803,6 +805,25 @@ test("Tauschen: Anfrage, Fenster öffnet sich, Zusage nennt die Fassung, Schlies
 	Panels.Close()
 	task.wait(0.05)
 	equal(#calls, before + 1, "ohne Tausch abgebrochen")
+end)
+test("Freunde: Knopf zeigt den Bonus, Fenster zeigt Freunde und lädt ein", function()
+	local label = gui.Hud:FindFirstChild("Friends", true).Bonus
+	equal(label.Text, "Einladen")
+	clientNet.Events.StateChanged.OnClientEvent:Fire({ Passes = { Admin = true, Friends = { Money = 1.2, Luck = 1.1, List = { { Id = 5, Name = "MaxFischer" }, { Id = 6, Name = "EierQueen" } } } } })
+	task.wait(0.05)
+	equal(label.Text, "+20 %")
+	snapshot("HudFreunde")
+	Panels.Open("Friends")
+	gui.Toasts.Enabled = false
+	snapshot("Friends")
+	gui.Toasts.Enabled = true
+	for _, item in gui.Panels:GetDescendants() do
+		if item:IsA("TextButton") and item.Label.Text == "Freunde einladen" then Harness.SignalOf(item, "Activated"):Fire() end
+	end
+	task.wait(0.05)
+	equal(invited, 1)
+	Panels.Close()
+	clientNet.Events.StateChanged.OnClientEvent:Fire({ Passes = {} })
 end)
 test("Boss: taucht auf, Klicks werden gesammelt gemeldet, danach ist alles weg", function()
 	local Boss = h.Require(client.Boss)

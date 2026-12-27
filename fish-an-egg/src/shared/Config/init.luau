@@ -11,6 +11,7 @@ return {
 	Hatchery = require(script.Hatchery),
 	Sizes = require(script.Sizes),
 	Fusion = require(script.Fusion),
+	Friends = require(script.Friends),
 	Market = require(script.Market),
 	Boss = require(script.Boss),
 	IndexRewards = require(script.IndexRewards),
