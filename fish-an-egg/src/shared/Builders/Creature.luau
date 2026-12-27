@@ -184,7 +184,7 @@ function Creature.Extents(model: Model): (Vector3, Vector3)
 end
 
 -- Funken und Licht rund um die Figur
-function Creature.Aura(model: Model, center: Vector3, size: number, color: Color3, rate: number, range: number, brightness: number)
+function Creature.Aura(model: Model, center: Vector3, size: number, color: Color3, rate: number, range: number, brightness: number): ParticleEmitter
 	local root = model.PrimaryPart :: BasePart
 	local part = Instance.new("Part")
 	prepare(part)
@@ -209,6 +209,7 @@ function Creature.Aura(model: Model, center: Vector3, size: number, color: Color
 	light.Shadows = false
 	light.Parent = part
 	part.Parent = model
+	return emitter
 end
 
 return Creature

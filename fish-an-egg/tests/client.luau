@@ -89,6 +89,13 @@ for id, pet in Config.Pets do
 		index[id] = 1
 	end
 end
+for index = 1, 12 do -- genug zum Verschmelzen
+	pets["fox" .. index] = { Id = "Fox" }
+	if index <= 6 then
+		pets["gold" .. index] = { Id = "Kitsune", Grade = "Gold" }
+	end
+end
+pets.rainbow = { Id = "Fox", Grade = "Rainbow" }
 for id, egg in Config.Eggs do
 	n += 1
 	eggs["u" .. n] = { Id = id, Nest = if egg.Order <= 3 then egg.Order else nil, ReadyAt = if egg.Order <= 3 then os.time() + (egg.Order - 1) * 40 else nil }
@@ -165,7 +172,7 @@ local Panels = h.Require(client.UI.Panels)
 task.wait(0.1)
 h.Require(client.UI.Hud).SetAction("ANGELN!")
 snapshot("Hud")
-for _, name in { "Shop", "Angeln", "Eier", "Pets", "Sell", "Index", "Rebirth", "Rewards", "Daily" } do
+for _, name in { "Shop", "Angeln", "Eier", "Pets", "Fusion", "Sell", "Index", "Rebirth", "Rewards", "Daily" } do
 	test("Fenster " .. name, function()
 		Panels.Open(name)
 		assert(Panels.IsOpen())
@@ -557,6 +564,40 @@ test("Reveal: Zahl klettert, Figur steht fest, danach ist alles wieder frei", fu
 	assert(not workspaceFolder:FindFirstChild("RevealStage"), "Bühne blieb stehen")
 	assert(camera.CameraType ~= roblox.Enum.CameraType.Scriptable, "Kamera hängt")
 	assert(gui.Hud.Enabled, "HUD bleibt aus")
+end)
+test("Fusion: Fenster schickt den Wunsch, die Show läuft ab und räumt auf", function()
+	local sent
+	serverNet.Functions.Fuse.OnServerInvoke = function(_, ...) sent = { ... } return true, 1 end
+	Panels.Open("Fusion")
+	task.wait(0.05)
+	local function find(text)
+		for _, item in gui.Panels:GetDescendants() do
+			if item:IsA("TextButton") and item:FindFirstChild("Label") and item.Label.Text == text then return item end
+		end
+	end
+	Harness.SignalOf(assert(find("Alle x2"), "Alle-Knopf fehlt"), "Activated"):Fire()
+	task.wait(0.05)
+	equal(sent[1] .. " " .. sent[2], "Fox/Normal 2")
+	assert(not Panels.IsOpen(), "Fenster bleibt offen")
+	local running, seen, held = true, nil, false
+	task.spawn(function()
+		while running do frame:Fire(1 / 60) task.wait() end
+	end)
+	task.delay(3.4, function()
+		local folder = workspaceFolder:FindFirstChild("FusionShow")
+		seen = folder and #folder:GetChildren()
+		held = h.Require(client.Freeze).IsOn()
+	end)
+	local text
+	task.delay(5.6, function() text = gui.Fusion:FindFirstChildOfClass("TextLabel").Text snapshot("Fusion2") end)
+	serverNet.Events.Fused:FireClient(player, 1, { Id = "Fox" }, "Gold", 2)
+	task.wait(8)
+	running = false
+	assert(seen and seen >= 5 and held, "Show läuft nicht")
+	equal(text, "GOLD Fuchs x2")
+	assert(not workspaceFolder:FindFirstChild("FusionShow"), "Show blieb stehen")
+	assert(not h.Require(client.Freeze).IsOn() and gui.Hud.Enabled, "Spieler hängt fest")
+	assert(camera.CameraType ~= roblox.Enum.CameraType.Scriptable, "Kamera hängt")
 end)
 test("In den hinteren Welten wird es Nacht, vorn wieder Tag", function()
 	camera.CFrame = roblox.CFrame.new(0, 20, 480)

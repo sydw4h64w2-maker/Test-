@@ -67,7 +67,7 @@ local function boot(player)
 		DataStoreService = { GetDataStore = function() return dataStore end },
 		HttpService = { GenerateGUID = function() return "guid" .. math.random() end },
 		RunService = { IsStudio = function() return false end, IsServer = function() return true end },
-		CollectionService = { AddTag = function() end },
+		CollectionService = { AddTag = function() end }, GeometryService = {}, ServerStorage = roblox.Instance.new("Folder"),
 		StarterPlayer = { CharacterWalkSpeed = 26, CharacterJumpHeight = 7.2, CharacterJumpPower = 50 }, CreatorId = 1, CreatorType = roblox.Enum.CreatorType.User, GroupService = {},
 		TextService = { FilterStringAsync = function(_, text) return { GetNonChatStringForBroadcastAsync = function() return (text:gsub("Mist", "####")) end } end },
 		MarketplaceService = { PromptGamePassPurchaseFinished = Harness.signal() },
@@ -80,7 +80,7 @@ local function boot(player)
 	h.Mock(h.Shared.Net, serverNet)
 	local tree = h.Tree("src/server", "Server")
 	local data = h.Require(tree.DataService)
-	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "RewardService", "StoreService", "CharacterService", "AdminService" } do
+	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "FusionService", "RewardService", "StoreService", "CharacterService", "AdminService" } do
 		h.Require(tree[name]).Start()
 	end
 	data.Start()
@@ -457,11 +457,11 @@ test("Figuren: Server verschmilzt alle Eier, Pets, Angeln, Gehege und Teiche, Bl
 	local ready = 0
 	h.Require(h.Tree("src/server", "Server").CreatureBake).Start(function() ready += 1 end)
 	local start = os.clock()
-	while ready < 120 and os.clock() - start < 40 do
+	while ready < 131 and os.clock() - start < 40 do
 		task.wait()
 	end
-	equal(ready, 120)
-	assert(models.RodWood and models.PondPuddle, "Angeln oder Teiche fehlen")
+	equal(ready, 131)
+	assert(models.RodWood and models.PondPuddle and models.FusionMachine, "Angeln, Teiche oder Reaktor fehlen")
 	local head = models.Fox:FindFirstChild("Head-solid")
 	assert(head:IsA("MeshPart") and head.Size.Y > 1, "Blender-Kopf fehlt")
 	assert(models.Fox:FindFirstChild("Body-solid"):IsA("UnionOperation"))
@@ -688,6 +688,42 @@ test("Brutplatz: eigenes Schild, mehr Nester, Eier schlüpfen schneller", functi
 	assert(game1.Call("PlaceEgg", "x2", 4))
 	assert(data.Eggs.x2.Nest <= 3, "Nest gibt es noch nicht")
 	data.Eggs.x1, data.Eggs.x2 = nil, nil
+end)
+test("Fusion: nur am Gerät, nur gleiche Pets aus dem Rucksack, fünf werden eins", function()
+	local data = profile.Data
+	local before = data.Pets
+	data.Pets = { p = { Id = "Fox", Slot = 1 }, big = { Id = "Fox", Size = "Huge" }, other = { Id = "Kitsune" } }
+	for index = 1, 11 do data.Pets["f" .. index] = { Id = "Fox" } end
+	local function fuse(...)
+		task.wait(0.52)
+		return game1.Call("Fuse", ...)
+	end
+	local old = root.Position
+	root.Position = roblox.Vector3.new(0, 3, -5)
+	equal((fuse("Fox/Normal", 1)), false, "aus der Ferne")
+	root.Position = Config.Map.Stands.Fusion.Position + roblox.Vector3.new(-9, 3, 0)
+	for _, bad in { { 5, 1 }, { "Fox/Normal", 0 }, { "Fox/Normal", 0 / 0 }, { "Fox/Huge", 1 }, { "Quatsch", 1 }, { "Fox/Normal" } } do
+		equal((fuse(table.unpack(bad))), false)
+	end
+	local ok, count = fuse("Fox/Normal", 1e9)
+	assert(ok, count)
+	equal(count, 2)
+	local gold, normal = 0, 0
+	for _, pet in data.Pets do
+		gold += if pet.Id == "Fox" and pet.Grade == "Gold" and not pet.Slot then 1 else 0
+		normal += if pet.Id == "Fox" and not pet.Grade and not pet.Size then 1 else 0
+	end
+	equal(gold, 2)
+	equal(normal, 2, "Gehege-Pet oder Rest verloren")
+	assert(data.Pets.p and data.Pets.big and data.Pets.other, "falsches Pet verbraucht")
+	for index = 1, 3 do data.Pets["g" .. index] = { Id = "Fox", Grade = "Gold" } end
+	assert(fuse("Fox:Gold/Normal", 1))
+	for index = 1, 5 do data.Pets["r" .. index] = { Id = "Fox", Grade = "Rainbow" } end
+	equal((fuse("Fox:Rainbow/Normal", 1)), false, "höher als Regenbogen")
+	near(Formulas.PetIncome({ Id = "Fox", Grade = "Rainbow", Size = "Huge" }), Config.Pets.Fox.Income * 40 * 6, 1e-6)
+	equal(Formulas.PetName({ Id = "Fox", Grade = "Gold", Size = "Huge" }), "GOLD HUGE Fuchs")
+	data.Pets = before
+	root.Position = old
 end)
 test("Riesige Pets verdienen mehr und stehen gross im Gehege", function()
 	local data = profile.Data

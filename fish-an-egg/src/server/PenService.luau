@@ -15,6 +15,7 @@ local HatcheryBuilder = require(Shared.Builders.HatcheryBuilder)
 local PenBuilder = require(Shared.Builders.PenBuilder)
 local PetBuilder = require(Shared.Builders.PetBuilder)
 local PetPath = require(Shared.PetPath)
+local CreatureBake = require(script.Parent.CreatureBake)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local Loot = require(script.Parent.Loot)
@@ -165,7 +166,7 @@ local function petBillboard(item: any): BillboardGui
 	gui.StudsOffsetWorldSpace = Vector3.new(0, 4.9 * rarity.Scale * size.Scale + 1.6, 0)
 	gui.MaxDistance = 70
 	gui.LightInfluence = 0
-	for index, row in { { rarity.Name, rarity.Color }, { Formulas.PetName(item), size.Color }, { Format.Money(Formulas.PetIncome(item)) .. "/s", Color3.fromRGB(110, 255, 120) } } :: { { any } } do
+	for index, row in { { rarity.Name, rarity.Color }, { Formulas.PetName(item), if item.Grade then Formulas.Grade(item).Color else size.Color }, { Format.Money(Formulas.PetIncome(item)) .. "/s", Color3.fromRGB(110, 255, 120) } } :: { { any } } do
 		text(gui, "Row" .. index, row[1], row[2], UDim2.fromScale(1, 0.31), UDim2.fromScale(0, (index - 1) * 0.33))
 	end
 	return gui
@@ -264,7 +265,8 @@ local function render(profile: Profile)
 			CollectionService:AddTag(model, "NestEgg")
 		else
 			local pet = data.Pets[uid]
-			model = PetBuilder.Build(pet.Id, Formulas.Size(pet).Scale)
+			CreatureBake.RequestPet(Formulas.PetKey(pet))
+			model = PetBuilder.Build(Formulas.PetKey(pet), Formulas.Size(pet).Scale)
 			local spot = petSpot(data.PenLevel, pet)
 			plot.Since[uid] = plot.Since[uid] or Workspace:GetServerTimeNow()
 			model:PivotTo(origin * CFrame.new(spot.X, PetPath.Floor, spot.Z))

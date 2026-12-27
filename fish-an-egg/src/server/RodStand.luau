@@ -24,7 +24,7 @@ local GLOW = { Ghost = true, Shadow = false, Neon = true }
 -- Podeste je Seite von innen nach aussen: x, z, Höhe. Hinten höher als vorn.
 local SPOTS = { { 6.4, -1.4, 2.8 }, { 8.2, 2.6, 1.2 }, { 10, -1.4, 2.8 }, { 11.9, 2.6, 1.2 }, { 13.6, -1.4, 2.8 } }
 
-local function text(board: BasePart, face: Enum.NormalId, words: string, height: number, y: number, color: Color3)
+function RodStand.Text(board: BasePart, face: Enum.NormalId, words: string, height: number, y: number, color: Color3)
 	local gui: Instance? = board:FindFirstChildOfClass("SurfaceGui")
 	if not gui then
 		local surface = Instance.new("SurfaceGui")
@@ -125,8 +125,8 @@ function RodStand.Build(parent: Instance, origin: CFrame): { [string]: Display }
 		put(vec(3, 0.4, 3), vec(x, height + 0.75, z), color)
 		put(vec(2.2, 0.15, 2.2), vec(x, height + 1, z), color:Lerp(WHITE, 0.45), GLOW)
 		local tag = put(vec(2.9, 1.15, 0.25), cf(x, 0.6 + height * 0.52, z + 1.55) * CFrame.Angles(math.rad(-8), 0, 0), INK, GHOST)
-		text(tag, Enum.NormalId.Back, rod.Name, 0.46, 0.04, WHITE)
-		text(tag, Enum.NormalId.Back, if rod.Price == 0 then "Gratis" else Format.Money(rod.Price), 0.46, 0.5, rgb(158, 255, 84))
+		RodStand.Text(tag, Enum.NormalId.Back, rod.Name, 0.46, 0.04, WHITE)
+		RodStand.Text(tag, Enum.NormalId.Back, if rod.Price == 0 then "Gratis" else Format.Money(rod.Price), 0.46, 0.5, rgb(158, 255, 84))
 		prompt(tag, "Ansehen", rod.Name, 6, rod.Id)
 		local scale = if rod.Id == "Solaris" then 0.6 else 0.78 -- breite Flügel
 		displays[rod.Id] = { At = origin * cf(x, height + 1.1, z), Scale = scale }
@@ -174,7 +174,7 @@ function RodStand.Build(parent: Instance, origin: CFrame): { [string]: Display }
 	put(vec(9.6, 9.5, 0.6), vec(0, 5.6, -4), DEEP:Lerp(INK, 0.35))
 	put(vec(13.2, 3.9, 0.7), vec(0, 12.2, 1.9), BARK)
 	local board = put(vec(12.4, 3.1, 0.9), vec(0, 12.2, 2), RED)
-	text(board, Enum.NormalId.Back, "ANGELN", 0.86, 0.06, WHITE)
+	RodStand.Text(board, Enum.NormalId.Back, "ANGELN", 0.86, 0.06, WHITE)
 	put(vec(12, 0.6, 7), vec(0, 14.2, -0.8), PLANK)
 	put(vec(12.6, 0.4, 7.6), vec(0, 14.6, -0.8), SEA)
 

@@ -254,7 +254,7 @@ function Creature.Extents(model: Model): (Vector3, Vector3)
 end
 
 -- Funken und Licht rund um die Figur
-function Creature.Aura(model: Model, center: Vector3, size: number, color: Color3, rate: number, range: number, brightness: number)
+function Creature.Aura(model: Model, center: Vector3, size: number, color: Color3, rate: number, range: number, brightness: number): ParticleEmitter
 	local root = model.PrimaryPart :: BasePart
 	local part = Instance.new("Part")
 	prepare(part)
@@ -279,6 +279,7 @@ function Creature.Aura(model: Model, center: Vector3, size: number, color: Color
 	light.Shadows = false
 	light.Parent = part
 	part.Parent = model
+	return emitter
 end
 
 return Creature
@@ -911,6 +912,206 @@ return EggBuilder
         </Item>
         <Item class="ModuleScript" referent="10">
           <Properties>
+            <string name="Name">FusionBuilder</string>
+            <string name="Source"><![CDATA[--!strict
+-- Baut den Fusions-Reaktor: fünf bunte Kapseln, Leitungen und in der Mitte ein schwebendes Energie-Ei in drei Ringen.
+-- Ursprung ist die Mitte des Bodens, vorne ist -Z. Glas, Schrift und Funken kommen in server/FusionStand.luau dazu.
+local Creature = require(script.Parent.Creature)
+local Kit = require(script.Parent.ShapeKit)
+local Sculpt = require(script.Parent.Sculpt)
+
+local FusionBuilder = {}
+
+type S = Sculpt.Sculpt
+
+local vec, rgb, at = Vector3.new, Color3.fromRGB, CFrame.new
+local rot, shade = Sculpt.Rot, Sculpt.Shade
+local drum, beam = Kit.Drum, Kit.Beam
+
+local INK, STEEL, VIOLET = rgb(30, 24, 58), rgb(66, 56, 112), rgb(112, 78, 214)
+local GOLD, WHITE = rgb(255, 196, 48), rgb(255, 255, 255)
+local CYAN, PINK = rgb(70, 236, 255), rgb(255, 80, 210)
+
+FusionBuilder.Id = "FusionMachine"
+FusionBuilder.Core = vec(0, 8.4, 0) -- Mitte des Energie-Eis
+FusionBuilder.Board = at(0, 17.6, -4.4) * rot(8, 0, 0) -- Mitte des Schilds, leicht nach unten geneigt
+FusionBuilder.Colors = { rgb(255, 72, 84), rgb(255, 156, 40), rgb(110, 236, 84), rgb(52, 170, 255), rgb(196, 92, 255) }
+
+-- Kapseln im Bogen um die Mitte, hinten höher; jeweils der Boden, auf dem das Pet steht
+local PODS: { CFrame } = {}
+for index, info in { { -68, 7, 2.1 }, { -124, 7.3, 4 }, { 180, 7.3, 5.4 }, { 124, 7.3, 4 }, { 68, 7, 2.1 } } do
+	local spot = rot(0, -info[1], 0) * vec(0, info[3], -info[2])
+	PODS[index] = at(spot) * CFrame.Angles(0, math.atan2(spot.X, spot.Z) * (if index == 3 then 0 else 0.45), 0)
+end
+FusionBuilder.Pods = PODS
+FusionBuilder.PodSize = vec(3.5, 4.6, 3.5) -- Glas
+
+-- Ei aus gestapelten Achtecken
+local function egg(v: S, center: CFrame, height: number, color: (t: number) -> Color3, neon: boolean)
+	local steps = 9
+	for index = 0, steps - 1 do
+		local t = (index + 0.5) / steps
+		local radius = math.sin(math.pi * t ^ 0.86) ^ 0.62 * height * 0.37
+		drum(v, center * at(0, (t - 0.5) * height, 0), radius, height / steps * 1.03, color(t), neon)
+	end
+end
+
+function FusionBuilder.Sculpt(): S
+	local v = Sculpt.new()
+	local core = FusionBuilder.Core
+
+	-- Plattform in drei Stufen mit Leuchtkreisen, vorne eine Treppe
+	drum(v, at(0, 0.35, 0), 10.2, 0.7, INK)
+	drum(v, at(0, 0.8, 0), 9.4, 0.5, STEEL)
+	drum(v, at(0, 1.1, 0), 8.8, 0.36, INK)
+	for index = 0, 23 do
+		local turn = rot(0, index * 15, 0)
+		v:Box(vec(1.7, 0.2, 0.36), turn * at(0, 1.1, -9.05), if index % 2 == 0 then CYAN else PINK, true)
+		if index % 3 == 0 then
+			v:Box(vec(1.1, 0.8, 0.7), turn * at(0, 0.6, -9.9), GOLD)
+			v:Box(vec(0.5, 0.86, 0.5), turn * at(0, 0.7, -10), shade(GOLD, 0.4))
+		end
+	end
+	for index = 0, 15 do -- Bodenplatten rund um den Kern
+		v:Box(vec(1.5, 0.12, 1.9), rot(0, index * 22.5, 0) * at(0, 1.32, -4.6), if index % 2 == 0 then STEEL else shade(STEEL, 0.14))
+	end
+	for step = 0, 1 do
+		v:Put(6 - step * 0.7, 0.42 + step * 0.4, 1.1, 0, 0.21 + step * 0.2, -10.9 + step * 0.8, if step == 0 then VIOLET else shade(VIOLET, 0.2))
+	end
+
+	-- Sockel des Kerns mit vier Krallen
+	Kit.Group(v, "Reactor")
+	drum(v, at(0, 1.9, 0), 3.3, 1.3, INK)
+	drum(v, at(0, 2.7, 0), 2.8, 0.5, GOLD)
+	drum(v, at(0, 3.2, 0), 2.3, 0.7, STEEL)
+	drum(v, at(0, 3.62, 0), 1.7, 0.26, CYAN, true)
+	for claw = 0, 3 do
+		local turn = rot(0, 45 + claw * 90, 0)
+		local points = { vec(0, 2, -2.6), vec(0, 3.6, -5.2), vec(0, 5.4, -4.4), vec(0, 6.2, -3.1) }
+		v:Path(points, 7, function(frame, t, index, length)
+			local size = 1.15 - t * 0.6
+			v:Box(vec(size, length * 1.25, size), turn * frame, if index % 2 == 0 then VIOLET else shade(VIOLET, -0.25))
+			v:Box(vec(size * 0.4, length * 0.9, size * 1.16), turn * frame, GOLD)
+		end)
+		v:Spike(turn * at(0, 6, -3.15) * rot(-28, 0, 0), 1.7, 0.7, GOLD, CYAN, true)
+	end
+
+	-- Kapseln: Sockel, Leuchtkranz, Deckel mit Antenne und die Leitung zum Kern
+	Kit.Group(v, "Pods")
+	for index, pod in PODS do
+		local color = FusionBuilder.Colors[index]
+		local base = pod.Position.Y
+		drum(v, pod * at(0, (1.2 - base) / 2, 0), 1.9, base - 1.2, INK)
+		drum(v, pod * at(0, 1.5 - base, 0), 2.35, 0.7, STEEL)
+		drum(v, pod * at(0, -0.36, 0), 2.35, 0.55, STEEL)
+		drum(v, pod * at(0, -0.05, 0), 2, 0.2, color, true)
+		for bolt = 0, 7 do
+			v:Box(vec(0.46, 0.5, 0.4), pod * rot(0, bolt * 45 + 22, 0) * at(0, -0.36, -2.3), GOLD)
+		end
+		for bar = 0, 3 do -- schmale Streben neben dem Glas
+			v:Box(vec(0.26, 4.8, 0.26), pod * rot(0, 45 + bar * 90, 0) * at(0, 2.3, -2.02), shade(STEEL, 0.25))
+		end
+		drum(v, pod * at(0, 4.85, 0), 2.2, 0.5, STEEL)
+		drum(v, pod * at(0, 5.15, 0), 1.9, 0.24, color, true)
+		drum(v, pod * at(0, 5.55, 0), 1.7, 0.7, INK)
+		drum(v, pod * at(0, 6.1, 0), 1.05, 0.5, GOLD)
+		local top = (pod * at(0, 6.3, 0)).Position
+		local out = vec(top.X, 0, top.Z).Unit
+		local high = top + vec(0, 3.6, 0)
+		v:Path({ top, high + out * 0.8, core + vec(0, 8.4, 0) + out * 4.6, core + vec(0, 6.4, 0) + out * 1.6 }, 12, function(frame, _, part, length)
+			v:Box(vec(0.62, length * 1.12, 0.62), frame, if part % 3 == 0 then GOLD else color, part % 3 ~= 0)
+			if part % 3 == 0 then
+				v:Box(vec(0.95, 0.36, 0.95), frame, GOLD)
+			end
+		end)
+	end
+
+	-- zwei Türme hinten tragen den Strahler über dem Kern
+	Kit.Group(v, "Towers")
+	for side = -1, 1, 2 do
+		local foot = vec(side * 9, 0.4, 1.6)
+		v:Box(vec(2.6, 1.6, 2.6), at(foot + vec(0, 0.6, 0)), INK)
+		local points = { foot, vec(side * 11.6, 9, 2.4), vec(side * 9, 17, 1.6), vec(side * 2.2, 17.2, 0.4) }
+		v:Path(points, 15, function(frame, t, index, length)
+			local size = 1.9 - t * 0.6
+			v:Box(vec(size, length * 1.16, size), frame, if index % 2 == 0 then STEEL else INK)
+			v:Box(vec(size * 0.36, length * 1.05, size + 0.14), frame, if index % 2 == 0 then CYAN else PINK, true)
+			if index % 3 == 0 then
+				v:Box(vec(size + 0.42, 0.5, size + 0.42), frame, GOLD)
+				-- Stacheln nach aussen
+				v:Spike(at(frame.Position) * rot(0, 0, -side * 58), 2.5 - t, 0.85, VIOLET, GOLD)
+			end
+		end)
+	end
+	-- Strahler
+	drum(v, at(0, 16.6, 0), 3.2, 1, INK)
+	drum(v, at(0, 17.3, 0), 2.6, 0.6, GOLD)
+	drum(v, at(0, 17.9, 0), 1.9, 0.8, STEEL)
+	drum(v, at(0, 15.9, 0), 2.4, 0.5, STEEL)
+	drum(v, at(0, 15.5, 0), 1.7, 0.4, PINK, true)
+	drum(v, at(0, 15.1, 0), 1, 0.6, WHITE, true)
+	v:Spike(at(0, 15, 0) * rot(180, 0, 0), 1.8, 0.9, GOLD, WHITE, true)
+	-- Kristallkrone
+	for index = 0, 6 do
+		local lean = if index == 0 then 0 else 30
+		v:Spike(rot(0, index * 60, 0) * at(0, 18.4, if index == 0 then 0 else -1.2) * rot(-lean, 0, 0), if index == 0 then 6.4 else 4.6, 1.7, if index % 2 == 0 then CYAN else PINK, WHITE, true)
+	end
+
+	-- Schild vor dem Strahler
+	Kit.Group(v, "Board")
+	local board = FusionBuilder.Board
+	v:Box(vec(12.6, 3.7, 0.5), board, INK)
+	for side = -1, 1, 2 do
+		v:Box(vec(13.2, 0.45, 0.9), board * at(0, side * 1.95, 0), GOLD)
+		v:Box(vec(0.45, 4.3, 0.9), board * at(side * 6.4, 0, 0), GOLD)
+		for edge = -1, 1, 2 do
+			v:Box(vec(1.1, 1.1, 1.1), board * at(side * 6.4, edge * 2, 0) * rot(0, 0, 45), if edge > 0 then PINK else CYAN, true)
+		end
+		beam(v, vec(side * 4, 17.4, -4.2), vec(side * 2.6, 17, 0), 0.6, STEEL)
+	end
+
+	-- bewegliche Teile: client/FusionMachine.luau dreht sie
+	v:Group("Core", at(core))
+	egg(v, at(core), 5.2, function(t)
+		return if t < 0.22 then PINK elseif t < 0.4 then rgb(196, 110, 255) elseif t < 0.62 then rgb(120, 170, 255) else CYAN
+	end, true)
+	for index = 0, 5 do -- goldene Bänder
+		v:Box(vec(0.42, 0.42, 0.42), at(core) * rot(0, index * 60, 0) * at(0, -0.3, -1.98) * rot(0, 0, 45), WHITE, true)
+	end
+	for ring, info in { { 3.1, CYAN, GOLD }, { 3.75, GOLD, PINK }, { 4.4, VIOLET, CYAN } } :: { { any } } do
+		v:Group("Gyro" .. ring, at(core))
+		local radius = info[1]
+		for index = 0, 19 do
+			local frame = at(core) * rot(0, index * 18, 0) * at(0, 0, -radius)
+			v:Box(vec(radius * 0.335, 0.4, 0.34), frame, info[2], ring == 1)
+			if index % 5 == 0 then
+				v:Box(vec(0.8, 0.8, 0.8), frame * rot(0, 0, 45), info[3], true)
+			end
+		end
+	end
+	for side = -1, 1, 2 do -- Zahnräder vorn am Sockel
+		local spot = at(side * 4.2, 2, -7.6) * rot(0, side * -14, 0)
+		v:Group(if side < 0 then "GearL" else "GearR", spot)
+		drum(v, spot * rot(90, 0, 0), 1.35, 0.5, GOLD)
+		drum(v, spot * at(0, 0, -0.1) * rot(90, 0, 0), 0.7, 0.6, INK)
+		drum(v, spot * at(0, 0, -0.16) * rot(90, 0, 0), 0.34, 0.64, CYAN, true)
+		for tooth = 0, 7 do
+			v:Box(vec(0.55, 0.6, 0.5), spot * rot(0, 0, tooth * 45) * at(0, 1.5, 0), shade(GOLD, -0.15))
+		end
+	end
+	return v
+end
+
+function FusionBuilder.Build(): Model
+	return Creature.Build(FusionBuilder.Id, FusionBuilder.Sculpt, 1, 900)
+end
+
+return FusionBuilder
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="11">
+          <Properties>
             <string name="Name">HatcheryBuilder</string>
             <string name="Source"><![CDATA[--!strict
 -- Baut den Brutplatz neben dem Gehege: Boden, Zaun, Eier-Tor, Nester und je Stufe eigene Deko.
@@ -1138,7 +1339,7 @@ return HatcheryBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="11">
+        <Item class="ModuleScript" referent="12">
           <Properties>
             <string name="Name">IconShapes</string>
             <string name="Source"><![CDATA[--!strict
@@ -1483,7 +1684,7 @@ return Icons
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="12">
+        <Item class="ModuleScript" referent="13">
           <Properties>
             <string name="Name">PenBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -1546,7 +1747,7 @@ return PenBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="13">
+        <Item class="ModuleScript" referent="14">
           <Properties>
             <string name="Name">PenShapes</string>
             <string name="Source"><![CDATA[--!strict
@@ -2843,7 +3044,7 @@ return Shapes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="14">
+        <Item class="ModuleScript" referent="15">
           <Properties>
             <string name="Name">PetBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -2865,8 +3066,35 @@ PetBuilder.Builders = BUILDERS
 
 local TARGET = 4.7 -- Grösse eines seltenen Pets in Studs, gewöhnliche sind kleiner, geheime grösser
 
+-- Farben für goldene und Regenbogen-Pets. Hell und Dunkel bleiben, damit Augen und Muster zu erkennen sind.
+local RECOLOR: { [string]: (piece: Sculpt.Piece) -> Color3 } = {
+	Gold = function(piece)
+		if piece.Neon then
+			return Color3.fromRGB(255, 238, 130)
+		end
+		local light = math.max(piece.Color.R, piece.Color.G, piece.Color.B) * 0.5 + (piece.Color.R + piece.Color.G + piece.Color.B) / 6
+		local dark, gold, shine = Color3.fromRGB(64, 30, 6), Color3.fromRGB(226, 138, 0), Color3.fromRGB(255, 218, 74)
+		return if light < 0.5 then dark:Lerp(gold, light * 2) else gold:Lerp(shine, (light - 0.5) * 2)
+	end,
+	Rainbow = function(piece)
+		if piece.Neon then
+			return Color3.new(1, 1, 1)
+		end
+		local spot = piece.At.Position
+		local light = math.max(piece.Color.R, piece.Color.G, piece.Color.B) * 0.5 + (piece.Color.R + piece.Color.G + piece.Color.B) / 6
+		return Color3.fromHSV((spot.Y * 0.16 + spot.X * 0.07 + spot.Z * 0.11) % 1, if light > 0.9 then 0.3 else 0.78, if light < 0.18 then 0.14 else 0.55 + light * 0.45)
+	end,
+}
+
+-- key: "Fox", "Fox:Gold" oder "Fox:Rainbow" (Formulas.PetKey)
+local function split(key: string): (string, string?)
+	local id, grade = key:match("^(%w+):(%w+)$")
+	return id or key, grade
+end
+
 -- Fertige Figur in Spielgrösse, mittig und mit dem tiefsten Punkt auf dem Boden
-function PetBuilder.Sculpt(petId: string): Sculpt.Sculpt
+function PetBuilder.Sculpt(key: string): Sculpt.Sculpt
+	local petId, grade = split(key)
 	local pet = Config.Pets[petId]
 	local v = Sculpt.new()
 	BUILDERS[petId](v, {
@@ -2882,18 +3110,41 @@ function PetBuilder.Sculpt(petId: string): Sculpt.Sculpt
 	local low, high = Creature.Bounds(body)
 	local size, middle = high - low, (low + high) / 2
 	local measure = math.max(size.Y, size.X * 0.76, size.Z * 0.72)
-	return v:Scale(TARGET * Config.Rarities[pet.Rarity].Scale / measure, Vector3.new(-middle.X, -low.Y, -middle.Z))
+	v:Scale(TARGET * Config.Rarities[pet.Rarity].Scale / measure, Vector3.new(-middle.X, -low.Y, -middle.Z))
+	local recolor = grade and RECOLOR[grade]
+	if recolor then
+		for _, group in v.Groups do
+			for _, piece in group.Pieces do
+				piece.Color = recolor(piece)
+			end
+		end
+	end
+	return v
 end
 
-function PetBuilder.Build(petId: string, scale: number?): Model
+function PetBuilder.Build(key: string, scale: number?): Model
+	local petId, grade = split(key)
 	local pet = Config.Pets[petId]
 	local rarity = Config.Rarities[pet.Rarity]
-	local model = Creature.Build(petId, function()
-		return PetBuilder.Sculpt(petId)
+	local model = Creature.Build(key, function()
+		return PetBuilder.Sculpt(key)
 	end, scale or 1)
 	if rarity.Particles > 0 then
 		local size = (scale or 1) * rarity.Scale
 		Creature.Aura(model, Vector3.new(0, 2.4, 0) * size, 2.5 * size, pet.Accent, rarity.Particles, 8 + rarity.Order, 1)
+	end
+	if grade then
+		local size = (scale or 1) * rarity.Scale
+		local center = Vector3.new(0, 2.2, 0) * size
+		if grade == "Rainbow" then
+			local points = {}
+			for index = 0, 6 do
+				table.insert(points, ColorSequenceKeypoint.new(index / 6, Color3.fromHSV(index / 7, 0.75, 1)))
+			end
+			Creature.Aura(model, center, 3.2 * size, Color3.fromRGB(255, 150, 240), 16, 12, 1.4).Color = ColorSequence.new(points)
+		else
+			Creature.Aura(model, center, 3 * size, Color3.fromRGB(255, 214, 70), 9, 9, 1)
+		end
 	end
 	return model
 end
@@ -2902,7 +3153,7 @@ return PetBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="15">
+        <Item class="ModuleScript" referent="16">
           <Properties>
             <string name="Name">PetParts</string>
             <string name="Source"><![CDATA[--!strict
@@ -3230,11 +3481,11 @@ return K
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="16">
+        <Item class="Folder" referent="17">
           <Properties>
             <string name="Name">Pets</string>
           </Properties>
-          <Item class="ModuleScript" referent="17">
+          <Item class="ModuleScript" referent="18">
             <Properties>
               <string name="Name">Candy</string>
               <string name="Source"><![CDATA[--!strict
@@ -3557,7 +3808,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="18">
+          <Item class="ModuleScript" referent="19">
             <Properties>
               <string name="Name">Cosmos</string>
               <string name="Source"><![CDATA[--!strict
@@ -3982,7 +4233,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="19">
+          <Item class="ModuleScript" referent="20">
             <Properties>
               <string name="Name">Crystal</string>
               <string name="Source"><![CDATA[--!strict
@@ -4367,7 +4618,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="20">
+          <Item class="ModuleScript" referent="21">
             <Properties>
               <string name="Name">Desert</string>
               <string name="Source"><![CDATA[--!strict
@@ -4741,7 +4992,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="21">
+          <Item class="ModuleScript" referent="22">
             <Properties>
               <string name="Name">Meadow</string>
               <string name="Source"><![CDATA[--!strict
@@ -5052,7 +5303,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="22">
+          <Item class="ModuleScript" referent="23">
             <Properties>
               <string name="Name">Mushroom</string>
               <string name="Source"><![CDATA[--!strict
@@ -5387,7 +5638,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="23">
+          <Item class="ModuleScript" referent="24">
             <Properties>
               <string name="Name">Reef</string>
               <string name="Source"><![CDATA[--!strict
@@ -5753,7 +6004,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="24">
+          <Item class="ModuleScript" referent="25">
             <Properties>
               <string name="Name">Sakura</string>
               <string name="Source"><![CDATA[--!strict
@@ -6097,7 +6348,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="25">
+          <Item class="ModuleScript" referent="26">
             <Properties>
               <string name="Name">Snow</string>
               <string name="Source"><![CDATA[--!strict
@@ -6426,7 +6677,7 @@ return Pets
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="26">
+          <Item class="ModuleScript" referent="27">
             <Properties>
               <string name="Name">Volcano</string>
               <string name="Source"><![CDATA[--!strict
@@ -6814,7 +7065,7 @@ return Pets
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="27">
+        <Item class="ModuleScript" referent="28">
           <Properties>
             <string name="Name">PondBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -6891,7 +7142,7 @@ return PondBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="28">
+        <Item class="ModuleScript" referent="29">
           <Properties>
             <string name="Name">PondGuardians</string>
             <string name="Source"><![CDATA[--!strict
@@ -8135,7 +8386,7 @@ end
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="29">
+        <Item class="ModuleScript" referent="30">
           <Properties>
             <string name="Name">PondShapes</string>
             <string name="Source"><![CDATA[--!strict
@@ -9517,7 +9768,7 @@ return Shapes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="30">
+        <Item class="ModuleScript" referent="31">
           <Properties>
             <string name="Name">RodBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -9675,7 +9926,7 @@ return RodBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="31">
+        <Item class="ModuleScript" referent="32">
           <Properties>
             <string name="Name">RodShapes</string>
             <string name="Source"><![CDATA[--!strict
@@ -10464,7 +10715,7 @@ return Shapes
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="32">
+        <Item class="ModuleScript" referent="33">
           <Properties>
             <string name="Name">Sculpt</string>
             <string name="Source"><![CDATA[--!strict
@@ -10659,7 +10910,7 @@ return Sculpt
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="33">
+        <Item class="ModuleScript" referent="34">
           <Properties>
             <string name="Name">ShapeKit</string>
             <string name="Source"><![CDATA[--!strict
@@ -10735,7 +10986,7 @@ return Kit
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="34">
+      <Item class="ModuleScript" referent="35">
         <Properties>
           <string name="Name">Config</string>
           <string name="Source"><![CDATA[--!strict
@@ -10750,6 +11001,7 @@ return {
 	Movement = require(script.Movement),
 	Hatchery = require(script.Hatchery),
 	Sizes = require(script.Sizes),
+	Fusion = require(script.Fusion),
 	Admin = require(script.Admin),
 	Pen = require(script.Pen),
 	Ponds = require(script.Ponds),
@@ -10760,7 +11012,7 @@ return {
 }
 ]]></string>
         </Properties>
-        <Item class="ModuleScript" referent="35">
+        <Item class="ModuleScript" referent="36">
           <Properties>
             <string name="Name">Admin</string>
             <string name="Source"><![CDATA[--!strict
@@ -10828,7 +11080,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="36">
+        <Item class="ModuleScript" referent="37">
           <Properties>
             <string name="Name">Eggs</string>
             <string name="Source"><![CDATA[--!strict
@@ -10904,7 +11156,39 @@ return Eggs
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="37">
+        <Item class="ModuleScript" referent="38">
+          <Properties>
+            <string name="Name">Fusion</string>
+            <string name="Source"><![CDATA[--!strict
+-- Pets verschmelzen am Fusions-Reaktor: `Need` gleiche Pets (gleiche Art, gleiche Grösse) werden zu einem der nächsten Stufe.
+-- Income = Geld-Multiplikator gegenüber dem normalen Pet.
+export type Grade = { Id: string, Name: string, Order: number, Income: number, Color: Color3 }
+
+local rgb = Color3.fromRGB
+
+local List: { Grade } = {
+	{ Id = "Normal", Name = "", Order = 1, Income = 1, Color = rgb(255, 255, 255) },
+	{ Id = "Gold", Name = "GOLD", Order = 2, Income = 6, Color = rgb(255, 200, 40) },
+	{ Id = "Rainbow", Name = "REGENBOGEN", Order = 3, Income = 40, Color = rgb(255, 96, 214) },
+}
+
+local ById: { [string]: Grade } = {}
+for _, grade in List do
+	ById[grade.Id] = grade
+end
+
+return {
+	Need = 5,
+	Range = 26, -- so nah muss man am Gerät stehen (Studs)
+	List = List,
+	ById = ById,
+	-- Ablauf der Animation in Sekunden: Kapseln füllen, aufladen, Ergebnis zeigen
+	Show = { Load = 1.7, Charge = 2.6, Hold = 3 },
+}
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="39">
           <Properties>
             <string name="Name">Game</string>
             <string name="Source"><![CDATA[--!strict
@@ -10987,7 +11271,7 @@ return {
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="38">
+        <Item class="ModuleScript" referent="40">
           <Properties>
             <string name="Name">Hatchery</string>
             <string name="Source"><![CDATA[--!strict
@@ -11019,7 +11303,7 @@ return Hatchery
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="39">
+        <Item class="ModuleScript" referent="41">
           <Properties>
             <string name="Name">Map</string>
             <string name="Source"><![CDATA[--!strict
@@ -11044,6 +11328,7 @@ local Map = {
 	Stands = {
 		-- Tresen zeigt nach +Z des CFrame
 		Rods = CFrame.new(-71, 0, -16.6) * CFrame.Angles(0, math.pi / 2, 0),
+		Fusion = CFrame.new(68, 0, -20.4) * CFrame.Angles(0, math.pi / 2, 0), -- Vorderseite ist hier -Z
 		Sell = CFrame.new(57, 0, -6) * CFrame.Angles(0, math.pi, 0),
 	},
 	-- Optional: Textur für den klassischen Noppen-Look, z. B. "rbxassetid://123". Leer = glatt.
@@ -11119,7 +11404,7 @@ return Map
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="40">
+        <Item class="ModuleScript" referent="42">
           <Properties>
             <string name="Name">Movement</string>
             <string name="Source"><![CDATA[--!strict
@@ -11157,7 +11442,7 @@ return { Gaits = Gaits, Pets = Pets }
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="41">
+        <Item class="ModuleScript" referent="43">
           <Properties>
             <string name="Name">Pen</string>
             <string name="Source"><![CDATA[--!strict
@@ -11190,7 +11475,7 @@ return Levels
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="42">
+        <Item class="ModuleScript" referent="44">
           <Properties>
             <string name="Name">Pets</string>
             <string name="Source"><![CDATA[--!strict
@@ -11304,7 +11589,7 @@ return Pets
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="43">
+        <Item class="ModuleScript" referent="45">
           <Properties>
             <string name="Name">Ponds</string>
             <string name="Source"><![CDATA[--!strict
@@ -11347,7 +11632,7 @@ return Ponds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="44">
+        <Item class="ModuleScript" referent="46">
           <Properties>
             <string name="Name">Rarities</string>
             <string name="Source"><![CDATA[--!strict
@@ -11375,7 +11660,7 @@ return Rarities
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="45">
+        <Item class="ModuleScript" referent="47">
           <Properties>
             <string name="Name">Rewards</string>
             <string name="Source"><![CDATA[--!strict
@@ -11406,7 +11691,7 @@ return Rewards
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="46">
+        <Item class="ModuleScript" referent="48">
           <Properties>
             <string name="Name">Rods</string>
             <string name="Source"><![CDATA[--!strict
@@ -11448,7 +11733,7 @@ return Rods
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="47">
+        <Item class="ModuleScript" referent="49">
           <Properties>
             <string name="Name">Sizes</string>
             <string name="Source"><![CDATA[--!strict
@@ -11476,7 +11761,7 @@ return { List = List, ById = ById }
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="48">
+        <Item class="ModuleScript" referent="50">
           <Properties>
             <string name="Name">Sounds</string>
             <string name="Source"><![CDATA[--!strict
@@ -11500,7 +11785,7 @@ return Sounds
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="49">
+        <Item class="ModuleScript" referent="51">
           <Properties>
             <string name="Name">Store</string>
             <string name="Source"><![CDATA[--!strict
@@ -11566,7 +11851,7 @@ return { ShopRod = Store.ShopRod, Passes = Store.Passes, Products = Store.Produc
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="50">
+        <Item class="ModuleScript" referent="52">
           <Properties>
             <string name="Name">Zones</string>
             <string name="Source"><![CDATA[--!strict
@@ -11643,7 +11928,7 @@ return Zones
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="51">
+      <Item class="ModuleScript" referent="53">
         <Properties>
           <string name="Name">Format</string>
           <string name="Source"><![CDATA[--!strict
@@ -11730,7 +12015,7 @@ return Format
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="52">
+      <Item class="ModuleScript" referent="54">
         <Properties>
           <string name="Name">Formulas</string>
           <string name="Source"><![CDATA[--!strict
@@ -11865,15 +12150,31 @@ function Formulas.Size(pet: any): typeof(Config.Sizes.List[1])
 	return Config.Sizes.ById[pet.Size or "Normal"] or Config.Sizes.List[1]
 end
 
--- Geld pro Sekunde eines Pets ({ Id, Size? }) ohne Gehege-Bonus
-function Formulas.PetIncome(pet: any): number
-	return Config.Pets[pet.Id].Income * Formulas.Size(pet).Income
+-- Stufe aus dem Fusions-Reaktor; ohne Eintrag ist das Pet normal
+function Formulas.Grade(pet: any): typeof(Config.Fusion.List[1])
+	return Config.Fusion.ById[pet.Grade or "Normal"] or Config.Fusion.List[1]
 end
 
--- "HUGE Fuchs"
+-- Aussehen eines Pets: "Fox" oder "Fox:Gold" (PetBuilder, Thumb)
+function Formulas.PetKey(pet: any): string
+	return if pet.Grade then `{pet.Id}:{pet.Grade}` else pet.Id
+end
+
+-- Gleicher Schlüssel = gleiche Pets (Art, Stufe und Grösse)
+function Formulas.PetStack(pet: any): string
+	return Formulas.PetKey(pet) .. "/" .. Formulas.Size(pet).Id
+end
+
+-- Geld pro Sekunde eines Pets ({ Id, Size?, Grade? }) ohne Gehege-Bonus
+function Formulas.PetIncome(pet: any): number
+	return Config.Pets[pet.Id].Income * Formulas.Size(pet).Income * Formulas.Grade(pet).Income
+end
+
+-- "GOLD HUGE Fuchs"
 function Formulas.PetName(pet: any): string
 	local size = Formulas.Size(pet)
-	return if size.Order > 1 then `{size.Name} {Config.Pets[pet.Id].Name}` else Config.Pets[pet.Id].Name
+	local grade = Formulas.Grade(pet)
+	return (if grade.Order > 1 then grade.Name .. " " else "") .. (if size.Order > 1 then size.Name .. " " else "") .. Config.Pets[pet.Id].Name
 end
 
 -- Geld pro Sekunde aller im Gehege platzierten Pets
@@ -11938,7 +12239,7 @@ return Formulas
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="53">
+      <Item class="ModuleScript" referent="55">
         <Properties>
           <string name="Name">Net</string>
           <string name="Source"><![CDATA[--!strict
@@ -11951,7 +12252,7 @@ local FUNCTIONS = {
 	"StartBar", "StopBar",
 	"BuyRod", "EquipRod", "Rebirth",
 	"UpgradePen", "UpgradePond", "UpgradeHatchery", "SetTraining", "PlaceEgg", "HatchEgg", "PlacePet", "StorePet", "PlaceBestPets",
-	"SellItem", "SellAll",
+	"SellItem", "SellAll", "Fuse",
 	"ClaimPlaytime", "ClaimDaily",
 	"Teleport",
 	"Admin", -- (Aktion, UserId oder "All", ...), siehe AdminService
@@ -11966,6 +12267,7 @@ local EVENTS = {
 	"Banner", -- Server -> alle: grosse Meldung (Titel, Zusatz, Farbe)
 	"Show", -- Server -> alle: Feuerwerk oder Meteore
 	"Body", -- Server -> Client: Spass mit der eigenen Figur (hochschleudern, drehen, tanzen)
+	"Fused", -- Server -> alle: Show am Fusions-Reaktor
 	"Announce", -- Server -> alle: seltenes Pet geschlüpft
 }
 
@@ -12001,7 +12303,7 @@ return Net
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="54">
+      <Item class="ModuleScript" referent="56">
         <Properties>
           <string name="Name">PetPath</string>
           <string name="Source"><![CDATA[--!strict
@@ -12348,7 +12650,7 @@ return PetPath
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="55">
+      <Item class="ModuleScript" referent="57">
         <Properties>
           <string name="Name">TextFont</string>
           <string name="Source"><![CDATA[--!strict
@@ -12359,15 +12661,15 @@ return Font.new("rbxasset://fonts/families/FredokaOne.json")
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="56">
+  <Item class="ServerScriptService" referent="58">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="57">
+    <Item class="Folder" referent="59">
       <Properties>
         <string name="Name">Server</string>
       </Properties>
-      <Item class="ModuleScript" referent="58">
+      <Item class="ModuleScript" referent="60">
         <Properties>
           <string name="Name">AdminService</string>
           <string name="Source"><![CDATA[--!strict
@@ -13392,7 +13694,7 @@ return AdminService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="59">
+      <Item class="ModuleScript" referent="61">
         <Properties>
           <string name="Name">Bake</string>
           <string name="Source"><![CDATA[--!strict
@@ -13546,7 +13848,7 @@ return Bake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="60">
+      <Item class="ModuleScript" referent="62">
         <Properties>
           <string name="Name">CharacterService</string>
           <string name="Source"><![CDATA[--!strict
@@ -13663,7 +13965,7 @@ return CharacterService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="61">
+      <Item class="ModuleScript" referent="63">
         <Properties>
           <string name="Name">CreatureBake</string>
           <string name="Source"><![CDATA[--!strict
@@ -13678,6 +13980,7 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Creature = require(Shared.Builders.Creature)
 local EggBuilder = require(Shared.Builders.EggBuilder)
+local FusionBuilder = require(Shared.Builders.FusionBuilder)
 local HatcheryBuilder = require(Shared.Builders.HatcheryBuilder)
 local PetBuilder = require(Shared.Builders.PetBuilder)
 local PenBuilder = require(Shared.Builders.PenBuilder)
@@ -13689,6 +13992,13 @@ local CreatureBake = {}
 
 local WORKERS = 3 -- so viele Figuren entstehen gleichzeitig
 local MAX_FAILURES = 4 -- danach bleibt es bei den groben Fassungen
+
+type Entry = { Id: string, Order: number, Sculpt: () -> Sculpt.Sculpt }
+local queue: { Entry } = {}
+local requested: { [string]: boolean } = {}
+local folder: Folder? = nil
+local ready: ((id: string) -> ())? = nil
+local running, failures = 0, 0
 
 local meshes: { [string]: { Part: MeshPart, Turn: CFrame } } = {}
 
@@ -13745,14 +14055,50 @@ local function bakeSection(id: string, section: Creature.Section): BasePart
 	return union
 end
 
+local function bake(entry: Entry)
+	local id = entry.Id
+	local ok, result = pcall(function(): Model
+		local figure = entry.Sculpt()
+		-- erst alle Teile verschmelzen, dann zusammensetzen
+		return Creature.Assemble(id, figure, function(section)
+			return { bakeSection(id, section) }
+		end)
+	end)
+	if ok then
+		result:SetAttribute("Items", #result:GetDescendants())
+		result.Parent = folder;
+		(ready :: any)(id)
+	else
+		failures += 1
+		warn(`[Creatures] {id} bleibt grob: {result}`)
+	end
+end
+
+local function work()
+	while running < WORKERS do
+		running += 1
+		task.spawn(function()
+			while #queue > 0 and failures < MAX_FAILURES do
+				bake(table.remove(queue, 1) :: Entry)
+				task.wait()
+			end
+			running -= 1
+		end)
+		if #queue == 0 then
+			break
+		end
+	end
+end
+
 -- onReady wird für jede fertige Vorlage aufgerufen
 function CreatureBake.Start(onReady: (id: string) -> ())
 	findBlenderModels()
-	local folder = Instance.new("Folder")
-	folder.Name = "Creatures"
-	folder.Parent = ReplicatedStorage
+	local target = Instance.new("Folder")
+	target.Name = "Creatures"
+	target.Parent = ReplicatedStorage
+	folder, ready = target, onReady
 
-	local queue: { { Id: string, Order: number, Sculpt: () -> Sculpt.Sculpt } } = {}
+	table.insert(queue, { Id = FusionBuilder.Id, Order = 0, Sculpt = FusionBuilder.Sculpt })
 	for id, egg in Config.Eggs do
 		table.insert(queue, { Id = id, Order = egg.Order * 3 - 2.5, Sculpt = function()
 			return EggBuilder.Sculpt(id)
@@ -13787,31 +14133,20 @@ function CreatureBake.Start(onReady: (id: string) -> ())
 		return a.Order < b.Order
 	end)
 
-	local position, failures = 0, 0
-	for _ = 1, WORKERS do
-		task.spawn(function()
-			while position < #queue and failures < MAX_FAILURES do
-				position += 1
-				local entry = queue[position]
-				local id = entry.Id
-				local ok, result = pcall(function(): Model
-					local figure = entry.Sculpt()
-					-- erst alle Teile verschmelzen, dann zusammensetzen
-					return Creature.Assemble(id, figure, function(section)
-						return { bakeSection(id, section) }
-					end)
-				end)
-				if ok then
-					result:SetAttribute("Items", #result:GetDescendants())
-					result.Parent = folder
-					onReady(id)
-				else
-					failures += 1
-					warn(`[Creatures] {id} bleibt grob: {result}`)
-				end
-				task.wait()
-			end
-		end)
+	work()
+end
+
+-- Goldene und Regenbogen-Pets entstehen erst, wenn sie jemand hat (key: Formulas.PetKey)
+function CreatureBake.RequestPet(key: string)
+	if requested[key] or not key:find(":") then
+		return
+	end
+	requested[key] = true
+	table.insert(queue, 1, { Id = key, Order = -1, Sculpt = function()
+		return PetBuilder.Sculpt(key)
+	end })
+	if folder then
+		work()
 	end
 end
 
@@ -13819,7 +14154,7 @@ return CreatureBake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="62">
+      <Item class="ModuleScript" referent="64">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[--!strict
@@ -13866,7 +14201,7 @@ local function template(): any
 		PenLevel = 1,
 		HatchLevel = 1, -- Stufe des Brutplatzes
 		Eggs = {}, -- [uid] = { Id, Nest?, ReadyAt? }
-		Pets = {}, -- [uid] = { Id, Size?, Slot?, Spot? = { x, z } }
+		Pets = {}, -- [uid] = { Id, Size?, Grade?, Slot?, Spot? = { x, z } }
 		NextUid = 1,
 		Index = {}, -- [petId] = Anzahl geschlüpft
 		Rebirths = 0,
@@ -14196,7 +14531,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="63">
+      <Item class="ModuleScript" referent="65">
         <Properties>
           <string name="Name">EconomyService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14402,7 +14737,7 @@ return EconomyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="64">
+      <Item class="ModuleScript" referent="66">
         <Properties>
           <string name="Name">FishingService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14557,7 +14892,184 @@ return FishingService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="65">
+      <Item class="ModuleScript" referent="67">
+        <Properties>
+          <string name="Name">FusionService</string>
+          <string name="Source"><![CDATA[--!strict
+-- Verschmilzt gleiche Pets am Fusions-Reaktor zu einem goldenen, goldene zu einem Regenbogen-Pet.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Formulas = require(ReplicatedStorage.Shared.Formulas)
+local Net = require(ReplicatedStorage.Shared.Net)
+local CreatureBake = require(script.Parent.CreatureBake)
+local DataService = require(script.Parent.DataService)
+local Remotes = require(script.Parent.Remotes)
+
+type Profile = DataService.Profile
+
+local FusionService = {}
+
+local function isNear(profile: Profile): boolean
+	local character = profile.Player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	return root ~= nil and (root.Position - Config.Map.Stands.Fusion.Position).Magnitude <= Config.Fusion.Range
+end
+
+-- key: Formulas.PetStack der Pets, times: so oft hintereinander (höchstens so oft, wie es reicht)
+local function fuse(profile: Profile, key: any, times: any): (boolean, any?)
+	if type(key) ~= "string" or type(times) ~= "number" or times ~= times or times < 1 then
+		return false, "Ungültige Auswahl"
+	end
+	if not isNear(profile) then
+		return false, "Geh näher an den Fusions-Reaktor"
+	end
+	local data, need = profile.Data, Config.Fusion.Need
+	local uids = {}
+	for uid, pet in data.Pets do
+		if not pet.Slot and Formulas.PetStack(pet) == key then
+			table.insert(uids, uid)
+		end
+	end
+	local count = math.min(math.floor(times), #uids // need)
+	if count < 1 then
+		return false, `Du brauchst {need} gleiche Pets im Rucksack`
+	end
+	local pet = data.Pets[uids[1]]
+	local grade = Config.Fusion.List[Formulas.Grade(pet).Order + 1]
+	if not grade then
+		return false, "Höher geht es nicht"
+	end
+	for index = 1, count * need do
+		data.Pets[uids[index]] = nil
+	end
+	for _ = 1, count do
+		data.Pets[DataService.NewUid(profile)] = { Id = pet.Id, Size = pet.Size, Grade = grade.Id }
+	end
+	DataService.Mark(profile, "Pets")
+	CreatureBake.RequestPet(Formulas.PetKey({ Id = pet.Id, Grade = grade.Id }))
+	Net.Events.Fused:FireAllClients(profile.Player.UserId, { Id = pet.Id, Size = pet.Size, Grade = pet.Grade }, grade.Id, count)
+	return true, count
+end
+
+function FusionService.Start()
+	Remotes.Handle("Fuse", 0.5, fuse)
+end
+
+return FusionService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="68">
+        <Properties>
+          <string name="Name">FusionStand</string>
+          <string name="Source"><![CDATA[--!strict
+-- Stellt den Fusions-Reaktor auf: Modell, Glas, Schild, Funken, unsichtbare Wände und der Knopf zum Öffnen.
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local FusionBuilder = require(ReplicatedStorage.Shared.Builders.FusionBuilder)
+local RodStand = require(script.Parent.RodStand)
+local Scenery = require(script.Parent.Scenery)
+
+local FusionStand = {}
+
+local vec, cf, rgb = Vector3.new, CFrame.new, Color3.fromRGB
+local UPRIGHT = CFrame.Angles(0, 0, math.pi / 2) -- Zylinder liegen in Roblox auf der Seite
+local machine: Model?
+local parent: Instance?
+
+local function structure()
+	if machine then
+		machine:Destroy()
+	end
+	local model = FusionBuilder.Build()
+	model:PivotTo(Config.Map.Stands.Fusion)
+	model.Parent = parent
+	CollectionService:AddTag(model, "FusionMachine")
+	machine = model
+end
+
+local function sparks(part: BasePart, colors: { Color3 }, rate: number, size: number, speed: number)
+	local points = {}
+	for index, color in colors do
+		table.insert(points, ColorSequenceKeypoint.new((index - 1) / (#colors - 1), color))
+	end
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Color = ColorSequence.new(points)
+	emitter.LightEmission = 1
+	emitter.Rate = rate
+	emitter.Lifetime = NumberRange.new(1, 2.2)
+	emitter.Speed = NumberRange.new(speed * 0.5, speed)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size), NumberSequenceKeypoint.new(1, 0) })
+	emitter.Parent = part
+end
+
+function FusionStand.Build(map: Instance)
+	parent = map
+	local origin = Config.Map.Stands.Fusion
+	local model = Instance.new("Model")
+	model.Name = "Fusion"
+	local function put(size: Vector3, at: CFrame, color: Color3, options: any?): Part
+		return Scenery.Box(model, size, origin * at, color, options)
+	end
+	-- feste, unsichtbare Körper; das sichtbare Modell selbst hat keine
+	local function solid(radius: number, height: number, at: CFrame)
+		put(vec(height, radius * 2, radius * 2), at * cf(0, height / 2, 0) * UPRIGHT, rgb(255, 255, 255), { Transparency = 1, Shadow = false, Shape = Enum.PartType.Cylinder })
+	end
+	solid(10, 0.7, cf())
+	solid(8.8, 1.28, cf())
+	solid(3.6, 14, cf())
+	for index, pod in FusionBuilder.Pods do
+		solid(2.3, pod.Position.Y + 6, cf(pod.Position.X, 0, pod.Position.Z))
+		local color = FusionBuilder.Colors[index]
+		put(vec(FusionBuilder.PodSize.Y, FusionBuilder.PodSize.X, FusionBuilder.PodSize.Z), pod * cf(0, FusionBuilder.PodSize.Y / 2, 0) * UPRIGHT, color, { Transparency = 0.72, Ghost = true, Shadow = false, Shape = Enum.PartType.Cylinder })
+		sparks(put(vec(2.4, 0.4, 2.4), pod * cf(0, 0.4, 0), color, { Transparency = 1, Ghost = true, Shadow = false }), { color, rgb(255, 255, 255) }, 5, 0.28, 1.4)
+	end
+	for _, side in { -1, 1 } do
+		put(vec(2.6, 9, 2.6), cf(side * 9.8, 4.5, 1.8), rgb(255, 255, 255), { Transparency = 1, Shadow = false })
+	end
+
+	-- Name auf dem Schild, vorne und hinten ein Hinweis
+	local board = put(vec(12, 3.4, 0.2), FusionBuilder.Board * cf(0, 0, -0.4), rgb(30, 24, 58), { Ghost = true, Shadow = false })
+	RodStand.Text(board, Enum.NormalId.Front, "PET-FUSION", 0.66, 0.02, rgb(255, 236, 90))
+	RodStand.Text(board, Enum.NormalId.Front, `{Config.Fusion.Need} gleiche Pets = 1 krasses Pet`, 0.26, 0.7, rgb(120, 240, 255))
+
+	local core = put(vec(1, 1, 1), cf(FusionBuilder.Core), rgb(255, 255, 255), { Transparency = 1, Ghost = true, Shadow = false })
+	sparks(core, FusionBuilder.Colors, 22, 0.45, 5)
+	local light = Instance.new("PointLight")
+	light.Color = rgb(196, 120, 255)
+	light.Range = 34
+	light.Brightness = 1.6
+	light.Shadows = false
+	light.Parent = core
+
+	local counter = put(vec(1, 1, 1), cf(0, 4, -8.4), rgb(255, 255, 255), { Transparency = 1, Ghost = true, Shadow = false })
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Verschmelzen"
+	prompt.ObjectText = "Fusions-Reaktor"
+	prompt.MaxActivationDistance = 13
+	prompt.RequiresLineOfSight = false
+	prompt:SetAttribute("Panel", "Fusion")
+	prompt.Parent = counter
+	model.Parent = map
+	structure()
+end
+
+-- Tauscht das grobe Modell gegen das feine, sobald dessen Vorlage fertig ist
+function FusionStand.Refresh(id: string)
+	if id == FusionBuilder.Id and machine then
+		structure()
+	end
+end
+
+return FusionStand
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="69">
         <Properties>
           <string name="Name">Loot</string>
           <string name="Source"><![CDATA[--!strict
@@ -14592,7 +15104,7 @@ return Loot
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="66">
+      <Item class="Script" referent="70">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -14607,6 +15119,8 @@ local EconomyService = require(script.Parent.EconomyService)
 local PenService = require(script.Parent.PenService)
 local PondService = require(script.Parent.PondService)
 local FishingService = require(script.Parent.FishingService)
+local FusionService = require(script.Parent.FusionService)
+local FusionStand = require(script.Parent.FusionStand)
 local RewardService = require(script.Parent.RewardService)
 local StoreService = require(script.Parent.StoreService)
 local AdminService = require(script.Parent.AdminService)
@@ -14627,6 +15141,7 @@ EconomyService.Start()
 PenService.Start()
 PondService.Start()
 FishingService.Start()
+FusionService.Start()
 RewardService.Start()
 StoreService.Start()
 CharacterService.Start()
@@ -14637,11 +15152,12 @@ CreatureBake.Start(function(id)
 	PondService.Refresh(id)
 	CharacterService.RefreshRod(id)
 	MapBuilder.RefreshRod(id)
+	FusionStand.Refresh(id)
 end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="67">
+      <Item class="ModuleScript" referent="71">
         <Properties>
           <string name="Name">MapBuilder</string>
           <string name="Source"><![CDATA[--!strict
@@ -14657,6 +15173,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local TextFont = require(ReplicatedStorage.Shared.TextFont)
 local Creature = require(ReplicatedStorage.Shared.Builders.Creature)
 local RodBuilder = require(ReplicatedStorage.Shared.Builders.RodBuilder)
+local FusionStand = require(script.Parent.FusionStand)
 local RodStand = require(script.Parent.RodStand)
 local Scenery = require(script.Parent.Scenery)
 
@@ -14838,16 +15355,12 @@ local function plaza(parent: Instance, decor: Instance)
 	-- Schneehaufen, Eisbrocken und Tannen am Rand
 	for index = 1, 14 do
 		local side = if index % 2 == 0 then 1 else -1
-		local spot = vec(side * random:NextNumber(16, 62), 0.1, if index < 8 then random:NextNumber(-31, -23) else random:NextNumber(-11, -9))
+		local spot = vec(side * random:NextNumber(16, 54), 0.1, if index < 8 then random:NextNumber(-31, -23) else random:NextNumber(-11, -9))
 		local size = random:NextNumber(3, 6)
 		box(decor, vec(size, 0.5, size * 0.7), spot, rgb(222, 234, 252), GHOST)
 		box(decor, vec(size * 0.6, 0.9, size * 0.45), spot, rgb(234, 242, 255), GHOST)
 	end
 	for _, side in { -1, 1 } do
-		if side > 0 then -- links steht der Angelstand
-			Scenery.Biomes.Snow.Trees[1](decor, cf(side * (Map.HubHalfWidth - 5), 0, -29), 0.62, random)
-			Scenery.Crystals({ rgb(120, 200, 255), rgb(170, 228, 255), rgb(90, 170, 250) }, 4)(decor, cf(side * 66, 0, -29.5), 0.6, random)
-		end
 		-- Blumenkisten
 		box(decor, vec(6, 1.5, 2), vec(side * 38, 0.75, -4), rgb(134, 82, 44))
 		box(decor, vec(5.6, 0.5, 1.6), vec(side * 38, 1.5, -4), WHITE, GHOST)
@@ -15203,6 +15716,7 @@ function MapBuilder.Build(): Folder
 		showRod(map, id)
 	end
 	stand(map, "Sell", Map.Stands.Sell, rgb(40, 180, 80), "VERKAUF", "Sell")
+	FusionStand.Build(map)
 	-- Wolken
 	for index = 1, 14 do
 		local side = if index % 2 == 0 then -1 else 1
@@ -15231,7 +15745,7 @@ return MapBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="68">
+      <Item class="ModuleScript" referent="72">
         <Properties>
           <string name="Name">PenService</string>
           <string name="Source"><![CDATA[--!strict
@@ -15251,6 +15765,7 @@ local HatcheryBuilder = require(Shared.Builders.HatcheryBuilder)
 local PenBuilder = require(Shared.Builders.PenBuilder)
 local PetBuilder = require(Shared.Builders.PetBuilder)
 local PetPath = require(Shared.PetPath)
+local CreatureBake = require(script.Parent.CreatureBake)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local Loot = require(script.Parent.Loot)
@@ -15401,7 +15916,7 @@ local function petBillboard(item: any): BillboardGui
 	gui.StudsOffsetWorldSpace = Vector3.new(0, 4.9 * rarity.Scale * size.Scale + 1.6, 0)
 	gui.MaxDistance = 70
 	gui.LightInfluence = 0
-	for index, row in { { rarity.Name, rarity.Color }, { Formulas.PetName(item), size.Color }, { Format.Money(Formulas.PetIncome(item)) .. "/s", Color3.fromRGB(110, 255, 120) } } :: { { any } } do
+	for index, row in { { rarity.Name, rarity.Color }, { Formulas.PetName(item), if item.Grade then Formulas.Grade(item).Color else size.Color }, { Format.Money(Formulas.PetIncome(item)) .. "/s", Color3.fromRGB(110, 255, 120) } } :: { { any } } do
 		text(gui, "Row" .. index, row[1], row[2], UDim2.fromScale(1, 0.31), UDim2.fromScale(0, (index - 1) * 0.33))
 	end
 	return gui
@@ -15500,7 +16015,8 @@ local function render(profile: Profile)
 			CollectionService:AddTag(model, "NestEgg")
 		else
 			local pet = data.Pets[uid]
-			model = PetBuilder.Build(pet.Id, Formulas.Size(pet).Scale)
+			CreatureBake.RequestPet(Formulas.PetKey(pet))
+			model = PetBuilder.Build(Formulas.PetKey(pet), Formulas.Size(pet).Scale)
 			local spot = petSpot(data.PenLevel, pet)
 			plot.Since[uid] = plot.Since[uid] or Workspace:GetServerTimeNow()
 			model:PivotTo(origin * CFrame.new(spot.X, PetPath.Floor, spot.Z))
@@ -15816,7 +16332,7 @@ return PenService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="69">
+      <Item class="ModuleScript" referent="73">
         <Properties>
           <string name="Name">PlotParts</string>
           <string name="Source"><![CDATA[--!strict
@@ -15906,7 +16422,7 @@ return PlotParts
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="70">
+      <Item class="ModuleScript" referent="74">
         <Properties>
           <string name="Name">PondService</string>
           <string name="Source"><![CDATA[--!strict
@@ -16111,7 +16627,7 @@ return PondService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="71">
+      <Item class="ModuleScript" referent="75">
         <Properties>
           <string name="Name">Remotes</string>
           <string name="Source"><![CDATA[--!strict
@@ -16165,7 +16681,7 @@ return Remotes
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="72">
+      <Item class="ModuleScript" referent="76">
         <Properties>
           <string name="Name">RewardService</string>
           <string name="Source"><![CDATA[--!strict
@@ -16254,7 +16770,7 @@ return RewardService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="73">
+      <Item class="ModuleScript" referent="77">
         <Properties>
           <string name="Name">RodStand</string>
           <string name="Source"><![CDATA[--!strict
@@ -16283,7 +16799,7 @@ local GLOW = { Ghost = true, Shadow = false, Neon = true }
 -- Podeste je Seite von innen nach aussen: x, z, Höhe. Hinten höher als vorn.
 local SPOTS = { { 6.4, -1.4, 2.8 }, { 8.2, 2.6, 1.2 }, { 10, -1.4, 2.8 }, { 11.9, 2.6, 1.2 }, { 13.6, -1.4, 2.8 } }
 
-local function text(board: BasePart, face: Enum.NormalId, words: string, height: number, y: number, color: Color3)
+function RodStand.Text(board: BasePart, face: Enum.NormalId, words: string, height: number, y: number, color: Color3)
 	local gui: Instance? = board:FindFirstChildOfClass("SurfaceGui")
 	if not gui then
 		local surface = Instance.new("SurfaceGui")
@@ -16384,8 +16900,8 @@ function RodStand.Build(parent: Instance, origin: CFrame): { [string]: Display }
 		put(vec(3, 0.4, 3), vec(x, height + 0.75, z), color)
 		put(vec(2.2, 0.15, 2.2), vec(x, height + 1, z), color:Lerp(WHITE, 0.45), GLOW)
 		local tag = put(vec(2.9, 1.15, 0.25), cf(x, 0.6 + height * 0.52, z + 1.55) * CFrame.Angles(math.rad(-8), 0, 0), INK, GHOST)
-		text(tag, Enum.NormalId.Back, rod.Name, 0.46, 0.04, WHITE)
-		text(tag, Enum.NormalId.Back, if rod.Price == 0 then "Gratis" else Format.Money(rod.Price), 0.46, 0.5, rgb(158, 255, 84))
+		RodStand.Text(tag, Enum.NormalId.Back, rod.Name, 0.46, 0.04, WHITE)
+		RodStand.Text(tag, Enum.NormalId.Back, if rod.Price == 0 then "Gratis" else Format.Money(rod.Price), 0.46, 0.5, rgb(158, 255, 84))
 		prompt(tag, "Ansehen", rod.Name, 6, rod.Id)
 		local scale = if rod.Id == "Solaris" then 0.6 else 0.78 -- breite Flügel
 		displays[rod.Id] = { At = origin * cf(x, height + 1.1, z), Scale = scale }
@@ -16433,7 +16949,7 @@ function RodStand.Build(parent: Instance, origin: CFrame): { [string]: Display }
 	put(vec(9.6, 9.5, 0.6), vec(0, 5.6, -4), DEEP:Lerp(INK, 0.35))
 	put(vec(13.2, 3.9, 0.7), vec(0, 12.2, 1.9), BARK)
 	local board = put(vec(12.4, 3.1, 0.9), vec(0, 12.2, 2), RED)
-	text(board, Enum.NormalId.Back, "ANGELN", 0.86, 0.06, WHITE)
+	RodStand.Text(board, Enum.NormalId.Back, "ANGELN", 0.86, 0.06, WHITE)
 	put(vec(12, 0.6, 7), vec(0, 14.2, -0.8), PLANK)
 	put(vec(12.6, 0.4, 7.6), vec(0, 14.6, -0.8), SEA)
 
@@ -16478,7 +16994,7 @@ return RodStand
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="74">
+      <Item class="ModuleScript" referent="78">
         <Properties>
           <string name="Name">Scenery</string>
           <string name="Source"><![CDATA[--!strict
@@ -17614,7 +18130,7 @@ return Scenery
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="75">
+      <Item class="ModuleScript" referent="79">
         <Properties>
           <string name="Name">StoreService</string>
           <string name="Source"><![CDATA[--!strict
@@ -17701,7 +18217,7 @@ return StoreService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="76">
+      <Item class="ModuleScript" referent="80">
         <Properties>
           <string name="Name">UpgradeSign</string>
           <string name="Source"><![CDATA[--!strict
@@ -17782,26 +18298,26 @@ end
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="77">
+  <Item class="SoundService" referent="81">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="78">
+  <Item class="StarterPlayer" referent="82">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <float name="CharacterWalkSpeed">26</float>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="79">
+    <Item class="StarterPlayerScripts" referent="83">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="80">
+      <Item class="Folder" referent="84">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="81">
+        <Item class="ModuleScript" referent="85">
           <Properties>
             <string name="Name">AdminTools</string>
             <string name="Source"><![CDATA[--!strict
@@ -17957,7 +18473,7 @@ return AdminTools
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="82">
+        <Item class="ModuleScript" referent="86">
           <Properties>
             <string name="Name">Ambience</string>
             <string name="Source"><![CDATA[--!strict
@@ -18045,7 +18561,7 @@ return Ambience
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="83">
+        <Item class="ModuleScript" referent="87">
           <Properties>
             <string name="Name">CastVisuals</string>
             <string name="Source"><![CDATA[--!strict
@@ -18264,7 +18780,7 @@ return CastVisuals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="84">
+        <Item class="ModuleScript" referent="88">
           <Properties>
             <string name="Name">ChatTitles</string>
             <string name="Source"><![CDATA[--!strict
@@ -18305,7 +18821,7 @@ return ChatTitles
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="85">
+        <Item class="ModuleScript" referent="89">
           <Properties>
             <string name="Name">EventFx</string>
             <string name="Source"><![CDATA[--!strict
@@ -18361,7 +18877,7 @@ return EventFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="86">
+        <Item class="ModuleScript" referent="90">
           <Properties>
             <string name="Name">FishingController</string>
             <string name="Source"><![CDATA[--!strict
@@ -18573,7 +19089,7 @@ return FishingController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="87">
+        <Item class="ModuleScript" referent="91">
           <Properties>
             <string name="Name">Freeze</string>
             <string name="Source"><![CDATA[--!strict
@@ -18646,7 +19162,311 @@ return Freeze
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="88">
+        <Item class="ModuleScript" referent="92">
+          <Properties>
+            <string name="Name">FusionMachine</string>
+            <string name="Source"><![CDATA[--!strict
+-- Belebt den Fusions-Reaktor und spielt die Show: fünf Pets fliegen in den Kern, heraus kommt das neue.
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Format = require(ReplicatedStorage.Shared.Format)
+local Formulas = require(ReplicatedStorage.Shared.Formulas)
+local Net = require(ReplicatedStorage.Shared.Net)
+local FusionBuilder = require(ReplicatedStorage.Shared.Builders.FusionBuilder)
+local PetBuilder = require(ReplicatedStorage.Shared.Builders.PetBuilder)
+local Freeze = require(script.Parent.Freeze)
+local Hotbar = require(script.Parent.Hotbar)
+local Sfx = require(script.Parent.Sfx)
+local Hud = require(script.Parent.UI.Hud)
+local Reveal = require(script.Parent.UI.Reveal)
+local Theme = require(script.Parent.UI.Theme)
+
+local FusionMachine = {}
+
+local RANGE = 200
+local ORIGIN = Config.Map.Stands.Fusion
+local CORE = ORIGIN * CFrame.new(FusionBuilder.Core)
+
+local joints: { { Weld: Weld, Base: CFrame, Name: string } } = {}
+local power = 0 -- 0 = Leerlauf, 1 = volle Ladung
+local angle = 0 -- läuft bei voller Ladung schneller
+local coreScale = 1
+local show = 0 -- Nummer der laufenden Show; eine neue bricht die alte ab
+local ownShow = false
+local gui: ScreenGui
+local flash: Frame
+local title: TextLabel
+local subtitle: TextLabel
+local titleScale: UIScale
+
+local function attach(model: Instance)
+	task.wait(0.1) -- Modelle kommen in Teilen an
+	joints = {}
+	for _, weld in model:GetDescendants() do
+		if weld:IsA("Weld") and weld.Name == "Joint" and weld.Parent then
+			table.insert(joints, { Weld = weld, Base = weld.C0, Name = weld.Parent.Name })
+		end
+	end
+end
+
+local function animate(delta: number)
+	angle += delta * (0.7 + power * 9)
+	local time = os.clock()
+	for _, joint in joints do
+		local offset = CFrame.identity
+		if joint.Name == "Core" then
+			-- während das Ergebnis schwebt, versinkt der Kern im Sockel
+			offset = CFrame.new(0, math.sin(time * 1.6) * 0.25 - (1 - coreScale) * 40, 0) * CFrame.Angles(0, angle * 0.6, 0)
+		elseif joint.Name == "Gyro1" then
+			offset = CFrame.Angles(angle, angle * 0.4, 0)
+		elseif joint.Name == "Gyro2" then
+			offset = CFrame.Angles(0.6, 0, angle * 0.8)
+		elseif joint.Name == "Gyro3" then
+			offset = CFrame.Angles(-angle * 0.6, 0, angle * 0.3 + 0.8)
+		elseif joint.Name == "GearL" or joint.Name == "GearR" then
+			offset = CFrame.Angles(0, 0, angle * (if joint.Name == "GearL" then 1 else -1))
+		end
+		joint.Weld.C0 = joint.Base * offset
+	end
+end
+
+local function block(parent: Instance, size: Vector3, at: CFrame, color: Color3, transparency: number?): BasePart
+	local part = Instance.new("Part")
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Material = Enum.Material.Neon
+	part.Size = size
+	part.CFrame = at
+	part.Color = color
+	part.Transparency = transparency or 0
+	part.Parent = parent
+	return part
+end
+
+-- Blitz in fünf Zacken, verschwindet sofort wieder
+local function lightning(parent: Instance, from: Vector3, to: Vector3, color: Color3)
+	local random = Random.new()
+	local last = from
+	for index = 1, 5 do
+		local spot = from:Lerp(to, index / 5)
+		if index < 5 then
+			spot += Vector3.new(random:NextNumber(-1, 1), random:NextNumber(-1, 1), random:NextNumber(-1, 1)) * 1.1
+		end
+		local part = block(parent, Vector3.new(0.22, 0.22, (spot - last).Magnitude), CFrame.lookAt((last + spot) / 2, spot), color:Lerp(Theme.White, 0.5))
+		Theme.Tween(part, 0.22, { Transparency = 1 })
+		task.delay(0.24, function()
+			part:Destroy()
+		end)
+		last = spot
+	end
+end
+
+local function shockwave(parent: Instance)
+	for index = 0, 29 do
+		local at = CORE * CFrame.new(0, -2, 0) * CFrame.Angles(0, index * math.pi / 15, 0)
+		local piece = block(parent, Vector3.new(1.6, 0.5, 0.8), at * CFrame.new(0, 0, -2), FusionBuilder.Colors[index % 5 + 1])
+		Theme.Tween(piece, 0.9, { CFrame = at * CFrame.new(0, 0, -26), Transparency = 1 })
+	end
+end
+
+local function play(own: boolean, item: any, gradeId: string, count: number)
+	show += 1
+	local id = show
+	ownShow = own
+	local settings = Config.Fusion.Show
+	local result = { Id = item.Id, Size = item.Size, Grade = gradeId }
+	local grade = Formulas.Grade(result)
+	local rarity = Config.Rarities[Config.Pets[item.Id].Rarity]
+	local folder = Instance.new("Folder")
+	folder.Name = "FusionShow"
+	folder.Parent = Workspace
+
+	local camera = Workspace.CurrentCamera :: Camera
+	local oldType, oldFov = camera.CameraType, camera.FieldOfView
+	local target = (ORIGIN * CFrame.new(0, 9.4, 0)).Position
+	local far = CFrame.lookAt((ORIGIN * CFrame.new(-7, 12, -33)).Position, target)
+	local near = CFrame.lookAt((ORIGIN * CFrame.new(0, 9.6, -19)).Position, (ORIGIN * CFrame.new(0, 8.6, 0)).Position)
+	if own then
+		Freeze.Set("Fusion", true)
+		Hud.SetVisible(false)
+		camera.CameraType = Enum.CameraType.Scriptable
+		camera.FieldOfView = 60
+		camera.CFrame = far
+	end
+	local function sound(name: string, speed: number)
+		if own then
+			Sfx.Play(name, speed)
+		end
+	end
+	local started = os.clock()
+	-- wiederholt `step` jedes Bild; false, wenn eine neuere Show übernommen hat
+	local function run(seconds: number, step: (time: number, progress: number) -> ()): boolean
+		started = os.clock()
+		while show == id do
+			local time = os.clock() - started
+			step(time, math.min(time / seconds, 1))
+			if own then
+				Reveal.HideCharacters(true)
+			end
+			if time >= seconds then
+				return true
+			end
+			RunService.RenderStepped:Wait()
+		end
+		return false
+	end
+
+	local pets: { Model } = {}
+	local scale = 0.52 / rarity.Scale
+	local lastBeat = 0
+	local alive = run(settings.Load, function(time, progress)
+		-- 1. ein Pet nach dem anderen erscheint in seiner Kapsel
+		local due = math.min(Config.Fusion.Need, math.floor(progress * Config.Fusion.Need) + 1)
+		while #pets < due do
+			local index = #pets + 1
+			local pod = ORIGIN * FusionBuilder.Pods[(index - 1) % #FusionBuilder.Pods + 1]
+			local pet = PetBuilder.Build(Formulas.PetKey(item), scale)
+			pet:PivotTo(pod * CFrame.new(0, 0.1, 0))
+			pet.Parent = folder
+			table.insert(pets, pet)
+			local beam = block(folder, Vector3.new(2.6, 40, 2.6), pod * CFrame.new(0, 20, 0), FusionBuilder.Colors[(index - 1) % 5 + 1], 0.35)
+			Theme.Tween(beam, 0.5, { Transparency = 1 })
+			sound("Catch", 0.7 + index * 0.16)
+		end
+		for index, pet in pets do
+			pet:PivotTo(ORIGIN * FusionBuilder.Pods[(index - 1) % 5 + 1] * CFrame.new(0, 0.1 + math.abs(math.sin(time * 6 + index)) * 0.35, 0))
+		end
+		power = progress * 0.25
+		if own then
+			camera.CFrame = far:Lerp(near, progress * 0.25)
+		end
+	end)
+
+	-- 2. aufladen: Pets kreisen in den Kern, Blitze, der Strahler feuert
+	local laser: BasePart?
+	alive = alive and run(settings.Charge, function(time, progress)
+		power = 0.25 + progress * 0.75
+		laser = laser or block(folder, Vector3.one, CORE, Theme.White, 0.2)
+		local width = 0.3 + progress * 1.5 + math.sin(time * 40) * 0.2;
+		(laser :: BasePart).Size = Vector3.new(width, 5, width);
+		(laser :: BasePart).CFrame = CORE * CFrame.new(0, 4.2, 0);
+		(laser :: BasePart).Color = FusionBuilder.Colors[math.floor(time * 14) % 5 + 1]
+		local pull = progress * progress
+		for index, pet in pets do
+			local pod = FusionBuilder.Pods[(index - 1) % 5 + 1].Position
+			local flat = Vector3.new(pod.X, 0, pod.Z)
+			local turned = CFrame.Angles(0, pull * 7, 0) * (flat * (1 - pull))
+			local height = pod.Y + 0.1 + (FusionBuilder.Core.Y - 1 - pod.Y) * math.min(1, progress * 1.6)
+			pet:PivotTo(ORIGIN * CFrame.new(turned.X, height, turned.Z) * CFrame.Angles(0, time * (3 + progress * 16), 0))
+		end
+		local beat = math.floor(progress * 16)
+		if beat ~= lastBeat then
+			lastBeat = beat
+			local index = beat % 5 + 1
+			lightning(folder, (ORIGIN * FusionBuilder.Pods[index] * CFrame.new(0, 6.4, 0)).Position, CORE.Position, FusionBuilder.Colors[index])
+			sound("Wobble", 0.7 + progress * 1.6)
+		end
+		if own then
+			local shake = pull * 0.35
+			camera.CFrame = far:Lerp(near, 0.25 + progress * 0.75) * CFrame.new(math.sin(time * 47) * shake, math.cos(time * 53) * shake, 0)
+		end
+	end)
+
+	-- 3. Lichtblitz, das neue Pet schwebt im Kern
+	if alive then
+		for _, pet in pets do
+			pet:Destroy()
+		end
+		if laser then
+			laser:Destroy()
+		end
+		coreScale = 0
+		shockwave(folder)
+		Reveal.Confetti(folder, CORE, FusionBuilder.Colors, 30)
+		sound("Flash", 1)
+		sound("Reveal", 1)
+		local model = PetBuilder.Build(Formulas.PetKey(result), 0.95 / rarity.Scale)
+		model:PivotTo(CORE * CFrame.new(0, -2.2, 0))
+		model.Parent = folder
+		if own then
+			camera.CFrame = near
+			flash.BackgroundTransparency = 0
+			Theme.Tween(flash, 0.6, { BackgroundTransparency = 1 })
+			title.Text = Formulas.PetName(result) .. (if count > 1 then ` x{count}` else "")
+			title.TextColor3 = grade.Color
+			subtitle.Text = `{Format.Money(Formulas.PetIncome(item))}/s  >  {Format.Money(Formulas.PetIncome(result))}/s`
+			title.Visible, subtitle.Visible = true, true
+			titleScale.Scale = 0.2
+			Theme.Tween(titleScale, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
+		end
+		run(settings.Hold, function(time)
+			power = math.max(0, 1 - time * 1.4)
+			model:PivotTo(CORE * CFrame.new(0, -2.2 + math.sin(time * 2.4) * 0.25, 0) * CFrame.Angles(0, math.sin(time * 1.3) * 0.5, 0))
+		end)
+	end
+
+	folder:Destroy()
+	if own then
+		title.Visible, subtitle.Visible = false, false
+		flash.BackgroundTransparency = 1
+		Reveal.HideCharacters(false)
+		camera.CameraType = oldType
+		camera.FieldOfView = oldFov
+		Hud.SetVisible(true)
+		Freeze.Set("Fusion", false)
+		Hotbar.Select("Pet", result)
+	end
+	if show == id then
+		power, coreScale, ownShow = 0, 1, false
+	end
+end
+
+function FusionMachine.Start()
+	gui = Theme.New("ScreenGui", { Name = "Fusion", DisplayOrder = 40, IgnoreGuiInset = true, ResetOnSpawn = false, Parent = Players.LocalPlayer:WaitForChild("PlayerGui") })
+	flash = Theme.New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Theme.White, BackgroundTransparency = 1, Parent = gui })
+	title = Theme.Text({ Text = "", Size = UDim2.fromScale(0.8, 0.12), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.8), Visible = false, Outline = 6, ZIndex = 2, Parent = gui })
+	subtitle = Theme.Text({ Text = "", Size = UDim2.fromScale(0.6, 0.055), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.9), TextColor3 = Theme.Money, Visible = false, Outline = 4, ZIndex = 2, Parent = gui })
+	titleScale = Theme.New("UIScale", { Parent = title })
+
+	CollectionService:GetInstanceAddedSignal("FusionMachine"):Connect(attach)
+	for _, model in CollectionService:GetTagged("FusionMachine") do
+		task.spawn(attach, model)
+	end
+	RunService.RenderStepped:Connect(function(delta: number?)
+		if ((Workspace.CurrentCamera :: Camera).CFrame.Position - ORIGIN.Position).Magnitude < RANGE then
+			animate(math.min(delta or 1 / 60, 0.1))
+		end
+	end)
+
+	Net.Events.Fused.OnClientEvent:Connect(function(userId: number, item: any, gradeId: string, count: number)
+		local own = userId == Players.LocalPlayer.UserId
+		if not own then
+			local other = Players:GetPlayerByUserId(userId)
+			if gradeId == "Rainbow" and other then
+				Hud.Toast(`{other.DisplayName} hat {Formulas.PetName({ Id = item.Id, Size = item.Size, Grade = gradeId })} erschaffen!`, "Info")
+			end
+			-- fremde Shows nur in der Nähe und nie über die eigene hinweg
+			if ownShow or ((Workspace.CurrentCamera :: Camera).CFrame.Position - ORIGIN.Position).Magnitude > RANGE then
+				return
+			end
+		end
+		play(own, item, gradeId, count)
+	end)
+end
+
+return FusionMachine
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="93">
           <Properties>
             <string name="Name">Hotbar</string>
             <string name="Source"><![CDATA[--!strict
@@ -18677,8 +19497,8 @@ local EGG_SLOTS = 3 -- so viele Plätze bleiben für Eier, wenn es auch viele Pe
 local SIZE = 66
 local KEYS = { "One", "Two", "Three", "Four", "Five", "Six", "Seven" }
 
--- Gleiche Pets (mit gleicher Grösse) oder Eier teilen sich einen Platz
-type Stack = { Kind: string, Id: string, Size: string?, Uids: { string } }
+-- Gleiche Pets (gleiche Grösse und Stufe) oder Eier teilen sich einen Platz
+type Stack = { Kind: string, Id: string, Size: string?, Grade: string?, Uids: { string } }
 
 local bar: Frame
 local hint: TextLabel
@@ -18691,7 +19511,7 @@ local pointer: Vector3? -- letzte Mausposition
 local busy = false
 
 local function keyOf(stack: Stack): string
-	return stack.Kind .. stack.Id .. (stack.Size or "")
+	return stack.Kind .. (if stack.Kind == "Pet" then Formulas.PetStack(stack) else stack.Id)
 end
 
 local ownPlot = UpgradeSigns.OwnPlot
@@ -18708,9 +19528,9 @@ local function collect(kind: string): { Stack }
 	local result = {}
 	for uid, item in if kind == "Pet" then State.Data.Pets else State.Data.Eggs do
 		if not item.Slot and not item.Nest then
-			local key = item.Id .. (item.Size or "")
+			local key = if kind == "Pet" then Formulas.PetStack(item) else item.Id
 			if not found[key] then
-				found[key] = { Kind = kind, Id = item.Id, Size = item.Size, Uids = {} }
+				found[key] = { Kind = kind, Id = item.Id, Size = item.Size, Grade = item.Grade, Uids = {} }
 				table.insert(result, found[key])
 			end
 			table.insert(found[key].Uids, uid)
@@ -18741,7 +19561,7 @@ end
 render = function()
 	local parts = {}
 	for _, stack in stacks do
-		table.insert(parts, `{keyOf(stack)}x{#stack.Uids}{Creature.IsFine(stack.Id)}`)
+		table.insert(parts, `{keyOf(stack)}x{#stack.Uids}{Creature.IsFine(Formulas.PetKey(stack))}`)
 	end
 	local now = table.concat(parts, ",") .. "|" .. (if selected then keyOf(selected) else "")
 	if now == signature then
@@ -18767,7 +19587,7 @@ render = function()
 		})
 		slot.Name = "Slot" .. index
 		;(slot:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = if active then Theme.White else Theme.Ink
-		Thumb.New(stack.Kind, stack.Id, { Size = UDim2.new(1, -8, 1, -8), Position = UDim2.fromOffset(4, 1), ZIndex = 2, Parent = slot })
+		Thumb.New(stack.Kind, Formulas.PetKey(stack), { Size = UDim2.new(1, -8, 1, -8), Position = UDim2.fromOffset(4, 1), ZIndex = 2, Parent = slot })
 		Theme.Text({ Text = tostring(index), Size = UDim2.fromOffset(16, 18), Position = UDim2.fromOffset(4, 2), Outline = 2, ZIndex = 5, Parent = slot })
 		if stack.Size then
 			local size = Formulas.Size(stack)
@@ -18875,7 +19695,7 @@ local function preview()
 	end
 	local plot = Config.Map.PlotCFrame(ownPlot() :: number)
 	if not ghost then
-		local model = if stack.Kind == "Pet" then PetBuilder.Build(stack.Id, Formulas.Size(stack).Scale) else EggBuilder.Build(stack.Id, 1.05)
+		local model = if stack.Kind == "Pet" then PetBuilder.Build(Formulas.PetKey(stack), Formulas.Size(stack).Scale) else EggBuilder.Build(stack.Id, 1.05)
 		model.Name = "HotbarGhost"
 		for _, part in model:GetDescendants() do
 			if part:IsA("BasePart") and part.Transparency < 1 then
@@ -18894,8 +19714,8 @@ local function preview()
 end
 
 -- Aus dem Rucksack, dem Eier-Fenster oder nach dem Schlüpfen in die Hand nehmen
-function Hotbar.Select(kind: string, id: string, size: string?)
-	pinned = kind .. id .. (if size and size ~= "Normal" then size else "")
+function Hotbar.Select(kind: string, item: any)
+	pinned = keyOf({ Kind = kind, Id = item.Id, Size = item.Size, Grade = item.Grade, Uids = {} })
 	refresh()
 	for _, stack in stacks do
 		if keyOf(stack) == pinned then
@@ -18986,7 +19806,7 @@ return Hotbar
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="89">
+        <Item class="LocalScript" referent="94">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -19014,6 +19834,7 @@ local AdminTools = require(Client.AdminTools)
 local ChatTitles = require(Client.ChatTitles)
 local ShowFx = require(Client.ShowFx)
 local EventFx = require(Client.EventFx)
+local FusionMachine = require(Client.FusionMachine)
 local Ambience = require(Client.Ambience)
 
 State.Start() -- wartet, bis der Server den Spielstand geladen hat
@@ -19024,6 +19845,7 @@ Panels.Start()
 Hotbar.Start()
 Reveal.Start()
 WorldAnimator.Start()
+FusionMachine.Start()
 Ambience.Start()
 FishingController.Start()
 UpgradeSigns.Start()
@@ -19045,7 +19867,7 @@ end)
 Net.Events.PetHatched.OnClientEvent:Connect(function(result)
 	Panels.Close()
 	if not result.Placed then
-		Hotbar.Select("Pet", result.Pet, result.Size)
+		Hotbar.Select("Pet", { Id = result.Pet, Size = result.Size })
 	end
 	Reveal.Play(result)
 end)
@@ -19082,7 +19904,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="90">
+        <Item class="ModuleScript" referent="95">
           <Properties>
             <string name="Name">Sfx</string>
             <string name="Source"><![CDATA[--!strict
@@ -19113,7 +19935,7 @@ return Sfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="91">
+        <Item class="ModuleScript" referent="96">
           <Properties>
             <string name="Name">ShowFx</string>
             <string name="Source"><![CDATA[--!strict
@@ -19307,7 +20129,7 @@ return ShowFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="92">
+        <Item class="ModuleScript" referent="97">
           <Properties>
             <string name="Name">State</string>
             <string name="Source"><![CDATA[--!strict
@@ -19368,7 +20190,7 @@ return State
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="93">
+        <Item class="ModuleScript" referent="98">
           <Properties>
             <string name="Name">Training</string>
             <string name="Source"><![CDATA[--!strict
@@ -19605,11 +20427,11 @@ return Training
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="94">
+        <Item class="Folder" referent="99">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="95">
+          <Item class="ModuleScript" referent="100">
             <Properties>
               <string name="Name">AdminPanel</string>
               <string name="Source"><![CDATA[--!strict
@@ -20250,7 +21072,7 @@ return AdminPanel
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="96">
+          <Item class="ModuleScript" referent="101">
             <Properties>
               <string name="Name">Hud</string>
               <string name="Source"><![CDATA[--!strict
@@ -20556,7 +21378,7 @@ return Hud
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="97">
+          <Item class="ModuleScript" referent="102">
             <Properties>
               <string name="Name">Panels</string>
               <string name="Source"><![CDATA[--!strict
@@ -20707,6 +21529,11 @@ end
 -- Farbe einer Seltenheit, satt genug für glänzende Karten
 local function rarityColor(rarityId: string): Color3
 	return if rarityId == "Common" then Theme.Gray:Lerp(Theme.White, 0.25) else Config.Rarities[rarityId].Color
+end
+
+-- Farbe eines Gegenstands: goldene und Regenbogen-Pets fallen auf
+local function itemColor(item: any, rarityId: string): Color3
+	return if item.Grade then Formulas.Grade(item).Color else rarityColor(rarityId)
 end
 
 -- Karte mit 3D-Vorschau vor dunklem Feld, Name und Seltenheitsfarbe
@@ -21058,11 +21885,11 @@ local function inventory(parent: Frame, kind: string, items: { any }, actions: {
 		end
 		local info: any = (Config :: any)[kind .. "s"][entry.Item.Id]
 		local used = entry.Item.Slot or entry.Item.Nest
-		local box = Theme.Button({ Color = rarityColor(info.Rarity), Radius = 16, LayoutOrder = index, Parent = cells, OnClick = function()
+		local box = Theme.Button({ Color = itemColor(entry.Item, info.Rarity), Radius = 16, LayoutOrder = index, Parent = cells, OnClick = function()
 			show(entry)
 		end })
 		strokes[entry.Uid] = box:FindFirstChildOfClass("UIStroke") :: UIStroke
-		Thumb.New(kind, entry.Item.Id, { Size = UDim2.new(1, -6, 1, -6), Position = UDim2.fromOffset(3, 2), ZIndex = 2, Parent = box })
+		Thumb.New(kind, if kind == "Pet" then Formulas.PetKey(entry.Item) else entry.Item.Id, { Size = UDim2.new(1, -6, 1, -6), Position = UDim2.fromOffset(3, 2), ZIndex = 2, Parent = box })
 		if kind == "Pet" then
 			Theme.Text({ Text = Format.Money(Formulas.PetIncome(entry.Item)), Size = UDim2.fromOffset(66, 17), Position = UDim2.new(1, -70, 1, -20), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 4, Parent = box })
 		end
@@ -21151,7 +21978,7 @@ definitions.Eier = {
 			else
 				button(side, "Auswählen", Theme.Green, size, position, function()
 					closePanel()
-					Hotbar.Select("Egg", entry.Item.Id)
+					Hotbar.Select("Egg", entry.Item)
 				end)
 			end
 		end)
@@ -21177,7 +22004,7 @@ definitions.Pets = {
 			end },
 		}, "Noch keine Pets. Lege ein Ei auf den Brutplatz und lass es schlüpfen!", function(side, entry)
 			local pet = Config.Pets[entry.Item.Id]
-			portrait(side, "Pet", entry.Item.Id, pet, 150, Formulas.PetName(entry.Item))
+			portrait(side, "Pet", Formulas.PetKey(entry.Item), pet, 150, Formulas.PetName(entry.Item))
 			local line = Theme.New("Frame", { Size = UDim2.new(1, -28, 0, 44), Position = UDim2.fromOffset(14, 246), BackgroundColor3 = Theme.Ink, BackgroundTransparency = 0.45, Parent = side }, { Theme.Corner(12) })
 			Thumb.New("Icon", "Money", { Size = UDim2.fromOffset(46, 46), Position = UDim2.fromOffset(6, -2), Parent = line })
 			Theme.Text({ Text = Format.Money(Formulas.PetIncome(entry.Item)) .. "/s", Size = UDim2.new(1, -66, 0, 26), Position = UDim2.fromOffset(56, 9), TextColor3 = Theme.Money, TextXAlignment = LEFT, Parent = line })
@@ -21187,10 +22014,134 @@ definitions.Pets = {
 					Hud.Call("StorePet", entry.Uid)
 				else
 					closePanel()
-					Hotbar.Select("Pet", entry.Item.Id, entry.Item.Size)
+					Hotbar.Select("Pet", entry.Item)
 				end
 			end)
 		end)
+	end,
+}
+
+----------------------------------------------------------------- Fusions-Reaktor
+
+local fusionPick: string? = nil
+
+definitions.Fusion = {
+	Title = "Pet-Fusion", Color = Theme.Purple, Keys = { "Pets" }, Fixed = true,
+	Render = function(parent)
+		local need = Config.Fusion.Need
+		-- gleiche Pets zusammenfassen; was im Gehege steht, zählt nur als Hinweis
+		local stacks: { [string]: any } = {}
+		for _, pet in State.Data.Pets do
+			local key = Formulas.PetStack(pet)
+			local stack = stacks[key] or { Item = pet, Count = 0, Placed = 0 }
+			stacks[key] = stack
+			if pet.Slot then
+				stack.Placed += 1
+			else
+				stack.Count += 1
+			end
+		end
+		local items = sorted(stacks, function(a, b)
+			local x, y = a.Item.Count >= need, b.Item.Count >= need
+			local top = #Config.Fusion.List
+			x, y = x and Formulas.Grade(a.Item.Item).Order < top, y and Formulas.Grade(b.Item.Item).Order < top
+			if x ~= y then
+				return x
+			elseif a.Item.Count ~= b.Item.Count then
+				return a.Item.Count > b.Item.Count
+			end
+			local first, second = Formulas.PetIncome(a.Item.Item), Formulas.PetIncome(b.Item.Item)
+			return if first ~= second then first > second else a.Uid < b.Uid
+		end)
+		pill(`{need} gleiche = 1 besseres`)
+
+		local cells = grid(scroller(parent, UDim2.new(0, 352, 1, 0), UDim2.new()), 1, 98, 112)
+		local side = Theme.Box(DETAIL, { Size = UDim2.new(0, 360, 1, -4), Position = UDim2.fromOffset(360, 2), Parent = parent }, 20, 3)
+		Theme.Dots(side, 20, Theme.White, 0.85)
+		if #items == 0 then
+			Theme.Text({ Text = "Du hast noch keine Pets. Lass erst ein paar Eier schlüpfen!", Size = UDim2.new(1, -40, 0, 110), Position = UDim2.new(0, 20, 0.35, 0), Parent = side })
+			return
+		end
+		local chosen = items[1]
+		for _, entry in items do
+			if entry.Uid == fusionPick then
+				chosen = entry
+			end
+		end
+		for index, entry in items do
+			if index > MAX_CARDS then
+				break
+			end
+			local stack = entry.Item
+			local box = Theme.Button({ Color = itemColor(stack.Item, Config.Pets[stack.Item.Id].Rarity), Radius = 16, LayoutOrder = index, Parent = cells, OnClick = function()
+				fusionPick = entry.Uid
+				queueRender()
+			end })
+			box.Name = "Stack"
+			if entry == chosen then
+				local stroke = box:FindFirstChildOfClass("UIStroke") :: UIStroke
+				stroke.Color, stroke.Thickness = Theme.White, 4
+			end
+			Thumb.New("Pet", Formulas.PetKey(stack.Item), { Size = UDim2.fromOffset(84, 84), Position = UDim2.fromOffset(7, 2), ZIndex = 2, Parent = box })
+			local size = Formulas.Size(stack.Item)
+			if size.Order > 1 then
+				Theme.Text({ Text = size.Name, Size = UDim2.fromOffset(60, 18), Position = UDim2.fromOffset(5, 3), TextColor3 = size.Color, TextXAlignment = LEFT, ZIndex = 4, Parent = box })
+			end
+			local done = Formulas.Grade(stack.Item).Order == #Config.Fusion.List
+			progressBar(box, UDim2.fromOffset(86, 22), UDim2.fromOffset(6, 85), if done then 1 else math.min(stack.Count / need, 1), if done then "MAX" else `{stack.Count}/{need}`)
+		end
+
+		-- rechts: aus fünf wird eins
+		local stack = chosen.Item
+		local item = stack.Item
+		local nextGrade = Config.Fusion.List[Formulas.Grade(item).Order + 1]
+		local function picture(pet: any, x: number, size: number, y: number)
+			local frame = Theme.Box(Theme.Dark(itemColor(pet, Config.Pets[pet.Id].Rarity)), { Size = UDim2.fromOffset(size, size), Position = UDim2.fromOffset(x, y), Parent = side }, 18, 3)
+			Theme.Rays(frame, size - 8, UDim2.fromScale(0.5, 0.5), Formulas.Grade(pet).Color, 0.7)
+			Thumb.New("Pet", Formulas.PetKey(pet), { Size = UDim2.fromScale(1, 1), ZIndex = 2, Parent = frame })
+			return frame
+		end
+		if not nextGrade then
+			picture(item, 85, 190, 22)
+			Theme.Text({ Text = Formulas.PetName(item), Size = UDim2.new(1, -30, 0, 36), Position = UDim2.fromOffset(15, 226), Outline = 3.5, Parent = side })
+			Theme.Text({ Text = "Besser geht es nicht!", Size = UDim2.new(1, -30, 0, 26), Position = UDim2.fromOffset(15, 270), TextColor3 = Theme.Yellow, Parent = side })
+			return
+		end
+		local result = { Id = item.Id, Size = item.Size, Grade = nextGrade.Id }
+		local from = picture(item, 14, 112, 66)
+		Theme.Pill(`{need}x`, Theme.Red, { Size = UDim2.fromOffset(56, 30), Position = UDim2.fromOffset(-6, -12), ZIndex = 4, Parent = from })
+		Theme.Text({ Text = ">", Size = UDim2.fromOffset(34, 60), Position = UDim2.fromOffset(131, 92), TextColor3 = Theme.Yellow, Outline = 4, Parent = side })
+		picture(result, 168, 178, 20)
+		Theme.Text({ Text = Formulas.PetName(result), Size = UDim2.new(1, -30, 0, 34), Position = UDim2.fromOffset(15, 208), TextColor3 = nextGrade.Color, Outline = 3.5, Parent = side })
+		Theme.Text({ Text = `{Format.Money(Formulas.PetIncome(item))}/s  >  {Format.Money(Formulas.PetIncome(result))}/s`, Size = UDim2.new(1, -40, 0, 28), Position = UDim2.fromOffset(20, 246), TextColor3 = Theme.Money, Parent = side })
+		progressBar(side, UDim2.new(1, -40, 0, 34), UDim2.fromOffset(20, 286), math.min(stack.Count / need, 1), `{stack.Count}/{need} im Rucksack`)
+		if stack.Placed > 0 and stack.Count < need then
+			Theme.Text({ Text = `{stack.Placed} weitere im Gehege. Packe sie ein, dann zählen sie mit.`, Size = UDim2.new(1, -40, 0, 20), Position = UDim2.fromOffset(20, 326), Outline = 2, Parent = side })
+		end
+
+		local times = stack.Count // need
+		local function fuse(count: number)
+			local ok = Hud.Call("Fuse", chosen.Uid, count)
+			if ok then
+				closePanel()
+			end
+		end
+		if times < 1 then
+			button(side, `Noch {need - stack.Count} sammeln`, Theme.Gray, UDim2.new(1, -40, 0, 58), UDim2.new(0, 20, 1, -72), function()
+				Hud.Toast(`Du brauchst {need} gleiche Pets im Rucksack`, "Error")
+			end)
+		elseif times == 1 then
+			button(side, "VERSCHMELZEN!", Theme.Green, UDim2.new(1, -40, 0, 58), UDim2.new(0, 20, 1, -72), function()
+				fuse(1)
+			end)
+		else
+			button(side, "VERSCHMELZEN!", Theme.Green, UDim2.new(1, -150, 0, 58), UDim2.new(0, 20, 1, -72), function()
+				fuse(1)
+			end)
+			button(side, `Alle x{times}`, Theme.Orange, UDim2.fromOffset(102, 58), UDim2.new(1, -122, 1, -72), function()
+				fuse(times)
+			end)
+		end
 	end,
 }
 
@@ -21333,7 +22284,7 @@ definitions.Sell = {
 			end
 			local info: any = if kind == "Egg" then Config.Eggs[entry.Item.Id] else Config.Pets[entry.Item.Id]
 			local value = (if kind == "Egg" then Formulas.EggValue(entry.Item.Id) else Formulas.PetValue(entry.Item)) * multiplier
-			local frame = card(cards, kind, entry.Item.Id, if kind == "Pet" then Formulas.PetName(entry.Item) else info.Name, info.Rarity, index)
+			local frame = card(cards, kind, if kind == "Pet" then Formulas.PetKey(entry.Item) else entry.Item.Id, if kind == "Pet" then Formulas.PetName(entry.Item) else info.Name, info.Rarity, index)
 			button(frame, Format.Money(value), Theme.Green, UDim2.new(1, -16, 0, 38), UDim2.new(0, 8, 1, -46), function()
 				buy("SellItem", kind, entry.Uid)
 			end)
@@ -21700,7 +22651,7 @@ return Panels
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="98">
+          <Item class="ModuleScript" referent="103">
             <Properties>
               <string name="Name">PowerBar</string>
               <string name="Source"><![CDATA[--!strict
@@ -21826,7 +22777,7 @@ return PowerBar
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="99">
+          <Item class="ModuleScript" referent="104">
             <Properties>
               <string name="Name">Reveal</string>
               <string name="Source"><![CDATA[--!strict
@@ -21872,7 +22823,7 @@ local cinema: Frame
 local eggCard: Frame
 local queue: { any } = {}
 
-local function confetti(parent: Instance, origin: CFrame, colors: { Color3 }, amount: number)
+function Reveal.Confetti(parent: Instance, origin: CFrame, colors: { Color3 }, amount: number)
 	local random = Random.new()
 	for index = 1, amount do
 		local piece = Instance.new("Part")
@@ -21972,7 +22923,7 @@ local function shockwave(stage: Stage, origin: CFrame, color: Color3)
 end
 
 -- Eigene Figur und alle anderen ausblenden, auch Aura und Schrift
-local function hideCharacters(hide: boolean)
+function Reveal.HideCharacters(hide: boolean)
 	for _, player in Players:GetPlayers() do
 		for _, item in if player.Character then player.Character:GetDescendants() else {} do
 			if item:IsA("BasePart") or item:IsA("Decal") or item:IsA("ParticleEmitter") or item:IsA("Beam") or item:IsA("Trail") then
@@ -22031,7 +22982,7 @@ local function play(result: any)
 			break
 		end
 		local progress = time / settings.Wobble
-		hideCharacters(true)
+		Reveal.HideCharacters(true)
 		camera.CFrame = far:Lerp(near, progress * progress)
 		paintStage(stage, origin, eggColor, time, progress)
 		local beat = math.floor(progress * progress * 9)
@@ -22059,7 +23010,7 @@ local function play(result: any)
 		model.Parent = stage.Folder
 	end
 	show(1)
-	confetti(stage.Folder, origin, { eggColor, pet.Primary, pet.Accent, Theme.White }, 14)
+	Reveal.Confetti(stage.Folder, origin, { eggColor, pet.Primary, pet.Accent, Theme.White }, 14)
 	Theme.Tween(flash, 0.5, { BackgroundTransparency = 1 })
 
 	-- 3. Pet ist zu sehen, darüber klettert die Zahl
@@ -22092,7 +23043,7 @@ local function play(result: any)
 		end
 		oddsScale.Scale += (1 + eased * 0.12 - oddsScale.Scale) * 0.25
 		local power = if isCommon then 0.2 else math.min(1, math.log10(oneIn) / 8) * eased
-		hideCharacters(true)
+		Reveal.HideCharacters(true)
 		paintStage(stage, origin, color, time + 2, power)
 		local shake = power * eased * 0.12
 		camera.CFrame = near:Lerp(far, 0.45) * CFrame.new(math.sin(time * 71) * shake, math.cos(time * 63) * shake, 0)
@@ -22115,12 +23066,12 @@ local function play(result: any)
 	Theme.Tween(flash, 0.5, { BackgroundTransparency = 1 })
 	Sfx.Play("Reveal", 0.9 + rarity.Order * 0.05)
 	shockwave(stage, origin, color)
-	confetti(stage.Folder, origin, { color, pet.Primary, pet.Accent, Theme.White }, 10 + rarity.Order * 12)
+	Reveal.Confetti(stage.Folder, origin, { color, pet.Primary, pet.Accent, Theme.White }, 10 + rarity.Order * 12)
 
 	local loud = math.min(1, math.log10(oneIn) / 8)
 	local scale, step = 1, 1
 	local function frame(time: number, shake: number)
-		hideCharacters(true)
+		Reveal.HideCharacters(true)
 		paintStage(stage, origin, color, time * 1.6, 0.35 + loud * 0.65)
 		-- je grösser das Pet, desto weiter weg steht die Kamera
 		local pull = view(9.4 * (0.4 + 0.6 * scale), 2.6 * (0.4 + 0.6 * scale))
@@ -22143,7 +23094,7 @@ local function play(result: any)
 		Theme.Tween(sizeScale, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
 		Sfx.Play("Flash", 0.8 + step * 0.12)
 		shockwave(stage, origin, current.Color)
-		confetti(stage.Folder, origin, { current.Color, Theme.White }, 8)
+		Reveal.Confetti(stage.Folder, origin, { current.Color, Theme.White }, 8)
 		local begin = os.clock()
 		while os.clock() - begin < growSeconds / (size.Order - 1) do
 			frame(os.clock() - started, 0.25 * math.max(0, 1 - (os.clock() - begin) * 3))
@@ -22183,7 +23134,7 @@ local function cleanUp()
 	if camera.CameraType == Enum.CameraType.Scriptable then
 		camera.CameraType = Enum.CameraType.Custom
 	end
-	hideCharacters(false)
+	Reveal.HideCharacters(false)
 	Freeze.Set("Reveal", false)
 	Hud.SetVisible(true)
 end
@@ -22260,7 +23211,7 @@ return Reveal
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="100">
+          <Item class="ModuleScript" referent="105">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--!strict
@@ -22579,7 +23530,7 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="101">
+          <Item class="ModuleScript" referent="106">
             <Properties>
               <string name="Name">Thumb</string>
               <string name="Source"><![CDATA[--!strict
@@ -22684,7 +23635,7 @@ return Thumb
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="102">
+        <Item class="ModuleScript" referent="107">
           <Properties>
             <string name="Name">UpgradeSigns</string>
             <string name="Source"><![CDATA[--!strict
@@ -22823,7 +23774,7 @@ return UpgradeSigns
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="103">
+        <Item class="ModuleScript" referent="108">
           <Properties>
             <string name="Name">WorldAnimator</string>
             <string name="Source"><![CDATA[--!strict
@@ -23095,7 +24046,7 @@ return WorldAnimator
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="104">
+  <Item class="Workspace" referent="109">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="FallenPartsDestroyHeight">-45</float>

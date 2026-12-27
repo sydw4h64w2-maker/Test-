@@ -148,6 +148,11 @@ local function rarityColor(rarityId: string): Color3
 	return if rarityId == "Common" then Theme.Gray:Lerp(Theme.White, 0.25) else Config.Rarities[rarityId].Color
 end
 
+-- Farbe eines Gegenstands: goldene und Regenbogen-Pets fallen auf
+local function itemColor(item: any, rarityId: string): Color3
+	return if item.Grade then Formulas.Grade(item).Color else rarityColor(rarityId)
+end
+
 -- Karte mit 3D-Vorschau vor dunklem Feld, Name und Seltenheitsfarbe
 local function card(parent: Instance, kind: string, id: string, name: string, rarityId: string, order: number, hidden: boolean?): Frame
 	local frame = Theme.Box(rarityColor(rarityId), { LayoutOrder = order, Parent = parent }, 16, 3)
@@ -497,11 +502,11 @@ local function inventory(parent: Frame, kind: string, items: { any }, actions: {
 		end
 		local info: any = (Config :: any)[kind .. "s"][entry.Item.Id]
 		local used = entry.Item.Slot or entry.Item.Nest
-		local box = Theme.Button({ Color = rarityColor(info.Rarity), Radius = 16, LayoutOrder = index, Parent = cells, OnClick = function()
+		local box = Theme.Button({ Color = itemColor(entry.Item, info.Rarity), Radius = 16, LayoutOrder = index, Parent = cells, OnClick = function()
 			show(entry)
 		end })
 		strokes[entry.Uid] = box:FindFirstChildOfClass("UIStroke") :: UIStroke
-		Thumb.New(kind, entry.Item.Id, { Size = UDim2.new(1, -6, 1, -6), Position = UDim2.fromOffset(3, 2), ZIndex = 2, Parent = box })
+		Thumb.New(kind, if kind == "Pet" then Formulas.PetKey(entry.Item) else entry.Item.Id, { Size = UDim2.new(1, -6, 1, -6), Position = UDim2.fromOffset(3, 2), ZIndex = 2, Parent = box })
 		if kind == "Pet" then
 			Theme.Text({ Text = Format.Money(Formulas.PetIncome(entry.Item)), Size = UDim2.fromOffset(66, 17), Position = UDim2.new(1, -70, 1, -20), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 4, Parent = box })
 		end
@@ -590,7 +595,7 @@ definitions.Eier = {
 			else
 				button(side, "Auswählen", Theme.Green, size, position, function()
 					closePanel()
-					Hotbar.Select("Egg", entry.Item.Id)
+					Hotbar.Select("Egg", entry.Item)
 				end)
 			end
 		end)
@@ -616,7 +621,7 @@ definitions.Pets = {
 			end },
 		}, "Noch keine Pets. Lege ein Ei auf den Brutplatz und lass es schlüpfen!", function(side, entry)
 			local pet = Config.Pets[entry.Item.Id]
-			portrait(side, "Pet", entry.Item.Id, pet, 150, Formulas.PetName(entry.Item))
+			portrait(side, "Pet", Formulas.PetKey(entry.Item), pet, 150, Formulas.PetName(entry.Item))
 			local line = Theme.New("Frame", { Size = UDim2.new(1, -28, 0, 44), Position = UDim2.fromOffset(14, 246), BackgroundColor3 = Theme.Ink, BackgroundTransparency = 0.45, Parent = side }, { Theme.Corner(12) })
 			Thumb.New("Icon", "Money", { Size = UDim2.fromOffset(46, 46), Position = UDim2.fromOffset(6, -2), Parent = line })
 			Theme.Text({ Text = Format.Money(Formulas.PetIncome(entry.Item)) .. "/s", Size = UDim2.new(1, -66, 0, 26), Position = UDim2.fromOffset(56, 9), TextColor3 = Theme.Money, TextXAlignment = LEFT, Parent = line })
@@ -626,10 +631,134 @@ definitions.Pets = {
 					Hud.Call("StorePet", entry.Uid)
 				else
 					closePanel()
-					Hotbar.Select("Pet", entry.Item.Id, entry.Item.Size)
+					Hotbar.Select("Pet", entry.Item)
 				end
 			end)
 		end)
+	end,
+}
+
+----------------------------------------------------------------- Fusions-Reaktor
+
+local fusionPick: string? = nil
+
+definitions.Fusion = {
+	Title = "Pet-Fusion", Color = Theme.Purple, Keys = { "Pets" }, Fixed = true,
+	Render = function(parent)
+		local need = Config.Fusion.Need
+		-- gleiche Pets zusammenfassen; was im Gehege steht, zählt nur als Hinweis
+		local stacks: { [string]: any } = {}
+		for _, pet in State.Data.Pets do
+			local key = Formulas.PetStack(pet)
+			local stack = stacks[key] or { Item = pet, Count = 0, Placed = 0 }
+			stacks[key] = stack
+			if pet.Slot then
+				stack.Placed += 1
+			else
+				stack.Count += 1
+			end
+		end
+		local items = sorted(stacks, function(a, b)
+			local x, y = a.Item.Count >= need, b.Item.Count >= need
+			local top = #Config.Fusion.List
+			x, y = x and Formulas.Grade(a.Item.Item).Order < top, y and Formulas.Grade(b.Item.Item).Order < top
+			if x ~= y then
+				return x
+			elseif a.Item.Count ~= b.Item.Count then
+				return a.Item.Count > b.Item.Count
+			end
+			local first, second = Formulas.PetIncome(a.Item.Item), Formulas.PetIncome(b.Item.Item)
+			return if first ~= second then first > second else a.Uid < b.Uid
+		end)
+		pill(`{need} gleiche = 1 besseres`)
+
+		local cells = grid(scroller(parent, UDim2.new(0, 352, 1, 0), UDim2.new()), 1, 98, 112)
+		local side = Theme.Box(DETAIL, { Size = UDim2.new(0, 360, 1, -4), Position = UDim2.fromOffset(360, 2), Parent = parent }, 20, 3)
+		Theme.Dots(side, 20, Theme.White, 0.85)
+		if #items == 0 then
+			Theme.Text({ Text = "Du hast noch keine Pets. Lass erst ein paar Eier schlüpfen!", Size = UDim2.new(1, -40, 0, 110), Position = UDim2.new(0, 20, 0.35, 0), Parent = side })
+			return
+		end
+		local chosen = items[1]
+		for _, entry in items do
+			if entry.Uid == fusionPick then
+				chosen = entry
+			end
+		end
+		for index, entry in items do
+			if index > MAX_CARDS then
+				break
+			end
+			local stack = entry.Item
+			local box = Theme.Button({ Color = itemColor(stack.Item, Config.Pets[stack.Item.Id].Rarity), Radius = 16, LayoutOrder = index, Parent = cells, OnClick = function()
+				fusionPick = entry.Uid
+				queueRender()
+			end })
+			box.Name = "Stack"
+			if entry == chosen then
+				local stroke = box:FindFirstChildOfClass("UIStroke") :: UIStroke
+				stroke.Color, stroke.Thickness = Theme.White, 4
+			end
+			Thumb.New("Pet", Formulas.PetKey(stack.Item), { Size = UDim2.fromOffset(84, 84), Position = UDim2.fromOffset(7, 2), ZIndex = 2, Parent = box })
+			local size = Formulas.Size(stack.Item)
+			if size.Order > 1 then
+				Theme.Text({ Text = size.Name, Size = UDim2.fromOffset(60, 18), Position = UDim2.fromOffset(5, 3), TextColor3 = size.Color, TextXAlignment = LEFT, ZIndex = 4, Parent = box })
+			end
+			local done = Formulas.Grade(stack.Item).Order == #Config.Fusion.List
+			progressBar(box, UDim2.fromOffset(86, 22), UDim2.fromOffset(6, 85), if done then 1 else math.min(stack.Count / need, 1), if done then "MAX" else `{stack.Count}/{need}`)
+		end
+
+		-- rechts: aus fünf wird eins
+		local stack = chosen.Item
+		local item = stack.Item
+		local nextGrade = Config.Fusion.List[Formulas.Grade(item).Order + 1]
+		local function picture(pet: any, x: number, size: number, y: number)
+			local frame = Theme.Box(Theme.Dark(itemColor(pet, Config.Pets[pet.Id].Rarity)), { Size = UDim2.fromOffset(size, size), Position = UDim2.fromOffset(x, y), Parent = side }, 18, 3)
+			Theme.Rays(frame, size - 8, UDim2.fromScale(0.5, 0.5), Formulas.Grade(pet).Color, 0.7)
+			Thumb.New("Pet", Formulas.PetKey(pet), { Size = UDim2.fromScale(1, 1), ZIndex = 2, Parent = frame })
+			return frame
+		end
+		if not nextGrade then
+			picture(item, 85, 190, 22)
+			Theme.Text({ Text = Formulas.PetName(item), Size = UDim2.new(1, -30, 0, 36), Position = UDim2.fromOffset(15, 226), Outline = 3.5, Parent = side })
+			Theme.Text({ Text = "Besser geht es nicht!", Size = UDim2.new(1, -30, 0, 26), Position = UDim2.fromOffset(15, 270), TextColor3 = Theme.Yellow, Parent = side })
+			return
+		end
+		local result = { Id = item.Id, Size = item.Size, Grade = nextGrade.Id }
+		local from = picture(item, 14, 112, 66)
+		Theme.Pill(`{need}x`, Theme.Red, { Size = UDim2.fromOffset(56, 30), Position = UDim2.fromOffset(-6, -12), ZIndex = 4, Parent = from })
+		Theme.Text({ Text = ">", Size = UDim2.fromOffset(34, 60), Position = UDim2.fromOffset(131, 92), TextColor3 = Theme.Yellow, Outline = 4, Parent = side })
+		picture(result, 168, 178, 20)
+		Theme.Text({ Text = Formulas.PetName(result), Size = UDim2.new(1, -30, 0, 34), Position = UDim2.fromOffset(15, 208), TextColor3 = nextGrade.Color, Outline = 3.5, Parent = side })
+		Theme.Text({ Text = `{Format.Money(Formulas.PetIncome(item))}/s  >  {Format.Money(Formulas.PetIncome(result))}/s`, Size = UDim2.new(1, -40, 0, 28), Position = UDim2.fromOffset(20, 246), TextColor3 = Theme.Money, Parent = side })
+		progressBar(side, UDim2.new(1, -40, 0, 34), UDim2.fromOffset(20, 286), math.min(stack.Count / need, 1), `{stack.Count}/{need} im Rucksack`)
+		if stack.Placed > 0 and stack.Count < need then
+			Theme.Text({ Text = `{stack.Placed} weitere im Gehege. Packe sie ein, dann zählen sie mit.`, Size = UDim2.new(1, -40, 0, 20), Position = UDim2.fromOffset(20, 326), Outline = 2, Parent = side })
+		end
+
+		local times = stack.Count // need
+		local function fuse(count: number)
+			local ok = Hud.Call("Fuse", chosen.Uid, count)
+			if ok then
+				closePanel()
+			end
+		end
+		if times < 1 then
+			button(side, `Noch {need - stack.Count} sammeln`, Theme.Gray, UDim2.new(1, -40, 0, 58), UDim2.new(0, 20, 1, -72), function()
+				Hud.Toast(`Du brauchst {need} gleiche Pets im Rucksack`, "Error")
+			end)
+		elseif times == 1 then
+			button(side, "VERSCHMELZEN!", Theme.Green, UDim2.new(1, -40, 0, 58), UDim2.new(0, 20, 1, -72), function()
+				fuse(1)
+			end)
+		else
+			button(side, "VERSCHMELZEN!", Theme.Green, UDim2.new(1, -150, 0, 58), UDim2.new(0, 20, 1, -72), function()
+				fuse(1)
+			end)
+			button(side, `Alle x{times}`, Theme.Orange, UDim2.fromOffset(102, 58), UDim2.new(1, -122, 1, -72), function()
+				fuse(times)
+			end)
+		end
 	end,
 }
 
@@ -772,7 +901,7 @@ definitions.Sell = {
 			end
 			local info: any = if kind == "Egg" then Config.Eggs[entry.Item.Id] else Config.Pets[entry.Item.Id]
 			local value = (if kind == "Egg" then Formulas.EggValue(entry.Item.Id) else Formulas.PetValue(entry.Item)) * multiplier
-			local frame = card(cards, kind, entry.Item.Id, if kind == "Pet" then Formulas.PetName(entry.Item) else info.Name, info.Rarity, index)
+			local frame = card(cards, kind, if kind == "Pet" then Formulas.PetKey(entry.Item) else entry.Item.Id, if kind == "Pet" then Formulas.PetName(entry.Item) else info.Name, info.Rarity, index)
 			button(frame, Format.Money(value), Theme.Green, UDim2.new(1, -16, 0, 38), UDim2.new(0, 8, 1, -46), function()
 				buy("SellItem", kind, entry.Uid)
 			end)

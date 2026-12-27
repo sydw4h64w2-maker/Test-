@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Creature = require(Shared.Builders.Creature)
 local EggBuilder = require(Shared.Builders.EggBuilder)
+local FusionBuilder = require(Shared.Builders.FusionBuilder)
 local HatcheryBuilder = require(Shared.Builders.HatcheryBuilder)
 local PetBuilder = require(Shared.Builders.PetBuilder)
 local PenBuilder = require(Shared.Builders.PenBuilder)
@@ -21,6 +22,13 @@ local CreatureBake = {}
 
 local WORKERS = 3 -- so viele Figuren entstehen gleichzeitig
 local MAX_FAILURES = 4 -- danach bleibt es bei den groben Fassungen
+
+type Entry = { Id: string, Order: number, Sculpt: () -> Sculpt.Sculpt }
+local queue: { Entry } = {}
+local requested: { [string]: boolean } = {}
+local folder: Folder? = nil
+local ready: ((id: string) -> ())? = nil
+local running, failures = 0, 0
 
 local meshes: { [string]: { Part: MeshPart, Turn: CFrame } } = {}
 
@@ -77,14 +85,50 @@ local function bakeSection(id: string, section: Creature.Section): BasePart
 	return union
 end
 
+local function bake(entry: Entry)
+	local id = entry.Id
+	local ok, result = pcall(function(): Model
+		local figure = entry.Sculpt()
+		-- erst alle Teile verschmelzen, dann zusammensetzen
+		return Creature.Assemble(id, figure, function(section)
+			return { bakeSection(id, section) }
+		end)
+	end)
+	if ok then
+		result:SetAttribute("Items", #result:GetDescendants())
+		result.Parent = folder;
+		(ready :: any)(id)
+	else
+		failures += 1
+		warn(`[Creatures] {id} bleibt grob: {result}`)
+	end
+end
+
+local function work()
+	while running < WORKERS do
+		running += 1
+		task.spawn(function()
+			while #queue > 0 and failures < MAX_FAILURES do
+				bake(table.remove(queue, 1) :: Entry)
+				task.wait()
+			end
+			running -= 1
+		end)
+		if #queue == 0 then
+			break
+		end
+	end
+end
+
 -- onReady wird für jede fertige Vorlage aufgerufen
 function CreatureBake.Start(onReady: (id: string) -> ())
 	findBlenderModels()
-	local folder = Instance.new("Folder")
-	folder.Name = "Creatures"
-	folder.Parent = ReplicatedStorage
+	local target = Instance.new("Folder")
+	target.Name = "Creatures"
+	target.Parent = ReplicatedStorage
+	folder, ready = target, onReady
 
-	local queue: { { Id: string, Order: number, Sculpt: () -> Sculpt.Sculpt } } = {}
+	table.insert(queue, { Id = FusionBuilder.Id, Order = 0, Sculpt = FusionBuilder.Sculpt })
 	for id, egg in Config.Eggs do
 		table.insert(queue, { Id = id, Order = egg.Order * 3 - 2.5, Sculpt = function()
 			return EggBuilder.Sculpt(id)
@@ -119,31 +163,20 @@ function CreatureBake.Start(onReady: (id: string) -> ())
 		return a.Order < b.Order
 	end)
 
-	local position, failures = 0, 0
-	for _ = 1, WORKERS do
-		task.spawn(function()
-			while position < #queue and failures < MAX_FAILURES do
-				position += 1
-				local entry = queue[position]
-				local id = entry.Id
-				local ok, result = pcall(function(): Model
-					local figure = entry.Sculpt()
-					-- erst alle Teile verschmelzen, dann zusammensetzen
-					return Creature.Assemble(id, figure, function(section)
-						return { bakeSection(id, section) }
-					end)
-				end)
-				if ok then
-					result:SetAttribute("Items", #result:GetDescendants())
-					result.Parent = folder
-					onReady(id)
-				else
-					failures += 1
-					warn(`[Creatures] {id} bleibt grob: {result}`)
-				end
-				task.wait()
-			end
-		end)
+	work()
+end
+
+-- Goldene und Regenbogen-Pets entstehen erst, wenn sie jemand hat (key: Formulas.PetKey)
+function CreatureBake.RequestPet(key: string)
+	if requested[key] or not key:find(":") then
+		return
+	end
+	requested[key] = true
+	table.insert(queue, 1, { Id = key, Order = -1, Sculpt = function()
+		return PetBuilder.Sculpt(key)
+	end })
+	if folder then
+		work()
 	end
 end
 

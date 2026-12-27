@@ -26,8 +26,8 @@ local EGG_SLOTS = 3 -- so viele Plätze bleiben für Eier, wenn es auch viele Pe
 local SIZE = 66
 local KEYS = { "One", "Two", "Three", "Four", "Five", "Six", "Seven" }
 
--- Gleiche Pets (mit gleicher Grösse) oder Eier teilen sich einen Platz
-type Stack = { Kind: string, Id: string, Size: string?, Uids: { string } }
+-- Gleiche Pets (gleiche Grösse und Stufe) oder Eier teilen sich einen Platz
+type Stack = { Kind: string, Id: string, Size: string?, Grade: string?, Uids: { string } }
 
 local bar: Frame
 local hint: TextLabel
@@ -40,7 +40,7 @@ local pointer: Vector3? -- letzte Mausposition
 local busy = false
 
 local function keyOf(stack: Stack): string
-	return stack.Kind .. stack.Id .. (stack.Size or "")
+	return stack.Kind .. (if stack.Kind == "Pet" then Formulas.PetStack(stack) else stack.Id)
 end
 
 local ownPlot = UpgradeSigns.OwnPlot
@@ -57,9 +57,9 @@ local function collect(kind: string): { Stack }
 	local result = {}
 	for uid, item in if kind == "Pet" then State.Data.Pets else State.Data.Eggs do
 		if not item.Slot and not item.Nest then
-			local key = item.Id .. (item.Size or "")
+			local key = if kind == "Pet" then Formulas.PetStack(item) else item.Id
 			if not found[key] then
-				found[key] = { Kind = kind, Id = item.Id, Size = item.Size, Uids = {} }
+				found[key] = { Kind = kind, Id = item.Id, Size = item.Size, Grade = item.Grade, Uids = {} }
 				table.insert(result, found[key])
 			end
 			table.insert(found[key].Uids, uid)
@@ -90,7 +90,7 @@ end
 render = function()
 	local parts = {}
 	for _, stack in stacks do
-		table.insert(parts, `{keyOf(stack)}x{#stack.Uids}{Creature.IsFine(stack.Id)}`)
+		table.insert(parts, `{keyOf(stack)}x{#stack.Uids}{Creature.IsFine(Formulas.PetKey(stack))}`)
 	end
 	local now = table.concat(parts, ",") .. "|" .. (if selected then keyOf(selected) else "")
 	if now == signature then
@@ -116,7 +116,7 @@ render = function()
 		})
 		slot.Name = "Slot" .. index
 		;(slot:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = if active then Theme.White else Theme.Ink
-		Thumb.New(stack.Kind, stack.Id, { Size = UDim2.new(1, -8, 1, -8), Position = UDim2.fromOffset(4, 1), ZIndex = 2, Parent = slot })
+		Thumb.New(stack.Kind, Formulas.PetKey(stack), { Size = UDim2.new(1, -8, 1, -8), Position = UDim2.fromOffset(4, 1), ZIndex = 2, Parent = slot })
 		Theme.Text({ Text = tostring(index), Size = UDim2.fromOffset(16, 18), Position = UDim2.fromOffset(4, 2), Outline = 2, ZIndex = 5, Parent = slot })
 		if stack.Size then
 			local size = Formulas.Size(stack)
@@ -224,7 +224,7 @@ local function preview()
 	end
 	local plot = Config.Map.PlotCFrame(ownPlot() :: number)
 	if not ghost then
-		local model = if stack.Kind == "Pet" then PetBuilder.Build(stack.Id, Formulas.Size(stack).Scale) else EggBuilder.Build(stack.Id, 1.05)
+		local model = if stack.Kind == "Pet" then PetBuilder.Build(Formulas.PetKey(stack), Formulas.Size(stack).Scale) else EggBuilder.Build(stack.Id, 1.05)
 		model.Name = "HotbarGhost"
 		for _, part in model:GetDescendants() do
 			if part:IsA("BasePart") and part.Transparency < 1 then
@@ -243,8 +243,8 @@ local function preview()
 end
 
 -- Aus dem Rucksack, dem Eier-Fenster oder nach dem Schlüpfen in die Hand nehmen
-function Hotbar.Select(kind: string, id: string, size: string?)
-	pinned = kind .. id .. (if size and size ~= "Normal" then size else "")
+function Hotbar.Select(kind: string, item: any)
+	pinned = keyOf({ Kind = kind, Id = item.Id, Size = item.Size, Grade = item.Grade, Uids = {} })
 	refresh()
 	for _, stack in stacks do
 		if keyOf(stack) == pinned then

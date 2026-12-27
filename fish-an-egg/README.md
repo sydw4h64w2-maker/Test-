@@ -46,6 +46,8 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
 - **Grössen:** `Config/Sizes.luau` (Normal, Gross, Huge, Mega, Giga, Titan) mit Chance, Modellgrösse und Geld-Multiplikator. Sie wird getrennt vom Pet
   ausgelost; die Schlupf-Animation zeigt beide Chancen malgenommen. Das häufigste Pet zeigt stattdessen seine Glückszahl, den gewürfelten Wert.
 - **Schlupf-Animation:** `client/UI/Reveal.luau`, Dauer in `Config/Game.luau` unter `Reveal`. Sie läuft auf einer Bühne hoch über der Insel.
+- **Fusions-Reaktor:** 5 gleiche Pets werden zu einem goldenen, 5 goldene zu einem Regenbogen-Pet. Anzahl, Geld-Multiplikator und Dauer der Show in
+  `Config/Fusion.luau`, Aussehen in `Builders/FusionBuilder.luau`, Prüfung in `server/FusionService.luau`, Show in `client/FusionMachine.luau`.
 - **Brutplatz:** Preis, Nester und Tempo in `Config/Hatchery.luau`, Aussehen in `Builders/HatcheryBuilder.luau`.
 - **Neue Angel:** Eintrag in `Config/Rods.luau` und eine Funktion mit derselben Id in `Builders/RodShapes.luau`; die Aura steht in `Builders/RodBuilder.luau` unter `AURAS`.
 - **Feine Vorlagen** (Bäume, Wände, Efeu) verschmilzt `src/server/Bake.luau` beim Serverstart zu einzelnen Teilen.

@@ -41,7 +41,7 @@ local cinema: Frame
 local eggCard: Frame
 local queue: { any } = {}
 
-local function confetti(parent: Instance, origin: CFrame, colors: { Color3 }, amount: number)
+function Reveal.Confetti(parent: Instance, origin: CFrame, colors: { Color3 }, amount: number)
 	local random = Random.new()
 	for index = 1, amount do
 		local piece = Instance.new("Part")
@@ -141,7 +141,7 @@ local function shockwave(stage: Stage, origin: CFrame, color: Color3)
 end
 
 -- Eigene Figur und alle anderen ausblenden, auch Aura und Schrift
-local function hideCharacters(hide: boolean)
+function Reveal.HideCharacters(hide: boolean)
 	for _, player in Players:GetPlayers() do
 		for _, item in if player.Character then player.Character:GetDescendants() else {} do
 			if item:IsA("BasePart") or item:IsA("Decal") or item:IsA("ParticleEmitter") or item:IsA("Beam") or item:IsA("Trail") then
@@ -200,7 +200,7 @@ local function play(result: any)
 			break
 		end
 		local progress = time / settings.Wobble
-		hideCharacters(true)
+		Reveal.HideCharacters(true)
 		camera.CFrame = far:Lerp(near, progress * progress)
 		paintStage(stage, origin, eggColor, time, progress)
 		local beat = math.floor(progress * progress * 9)
@@ -228,7 +228,7 @@ local function play(result: any)
 		model.Parent = stage.Folder
 	end
 	show(1)
-	confetti(stage.Folder, origin, { eggColor, pet.Primary, pet.Accent, Theme.White }, 14)
+	Reveal.Confetti(stage.Folder, origin, { eggColor, pet.Primary, pet.Accent, Theme.White }, 14)
 	Theme.Tween(flash, 0.5, { BackgroundTransparency = 1 })
 
 	-- 3. Pet ist zu sehen, darüber klettert die Zahl
@@ -261,7 +261,7 @@ local function play(result: any)
 		end
 		oddsScale.Scale += (1 + eased * 0.12 - oddsScale.Scale) * 0.25
 		local power = if isCommon then 0.2 else math.min(1, math.log10(oneIn) / 8) * eased
-		hideCharacters(true)
+		Reveal.HideCharacters(true)
 		paintStage(stage, origin, color, time + 2, power)
 		local shake = power * eased * 0.12
 		camera.CFrame = near:Lerp(far, 0.45) * CFrame.new(math.sin(time * 71) * shake, math.cos(time * 63) * shake, 0)
@@ -284,12 +284,12 @@ local function play(result: any)
 	Theme.Tween(flash, 0.5, { BackgroundTransparency = 1 })
 	Sfx.Play("Reveal", 0.9 + rarity.Order * 0.05)
 	shockwave(stage, origin, color)
-	confetti(stage.Folder, origin, { color, pet.Primary, pet.Accent, Theme.White }, 10 + rarity.Order * 12)
+	Reveal.Confetti(stage.Folder, origin, { color, pet.Primary, pet.Accent, Theme.White }, 10 + rarity.Order * 12)
 
 	local loud = math.min(1, math.log10(oneIn) / 8)
 	local scale, step = 1, 1
 	local function frame(time: number, shake: number)
-		hideCharacters(true)
+		Reveal.HideCharacters(true)
 		paintStage(stage, origin, color, time * 1.6, 0.35 + loud * 0.65)
 		-- je grösser das Pet, desto weiter weg steht die Kamera
 		local pull = view(9.4 * (0.4 + 0.6 * scale), 2.6 * (0.4 + 0.6 * scale))
@@ -312,7 +312,7 @@ local function play(result: any)
 		Theme.Tween(sizeScale, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
 		Sfx.Play("Flash", 0.8 + step * 0.12)
 		shockwave(stage, origin, current.Color)
-		confetti(stage.Folder, origin, { current.Color, Theme.White }, 8)
+		Reveal.Confetti(stage.Folder, origin, { current.Color, Theme.White }, 8)
 		local begin = os.clock()
 		while os.clock() - begin < growSeconds / (size.Order - 1) do
 			frame(os.clock() - started, 0.25 * math.max(0, 1 - (os.clock() - begin) * 3))
@@ -352,7 +352,7 @@ local function cleanUp()
 	if camera.CameraType == Enum.CameraType.Scriptable then
 		camera.CameraType = Enum.CameraType.Custom
 	end
-	hideCharacters(false)
+	Reveal.HideCharacters(false)
 	Freeze.Set("Reveal", false)
 	Hud.SetVisible(true)
 end

@@ -11,6 +11,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local TextFont = require(ReplicatedStorage.Shared.TextFont)
 local Creature = require(ReplicatedStorage.Shared.Builders.Creature)
 local RodBuilder = require(ReplicatedStorage.Shared.Builders.RodBuilder)
+local FusionStand = require(script.Parent.FusionStand)
 local RodStand = require(script.Parent.RodStand)
 local Scenery = require(script.Parent.Scenery)
 
@@ -192,16 +193,12 @@ local function plaza(parent: Instance, decor: Instance)
 	-- Schneehaufen, Eisbrocken und Tannen am Rand
 	for index = 1, 14 do
 		local side = if index % 2 == 0 then 1 else -1
-		local spot = vec(side * random:NextNumber(16, 62), 0.1, if index < 8 then random:NextNumber(-31, -23) else random:NextNumber(-11, -9))
+		local spot = vec(side * random:NextNumber(16, 54), 0.1, if index < 8 then random:NextNumber(-31, -23) else random:NextNumber(-11, -9))
 		local size = random:NextNumber(3, 6)
 		box(decor, vec(size, 0.5, size * 0.7), spot, rgb(222, 234, 252), GHOST)
 		box(decor, vec(size * 0.6, 0.9, size * 0.45), spot, rgb(234, 242, 255), GHOST)
 	end
 	for _, side in { -1, 1 } do
-		if side > 0 then -- links steht der Angelstand
-			Scenery.Biomes.Snow.Trees[1](decor, cf(side * (Map.HubHalfWidth - 5), 0, -29), 0.62, random)
-			Scenery.Crystals({ rgb(120, 200, 255), rgb(170, 228, 255), rgb(90, 170, 250) }, 4)(decor, cf(side * 66, 0, -29.5), 0.6, random)
-		end
 		-- Blumenkisten
 		box(decor, vec(6, 1.5, 2), vec(side * 38, 0.75, -4), rgb(134, 82, 44))
 		box(decor, vec(5.6, 0.5, 1.6), vec(side * 38, 1.5, -4), WHITE, GHOST)
@@ -557,6 +554,7 @@ function MapBuilder.Build(): Folder
 		showRod(map, id)
 	end
 	stand(map, "Sell", Map.Stands.Sell, rgb(40, 180, 80), "VERKAUF", "Sell")
+	FusionStand.Build(map)
 	-- Wolken
 	for index = 1, 14 do
 		local side = if index % 2 == 0 then -1 else 1

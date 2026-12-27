@@ -8,7 +8,7 @@ local FUNCTIONS = {
 	"StartBar", "StopBar",
 	"BuyRod", "EquipRod", "Rebirth",
 	"UpgradePen", "UpgradePond", "UpgradeHatchery", "SetTraining", "PlaceEgg", "HatchEgg", "PlacePet", "StorePet", "PlaceBestPets",
-	"SellItem", "SellAll",
+	"SellItem", "SellAll", "Fuse",
 	"ClaimPlaytime", "ClaimDaily",
 	"Teleport",
 	"Admin", -- (Aktion, UserId oder "All", ...), siehe AdminService
@@ -23,6 +23,7 @@ local EVENTS = {
 	"Banner", -- Server -> alle: grosse Meldung (Titel, Zusatz, Farbe)
 	"Show", -- Server -> alle: Feuerwerk oder Meteore
 	"Body", -- Server -> Client: Spass mit der eigenen Figur (hochschleudern, drehen, tanzen)
+	"Fused", -- Server -> alle: Show am Fusions-Reaktor
 	"Announce", -- Server -> alle: seltenes Pet geschlüpft
 }
 

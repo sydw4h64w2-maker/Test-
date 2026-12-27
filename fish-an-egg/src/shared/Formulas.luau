@@ -130,15 +130,31 @@ function Formulas.Size(pet: any): typeof(Config.Sizes.List[1])
 	return Config.Sizes.ById[pet.Size or "Normal"] or Config.Sizes.List[1]
 end
 
--- Geld pro Sekunde eines Pets ({ Id, Size? }) ohne Gehege-Bonus
-function Formulas.PetIncome(pet: any): number
-	return Config.Pets[pet.Id].Income * Formulas.Size(pet).Income
+-- Stufe aus dem Fusions-Reaktor; ohne Eintrag ist das Pet normal
+function Formulas.Grade(pet: any): typeof(Config.Fusion.List[1])
+	return Config.Fusion.ById[pet.Grade or "Normal"] or Config.Fusion.List[1]
 end
 
--- "HUGE Fuchs"
+-- Aussehen eines Pets: "Fox" oder "Fox:Gold" (PetBuilder, Thumb)
+function Formulas.PetKey(pet: any): string
+	return if pet.Grade then `{pet.Id}:{pet.Grade}` else pet.Id
+end
+
+-- Gleicher Schlüssel = gleiche Pets (Art, Stufe und Grösse)
+function Formulas.PetStack(pet: any): string
+	return Formulas.PetKey(pet) .. "/" .. Formulas.Size(pet).Id
+end
+
+-- Geld pro Sekunde eines Pets ({ Id, Size?, Grade? }) ohne Gehege-Bonus
+function Formulas.PetIncome(pet: any): number
+	return Config.Pets[pet.Id].Income * Formulas.Size(pet).Income * Formulas.Grade(pet).Income
+end
+
+-- "GOLD HUGE Fuchs"
 function Formulas.PetName(pet: any): string
 	local size = Formulas.Size(pet)
-	return if size.Order > 1 then `{size.Name} {Config.Pets[pet.Id].Name}` else Config.Pets[pet.Id].Name
+	local grade = Formulas.Grade(pet)
+	return (if grade.Order > 1 then grade.Name .. " " else "") .. (if size.Order > 1 then size.Name .. " " else "") .. Config.Pets[pet.Id].Name
 end
 
 -- Geld pro Sekunde aller im Gehege platzierten Pets
