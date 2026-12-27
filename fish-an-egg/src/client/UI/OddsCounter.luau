@@ -3,8 +3,14 @@
 -- (Umrandung, Tiefe, glänzende Front, Lichtstreifen). Ziffern hüpfen beim Wechsel, am Ende läuft eine Welle durch.
 local Theme = require(script.Parent.Theme)
 
-local Counter = {}
+local Counter = { RainbowFrom = 1_000_000 }
 Counter.__index = Counter
+
+-- Farbe je Höhe: 1, 10, 100, 1.000 ... dazwischen fliessend
+local HEAT = {
+	Color3.fromRGB(244, 247, 255), Color3.fromRGB(96, 236, 88), Color3.fromRGB(56, 176, 255), Color3.fromRGB(172, 88, 255),
+	Color3.fromRGB(255, 84, 190), Color3.fromRGB(255, 186, 30), Color3.fromRGB(255, 62, 52),
+}
 
 local TEXT = 92 -- Schriftgrösse, Roblox erlaubt höchstens 100
 local DEPTH = 9 -- so weit ragt die Tiefe nach unten
@@ -29,6 +35,7 @@ export type Counter = typeof(setmetatable({} :: {
 	Sparks: { Frame },
 	Color: Color3,
 	Rainbow: boolean,
+	Popped: number, -- Zeitpunkt des letzten Funkenstosses
 	Landed: number, -- Zeitpunkt des Schlusstons, 0: noch unterwegs
 	Clock: number,
 }, Counter))
@@ -46,7 +53,7 @@ function Counter.new(parent: Instance): Counter
 	local frame = Theme.New("Frame", { Name = "Odds", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, Parent = parent })
 	local self = setmetatable({
 		Frame = frame, Scale = Theme.New("UIScale", { Parent = frame }), Row = nil :: any, Caption = {}, Glyphs = {},
-		Band = nil :: any, Lines = {}, Flare = nil :: any, Sparks = {}, Color = Theme.White, Rainbow = false, Landed = 0, Clock = os.clock(),
+		Band = nil :: any, Lines = {}, Flare = nil :: any, Sparks = {}, Color = Theme.White, Rainbow = false, Popped = 0, Landed = 0, Clock = os.clock(),
 	}, Counter)
 	-- dunkles Band, damit die Zahl vor jedem Himmel gut zu lesen ist, oben und unten eine Leuchtlinie
 	self.Band = streak(frame, BAND, ROW - 5, 1)
@@ -187,7 +194,7 @@ end
 
 -- Frisch anfangen, nichts vom letzten Mal bleibt stehen
 function Counter.Reset(self: Counter)
-	self.Landed = 0
+	self.Landed, self.Popped = 0, 0
 	self.Clock = os.clock()
 	self.Scale.Scale = 1
 	self.Flare.Visible = false
@@ -201,9 +208,22 @@ function Counter.Reset(self: Counter)
 	self.Frame.Visible = true
 end
 
+function Counter.ColorAt(value: number): Color3
+	local at = math.clamp(math.log10(math.max(value, 1)), 0, #HEAT - 1)
+	local step = math.min(math.floor(at), #HEAT - 2)
+	return HEAT[step + 1]:Lerp(HEAT[step + 2], at - step)
+end
+
+-- Eine Stelle mehr: kurzer Funkenstoss unterwegs
+function Counter.Pop(self: Counter)
+	self.Popped = os.clock()
+	self.Scale.Scale = 1.24
+end
+
 -- Die Zahl steht: Welle, Lichtblitz und Funken
 function Counter.Land(self: Counter)
 	self.Landed = os.clock()
+	self.Popped = self.Landed
 	self.Scale.Scale = 1.4
 end
 
@@ -246,7 +266,7 @@ function Counter.Step(self: Counter)
 			layer.Label.Rotation = tilt
 		end
 	end
-	local burst = if since >= 0 then math.min(1, since / 0.75) else 1
+	local burst = if self.Popped > 0 then math.min(1, (now - self.Popped) / (if since >= 0 then 0.75 else 0.4)) else 1
 	local reach = self.Band.Size.X.Offset / 2 - 150
 	self.Flare.Visible = burst < 1
 	self.Flare.Size = UDim2.fromOffset(reach * 2 + 200 + burst * 900, 26 * (1 - burst) + 1)

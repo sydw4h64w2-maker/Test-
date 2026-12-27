@@ -30,7 +30,6 @@ local AWAKEN = { -- Text zum Zeichen
 	Meadow = "ETWAS BLÜHT AUF ...", Sakura = "DER WIND DREHT SICH ...", Desert = "DAS SIEGEL BRICHT ...", Candy = "WAS IST DA DRIN?", Snow = "DIE KÄLTE KOMMT ...",
 	Reef = "DIE TIEFE ERWACHT ...", Volcano = "DIE ERDE BEBT ...", Mushroom = "NICHT EINATMEN ...", Crystal = "DIE KRISTALLE RUFEN ...", Cosmos = "ETWAS SIEHT DICH ...",
 }
-local TIERS = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Secret" }
 
 local gui: ScreenGui
 local flash: Frame
@@ -100,12 +99,6 @@ function Reveal.HideCharacters(hide: boolean)
 			end
 		end
 	end
-end
-
--- Farbe der Seltenheit, an der die kletternde Zahl gerade vorbeikommt
-local function tierColor(oneIn: number): Color3
-	local tier = math.clamp(math.floor(math.log10(math.max(oneIn, 1)) * 0.8) + 1, 1, #TIERS)
-	return Config.Rarities[TIERS[tier]].Color
 end
 
 -- Macht aus einem Pet einen schwarzen Umriss mit leuchtendem Rand
@@ -420,19 +413,30 @@ local function play(result: any)
 	local start = camera.CFrame
 	odds:Reset()
 	odds:Paint(Theme.White, false)
-	local lastStep = -1
+	local lastStep, lastDigits, height = -1, 0, 1
 	color = Theme.White
 	run(climbSeconds, function(time, progress)
 		-- kurz vor dem Ziel wird die Zahl langsamer
 		local eased = 1 - (1 - progress) ^ 2.2
 		if isCommon then
-			odds:Set("GLÜCKSZAHL", Format.Grouped(math.max(1, math.round(lucky * eased))))
+			height = math.max(1, lucky * eased)
+			odds:Set("GLÜCKSZAHL", Format.Grouped(math.round(height)))
 		else
 			local value = if progress >= 1 then oneIn else oneIn ^ eased
 			odds:Set("1 ZU", Format.Grouped(math.round(value)))
-			color = tierColor(value)
+			height = value
 		end
+		-- die Farbe wandert mit der Höhe, bei jeder neuen Stelle knallt es kurz
+		color = OddsCounter.ColorAt(height)
 		odds:Paint(color, false)
+		local digits = #tostring(math.round(height))
+		if digits ~= lastDigits then
+			if lastDigits > 0 and digits > lastDigits then
+				odds:Pop()
+				Sfx.Play("Flash", 0.7 + digits * 0.09)
+			end
+			lastDigits = digits
+		end
 		local step = math.floor(eased * climbSeconds * 9)
 		if step ~= lastStep then
 			lastStep = step
@@ -451,7 +455,7 @@ local function play(result: any)
 
 	-- 5. Die Zahl steht: Knall in der Farbe der Seltenheit
 	color = rarity.Color
-	odds:Paint(color, tier >= 6) -- ab mythisch läuft ein Regenbogen durch die Ziffern
+	odds:Paint(OddsCounter.ColorAt(height), tier >= 6 or not isCommon and oneIn >= OddsCounter.RainbowFrom) -- ganz oben läuft ein Regenbogen durch die Ziffern
 	odds:Land()
 	blink(color:Lerp(Theme.White, 0.4), if isCommon then 0.25 else 0.42, 0.4)
 	stage:Blast(0.5 + loud * 0.4, color, 7) -- über dem Pet, damit es sichtbar bleibt

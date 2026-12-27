@@ -755,6 +755,16 @@ test("Zahl beim Schlüpfen: Ziffern wachsen von rechts, färben sich und räumen
 	local counter = Counter.new(roblox.Instance.new("Frame"))
 	counter:Reset()
 	counter:Set("1 ZU", "990")
+	local seen = {}
+	for power = 0, 6 do seen[Counter.ColorAt(10 ^ power):ToHex()] = true end
+	local kinds = 0
+	for _ in seen do kinds += 1 end
+	equal(kinds, 7) -- jede Zehnerstelle hat ihre eigene Farbe
+	equal(Counter.ColorAt(1e9):ToHex(), Counter.ColorAt(1e6):ToHex())
+	assert(Counter.ColorAt(300):ToHex() ~= Counter.ColorAt(400):ToHex(), "Farbe wandert nicht fliessend")
+	counter:Pop()
+	counter:Step()
+	assert(counter.Sparks[1].Visible and counter.Landed == 0, "keine Funken unterwegs")
 	local ones = counter.Glyphs[1]
 	counter:Set("1 ZU", "1.000.000.000")
 	equal(#counter.Glyphs, 13)
