@@ -172,7 +172,7 @@ local Panels = h.Require(client.UI.Panels)
 task.wait(0.1)
 h.Require(client.UI.Hud).SetAction("ANGELN!")
 snapshot("Hud")
-for _, name in { "Shop", "Angeln", "Eier", "Pets", "Fusion", "Sell", "Index", "Rebirth", "Rewards", "Daily" } do
+for _, name in { "Shop", "Angeln", "Eier", "Pets", "Fusion", "Sell", "Index", "Rebirth", "Rewards", "Daily", "Codes" } do
 	test("Fenster " .. name, function()
 		Panels.Open(name)
 		assert(Panels.IsOpen())
@@ -316,10 +316,10 @@ test("HUD: oben leer, links das Menü, rechts Pets und Eier", function()
 		end
 		return table.concat(list, " ")
 	end
-	equal(names(gui.Hud.Menu), "Shop Rebirth Index Rewards Daily")
+	equal(names(gui.Hud.Menu), "Shop Rebirth Index Rewards Daily Codes")
 	equal(names(gui.Hud.Side), "Pets Eier")
 	assert(not gui.Hud:FindFirstChild("Top") and not gui.Hud:FindFirstChild("Gifts"), "oben steht noch etwas")
-	for _, name in { "Shop", "Rebirth", "Index", "Rewards", "Daily", "Pets", "Eier" } do
+	for _, name in { "Shop", "Rebirth", "Index", "Rewards", "Daily", "Codes", "Pets", "Eier" } do
 		Harness.SignalOf(gui.Hud:FindFirstChild(name, true), "Activated"):Fire()
 		assert(Panels.IsOpen(), name .. " öffnet kein Fenster")
 		Panels.Close()
@@ -344,6 +344,10 @@ test("Admin-Panel: nur für Admins, alle Reiter und Knöpfe", function()
 	serverNet.Functions.Admin.OnServerInvoke = function(_, ...) local name = ...
 		if name == "Info" then return true, { { "Geld", "$2,34M" }, { "Verdienst", "$2,19M/s" }, { "Kraft", "45,3K" }, { "Rebirths", "1" }, { "Angel", "Goldangel" }, { "Bestes Pet", "HUGE Fuchs" }, { "Pets", "20" }, { "Eier", "14" }, { "Gehege", "Stufe 3 von 10" }, { "Brutplatz", "Stufe 3 von 10" }, { "Teich", "Stufe 13 von 20" }, { "Titel", "VIP" }, { "Würfe", "1.204" }, { "Geschlüpft", "310" } } end
 		if name == "Log" then return true, { "18:42  Tester > Alle: Titel: OG", "18:40  Tester: 10x Geld läuft" } end
+		if name == "Codes" then return true, {
+			{ Name = "FISCH100", Gift = "$5M", Kind = "Money", Made = 3, Ends = os.time() + 500000, Max = 0, Used = 1204 },
+			{ Name = "EIERTAG", Gift = "3x Gold-Wiesen-Ei", Kind = "Egg", Id = "MeadowRareEgg", Made = 2, Ends = 0, Max = 100, Used = 57 },
+			{ Name = "ALT", Gift = "GIGA Fuchs", Kind = "Pet", Id = "Fox", Made = 1, Ends = 5, Max = 0, Used = 9 } } end
 		table.insert(sent, { ... })
 		return true, "ok"
 	end
@@ -421,6 +425,24 @@ test("Admin-Panel: nur für Admins, alle Reiter und Knöpfe", function()
 	assert(Prefix(player):find("&lt;b&gt;&amp;", 1, true), "Formatierung im Chat angreifbar")
 	player:SetAttribute("Title", nil)
 	equal(Prefix(player), nil)
+	press("Codes")
+	snapshot("AdminCodes")
+	press("Ei")
+	press(Config.Eggs.MeadowRareEgg.Name .. " (ändern)")
+	press(Config.Eggs.MeadowEgg.Name)
+	press("5")
+	press("1.000x")
+	press("Zufall")
+	press("Code erstellen!")
+	local made = sent[#sent]
+	assert(#made[3] == 8 and made[1] == "MakeCode", "Zufallscode")
+	equal(table.concat({ made[4].Kind, made[4].Id, made[4].Amount, made[5], made[6] }, " "), "Egg MeadowEgg 5 168 1000")
+	press("Pet")
+	snapshot("AdminCodesPet")
+	press("Löschen")
+	equal(sent[#sent][1], "MakeCode", "ohne Nachfrage gelöscht")
+	press("Wirklich?")
+	equal(sent[#sent][1], "DropCode")
 	press("Ich")
 	press("Fliegen: AUS")
 	assert(AdminTools.Fly, "fliegt nicht")
@@ -481,6 +503,37 @@ test("Admin-Panel: nur für Admins, alle Reiter und Knöpfe", function()
 	local EventFx = h.Require(client.EventFx)
 	equal(EventFx.Height(0), Config.Admin.Rain.Height)
 	assert(EventFx.Height(Config.Admin.Rain.Fall) < 1 and EventFx.Height(Config.Admin.Rain.Fall + 9) >= 0)
+end)
+test("Codes: eingeben, einlösen, Geschenk erscheint", function()
+	local sent
+	serverNet.Functions.RedeemCode.OnServerInvoke = function(_, text)
+		sent = text
+		if text ~= "fisch" then return false, "Diesen Code gibt es nicht" end
+		return true, { Kind = "Egg", Id = "MeadowRareEgg", Label = "3x Gold-Wiesen-Ei" }
+	end
+	Panels.Open("Codes")
+	local function redeem(text)
+		gui.Panels:FindFirstChild("Code", true).Text = text
+		task.wait(0.05)
+		for _, item in gui.Panels:GetDescendants() do
+			if item:IsA("TextButton") and item.Label.Text == "Einlösen" then Harness.SignalOf(item, "Activated"):Fire() break end
+		end
+		task.wait(0.1)
+	end
+	local function shows(text)
+		for _, item in gui.Panels:FindFirstChild("Gift", true):GetDescendants() do
+			if item:IsA("TextLabel") and item.Text == text then return true end
+		end
+		return false
+	end
+	redeem("quatsch")
+	equal(sent, "quatsch")
+	assert(shows("Hast du einen Code?"))
+	redeem("fisch")
+	assert(shows("3x Gold-Wiesen-Ei"), "Geschenk fehlt")
+	equal(gui.Panels:FindFirstChild("Code", true).Text, "")
+	snapshot("CodesGift")
+	Panels.Close()
 end)
 test("Angeln gibt es am Stand, nicht im Shop", function()
 	local function has(text)

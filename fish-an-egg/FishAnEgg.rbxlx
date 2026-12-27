@@ -1680,6 +1680,27 @@ function Icons.Crown(v)
 	end
 end
 
+-- Goldenes Ticket mit Stern
+function Icons.Ticket(v)
+	for back = 1, 0, -1 do
+		local color = if back == 1 then rgb(255, 110, 170) else GOLD
+		local frame = CFrame.new(back * 0.5, 2.6 + back * 0.9, back * 0.8) * rot(0, 0, 14 - back * 22)
+		v:Box(vec(4.6, 3, 0.5), frame, color)
+		for side = -1, 1, 2 do
+			for row = -1, 1, 2 do -- in der Mitte bleibt links und rechts die Kerbe frei
+				v:Box(vec(0.7, 1.05, 0.5), frame * CFrame.new(side * 2.6, row * 0.97, 0), color)
+			end
+			v:Box(vec(4.2, 0.22, 0.6), frame * CFrame.new(0, side * 1.15, 0), shade(color, -0.25))
+			v:Box(vec(0.18, 1.9, 0.6), frame * CFrame.new(side * 1.75, 0, 0), WHITE)
+		end
+		for turn = 0, 4 do
+			local ray = frame * CFrame.new(0, 0, -0.3) * rot(0, 0, turn * 72)
+			v:Box(vec(0.6, 0.6, 0.3 + turn * 0.01), ray * CFrame.new(0, 0.3, 0), WHITE)
+			v:Box(vec(0.32, 0.4, 0.3 + turn * 0.01), ray * CFrame.new(0, 0.7, 0), WHITE)
+		end
+	end
+end
+
 return Icons
 ]]></string>
           </Properties>
@@ -11051,6 +11072,8 @@ return {
 	Key = Enum.KeyCode.P, -- öffnet das Panel am PC
 
 	MaxGift = 50, -- so viele Eier oder Pets auf einmal
+	-- Codes: so lange und so oft können sie gelten, 0 = ohne Grenze
+	Codes = { MaxName = 16, MaxCodes = 40, MaxEggs = 10, Hours = { 1, 24, 168, 0 }, Max = { 100, 1_000, 10_000, 0 } },
 	Factors = { 2, 5, 10, 100 },
 	Minutes = { 5, 15, 60 },
 	-- Gelten für alle auf diesem Server. Die Werte rechnet Formulas.Event ein.
@@ -12278,6 +12301,7 @@ local FUNCTIONS = {
 	"SellItem", "SellAll", "Fuse",
 	"ClaimPlaytime", "ClaimDaily",
 	"Teleport",
+	"RedeemCode",
 	"Tutorial", -- "Skip" oder (Admin) "Restart"
 	"Admin", -- (Aktion, UserId oder "All", ...), siehe AdminService
 }
@@ -12718,6 +12742,7 @@ local IconShapes = require(Shared.Builders.IconShapes)
 local Sculpt = require(Shared.Builders.Sculpt)
 local TextFont = require(Shared.TextFont)
 local CharacterService = require(script.Parent.CharacterService)
+local CodeService = require(script.Parent.CodeService)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local FishingService = require(script.Parent.FishingService)
@@ -13525,6 +13550,19 @@ function global.Perk(_, title: any, kind: any, value: any)
 	return true, `{title}: {if bonus ~= "" then bonus else "keine Zahlen-Boni"}`
 end
 
+-- Codes gelten auf allen Servern, siehe CodeService
+function global.MakeCode(_, name: any, reward: any, hours: any, max: any)
+	return CodeService.Create(name, reward, hours, max)
+end
+
+function global.DropCode(_, name: any)
+	return CodeService.Remove(name)
+end
+
+function global.Codes()
+	return true, CodeService.List()
+end
+
 function global.Log()
 	return true, history
 end
@@ -13645,7 +13683,7 @@ local function run(admin: Profile, name: any, target: any, ...: any): (boolean, 
 	return false, "Dieser Spieler ist nicht mehr da"
 end
 
-local SILENT = { Info = true, Log = true } -- nur Nachsehen, kein Eintrag im Protokoll
+local SILENT = { Info = true, Log = true, Codes = true } -- nur Nachsehen, kein Eintrag im Protokoll
 
 local function handle(admin: Profile, name: any, target: any, ...: any): (boolean, any?)
 	local ok, result = run(admin, name, target, ...)
@@ -13991,6 +14029,317 @@ return CharacterService
       </Item>
       <Item class="ModuleScript" referent="64">
         <Properties>
+          <string name="Name">CodeService</string>
+          <string name="Source"><![CDATA[--!strict
+-- Codes: Admins legen sie im Panel an, Spieler lösen sie einmal ein. Sie gelten auf allen Servern (gespeichert unter "Shared_Codes").
+-- Jeder Server kennt eine Kopie der Liste. Codes mit begrenzter Anzahl werden direkt im DataStore gezählt, damit es nie zu viele werden.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Format = require(ReplicatedStorage.Shared.Format)
+local Formulas = require(ReplicatedStorage.Shared.Formulas)
+local DataService = require(script.Parent.DataService)
+local EconomyService = require(script.Parent.EconomyService)
+local FishingService = require(script.Parent.FishingService)
+local Remotes = require(script.Parent.Remotes)
+
+type Profile = DataService.Profile
+-- Amount: Geld, Kraft oder Anzahl. Id: Ei oder Pet. Made: Zeitpunkt, macht einen neu angelegten Code gleichen Namens wieder einlösbar.
+-- Ends und Max: 0 = ohne Grenze.
+export type Code = { Kind: string, Amount: number, Id: string?, Size: string?, Made: number, Ends: number, Max: number, Used: number }
+type Codes = { [string]: Code }
+
+local CodeService = {}
+
+local KEY = "Codes"
+local OFFLINE = "Das klappt gerade nicht. Versuche es gleich noch einmal!"
+local MAX_AMOUNT = 1e300
+
+local codes: Codes = {}
+local lastRead = -math.huge
+local pending: { [string]: number } = {} -- eingelöst, aber noch nicht in der gemeinsamen Liste gezählt
+local busy: { [Profile]: boolean } = {}
+
+-- "  milch 5 " > "MILCH5"; nil, wenn der Name nicht erlaubt ist
+local function clean(text: any): string?
+	if type(text) ~= "string" or #text > 60 then
+		return nil
+	end
+	local name = text:gsub("%s", ""):upper()
+	return if #name >= 3 and #name <= Config.Admin.Codes.MaxName and not name:find("[^%w]") then name else nil
+end
+
+-- eigene Kopie, damit das Mitzählen hier nie die gespeicherte Liste ändert
+local function copy(all: any): Codes
+	local result: Codes = {}
+	for name, code in if type(all) == "table" then all else {} do
+		result[name] = table.clone(code)
+	end
+	return result
+end
+
+local function refresh()
+	lastRead = os.clock()
+	local ok, saved = DataService.ReadShared(KEY)
+	if ok then
+		codes = copy(saved)
+	end
+end
+
+-- Ändert die gemeinsame Liste. change kann mehrmals laufen, wenn zwei Server gleichzeitig schreiben; false = nichts speichern
+local function edit(change: (Codes) -> boolean): boolean
+	local latest: Codes = {}
+	local ok = DataService.UpdateShared(KEY, function(old: any): any
+		local all = copy(old)
+		local changed = change(all)
+		latest = all
+		return if changed then all else nil
+	end)
+	if ok then
+		codes = copy(latest)
+	end
+	return ok
+end
+
+local function count(items: { [string]: any }): number
+	local total = 0
+	for _ in items do
+		total += 1
+	end
+	return total
+end
+
+local function describe(code: Code): string
+	if code.Kind == "Money" then
+		return Format.Money(code.Amount)
+	elseif code.Kind == "Strength" then
+		return `+{Format.Short(code.Amount)} Kraft`
+	elseif code.Kind == "Egg" then
+		local egg = Config.Eggs[code.Id :: string]
+		return `{code.Amount}x {if egg then egg.Name else "?"}`
+	end
+	return if Config.Pets[code.Id :: string] then Formulas.PetName({ Id = code.Id :: string, Size = code.Size }) else "?"
+end
+
+-- Grund, warum ein Code gerade nicht geht
+local function problem(profile: Profile, name: string, code: Code?): string?
+	if not code then
+		return "Diesen Code gibt es nicht"
+	elseif profile.Data.Codes[name] == code.Made then
+		return "Den Code hast du schon eingelöst"
+	elseif code.Ends > 0 and os.time() >= code.Ends then
+		return "Der Code ist abgelaufen"
+	elseif code.Max > 0 and code.Used >= code.Max then
+		return "Zu spät, der Code ist schon aufgebraucht"
+	elseif code.Kind == "Egg" then
+		if not Config.Eggs[code.Id :: string] then
+			return "Dieses Geschenk gibt es nicht mehr"
+		elseif count(profile.Data.Eggs) + code.Amount > Config.Game.Limits.MaxEggs then
+			return "Dein Eier-Rucksack ist voll"
+		end
+	elseif code.Kind == "Pet" then
+		if not Config.Pets[code.Id :: string] then
+			return "Dieses Geschenk gibt es nicht mehr"
+		elseif count(profile.Data.Pets) >= Config.Game.Limits.MaxPets then
+			return "Du hast zu viele Pets"
+		end
+	end
+	return nil
+end
+
+local function give(profile: Profile, code: Code)
+	local data = profile.Data
+	if code.Kind == "Money" then
+		EconomyService.AddMoney(profile, code.Amount)
+	elseif code.Kind == "Strength" then
+		EconomyService.AddStrength(profile, code.Amount)
+	elseif code.Kind == "Egg" then
+		for _ = 1, code.Amount do
+			FishingService.GiveEgg(profile, code.Id :: string)
+		end
+	else
+		local id = code.Id :: string
+		data.Pets[DataService.NewUid(profile)] = { Id = id, Size = code.Size }
+		data.Index[id] = (data.Index[id] or 0) + 1
+		DataService.Mark(profile, "Pets", "Index")
+	end
+end
+
+local function claim(profile: Profile, name: string): (boolean, any?)
+	-- vielleicht gerade erst auf einem anderen Server angelegt
+	if not codes[name] and os.clock() - lastRead > 10 then
+		refresh()
+	end
+	local code: Code? = codes[name]
+	local reason = problem(profile, name, code)
+	if reason then
+		return false, reason
+	end
+	if (code :: Code).Max > 0 then
+		local ok = edit(function(all)
+			code = all[name]
+			reason = problem(profile, name, code)
+			if reason then
+				return false
+			end
+			(code :: Code).Used += 1
+			return true
+		end)
+		if not ok or reason then
+			return false, reason or OFFLINE
+		end
+	else
+		(code :: Code).Used += 1
+		pending[name] = (pending[name] or 0) + 1
+	end
+	if profile.Released then
+		return false, OFFLINE -- hat das Spiel inzwischen verlassen
+	end
+	local gift = code :: Code
+	profile.Data.Codes[name] = gift.Made
+	DataService.Mark(profile, "Codes")
+	give(profile, gift)
+	return true, { Kind = gift.Kind, Id = gift.Id, Label = describe(gift) }
+end
+
+local function redeem(profile: Profile, text: any): (boolean, any?)
+	local name = clean(text)
+	if not name then
+		return false, "Diesen Code gibt es nicht"
+	elseif busy[profile] then
+		return false, "Einen Moment ..."
+	end
+	busy[profile] = true
+	local ok, success, result = pcall(claim, profile, name)
+	busy[profile] = nil
+	if not ok then
+		warn(`[CodeService] {name}: {success}`)
+		return false, OFFLINE
+	end
+	return success, result
+end
+
+-- Zählt die Einlösungen dieses Servers in der gemeinsamen Liste mit
+local function flush()
+	if not next(pending) then
+		return
+	end
+	local batch = pending
+	pending = {}
+	local ok = edit(function(all)
+		for name, amount in batch do
+			if all[name] then
+				all[name].Used += amount
+			end
+		end
+		return true
+	end)
+	if not ok then
+		for name, amount in batch do
+			pending[name] = (pending[name] or 0) + amount
+		end
+	end
+end
+
+----------------------------------------------------------------- Nur für AdminService
+
+-- gift = { Kind, Amount?, Id?, Size? }, hours und max: 0 = ohne Grenze
+function CodeService.Create(text: any, gift: any, hours: any, max: any): (boolean, any?)
+	local rules = Config.Admin.Codes
+	local name = clean(text)
+	if not name then
+		return false, `Der Code braucht 3 bis {rules.MaxName} Buchstaben oder Zahlen, ohne ä, ö, ü`
+	elseif type(gift) ~= "table" then
+		return false, "Wähle ein Geschenk"
+	elseif not table.find(rules.Hours, hours) or not table.find(rules.Max, max) then
+		return false, "Ungültige Grenze"
+	end
+	local amount = if type(gift.Amount) == "number" and gift.Amount == gift.Amount then math.floor(gift.Amount) else 0
+	local code: Code = { Kind = gift.Kind, Amount = amount, Made = os.time(), Ends = if hours > 0 then os.time() + hours * 3600 else 0, Max = max, Used = 0 }
+	if gift.Kind == "Money" or gift.Kind == "Strength" then
+		if amount < 1 or amount > MAX_AMOUNT then
+			return false, "Schreibe eine Zahl, zum Beispiel 500, 5K oder 1,5M"
+		end
+	elseif gift.Kind == "Egg" then
+		if type(gift.Id) ~= "string" or not Config.Eggs[gift.Id] or amount < 1 or amount > rules.MaxEggs then
+			return false, "Unbekanntes Ei"
+		end
+		code.Id = gift.Id
+	elseif gift.Kind == "Pet" then
+		local size = if type(gift.Size) == "string" then Config.Sizes.ById[gift.Size] else nil
+		if type(gift.Id) ~= "string" or not Config.Pets[gift.Id] or not size then
+			return false, "Unbekanntes Pet"
+		end
+		code.Id, code.Amount = gift.Id, 1
+		code.Size = if size.Order > 1 then size.Id else nil
+	else
+		return false, "Unbekanntes Geschenk"
+	end
+	local reason: string? = nil
+	local ok = edit(function(all)
+		reason = if all[name] then `{name} gibt es schon, lösche ihn zuerst` elseif count(all) >= rules.MaxCodes then "Zu viele Codes, lösche zuerst alte" else nil
+		if reason then
+			return false
+		end
+		all[name] = code
+		return true
+	end)
+	if not ok or reason then
+		return false, reason or OFFLINE
+	end
+	return true, `Code {name}: {describe(code)}`
+end
+
+function CodeService.Remove(name: any): (boolean, any?)
+	if type(name) ~= "string" then
+		return false, "Unbekannter Code"
+	end
+	local found = false
+	local ok = edit(function(all)
+		found = all[name] ~= nil
+		all[name] = nil
+		return found
+	end)
+	if not ok then
+		return false, OFFLINE
+	end
+	pending[name] = nil
+	return true, `Code {name} gelöscht`
+end
+
+-- Neueste zuerst
+function CodeService.List(): { any }
+	local rows = {}
+	for name, code in codes do
+		table.insert(rows, { Name = name, Gift = describe(code), Kind = code.Kind, Id = code.Id, Made = code.Made, Ends = code.Ends, Max = code.Max, Used = code.Used })
+	end
+	table.sort(rows, function(a, b)
+		return if a.Made ~= b.Made then a.Made > b.Made else a.Name < b.Name
+	end)
+	return rows
+end
+
+function CodeService.Start()
+	Remotes.Handle("RedeemCode", 1, redeem)
+	game:BindToClose(flush)
+	task.spawn(function()
+		while true do
+			if next(pending) then
+				flush()
+			else
+				refresh()
+			end
+			task.wait(60)
+		end
+	end)
+end
+
+return CodeService
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="65">
+        <Properties>
           <string name="Name">CreatureBake</string>
           <string name="Source"><![CDATA[--!strict
 -- Legt für jedes Ei, Pet und jede Angel, jedes Gehege und jeden Teich eine fertige, fein gebaute Vorlage in ReplicatedStorage.Creatures ab.
@@ -14178,7 +14527,7 @@ return CreatureBake
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="65">
+      <Item class="ModuleScript" referent="66">
         <Properties>
           <string name="Name">DataService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14234,6 +14583,7 @@ local function template(): any
 		Playtime = { Day = 0, Seconds = 0, Claimed = {} },
 		Receipts = {}, -- [PurchaseId] = Zeitpunkt
 		Stats = { Casts = 0, Hatched = 0, BestDistance = 0 },
+		Codes = {}, -- [Code] = Zeitpunkt, an dem der eingelöste Code angelegt wurde
 		Tutorial = 0, -- Schritt der Einführung, siehe TutorialService
 		LastSeen = 0,
 	}
@@ -14444,9 +14794,17 @@ function DataService.ReadShared(name: string): (boolean, any)
 end
 
 function DataService.WriteShared(name: string, value: any): boolean
-	local ok, err = pcall(update, "Shared_" .. name, function(): any
+	return DataService.UpdateShared(name, function(): any
 		return value
 	end)
+end
+
+-- Sicher, auch wenn mehrere Server gleichzeitig ändern. transform darf nicht warten; nil = nichts speichern
+function DataService.UpdateShared(name: string, transform: (old: any) -> any): boolean
+	while not store and not useMemory do
+		task.wait(0.1)
+	end
+	local ok, err = pcall(update, "Shared_" .. name, transform)
 	if not ok then
 		warn(`[DataService] {name} speichern fehlgeschlagen: {err}`)
 	end
@@ -14556,7 +14914,7 @@ return DataService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="66">
+      <Item class="ModuleScript" referent="67">
         <Properties>
           <string name="Name">EconomyService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14762,7 +15120,7 @@ return EconomyService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="67">
+      <Item class="ModuleScript" referent="68">
         <Properties>
           <string name="Name">FishingService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14917,7 +15275,7 @@ return FishingService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="68">
+      <Item class="ModuleScript" referent="69">
         <Properties>
           <string name="Name">FusionService</string>
           <string name="Source"><![CDATA[--!strict
@@ -14985,7 +15343,7 @@ return FusionService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="69">
+      <Item class="ModuleScript" referent="70">
         <Properties>
           <string name="Name">FusionStand</string>
           <string name="Source"><![CDATA[--!strict
@@ -15094,7 +15452,7 @@ return FusionStand
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="70">
+      <Item class="ModuleScript" referent="71">
         <Properties>
           <string name="Name">Loot</string>
           <string name="Source"><![CDATA[--!strict
@@ -15129,7 +15487,7 @@ return Loot
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Script" referent="71">
+      <Item class="Script" referent="72">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -15149,6 +15507,7 @@ local FusionStand = require(script.Parent.FusionStand)
 local RewardService = require(script.Parent.RewardService)
 local StoreService = require(script.Parent.StoreService)
 local AdminService = require(script.Parent.AdminService)
+local CodeService = require(script.Parent.CodeService)
 local TutorialService = require(script.Parent.TutorialService)
 local CreatureBake = require(script.Parent.CreatureBake)
 local CharacterService = require(script.Parent.CharacterService)
@@ -15173,6 +15532,7 @@ StoreService.Start()
 CharacterService.Start()
 AdminService.Start()
 TutorialService.Start()
+CodeService.Start()
 DataService.Start() -- zuletzt: ab hier werden Spieler geladen
 CreatureBake.Start(function(id)
 	PenService.Refresh(id)
@@ -15184,7 +15544,7 @@ end)
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="72">
+      <Item class="ModuleScript" referent="73">
         <Properties>
           <string name="Name">MapBuilder</string>
           <string name="Source"><![CDATA[--!strict
@@ -15772,7 +16132,7 @@ return MapBuilder
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="73">
+      <Item class="ModuleScript" referent="74">
         <Properties>
           <string name="Name">PenService</string>
           <string name="Source"><![CDATA[--!strict
@@ -16359,7 +16719,7 @@ return PenService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="74">
+      <Item class="ModuleScript" referent="75">
         <Properties>
           <string name="Name">PlotParts</string>
           <string name="Source"><![CDATA[--!strict
@@ -16449,7 +16809,7 @@ return PlotParts
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="75">
+      <Item class="ModuleScript" referent="76">
         <Properties>
           <string name="Name">PondService</string>
           <string name="Source"><![CDATA[--!strict
@@ -16654,7 +17014,7 @@ return PondService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="76">
+      <Item class="ModuleScript" referent="77">
         <Properties>
           <string name="Name">Remotes</string>
           <string name="Source"><![CDATA[--!strict
@@ -16708,7 +17068,7 @@ return Remotes
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="77">
+      <Item class="ModuleScript" referent="78">
         <Properties>
           <string name="Name">RewardService</string>
           <string name="Source"><![CDATA[--!strict
@@ -16797,7 +17157,7 @@ return RewardService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="78">
+      <Item class="ModuleScript" referent="79">
         <Properties>
           <string name="Name">RodStand</string>
           <string name="Source"><![CDATA[--!strict
@@ -17021,7 +17381,7 @@ return RodStand
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="79">
+      <Item class="ModuleScript" referent="80">
         <Properties>
           <string name="Name">Scenery</string>
           <string name="Source"><![CDATA[--!strict
@@ -18157,7 +18517,7 @@ return Scenery
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="80">
+      <Item class="ModuleScript" referent="81">
         <Properties>
           <string name="Name">StoreService</string>
           <string name="Source"><![CDATA[--!strict
@@ -18244,7 +18604,7 @@ return StoreService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="81">
+      <Item class="ModuleScript" referent="82">
         <Properties>
           <string name="Name">TutorialService</string>
           <string name="Source"><![CDATA[--!strict
@@ -18381,7 +18741,7 @@ return TutorialService
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="82">
+      <Item class="ModuleScript" referent="83">
         <Properties>
           <string name="Name">UpgradeSign</string>
           <string name="Source"><![CDATA[--!strict
@@ -18462,26 +18822,26 @@ end
       </Item>
     </Item>
   </Item>
-  <Item class="SoundService" referent="83">
+  <Item class="SoundService" referent="84">
     <Properties>
       <string name="Name">SoundService</string>
       <bool name="RespectFilteringEnabled">true</bool>
     </Properties>
   </Item>
-  <Item class="StarterPlayer" referent="84">
+  <Item class="StarterPlayer" referent="85">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <float name="CharacterWalkSpeed">26</float>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="85">
+    <Item class="StarterPlayerScripts" referent="86">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="86">
+      <Item class="Folder" referent="87">
         <Properties>
           <string name="Name">Client</string>
         </Properties>
-        <Item class="ModuleScript" referent="87">
+        <Item class="ModuleScript" referent="88">
           <Properties>
             <string name="Name">AdminTools</string>
             <string name="Source"><![CDATA[--!strict
@@ -18637,7 +18997,7 @@ return AdminTools
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="88">
+        <Item class="ModuleScript" referent="89">
           <Properties>
             <string name="Name">Ambience</string>
             <string name="Source"><![CDATA[--!strict
@@ -18725,7 +19085,7 @@ return Ambience
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="89">
+        <Item class="ModuleScript" referent="90">
           <Properties>
             <string name="Name">CastVisuals</string>
             <string name="Source"><![CDATA[--!strict
@@ -18944,7 +19304,7 @@ return CastVisuals
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="90">
+        <Item class="ModuleScript" referent="91">
           <Properties>
             <string name="Name">ChatTitles</string>
             <string name="Source"><![CDATA[--!strict
@@ -18985,7 +19345,7 @@ return ChatTitles
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="91">
+        <Item class="ModuleScript" referent="92">
           <Properties>
             <string name="Name">EventFx</string>
             <string name="Source"><![CDATA[--!strict
@@ -19041,7 +19401,7 @@ return EventFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="92">
+        <Item class="ModuleScript" referent="93">
           <Properties>
             <string name="Name">FishingController</string>
             <string name="Source"><![CDATA[--!strict
@@ -19253,7 +19613,7 @@ return FishingController
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="93">
+        <Item class="ModuleScript" referent="94">
           <Properties>
             <string name="Name">Freeze</string>
             <string name="Source"><![CDATA[--!strict
@@ -19326,7 +19686,7 @@ return Freeze
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="94">
+        <Item class="ModuleScript" referent="95">
           <Properties>
             <string name="Name">FusionMachine</string>
             <string name="Source"><![CDATA[--!strict
@@ -19630,7 +19990,7 @@ return FusionMachine
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="95">
+        <Item class="ModuleScript" referent="96">
           <Properties>
             <string name="Name">Hotbar</string>
             <string name="Source"><![CDATA[--!strict
@@ -19983,7 +20343,7 @@ return Hotbar
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="96">
+        <Item class="LocalScript" referent="97">
           <Properties>
             <string name="Name">Main</string>
             <string name="Source"><![CDATA[--!strict
@@ -20083,7 +20443,7 @@ end)
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="97">
+        <Item class="ModuleScript" referent="98">
           <Properties>
             <string name="Name">Sfx</string>
             <string name="Source"><![CDATA[--!strict
@@ -20114,7 +20474,7 @@ return Sfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="98">
+        <Item class="ModuleScript" referent="99">
           <Properties>
             <string name="Name">ShowFx</string>
             <string name="Source"><![CDATA[--!strict
@@ -20308,7 +20668,7 @@ return ShowFx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="99">
+        <Item class="ModuleScript" referent="100">
           <Properties>
             <string name="Name">State</string>
             <string name="Source"><![CDATA[--!strict
@@ -20369,7 +20729,7 @@ return State
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="100">
+        <Item class="ModuleScript" referent="101">
           <Properties>
             <string name="Name">Training</string>
             <string name="Source"><![CDATA[--!strict
@@ -20606,7 +20966,7 @@ return Training
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="101">
+        <Item class="ModuleScript" referent="102">
           <Properties>
             <string name="Name">Tutorial</string>
             <string name="Source"><![CDATA[--!strict
@@ -20872,11 +21232,11 @@ return Tutorial
 ]]></string>
           </Properties>
         </Item>
-        <Item class="Folder" referent="102">
+        <Item class="Folder" referent="103">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="103">
+          <Item class="ModuleScript" referent="104">
             <Properties>
               <string name="Name">AdminPanel</string>
               <string name="Source"><![CDATA[--!strict
@@ -20906,6 +21266,9 @@ local chosen: any = nil -- UserId, "All" oder "Others"
 local amountText, sayText, titleText = "1M", "", ""
 local mode = "Add"
 local gift, sizeId, show = 1, "Normal", false
+local code = { Name = "", Kind = "Money", Amount = "1M", Egg = "MeadowRareEgg", Eggs = 1, Pet = "Fox", Size = "Normal", Hours = 168, Max = 0 }
+local codeRows: { any } = {}
+local picking = false -- Codes-Seite: gerade wird das Ei oder Pet ausgesucht
 local minutes = 15
 local editing = false -- Titel-Seite: Boni ändern statt vergeben
 local perkTitle = Config.Admin.Titles[1].Name
@@ -21034,7 +21397,7 @@ local function playerStrip(parent: Instance, kit: Kit)
 end
 
 local PAGES = {
-	{ "Spieler", "Icon", "Crown" }, { "Titel", "Icon", "Star" }, { "Eier", "Icon", "Eggs" }, { "Pets", "Pet", "Penguin" }, { "Events", "Icon", "Store" },
+	{ "Spieler", "Icon", "Crown" }, { "Titel", "Icon", "Star" }, { "Eier", "Icon", "Eggs" }, { "Pets", "Pet", "Penguin" }, { "Codes", "Icon", "Ticket" }, { "Events", "Icon", "Store" },
 	{ "Spass", "Icon", "Daily" }, { "Ich", "Pet", "AstroMonkey" }, { "Welt", "Icon", "Rewards" }, { "Infos", "Icon", "Index" }, { "Protokoll", "Icon", "Check" },
 }
 
@@ -21042,13 +21405,13 @@ local PAGES = {
 local function navigation(parent: Instance, kit: Kit, tab: string)
 	local frame = Theme.Box(Theme.Navy, { Size = UDim2.fromOffset(200, 456), Parent = parent }, 18, 3)
 	for index, page in PAGES do
-		local item = button(frame, page[1], if page[1] == tab then Theme.Green else Theme.Teal, 10, 10 + (index - 1) * 44, 180, 39, function()
+		local item = button(frame, page[1], if page[1] == tab then Theme.Green else Theme.Teal, 10, 9 + (index - 1) * 40, 180, 36, function()
 			kit.Open(page[1])
 		end)
 		item.Name = "Tab" .. page[1]
 		local label = item:FindFirstChild("Label") :: TextLabel
-		label.Size, label.Position, label.TextXAlignment = UDim2.fromOffset(120, 24), UDim2.fromOffset(52, 7), LEFT
-		Thumb.New(page[2], page[3], { Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(6, -1), ZIndex = 3, Parent = item })
+		label.Size, label.Position, label.TextXAlignment = UDim2.fromOffset(120, 23), UDim2.fromOffset(52, 6), LEFT
+		Thumb.New(page[2], page[3], { Size = UDim2.fromOffset(38, 38), Position = UDim2.fromOffset(7, -2), ZIndex = 3, Parent = item })
 	end
 end
 
@@ -21180,6 +21543,136 @@ function tabs.Pets(page, kit)
 	end
 	gallery(page, kit, "Pet", Config.Pets, 102, function(id)
 		send("GivePet", id, sizeId, gift, show)
+	end)
+end
+
+-- Neuen Code anlegen, darunter alle vorhandenen
+function tabs.Codes(page, kit)
+	local rules = Config.Admin.Codes
+	if picking and (code.Kind == "Egg" or code.Kind == "Pet") then
+		heading(page, "Was soll der Code verschenken?", 0, 9, 500)
+		button(page, "Zurück", Theme.Gray, 584, 0, 140, 42, function()
+			picking = false
+			kit.Refresh()
+		end)
+		gallery(page, kit, code.Kind, if code.Kind == "Egg" then Config.Eggs else Config.Pets, 54, function(id)
+			(code :: any)[code.Kind] = id
+			picking = false
+			kit.Refresh()
+		end)
+		return
+	end
+	input(page, code.Name, "Code, z. B. FISCH100", 0, 0, 330, 44, function(text)
+		code.Name = text
+	end)
+	button(page, "Zufall", Theme.Purple, 342, 0, 120, 44, function()
+		local letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" -- ohne leicht verwechselbare Zeichen
+		local text = "EI"
+		for _ = 1, 6 do
+			local at = math.random(#letters)
+			text ..= letters:sub(at, at)
+		end
+		code.Name = text
+		kit.Refresh()
+	end)
+	button(page, "Code erstellen!", Theme.Green, 474, 0, 250, 44, function()
+		local reward: any = { Kind = code.Kind }
+		if code.Kind == "Egg" then
+			reward.Id, reward.Amount = code.Egg, code.Eggs
+		elseif code.Kind == "Pet" then
+			reward.Id, reward.Size = code.Pet, code.Size
+		else
+			reward.Amount = Format.Parse(code.Amount)
+		end
+		if send("MakeCode", code.Name, reward, code.Hours, code.Max) then
+			code.Name = ""
+			kit.Refresh()
+		end
+	end)
+	choices(kit, page, { { "Geld", "Money" }, { "Kraft", "Strength" }, { "Ei", "Egg" }, { "Pet", "Pet" } }, code.Kind, 0, 54, 330, 40, function(value)
+		code.Kind = value
+	end)
+	if code.Kind == "Money" or code.Kind == "Strength" then
+		input(page, code.Amount, "z. B. 5M", 342, 54, 382, 40, function(text)
+			code.Amount = text
+		end)
+	else
+		local info = if code.Kind == "Egg" then Config.Eggs[code.Egg] else Config.Pets[code.Pet]
+		button(page, info.Name .. " (ändern)", Theme.Orange, 342, 54, 382, 40, function()
+			picking = true
+			kit.Refresh()
+		end)
+	end
+	if code.Kind == "Egg" then
+		heading(page, "Wie viele Eier?", 0, 110, 200)
+		choices(kit, page, { { "1", 1 :: any }, { "3", 3 }, { "5", 5 }, { "10", 10 } }, code.Eggs, 212, 102, 512, 36, function(value)
+			code.Eggs = value
+		end)
+	elseif code.Kind == "Pet" then
+		local sizes = {}
+		for _, size in Config.Sizes.List do
+			table.insert(sizes, { if size.Name == "" then "Normal" else size.Name, size.Id })
+		end
+		choices(kit, page, sizes, code.Size, 0, 102, WIDTH, 36, function(value)
+			code.Size = value
+		end)
+	end
+	local top = if code.Kind == "Egg" or code.Kind == "Pet" then 146 else 104
+	local times = {}
+	for _, hours in rules.Hours do
+		table.insert(times, { if hours == 0 then "Immer" elseif hours >= 168 then `{hours // 168} Woche` elseif hours >= 24 then `{hours // 24} Tag` else `{hours} Std.`, hours :: any })
+	end
+	choices(kit, page, times, code.Hours, 0, top, 356, 36, function(value)
+		code.Hours = value
+	end)
+	local limits = {}
+	for _, max in rules.Max do
+		table.insert(limits, { if max == 0 then "Für alle" else `{Format.Grouped(max)}x`, max :: any })
+	end
+	choices(kit, page, limits, code.Max, 368, top, 356, 36, function(value)
+		code.Max = value
+	end)
+
+	local area = kit.Scroller(page, UDim2.fromOffset(WIDTH, 386 - top - 44), UDim2.fromOffset(0, top + 44))
+	Theme.New("UIListLayout", { Padding = UDim.new(0, 7), SortOrder = Enum.SortOrder.LayoutOrder, Parent = area })
+	local function showRows()
+		for _, child in area:GetChildren() do
+			if child:IsA("GuiObject") then
+				child:Destroy()
+			end
+		end
+		for index, row in codeRows do
+			local over = row.Ends > 0 and os.time() >= row.Ends or row.Max > 0 and row.Used >= row.Max
+			local item = Theme.Box(Theme.Deep, { Name = row.Name, Size = UDim2.fromOffset(696, 48), LayoutOrder = index, Parent = area }, 14, 3)
+			Thumb.New(if row.Id then row.Kind else "Icon", row.Id or row.Kind, { Size = UDim2.fromOffset(46, 46), Position = UDim2.fromOffset(6, 1), ZIndex = 3, Parent = item })
+			Theme.Text({ Text = row.Name, Size = UDim2.fromOffset(180, 26), Position = UDim2.fromOffset(60, 11), TextColor3 = if over then Theme.Gray else Theme.Yellow, TextXAlignment = LEFT, Outline = 3, ZIndex = 3, Parent = item })
+			Theme.Text({ Text = row.Gift, Size = UDim2.fromOffset(176, 20), Position = UDim2.fromOffset(248, 14), TextXAlignment = LEFT, Outline = 2, ZIndex = 3, Parent = item })
+			local left = row.Ends - os.time()
+			local time = if over then "vorbei" elseif row.Ends == 0 then "immer" elseif left > 86400 then `noch {math.ceil(left / 86400)} Tage` else `noch {math.ceil(left / 3600)} Std.`
+			local used = Format.Grouped(row.Used) .. (if row.Max > 0 then "/" .. Format.Grouped(row.Max) else "x")
+			Theme.Text({ Text = `{used} · {time}`, Size = UDim2.fromOffset(150, 20), Position = UDim2.fromOffset(432, 14), TextXAlignment = LEFT, Outline = 2, ZIndex = 3, Parent = item })
+			sureButton(item, "Löschen", 590, 7, 98, 34, function()
+				if send("DropCode", row.Name) then
+					kit.Refresh()
+				end
+			end)
+		end
+		if #codeRows == 0 then
+			Theme.Text({ Text = "Noch keine Codes", Size = UDim2.fromOffset(400, 26), Parent = area })
+		end
+	end
+	showRows()
+	task.delay(0.15, function() -- nicht direkt nach dem Anlegen fragen, sonst bremst der Server
+		if not page.Parent then
+			return
+		end
+		local ok, rows = Hud.Call("Admin", "Codes", "All")
+		if ok then
+			codeRows = rows :: any
+			if page.Parent then
+				showRows()
+			end
+		end
 	end)
 end
 
@@ -21522,7 +22015,7 @@ return AdminPanel
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="104">
+          <Item class="ModuleScript" referent="105">
             <Properties>
               <string name="Name">Hud</string>
               <string name="Source"><![CDATA[--!strict
@@ -21566,14 +22059,18 @@ local function tile(name: string, text: string, kind: string, id: string, color:
 	})
 	button.Name = name
 	Theme.Dots(button, 7, Theme.White, 0.7)
-	local picture = size.Y * 1.02
+	local slim = size.X > size.Y * 3 -- flacher Knopf: Bild links, Text rechts
+	local picture = size.Y * (if slim then 1.35 else 1.02)
 	Thumb.New(kind, id, {
-		AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(picture, picture), Position = UDim2.new(0.5, 0, 0, -size.Y * 0.18), ZIndex = 3, Parent = button,
+		AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(picture, picture), Position = if slim then UDim2.fromOffset(46, -size.Y * 0.2) else UDim2.new(0.5, 0, 0, -size.Y * 0.18), ZIndex = 3, Parent = button,
 	})
 	local label = button:FindFirstChild("Label") :: TextLabel
 	label.Text = text
 	label.Size = UDim2.new(1, -8, 0, size.Y * 0.28)
 	label.Position = UDim2.new(0, 4, 1, -size.Y * 0.33)
+	if slim then
+		label.Size, label.Position = UDim2.new(1, -96, 0, size.Y * 0.54), UDim2.fromOffset(84, size.Y * 0.22)
+	end
 	;(label:FindFirstChildOfClass("UIStroke") :: UIStroke).Thickness = 3.5
 	addBadge(button, name)
 end
@@ -21705,7 +22202,7 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 	-- links: Hauptmenü, der Shop doppelt so breit
 	local left = Theme.New("Frame", {
 		Name = "Menu", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 20, 0.42, 0),
-		Size = UDim2.fromOffset(188, 300), BackgroundTransparency = 1, Parent = gui,
+		Size = UDim2.fromOffset(188, 372), BackgroundTransparency = 1, Parent = gui,
 	})
 	Theme.AutoScale(left)
 	local small = Vector2.new(88, 88)
@@ -21714,6 +22211,7 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 	tile("Index", "Index", "Icon", "Index", Theme.Orange, small, UDim2.fromOffset(100, 104), left)
 	tile("Rewards", "Belohnung", "Icon", "Rewards", Theme.Teal, small, UDim2.fromOffset(0, 208), left)
 	tile("Daily", "Täglich", "Icon", "Daily", Theme.Cyan, small, UDim2.fromOffset(100, 208), left)
+	tile("Codes", "Codes", "Icon", "Ticket", Theme.Green, Vector2.new(188, 60), UDim2.fromOffset(0, 312), left)
 
 	-- rechts: Pets und Eier
 	local right = Theme.New("Frame", {
@@ -21828,7 +22326,7 @@ return Hud
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="105">
+          <Item class="ModuleScript" referent="106">
             <Properties>
               <string name="Name">Panels</string>
               <string name="Source"><![CDATA[--!strict
@@ -22895,6 +23393,64 @@ definitions.Rewards = {
 	end,
 }
 
+local codeText = ""
+local codeGift: any = nil -- zuletzt eingelöstes Geschenk
+
+definitions.Codes = {
+	Title = "Codes", Color = Theme.Green, Tilt = -1.6, Keys = {}, Fixed = true, Size = Vector2.new(600, 430),
+	Render = function(parent)
+		pill("Geschenke für dich")
+		local field = Theme.Box(Theme.Navy, { Size = UDim2.fromOffset(344, 64), Position = UDim2.fromOffset(4, 4), Parent = parent }, 18, 4)
+		local box: TextBox = Theme.New("TextBox", {
+			Name = "Code", Text = codeText, PlaceholderText = "Code eingeben", ClearTextOnFocus = false, BackgroundTransparency = 1, TextColor3 = Theme.Yellow, PlaceholderColor3 = Theme.Gray,
+			FontFace = require(ReplicatedStorage.Shared.TextFont), TextSize = 30, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3,
+			Size = UDim2.new(1, -28, 1, 0), Position = UDim2.fromOffset(14, 0), Parent = field,
+		})
+		box:GetPropertyChangedSignal("Text"):Connect(function()
+			codeText = box.Text
+		end)
+		local waiting = false
+		local function submit()
+			codeText = box.Text
+			if waiting or codeText:gsub("%s", "") == "" then
+				return
+			end
+			waiting = true
+			local ok, gift = Hud.Call("RedeemCode", codeText)
+			waiting = false
+			if ok then
+				codeText, codeGift = "", gift
+				Sfx.Play("Reveal")
+				if current == "Codes" then
+					queueRender()
+				else
+					Hud.Toast(`Erhalten: {(gift :: any).Label}`, "Success")
+				end
+			end
+		end
+		button(parent, "Einlösen", Theme.Orange, UDim2.fromOffset(176, 64), UDim2.fromOffset(360, 4), submit)
+		box.FocusLost:Connect(function(enter)
+			if enter then
+				submit()
+			end
+		end)
+		local card = Theme.Box(if codeGift then Theme.Yellow else Theme.Teal, { Name = "Gift", Size = UDim2.fromOffset(532, 218), Position = UDim2.fromOffset(4, 84), Parent = parent }, 22, 4)
+		Theme.Dots(card, 18, Theme.White, 0.65)
+		Theme.Rays(card, 206, UDim2.fromOffset(116, 109), Theme.White, 0.7)
+		local picture = { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(212, 212), Position = UDim2.fromOffset(116, 105), ZIndex = 2, Parent = card }
+		if codeGift and codeGift.Id then
+			Thumb.New(codeGift.Kind, codeGift.Id, picture)
+		else
+			Thumb.New("Icon", if codeGift then codeGift.Kind else "Ticket", picture)
+		end
+		Theme.Title({ Text = if codeGift then "Erhalten!" else "Hast du einen Code?", Size = UDim2.fromOffset(276, 46), Position = UDim2.fromOffset(236, 46), Outline = 4, Parent = card })
+		Theme.Text({
+			Text = if codeGift then codeGift.Label else "Gib ihn oben ein und hol dir dein Geschenk! Jeder Code geht einmal.", TextWrapped = codeGift == nil,
+			Size = UDim2.fromOffset(276, 72), Position = UDim2.fromOffset(236, 104), Outline = 3, Parent = card,
+		})
+	end,
+}
+
 definitions.Daily = {
 	Title = "Tägliche Belohnung", Color = Theme.Purple, Tilt = -1.6, Keys = { "Daily" }, Fixed = true,
 	Render = function(parent)
@@ -23032,6 +23588,7 @@ function Panels.Open(name: string, item: string?)
 	if item then
 		rodAtStand = item
 	end
+	codeGift = nil
 	current = name
 	header, wallet, scroll = nil, nil, nil
 	window:Destroy()
@@ -23101,7 +23658,7 @@ return Panels
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="106">
+          <Item class="ModuleScript" referent="107">
             <Properties>
               <string name="Name">PowerBar</string>
               <string name="Source"><![CDATA[--!strict
@@ -23227,7 +23784,7 @@ return PowerBar
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="107">
+          <Item class="ModuleScript" referent="108">
             <Properties>
               <string name="Name">Reveal</string>
               <string name="Source"><![CDATA[--!strict
@@ -23661,7 +24218,7 @@ return Reveal
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="108">
+          <Item class="ModuleScript" referent="109">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--!strict
@@ -23980,7 +24537,7 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="109">
+          <Item class="ModuleScript" referent="110">
             <Properties>
               <string name="Name">Thumb</string>
               <string name="Source"><![CDATA[--!strict
@@ -24085,7 +24642,7 @@ return Thumb
             </Properties>
           </Item>
         </Item>
-        <Item class="ModuleScript" referent="110">
+        <Item class="ModuleScript" referent="111">
           <Properties>
             <string name="Name">UpgradeSigns</string>
             <string name="Source"><![CDATA[--!strict
@@ -24224,7 +24781,7 @@ return UpgradeSigns
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="111">
+        <Item class="ModuleScript" referent="112">
           <Properties>
             <string name="Name">WorldAnimator</string>
             <string name="Source"><![CDATA[--!strict
@@ -24496,7 +25053,7 @@ return WorldAnimator
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="112">
+  <Item class="Workspace" referent="113">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="FallenPartsDestroyHeight">-45</float>

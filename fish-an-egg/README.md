@@ -48,6 +48,8 @@ Lässt sich ein Stand nicht laden, wird der Spieler getrennt, statt mit leerem S
 - **Schlupf-Animation:** `client/UI/Reveal.luau`, Dauer in `Config/Game.luau` unter `Reveal`. Sie läuft auf einer Bühne hoch über der Insel.
 - **Einführung:** Schritte, Texte und Belohnung in `Config/Tutorial.luau`, geprüft wird in `server/TutorialService.luau`, Karte und Pfeile zeichnet
   `client/Tutorial.luau`. Admins können sie unter „Ich“ noch einmal ansehen.
+- **Codes:** Im Admin-Panel unter „Codes“ anlegen (Geld, Kraft, Eier oder Pet, mit Ablaufzeit und Höchstzahl), Spieler lösen sie links über „Codes“ ein.
+  Sie gelten auf allen Servern (`server/CodeService.luau`, gespeichert unter `Shared_Codes`), Grenzen stehen in `Config/Admin.luau`.
 - **Fusions-Reaktor:** 5 gleiche Pets werden zu einem goldenen, 5 goldene zu einem Regenbogen-Pet. Anzahl, Geld-Multiplikator und Dauer der Show in
   `Config/Fusion.luau`, Aussehen in `Builders/FusionBuilder.luau`, Prüfung in `server/FusionService.luau`, Show in `client/FusionMachine.luau`.
 - **Brutplatz:** Preis, Nester und Tempo in `Config/Hatchery.luau`, Aussehen in `Builders/HatcheryBuilder.luau`.

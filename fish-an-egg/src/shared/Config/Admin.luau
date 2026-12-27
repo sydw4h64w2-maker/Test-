@@ -33,6 +33,8 @@ return {
 	Key = Enum.KeyCode.P, -- öffnet das Panel am PC
 
 	MaxGift = 50, -- so viele Eier oder Pets auf einmal
+	-- Codes: so lange und so oft können sie gelten, 0 = ohne Grenze
+	Codes = { MaxName = 16, MaxCodes = 40, MaxEggs = 10, Hours = { 1, 24, 168, 0 }, Max = { 100, 1_000, 10_000, 0 } },
 	Factors = { 2, 5, 10, 100 },
 	Minutes = { 5, 15, 60 },
 	-- Gelten für alle auf diesem Server. Die Werte rechnet Formulas.Event ein.

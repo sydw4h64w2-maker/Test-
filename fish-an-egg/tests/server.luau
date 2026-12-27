@@ -80,7 +80,7 @@ local function boot(player)
 	h.Mock(h.Shared.Net, serverNet)
 	local tree = h.Tree("src/server", "Server")
 	local data = h.Require(tree.DataService)
-	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "FusionService", "RewardService", "StoreService", "CharacterService", "AdminService", "TutorialService" } do
+	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "FusionService", "RewardService", "StoreService", "CharacterService", "AdminService", "TutorialService", "CodeService" } do
 		h.Require(tree[name]).Start()
 	end
 	data.Start()
@@ -472,6 +472,69 @@ test("Neuer Spieler startet mit Standardwerten", function()
 	assert(profile, "kein Spielstand")
 	equal(profile.Data.Money, Config.Game.Start.Money)
 	equal(profile.Data.EquippedRod, "Wood")
+end)
+test("Codes: anlegen, einmal einlösen, Grenzen, löschen", function()
+	local data = profile.Data
+	local money, eggs, pets, index = data.Money, data.Eggs, data.Pets, data.Index
+	data.Eggs, data.Pets, data.Index = {}, {}, {}
+	local function admin(...) task.wait(0.11) return game1.Call("Admin", ...) end
+	local function make(name, gift, hours, max) return admin("MakeCode", 1, name, gift, hours or 0, max or 0) end
+	local function redeem(text) task.wait(1.02) return game1.Call("RedeemCode", text) end
+	local function size(items) local n = 0 for _ in items do n += 1 end return n end
+	equal((redeem("fisch 100")), false, "gibt es noch nicht")
+	assert(make("Fisch100", { Kind = "Money", Amount = 5000 }))
+	equal((make("FISCH100", { Kind = "Money", Amount = 1 })), false, "doppelt")
+	for _, bad in { { "ab", { Kind = "Money", Amount = 5 } }, { "MÜLL", { Kind = "Money", Amount = 5 } }, { "OK1", { Kind = "Money", Amount = 0 / 0 } }, { "OK1", { Kind = "Money", Amount = -5 } },
+		{ "OK1", { Kind = "Egg", Id = "Quatsch", Amount = 1 } }, { "OK1", { Kind = "Egg", Id = "MeadowEgg", Amount = 1e6 } }, { "OK1", { Kind = "Pet", Id = "Fox", Size = "Quatsch" } }, { "OK1", "Quatsch" }, { "OK1", { Kind = "Money", Amount = 5 }, 7 } } do
+		equal((make(table.unpack(bad))), false, bad[1])
+	end
+	local ok, gift = redeem(" fisch 100 ")
+	assert(ok, gift)
+	equal(gift.Label, "$5K")
+	equal(data.Money, money + 5000)
+	equal((redeem("FISCH100")), false, "zweimal eingelöst")
+	equal(data.Money, money + 5000)
+	-- begrenzt und mit Ablaufzeit
+	assert(make("EIER", { Kind = "Egg", Id = "MeadowEgg", Amount = 3 }, 1, 100))
+	assert(database.Shared_Codes:find("EIER"), "nicht gespeichert")
+	assert(redeem("eier"))
+	equal(size(data.Eggs), 3)
+	local stored = serde.decode("json", database.Shared_Codes)
+	equal(stored.EIER.Used, 1)
+	-- auf einem anderen Server inzwischen aufgebraucht
+	data.Codes.EIER, stored.EIER.Used = nil, 100
+	database.Shared_Codes = serde.encode("json", stored)
+	equal((redeem("eier")), false, "zu oft")
+	equal(size(data.Eggs), 3)
+	assert(make("FUCHS", { Kind = "Pet", Id = "Fox", Size = "Titan" }, 1))
+	clock += 3601
+	equal((redeem("fuchs")), false, "abgelaufen")
+	clock -= 3601
+	dataStoreFails = true
+	equal((make("NEU", { Kind = "Money", Amount = 5 })), false, "ohne Speicher")
+	dataStoreFails = false
+	equal((redeem("neu")), false, "nie gespeichert")
+	assert(redeem("fuchs"))
+	local _, pet = next(data.Pets)
+	equal(pet.Id .. pet.Size .. data.Index.Fox, "FoxTitan1")
+	-- voller Rucksack: Code bleibt gültig
+	assert(make("VOLL", { Kind = "Egg", Id = "MeadowEgg", Amount = 10 }))
+	for n = 1, Config.Game.Limits.MaxEggs do data.Eggs["voll" .. n] = { Id = "MeadowEgg" } end
+	equal((redeem("voll")), false)
+	equal(data.Codes.VOLL, nil)
+	-- gelöscht und neu angelegt: wieder einlösbar
+	assert(admin("DropCode", 1, "FISCH100"))
+	equal((redeem("FISCH100")), false, "gelöscht")
+	clock += 1
+	assert(make("FISCH100", { Kind = "Strength", Amount = 10 }))
+	assert(redeem("FISCH100"))
+	local _, list = admin("Codes", 1)
+	equal(#list, 4)
+	equal(list[1].Name, "FISCH100")
+	equal(list[1].Used, 1)
+	for _, row in list do assert(admin("DropCode", 1, row.Name)) end
+	clock -= 1
+	data.Money, data.Strength, data.Eggs, data.Pets, data.Index, data.Codes = Config.Game.Start.Money, Config.Game.Start.Strength, eggs, pets, index, {}
 end)
 test("Einführung: beginnt beim ersten Schritt, wer schon gespielt hat, überspringt sie", function()
 	local data = profile.Data

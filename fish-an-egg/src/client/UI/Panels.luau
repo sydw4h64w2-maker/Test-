@@ -1062,6 +1062,64 @@ definitions.Rewards = {
 	end,
 }
 
+local codeText = ""
+local codeGift: any = nil -- zuletzt eingelöstes Geschenk
+
+definitions.Codes = {
+	Title = "Codes", Color = Theme.Green, Tilt = -1.6, Keys = {}, Fixed = true, Size = Vector2.new(600, 430),
+	Render = function(parent)
+		pill("Geschenke für dich")
+		local field = Theme.Box(Theme.Navy, { Size = UDim2.fromOffset(344, 64), Position = UDim2.fromOffset(4, 4), Parent = parent }, 18, 4)
+		local box: TextBox = Theme.New("TextBox", {
+			Name = "Code", Text = codeText, PlaceholderText = "Code eingeben", ClearTextOnFocus = false, BackgroundTransparency = 1, TextColor3 = Theme.Yellow, PlaceholderColor3 = Theme.Gray,
+			FontFace = require(ReplicatedStorage.Shared.TextFont), TextSize = 30, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3,
+			Size = UDim2.new(1, -28, 1, 0), Position = UDim2.fromOffset(14, 0), Parent = field,
+		})
+		box:GetPropertyChangedSignal("Text"):Connect(function()
+			codeText = box.Text
+		end)
+		local waiting = false
+		local function submit()
+			codeText = box.Text
+			if waiting or codeText:gsub("%s", "") == "" then
+				return
+			end
+			waiting = true
+			local ok, gift = Hud.Call("RedeemCode", codeText)
+			waiting = false
+			if ok then
+				codeText, codeGift = "", gift
+				Sfx.Play("Reveal")
+				if current == "Codes" then
+					queueRender()
+				else
+					Hud.Toast(`Erhalten: {(gift :: any).Label}`, "Success")
+				end
+			end
+		end
+		button(parent, "Einlösen", Theme.Orange, UDim2.fromOffset(176, 64), UDim2.fromOffset(360, 4), submit)
+		box.FocusLost:Connect(function(enter)
+			if enter then
+				submit()
+			end
+		end)
+		local card = Theme.Box(if codeGift then Theme.Yellow else Theme.Teal, { Name = "Gift", Size = UDim2.fromOffset(532, 218), Position = UDim2.fromOffset(4, 84), Parent = parent }, 22, 4)
+		Theme.Dots(card, 18, Theme.White, 0.65)
+		Theme.Rays(card, 206, UDim2.fromOffset(116, 109), Theme.White, 0.7)
+		local picture = { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(212, 212), Position = UDim2.fromOffset(116, 105), ZIndex = 2, Parent = card }
+		if codeGift and codeGift.Id then
+			Thumb.New(codeGift.Kind, codeGift.Id, picture)
+		else
+			Thumb.New("Icon", if codeGift then codeGift.Kind else "Ticket", picture)
+		end
+		Theme.Title({ Text = if codeGift then "Erhalten!" else "Hast du einen Code?", Size = UDim2.fromOffset(276, 46), Position = UDim2.fromOffset(236, 46), Outline = 4, Parent = card })
+		Theme.Text({
+			Text = if codeGift then codeGift.Label else "Gib ihn oben ein und hol dir dein Geschenk! Jeder Code geht einmal.", TextWrapped = codeGift == nil,
+			Size = UDim2.fromOffset(276, 72), Position = UDim2.fromOffset(236, 104), Outline = 3, Parent = card,
+		})
+	end,
+}
+
 definitions.Daily = {
 	Title = "Tägliche Belohnung", Color = Theme.Purple, Tilt = -1.6, Keys = { "Daily" }, Fixed = true,
 	Render = function(parent)
@@ -1199,6 +1257,7 @@ function Panels.Open(name: string, item: string?)
 	if item then
 		rodAtStand = item
 	end
+	codeGift = nil
 	current = name
 	header, wallet, scroll = nil, nil, nil
 	window:Destroy()

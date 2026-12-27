@@ -25,6 +25,9 @@ local chosen: any = nil -- UserId, "All" oder "Others"
 local amountText, sayText, titleText = "1M", "", ""
 local mode = "Add"
 local gift, sizeId, show = 1, "Normal", false
+local code = { Name = "", Kind = "Money", Amount = "1M", Egg = "MeadowRareEgg", Eggs = 1, Pet = "Fox", Size = "Normal", Hours = 168, Max = 0 }
+local codeRows: { any } = {}
+local picking = false -- Codes-Seite: gerade wird das Ei oder Pet ausgesucht
 local minutes = 15
 local editing = false -- Titel-Seite: Boni ändern statt vergeben
 local perkTitle = Config.Admin.Titles[1].Name
@@ -153,7 +156,7 @@ local function playerStrip(parent: Instance, kit: Kit)
 end
 
 local PAGES = {
-	{ "Spieler", "Icon", "Crown" }, { "Titel", "Icon", "Star" }, { "Eier", "Icon", "Eggs" }, { "Pets", "Pet", "Penguin" }, { "Events", "Icon", "Store" },
+	{ "Spieler", "Icon", "Crown" }, { "Titel", "Icon", "Star" }, { "Eier", "Icon", "Eggs" }, { "Pets", "Pet", "Penguin" }, { "Codes", "Icon", "Ticket" }, { "Events", "Icon", "Store" },
 	{ "Spass", "Icon", "Daily" }, { "Ich", "Pet", "AstroMonkey" }, { "Welt", "Icon", "Rewards" }, { "Infos", "Icon", "Index" }, { "Protokoll", "Icon", "Check" },
 }
 
@@ -161,13 +164,13 @@ local PAGES = {
 local function navigation(parent: Instance, kit: Kit, tab: string)
 	local frame = Theme.Box(Theme.Navy, { Size = UDim2.fromOffset(200, 456), Parent = parent }, 18, 3)
 	for index, page in PAGES do
-		local item = button(frame, page[1], if page[1] == tab then Theme.Green else Theme.Teal, 10, 10 + (index - 1) * 44, 180, 39, function()
+		local item = button(frame, page[1], if page[1] == tab then Theme.Green else Theme.Teal, 10, 9 + (index - 1) * 40, 180, 36, function()
 			kit.Open(page[1])
 		end)
 		item.Name = "Tab" .. page[1]
 		local label = item:FindFirstChild("Label") :: TextLabel
-		label.Size, label.Position, label.TextXAlignment = UDim2.fromOffset(120, 24), UDim2.fromOffset(52, 7), LEFT
-		Thumb.New(page[2], page[3], { Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(6, -1), ZIndex = 3, Parent = item })
+		label.Size, label.Position, label.TextXAlignment = UDim2.fromOffset(120, 23), UDim2.fromOffset(52, 6), LEFT
+		Thumb.New(page[2], page[3], { Size = UDim2.fromOffset(38, 38), Position = UDim2.fromOffset(7, -2), ZIndex = 3, Parent = item })
 	end
 end
 
@@ -299,6 +302,136 @@ function tabs.Pets(page, kit)
 	end
 	gallery(page, kit, "Pet", Config.Pets, 102, function(id)
 		send("GivePet", id, sizeId, gift, show)
+	end)
+end
+
+-- Neuen Code anlegen, darunter alle vorhandenen
+function tabs.Codes(page, kit)
+	local rules = Config.Admin.Codes
+	if picking and (code.Kind == "Egg" or code.Kind == "Pet") then
+		heading(page, "Was soll der Code verschenken?", 0, 9, 500)
+		button(page, "Zurück", Theme.Gray, 584, 0, 140, 42, function()
+			picking = false
+			kit.Refresh()
+		end)
+		gallery(page, kit, code.Kind, if code.Kind == "Egg" then Config.Eggs else Config.Pets, 54, function(id)
+			(code :: any)[code.Kind] = id
+			picking = false
+			kit.Refresh()
+		end)
+		return
+	end
+	input(page, code.Name, "Code, z. B. FISCH100", 0, 0, 330, 44, function(text)
+		code.Name = text
+	end)
+	button(page, "Zufall", Theme.Purple, 342, 0, 120, 44, function()
+		local letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" -- ohne leicht verwechselbare Zeichen
+		local text = "EI"
+		for _ = 1, 6 do
+			local at = math.random(#letters)
+			text ..= letters:sub(at, at)
+		end
+		code.Name = text
+		kit.Refresh()
+	end)
+	button(page, "Code erstellen!", Theme.Green, 474, 0, 250, 44, function()
+		local reward: any = { Kind = code.Kind }
+		if code.Kind == "Egg" then
+			reward.Id, reward.Amount = code.Egg, code.Eggs
+		elseif code.Kind == "Pet" then
+			reward.Id, reward.Size = code.Pet, code.Size
+		else
+			reward.Amount = Format.Parse(code.Amount)
+		end
+		if send("MakeCode", code.Name, reward, code.Hours, code.Max) then
+			code.Name = ""
+			kit.Refresh()
+		end
+	end)
+	choices(kit, page, { { "Geld", "Money" }, { "Kraft", "Strength" }, { "Ei", "Egg" }, { "Pet", "Pet" } }, code.Kind, 0, 54, 330, 40, function(value)
+		code.Kind = value
+	end)
+	if code.Kind == "Money" or code.Kind == "Strength" then
+		input(page, code.Amount, "z. B. 5M", 342, 54, 382, 40, function(text)
+			code.Amount = text
+		end)
+	else
+		local info = if code.Kind == "Egg" then Config.Eggs[code.Egg] else Config.Pets[code.Pet]
+		button(page, info.Name .. " (ändern)", Theme.Orange, 342, 54, 382, 40, function()
+			picking = true
+			kit.Refresh()
+		end)
+	end
+	if code.Kind == "Egg" then
+		heading(page, "Wie viele Eier?", 0, 110, 200)
+		choices(kit, page, { { "1", 1 :: any }, { "3", 3 }, { "5", 5 }, { "10", 10 } }, code.Eggs, 212, 102, 512, 36, function(value)
+			code.Eggs = value
+		end)
+	elseif code.Kind == "Pet" then
+		local sizes = {}
+		for _, size in Config.Sizes.List do
+			table.insert(sizes, { if size.Name == "" then "Normal" else size.Name, size.Id })
+		end
+		choices(kit, page, sizes, code.Size, 0, 102, WIDTH, 36, function(value)
+			code.Size = value
+		end)
+	end
+	local top = if code.Kind == "Egg" or code.Kind == "Pet" then 146 else 104
+	local times = {}
+	for _, hours in rules.Hours do
+		table.insert(times, { if hours == 0 then "Immer" elseif hours >= 168 then `{hours // 168} Woche` elseif hours >= 24 then `{hours // 24} Tag` else `{hours} Std.`, hours :: any })
+	end
+	choices(kit, page, times, code.Hours, 0, top, 356, 36, function(value)
+		code.Hours = value
+	end)
+	local limits = {}
+	for _, max in rules.Max do
+		table.insert(limits, { if max == 0 then "Für alle" else `{Format.Grouped(max)}x`, max :: any })
+	end
+	choices(kit, page, limits, code.Max, 368, top, 356, 36, function(value)
+		code.Max = value
+	end)
+
+	local area = kit.Scroller(page, UDim2.fromOffset(WIDTH, 386 - top - 44), UDim2.fromOffset(0, top + 44))
+	Theme.New("UIListLayout", { Padding = UDim.new(0, 7), SortOrder = Enum.SortOrder.LayoutOrder, Parent = area })
+	local function showRows()
+		for _, child in area:GetChildren() do
+			if child:IsA("GuiObject") then
+				child:Destroy()
+			end
+		end
+		for index, row in codeRows do
+			local over = row.Ends > 0 and os.time() >= row.Ends or row.Max > 0 and row.Used >= row.Max
+			local item = Theme.Box(Theme.Deep, { Name = row.Name, Size = UDim2.fromOffset(696, 48), LayoutOrder = index, Parent = area }, 14, 3)
+			Thumb.New(if row.Id then row.Kind else "Icon", row.Id or row.Kind, { Size = UDim2.fromOffset(46, 46), Position = UDim2.fromOffset(6, 1), ZIndex = 3, Parent = item })
+			Theme.Text({ Text = row.Name, Size = UDim2.fromOffset(180, 26), Position = UDim2.fromOffset(60, 11), TextColor3 = if over then Theme.Gray else Theme.Yellow, TextXAlignment = LEFT, Outline = 3, ZIndex = 3, Parent = item })
+			Theme.Text({ Text = row.Gift, Size = UDim2.fromOffset(176, 20), Position = UDim2.fromOffset(248, 14), TextXAlignment = LEFT, Outline = 2, ZIndex = 3, Parent = item })
+			local left = row.Ends - os.time()
+			local time = if over then "vorbei" elseif row.Ends == 0 then "immer" elseif left > 86400 then `noch {math.ceil(left / 86400)} Tage` else `noch {math.ceil(left / 3600)} Std.`
+			local used = Format.Grouped(row.Used) .. (if row.Max > 0 then "/" .. Format.Grouped(row.Max) else "x")
+			Theme.Text({ Text = `{used} · {time}`, Size = UDim2.fromOffset(150, 20), Position = UDim2.fromOffset(432, 14), TextXAlignment = LEFT, Outline = 2, ZIndex = 3, Parent = item })
+			sureButton(item, "Löschen", 590, 7, 98, 34, function()
+				if send("DropCode", row.Name) then
+					kit.Refresh()
+				end
+			end)
+		end
+		if #codeRows == 0 then
+			Theme.Text({ Text = "Noch keine Codes", Size = UDim2.fromOffset(400, 26), Parent = area })
+		end
+	end
+	showRows()
+	task.delay(0.15, function() -- nicht direkt nach dem Anlegen fragen, sonst bremst der Server
+		if not page.Parent then
+			return
+		end
+		local ok, rows = Hud.Call("Admin", "Codes", "All")
+		if ok then
+			codeRows = rows :: any
+			if page.Parent then
+				showRows()
+			end
+		end
 	end)
 end
 

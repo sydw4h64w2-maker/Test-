@@ -51,6 +51,7 @@ local function template(): any
 		Playtime = { Day = 0, Seconds = 0, Claimed = {} },
 		Receipts = {}, -- [PurchaseId] = Zeitpunkt
 		Stats = { Casts = 0, Hatched = 0, BestDistance = 0 },
+		Codes = {}, -- [Code] = Zeitpunkt, an dem der eingelöste Code angelegt wurde
 		Tutorial = 0, -- Schritt der Einführung, siehe TutorialService
 		LastSeen = 0,
 	}
@@ -261,9 +262,17 @@ function DataService.ReadShared(name: string): (boolean, any)
 end
 
 function DataService.WriteShared(name: string, value: any): boolean
-	local ok, err = pcall(update, "Shared_" .. name, function(): any
+	return DataService.UpdateShared(name, function(): any
 		return value
 	end)
+end
+
+-- Sicher, auch wenn mehrere Server gleichzeitig ändern. transform darf nicht warten; nil = nichts speichern
+function DataService.UpdateShared(name: string, transform: (old: any) -> any): boolean
+	while not store and not useMemory do
+		task.wait(0.1)
+	end
+	local ok, err = pcall(update, "Shared_" .. name, transform)
 	if not ok then
 		warn(`[DataService] {name} speichern fehlgeschlagen: {err}`)
 	end

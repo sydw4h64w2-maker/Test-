@@ -39,14 +39,18 @@ local function tile(name: string, text: string, kind: string, id: string, color:
 	})
 	button.Name = name
 	Theme.Dots(button, 7, Theme.White, 0.7)
-	local picture = size.Y * 1.02
+	local slim = size.X > size.Y * 3 -- flacher Knopf: Bild links, Text rechts
+	local picture = size.Y * (if slim then 1.35 else 1.02)
 	Thumb.New(kind, id, {
-		AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(picture, picture), Position = UDim2.new(0.5, 0, 0, -size.Y * 0.18), ZIndex = 3, Parent = button,
+		AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(picture, picture), Position = if slim then UDim2.fromOffset(46, -size.Y * 0.2) else UDim2.new(0.5, 0, 0, -size.Y * 0.18), ZIndex = 3, Parent = button,
 	})
 	local label = button:FindFirstChild("Label") :: TextLabel
 	label.Text = text
 	label.Size = UDim2.new(1, -8, 0, size.Y * 0.28)
 	label.Position = UDim2.new(0, 4, 1, -size.Y * 0.33)
+	if slim then
+		label.Size, label.Position = UDim2.new(1, -96, 0, size.Y * 0.54), UDim2.fromOffset(84, size.Y * 0.22)
+	end
 	;(label:FindFirstChildOfClass("UIStroke") :: UIStroke).Thickness = 3.5
 	addBadge(button, name)
 end
@@ -178,7 +182,7 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 	-- links: Hauptmenü, der Shop doppelt so breit
 	local left = Theme.New("Frame", {
 		Name = "Menu", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 20, 0.42, 0),
-		Size = UDim2.fromOffset(188, 300), BackgroundTransparency = 1, Parent = gui,
+		Size = UDim2.fromOffset(188, 372), BackgroundTransparency = 1, Parent = gui,
 	})
 	Theme.AutoScale(left)
 	local small = Vector2.new(88, 88)
@@ -187,6 +191,7 @@ function Hud.Start(open: (string) -> (), onAction: () -> ())
 	tile("Index", "Index", "Icon", "Index", Theme.Orange, small, UDim2.fromOffset(100, 104), left)
 	tile("Rewards", "Belohnung", "Icon", "Rewards", Theme.Teal, small, UDim2.fromOffset(0, 208), left)
 	tile("Daily", "Täglich", "Icon", "Daily", Theme.Cyan, small, UDim2.fromOffset(100, 208), left)
+	tile("Codes", "Codes", "Icon", "Ticket", Theme.Green, Vector2.new(188, 60), UDim2.fromOffset(0, 312), left)
 
 	-- rechts: Pets und Eier
 	local right = Theme.New("Frame", {

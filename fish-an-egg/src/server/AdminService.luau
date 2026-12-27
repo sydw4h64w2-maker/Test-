@@ -20,6 +20,7 @@ local IconShapes = require(Shared.Builders.IconShapes)
 local Sculpt = require(Shared.Builders.Sculpt)
 local TextFont = require(Shared.TextFont)
 local CharacterService = require(script.Parent.CharacterService)
+local CodeService = require(script.Parent.CodeService)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local FishingService = require(script.Parent.FishingService)
@@ -827,6 +828,19 @@ function global.Perk(_, title: any, kind: any, value: any)
 	return true, `{title}: {if bonus ~= "" then bonus else "keine Zahlen-Boni"}`
 end
 
+-- Codes gelten auf allen Servern, siehe CodeService
+function global.MakeCode(_, name: any, reward: any, hours: any, max: any)
+	return CodeService.Create(name, reward, hours, max)
+end
+
+function global.DropCode(_, name: any)
+	return CodeService.Remove(name)
+end
+
+function global.Codes()
+	return true, CodeService.List()
+end
+
 function global.Log()
 	return true, history
 end
@@ -947,7 +961,7 @@ local function run(admin: Profile, name: any, target: any, ...: any): (boolean, 
 	return false, "Dieser Spieler ist nicht mehr da"
 end
 
-local SILENT = { Info = true, Log = true } -- nur Nachsehen, kein Eintrag im Protokoll
+local SILENT = { Info = true, Log = true, Codes = true } -- nur Nachsehen, kein Eintrag im Protokoll
 
 local function handle(admin: Profile, name: any, target: any, ...: any): (boolean, any?)
 	local ok, result = run(admin, name, target, ...)

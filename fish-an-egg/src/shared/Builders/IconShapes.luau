@@ -336,4 +336,25 @@ function Icons.Crown(v)
 	end
 end
 
+-- Goldenes Ticket mit Stern
+function Icons.Ticket(v)
+	for back = 1, 0, -1 do
+		local color = if back == 1 then rgb(255, 110, 170) else GOLD
+		local frame = CFrame.new(back * 0.5, 2.6 + back * 0.9, back * 0.8) * rot(0, 0, 14 - back * 22)
+		v:Box(vec(4.6, 3, 0.5), frame, color)
+		for side = -1, 1, 2 do
+			for row = -1, 1, 2 do -- in der Mitte bleibt links und rechts die Kerbe frei
+				v:Box(vec(0.7, 1.05, 0.5), frame * CFrame.new(side * 2.6, row * 0.97, 0), color)
+			end
+			v:Box(vec(4.2, 0.22, 0.6), frame * CFrame.new(0, side * 1.15, 0), shade(color, -0.25))
+			v:Box(vec(0.18, 1.9, 0.6), frame * CFrame.new(side * 1.75, 0, 0), WHITE)
+		end
+		for turn = 0, 4 do
+			local ray = frame * CFrame.new(0, 0, -0.3) * rot(0, 0, turn * 72)
+			v:Box(vec(0.6, 0.6, 0.3 + turn * 0.01), ray * CFrame.new(0, 0.3, 0), WHITE)
+			v:Box(vec(0.32, 0.4, 0.3 + turn * 0.01), ray * CFrame.new(0, 0.7, 0), WHITE)
+		end
+	end
+end
+
 return Icons

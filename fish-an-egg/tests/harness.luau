@@ -115,7 +115,7 @@ local function signalOf(instance, name)
 end
 Harness.SignalOf = signalOf
 for class, names in {
-	GuiObject = { "MouseEnter", "MouseLeave" }, GuiButton = { "Activated" },
+	GuiObject = { "MouseEnter", "MouseLeave" }, GuiButton = { "Activated" }, TextBox = { "FocusLost" },
 	ProximityPrompt = { "Triggered" }, Player = { "CharacterAppearanceLoaded" },
 } do
 	for _, name in names do
