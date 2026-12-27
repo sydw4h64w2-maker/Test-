@@ -465,7 +465,7 @@ local function play(result: any)
 		local time = os.clock() - clock
 		local spread = math.min(1, (os.clock() - ringStart) / 0.7)
 		stage:Ring(2 + spread * 26, spread, ringColor)
-		stage:Ripple(spread, 2 + loud * 6)
+		stage:Ripple(spread, 0.6 + loud * 1.6) -- flach, sonst verdeckt der Boden die Landschaft
 		stage:Sky(color, loud * (0.25 + (1 - spread) * 0.4))
 		stage:Weather(time)
 		stage:Paint(color, time * 1.6, 0.35 + loud * 0.65)
