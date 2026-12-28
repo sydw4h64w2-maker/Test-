@@ -114,8 +114,10 @@ def dorn(p):
     a=sm(a,kegel(q,(.35,-.2,.2),(.95,1.0,.35),.36,.01),.15); a=sm(a,kegel(q,(-.3,-.2,-.2),(-.9,.75,-.3),.34,.01),.15)
     w=np.arctan2(p[...,2],p[...,0]); return a+.06*np.sin(w*4+p[...,1]*2)+.035*rausch(p,14,4)
 v,t=netz(dorn,(-1.6,-.9,-1.2),(2.0,3,1.2),.12); mit_adern("dorn",v,t,plan_uv(v,4,4),rausch(v,51,2)+.2,.13)
-def fels(p): return np.linalg.norm(p*[1,1.25,1.1],axis=-1)-.8+.16*rausch(p,15,2.6,8)
-v,t=netz(fels,(-1.6,)*3,(1.6,)*3,.22); mit_adern("fels",v,t,plan_uv(v,4,4),rausch(v,52,2)+.1,.16)
+def fels(p):                                                     # kantiger Kristallbrocken
+    r=np.random.default_rng(6); d=r.normal(size=(13,3)); d/=np.linalg.norm(d,axis=1)[:,None]
+    return np.max([p@(k*[1,.62,1])-h for k,h in zip(d,r.uniform(.5,.8,13))],axis=0)+.02*rausch(p,15,3,8)
+v,t=netz(fels,(-1.7,-2.4,-1.7),(1.7,2.4,1.7),.17); mit_adern("fels",v,t,plan_uv(v,4,4),rausch(v,52,2)+.1,.16)
 
 def gitter(F,nu,nv,zu=True):
     u=np.linspace(0,1,nu+1); w=np.linspace(0,1,nv+1); U,W=np.meshgrid(u,w,indexing='ij'); v=F(U,W).reshape(-1,3)
@@ -131,7 +133,7 @@ v,t,uv=gitter(stern,24,16); dazu("stern",v,putz(v,t),uv)
 def linse(U,W): k=kugel(U,W); y=k[...,1]; b=.5*(1-np.abs(y))**.9; h=np.hypot(k[...,0],k[...,2])+1e-9; return np.stack([k[...,0]/h*b*.5,k[...,2]/h*b*.16,-y*.5],-1)
 v,t,uv=gitter(linse,10,14); dazu("linse",v,putz(v,t),uv)
 def scheibe(U,W): a=U*2*np.pi; q=W*2*np.pi; r=1.75+.36*np.cos(q); return np.stack([r*np.cos(a),.03*np.sin(q),r*np.sin(a)],-1)
-v,t,uv=gitter(scheibe,56,8); uv=np.stack([np.abs(uv[:,1]*2-1),uv[:,0]*3],-1); dazu("scheibe",v,putz(v,t),uv)
+v,t,uv=gitter(scheibe,56,8); uv=np.stack([uv[:,0]*4,.1+.8*np.abs(uv[:,1]*2-1)],-1); dazu("scheibe",v,putz(v,t),uv)
 def sichel(U,W): # Bogen in der XZ-Ebene, spitz an beiden Enden
     a=(U-.5)*np.radians(235); b=(np.sin(np.pi*U**.8)**.75+1e-3)*.22; q=W*2*np.pi
     r=1-b*.55+b*.55*np.cos(q)+.1*np.sin(np.pi*U); return np.stack([r*np.sin(a),b*.3*np.sin(q)+.1*np.cos(q)*b,-r*np.cos(a)],-1)
@@ -149,6 +151,10 @@ def portal(U,W): a=U*2*np.pi; r=W*(1+.05*np.sin(a*9)*W**4); return np.stack([r*n
 v,t,uv=gitter(portal,54,10); t=t[np.linalg.norm(np.cross(v[t[:,1]]-v[t[:,0]],v[t[:,2]]-v[t[:,0]]),axis=1)>1e-9]
 if np.cross(v[t[0,1]]-v[t[0,0]],v[t[0,2]]-v[t[0,0]])[1]<0: t=t[:,::-1]
 uv=np.stack([uv[:,0]*3+uv[:,1]*.8,uv[:,1]*.7],-1); dazu("portal",v,t,uv)
+
+def akkret(U,W): # Scheibe des Schwarzen Lochs
+    a=U*2*np.pi; q=W*2*np.pi; r=2.05+.98*np.cos(q); return np.stack([r*np.cos(a),.035*np.sin(q),r*np.sin(a)],-1)
+v,t,uv=gitter(akkret,64,16); uv=np.stack([uv[:,0],(np.hypot(v[:,0],v[:,2])-1.07)/1.96*.94+.03],-1); dazu("akkret",v,putz(v,t),uv)
 
 # ---------- Texturen ----------
 def C(h): return np.array([int(h[i:i+2],16) for i in (0,2,4)],float)
@@ -190,11 +196,36 @@ def rauch(seed):
             e=np.sqrt((x-X)**2+(y-Y)**2)/R+fb*.24; k=np.clip((1-e)*2.6,0,1); d=np.maximum(d,k)
             h=np.clip(.42-((y-Y)*.75+(x-X)*.45)/R*.45,0,1); licht=licht*(1-k)+h*k
     return np.clip(g(licht,1.6)*.8+fb*.1,0,1),np.clip(g(d,2.0)*np.clip((1.02-np.hypot(x,y))*7,0,1),0,1)
-def sprite(name,l,al): # l: Helligkeit 0..1 -> Farbrampe
-    st=[(0,C('040106')),(.4,C('12082e')),(.7,C('2b1560')),(1,C('5a1f7a'))]; rgb=np.stack([np.interp(l,[s[0] for s in st],[s[1][i] for s in st]) for i in range(3)],-1); tex(name,rgb,al)
-for i in (1,2): sprite(f"rauch{i}",*rauch(i))
-n=128; y,x=np.mgrid[0:n,0:n]/(n-1)*2-1; r=np.hypot(x,y); tex("schein",np.ones((n,n,3))*255,np.clip(1-r,0,1)**2.2)
-f=np.clip(.03/(np.abs(x)+.02)*(1-np.abs(y))**3+.03/(np.abs(y)+.02)*(1-np.abs(x))**3,0,1)*np.clip(1.05-r,0,1); tex("funkel",np.ones((n,n,3))*255,np.clip(f+np.clip(1-r*3,0,1),0,1))
+from scipy.ndimage import gaussian_filter as G, map_coordinates
+def rampen(l,st): return np.stack([np.interp(l,[a for a,_ in st],[C(b)[i] for _,b in st]) for i in range(3)],-1)
+n=128; y,x=np.mgrid[0:n,0:n]/(n-1)*2-1; r=np.hypot(x,y)
+for i in (1,2):                                            # Rauch: oben kühl violett, unten von Glut angestrahlt
+    l,al=rauch(i); rgb=rampen(l,[(0,'030106'),(.4,'150a34'),(.7,'32186c'),(1,'5e2590')])
+    unten=np.clip((y+.05)*1.1,0,1)*np.clip(l*1.5,0,1); tex(f"rauch{i}",mische(rgb,C('c8142e'),unten*.75),al)
+weiss=np.ones((n,n,3))*255
+tex("schein",weiss,np.clip(1-r,0,1)**2.2)
+f=np.clip(.03/(np.abs(x)+.02)*(1-np.abs(y))**3+.03/(np.abs(y)+.02)*(1-np.abs(x))**3,0,1)*np.clip(1.05-r,0,1); tex("funkel",weiss,np.clip(f+np.clip(1-r*3,0,1),0,1))
+tex("ring",weiss,np.clip(np.exp(-((r-.86)/.035)**2)+.35*np.clip(r/.86,0,1)**7*(r<.86),0,1))
+tex("photon",weiss,np.clip(np.exp(-((r-.5)/.03)**2)+.55*np.exp(-np.maximum(r-.5,0)/.12)*(r>=.5)*np.clip((1-r)*4,0,1),0,1))
+w=np.arctan2(y,x); rg=np.random.default_rng(4); st=sum(np.clip(np.cos((w-a)*1)**1,0,1)**k*v for a,k,v in zip(rg.uniform(0,6.28,46),rg.uniform(900,5000,46),rg.uniform(.4,1,46)))
+tex("strahlen",weiss,np.clip(st*np.clip(1-r,0,1)**1.1+np.clip(1-r*4,0,1),0,1))
+def flamme(seed):                                          # lodernde Zungen, Kern schwarz, Rand glühend
+    a=kachel(n,n,seed,4,3); b=kachel(n,n,seed+1,7,5); h=(1-y)/2                          # h: 0 unten, 1 oben
+    xx=x+.2*h*np.sin(y*5+a)+.09*b*h; breite=.62*np.clip(1-h,0,1)**.75*(1-np.exp(-h*9))*(1+.28*np.sin(xx*11+a*2+y*4)*h**.5)
+    e=breite-np.abs(xx); al=np.clip(e*14,0,1); k=np.clip(e/.3,0,1)
+    return rampen(k,[(0,'fff0d8'),(.12,'ff5a34'),(.34,'d01030'),(.62,'3a0a50'),(1,'07020e')]),al
+for i in (1,2): tex(f"flamme{i}",*flamme(80+i*5))
+h,w=192,256; no=kachel(w,h,140,2,16,40); no2=kachel(w,h,141,5,26,40); q=np.arange(h)/(h-1)     # glühende Spiralbahnen
+for i in range(h): v0=int(q[i]**.7*w*1.2); no[i]=np.roll(no[i],v0); no2[i]=np.roll(no2[i],v0)
+l=np.clip((1.12-q[:,None]*.95)+no*.17+no2*.1,0,1.2)*np.clip((1-q[:,None])*9,.15,1)
+tex("akkret",rampen(l,[(0,'0a0104'),(.2,'4a0512'),(.42,'c81a1e'),(.62,'ff6a18'),(.82,'ffc860'),(1.05,'fffbe8')]))
+n=256; y,x=np.mgrid[0:n,0:n]/(n-1)*2-1; r=np.hypot(x,y)+1e-6; w=np.arctan2(y,x)            # Galaxie
+rg=np.random.default_rng(12); no=sum(G(rg.normal(size=(n,n)),q)*q*v for q,v in((12,1.),(6,.8),(3,.6),(1.5,.45)))*1.6
+ph=w*2+np.log(r+.05)*5.2+no*.55; arm=(.5+.5*np.cos(ph))**2.2; huelle=np.clip(1-r,0,1)**.9
+hell=np.clip(arm*huelle*1.35+np.exp(-(r/.08)**2)*1.0+np.exp(-(r/.26)**2)*.3+no*.1*huelle,0,1.4)
+rgb=rampen(hell,[(0,'0a0322'),(.25,'2c0f86'),(.5,'8a22c8'),(.72,'ff3a6a'),(.95,'ffb080'),(1.2,'fffaf0')])
+stb=np.zeros((n,n)); idx=rg.integers(8,n-8,(2,900)); stb[idx[0],idx[1]]=rg.uniform(.3,1,900)*(huelle[idx[0],idx[1]]>.12)
+rgb=mische(rgb,C('ffffff'),stb+G(stb,.8)*1.2); al=np.clip(hell*1.7+huelle*.55+stb,0,1)*np.clip((1-r)*6,0,1); tex("galaxie",rgb,al)
 
 # ---------- Schreiben ----------
 B="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
@@ -209,13 +240,12 @@ for k,(rgb,al) in T.items():
     h,w=rgb.shape[:2]
     if al is None:
         im=Image.fromarray(rgb.astype('uint8')).quantize(64,method=0,dither=0); pal=np.array(im.getpalette()[:192]+[0]*192)[:192].reshape(64,3); ix=np.array(im); pal=np.c_[pal,np.full(64,255)]
-    elif k in("schein","funkel"): ix=np.round(al*63).astype(int); pal=np.c_[np.full((64,3),255),np.arange(64)*255//63]
+    elif np.ptp(rgb)==0: ix=np.round(al*63).astype(int); pal=np.c_[np.full((64,3),255),np.arange(64)*255//63]
     else:
-        lum=rgb.sum(-1); st=np.unique(np.round(np.linspace(lum.min(),lum.max(),8),3)); a=np.round(al*7).astype(int); s=np.clip(np.round((lum-lum.min())/np.ptp(lum)*7),0,7).astype(int)
-        ix=s*8+a; pal=np.zeros((64,4),int)
-        for i in range(8):
-            m=(s==i)&(al>.1); c=rgb[m].mean(0) if m.any() else rgb.mean((0,1)); 
-            for j in range(8): pal[i*8+j]=[*c.astype(int),j*255//7]
+        from scipy.cluster.vq import kmeans2,vq
+        q=np.c_[rgb.reshape(-1,3)*(.25+.75*al.reshape(-1,1)),al.ravel()*300]; m=q[al.ravel()>.02]; z=np.random.default_rng(1)
+        ce,_=kmeans2(m[z.choice(len(m),min(6000,len(m)),False)],63,seed=1,minit='++'); ce=np.r_[ce,[[0,0,0,0]]]; ix,_=vq(q,ce); ix[al.ravel()<.03]=63; a=np.clip(ce[:,3]/300,0,1); a[63]=0
+        pal=np.c_[np.clip(ce[:,:3]/(.25+.75*a[:,None]),0,255),a*255].astype(int); ix=ix.reshape(h,w)
     d="".join(B[i] for i in ix.ravel()); stuecke.append((f'{k}={{art="bild",b={w},h={h},pal="{"".join("%02x"%x for x in pal.ravel())}",',d))
 for f in AUS.glob("*.luau"): f.unlink()
 LIM=180000; teile=[[]]; g=0     # Studio erlaubt höchstens 200.000 Zeichen pro Script

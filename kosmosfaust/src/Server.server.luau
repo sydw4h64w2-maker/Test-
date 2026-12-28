@@ -6,6 +6,18 @@ local ordner = script.Parent :: Instance
 local CFG = require(ordner:WaitForChild("Einstellungen") :: ModuleScript) :: any
 local remote = ordner:WaitForChild("Ausloesen") :: RemoteEvent
 
+-- echte Dauer bis zu einem Zeitpunkt der Animation, Zeitlupen eingerechnet
+local function echt(t: number): number
+	local r = t
+	for _, z in CFG.ZEITLUPEN do
+		if t > z[1] then
+			r += math.min(z[2], (t - z[1]) / z[3]) * (1 - z[3])
+		end
+	end
+	return r
+end
+local EINSCHLAG: number, DAUER: number = echt(CFG.EINSCHLAG), echt(CFG.DAUER)
+
 local naechster: { [Player]: number } = {}
 
 local function bodenUnter(punkt: Vector3, ignorieren: { Instance }): Vector3?
@@ -65,7 +77,7 @@ remote.OnServerEvent:Connect(function(spieler: Player)
 	if not boden or hum.FloorMaterial == Enum.Material.Air then
 		return -- nur vom Boden aus
 	end
-	naechster[spieler] = jetzt + math.max(CFG.ABKLINGZEIT, CFG.DAUER + 0.5)
+	naechster[spieler] = jetzt + math.max(CFG.ABKLINGZEIT, DAUER + 0.5)
 
 	-- Basis: Fußpunkt der Figur, Blickrichtung nur um die Hochachse
 	local blick = root.CFrame.LookVector
@@ -82,12 +94,12 @@ remote.OnServerEvent:Connect(function(spieler: Player)
 	root.Anchored = true
 	remote:FireAllClients(char, basis, hoehe)
 
-	task.delay(CFG.EINSCHLAG, function()
+	task.delay(EINSCHLAG, function()
 		if char.Parent and hum.Health > 0 then
 			einschlag(char, ziel)
 		end
 	end)
-	task.delay(CFG.DAUER, function()
+	task.delay(DAUER, function()
 		if root.Parent then
 			root.Anchored = false
 		end

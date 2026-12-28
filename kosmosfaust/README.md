@@ -3,7 +3,7 @@
 1. In Roblox Studio ein Baseplate-Projekt öffnen.
 2. Im Explorer Rechtsklick auf `ReplicatedStorage` → aus Datei einfügen → `Kosmosfaust.rbxmx`.
    Eine ältere Version des Ordners `Kosmosfaust` vorher löschen.
-3. Play drücken, ein paar Sekunden warten (Modelle werden gebaut), dann **F** (Handy: Knopf „Faust“, Controller: Y).
+3. Play drücken, ein paar Sekunden warten (Modelle und Texturen werden gebaut), dann **F** (Handy: Knopf „Faust“, Controller: Y).
 
 Werte wie Taste, Schaden, Abklingzeit und Test-Gegner stehen im Modul `Einstellungen`.
 

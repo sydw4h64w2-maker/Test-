@@ -10,7 +10,9 @@ return {
 	TEST_GEGNER = true, -- stellt Test-Gegner auf; im fertigen Spiel auf false
 
 	-- Zeitplan: bitte nur ändern, wenn du auch die Animation anpasst
-	EINSCHLAG = 10.1, -- Sekunde, in der die Faust trifft
-	DAUER = 14.6, -- Gesamtlänge
+	EINSCHLAG = 10.1, -- Zeitpunkt des Treffers in der Animation
+	DAUER = 14.6, -- Länge der Animation
+	-- Zeitlupen: { ab wann, wie viele echte Sekunden, Tempo }
+	ZEITLUPEN = { { 7.5, 1.6, 0.25 }, { 10.28, 1.2, 0.4 } },
 	ENTFERNUNG = 62, -- so weit vor dir schlägt sie ein (Studs)
 }
