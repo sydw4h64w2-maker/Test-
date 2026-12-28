@@ -718,7 +718,8 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 			for k = 1, 22 do
 				local w, h = zufall(0, 6.28), zufall(0, 1)
 				local r = zufall(0.5, 2.5) * (1 - 0.45 * h)
-				blueten[k] = { f = sprite("bluete" .. (k % 2 + 1), ({ RGB(255, 196, 222), RGB(255, 150, 196), RGB(224, 110, 176) })[if h > 0.62 then 1 elseif h > 0.3 then 2 else 3], 1), ort = V(math.cos(w) * r, 3.4 + h * 2.3, math.sin(w) * r * 0.8), g = zufall(1.5, 2.3), p = zufall(0, 6) }
+				local ton = ({ RGB(255, 196, 222), RGB(255, 150, 196), RGB(224, 110, 176) })[if h > 0.62 then 1 elseif h > 0.3 then 2 else 3]
+				blueten[k] = { u = sprite("bluete" .. (k % 2 + 1), ton:Lerp(RGB(70, 34, 84), 0.45), 1), f = sprite("bluete" .. (k % 2 + 1), ton, 1), ort = V(math.cos(w) * r, 3.4 + h * 2.3, math.sin(w) * r * 0.8), g = zufall(1.5, 2.3), p = zufall(0, 6) }
 			end
 			local insel = {}
 			for k = 1, 5 do
@@ -1008,14 +1009,20 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 		local auf = weich(rampe(t, 10.0, 10.8)) + 0.35 * weich(rampe(t, 11.3, 15.5))
 		local ruck = 0.02 * raus(rampe(t, 9.62, 9.75))
 		local r = MONDR
-		local versatz = { laengs * (0.27 * auf * r) + quer * ((0.17 * auf + ruck) * r), laengs * (-0.15 * auf * r) - quer * ((0.05 * auf + ruck) * r) }
+		-- Verschiebung der Hälften: { entlang des Schnitts, quer dazu } in Mondradien
+		local wege = { { 0.27 * auf, 0.17 * auf + ruck }, { -0.15 * auf, -0.05 * auf - ruck } }
+		local versatz = { laengs * (wege[1][1] * r) + quer * (wege[1][2] * r), laengs * (wege[2][1] * r) + quer * (wege[2][2] * r) }
+		-- dasselbe gespiegelt, für den See
+		local laengsS = sicht.RightVector * math.cos(rad) - sicht.UpVector * math.sin(rad)
+		local querS = -sicht.UpVector * math.cos(rad) - sicht.RightVector * math.sin(rad)
+		local mitteS = V(mitte.X, 2 * wasser - mitte.Y, mitte.Z)
 		local kipp = { -NEIGUNG - 5 * auf, -NEIGUNG + 2 * auf }
 		for i, m in mond do
 			local k = (i - 1) % 2 + 1
 			local n = if m.oben then quer else -quer
 			local p = mitte + versatz[k] + n * (r * 0.5)
 			if m.see then
-				p = V(p.X, 2 * wasser - p.Y, p.Z)
+				p = mitteS + laengsS * (wege[k][1] * r) + querS * ((wege[k][2] + (if m.oben then 0.5 else -0.5)) * r)
 				m.f(p, r * 2, 0.45, 180 - kipp[k], r * 1.004, RGB(200, 130, 160))
 			else
 				m.f(p, r * 2, 0, kipp[k], r * 1.004)
@@ -1077,7 +1084,9 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 				s.f(lage * C(s.ort * b.g), s.g * b.g, 0)
 			end
 			for _, q in b.b do
-				q.f(lage * (q.ort * b.g + V(math.sin(t * 1.3 + q.p) * 0.3, 0.55 * b.g + math.sin(t * 1.7 + q.p) * 0.2, 0)), q.g * b.g, 0, math.sin(t * 1.1 + q.p) * 4)
+				local ort, dreh = lage * (q.ort * b.g + V(math.sin(t * 1.3 + q.p) * 0.3, 0.55 * b.g + math.sin(t * 1.7 + q.p) * 0.2, 0)), math.sin(t * 1.1 + q.p) * 4
+				q.f(ort, q.g * b.g, 0, dreh)
+				q.u(V(ort.X, 2 * wasser - ort.Y, ort.Z), q.g * b.g, 0.3, 180 - dreh)
 			end
 		end
 		for _, l in laternen do
