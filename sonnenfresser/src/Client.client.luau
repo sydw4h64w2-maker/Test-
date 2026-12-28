@@ -18,7 +18,8 @@ local TREFFER: number, DAUER: number = CFG.EINSCHLAG, CFG.DAUER
 
 local ROT = RGB(255, 168, 32) -- äußerer Rand: Gold
 local HEISS = RGB(255, 240, 200) -- innerer, heller Rand
-local GLUT = RGB(30, 235, 190) -- Adern: Jade
+local GLUT = RGB(255, 120, 20) -- Glut in den Ritzen
+local DUNKEL = RGB(22, 14, 30) -- Kontur am Tag
 local GOLD = RGB(255, 196, 70)
 local TIEFGOLD = RGB(255, 138, 30)
 local CREME = RGB(255, 246, 220)
@@ -89,7 +90,7 @@ local function entpacke(text: string): buffer
 	return aus
 end
 
-type Netz = { v: { Vector3 }, n: { Vector3 }, uv: { Vector2 }, t: { number } }
+type Netz = { v: { Vector3 }, n: { Vector3 }, g: { Vector3 }, uv: { Vector2 }, t: { number } }
 type Vorlage = { p: BasePart, mitte: Vector3, s: Vector3 }
 type Bild = { bild: EditableImage, inhalt: Content, puffer: buffer, b: number, h: number }
 
@@ -102,7 +103,7 @@ local function ladeNetz(d: any): Netz
 	local n: number, m: number = d.n, d.t
 	local netz: Netz = {
 		v = table.create(n) :: { Vector3 }, n = table.create(n) :: { Vector3 },
-		uv = table.create(n) :: { Vector2 }, t = table.create(m * 3) :: { number },
+		uv = table.create(n) :: { Vector2 }, t = table.create(m * 3) :: { number }, g = table.create(n) :: { Vector3 },
 	}
 	local function zahl(o: number, lo: number, hi: number): number
 		return lo + buffer.readu16(roh, o) / 65535 * (hi - lo)
@@ -115,15 +116,27 @@ local function ladeNetz(d: any): Netz
 	for i = 0, m * 3 - 1 do
 		netz.t[i + 1] = buffer.readu16(roh, n * 10 + i * 2) + 1
 	end
+	-- Punkte an derselben Stelle teilen sich eine Normale, sonst sieht man Texturnähte
+	local ort = table.create(n) :: { number }
+	local summe: { [number]: Vector3 } = {}
+	for i = 0, n - 1 do
+		ort[i + 1] = buffer.readu16(roh, i * 6) + buffer.readu16(roh, i * 6 + 2) * 65536 + buffer.readu16(roh, i * 6 + 4) * 4294967296
+	end
 	for i = 1, m * 3, 3 do
 		local a, b, c = netz.t[i], netz.t[i + 1], netz.t[i + 2]
 		local k = (netz.v[b] - netz.v[a]):Cross(netz.v[c] - netz.v[a])
-		netz.n[a] += k
-		netz.n[b] += k
-		netz.n[c] += k
+		for _, e in { a, b, c } do
+			netz.n[e] += k
+			summe[ort[e]] = (summe[ort[e]] or V(0, 0, 0)) + k
+		end
 	end
-	for i, k in netz.n do
-		netz.n[i] = if k.Magnitude > 1e-9 then k.Unit else V(0, 1, 0)
+	local function eine(k: Vector3): Vector3
+		return if k.Magnitude > 1e-9 then k.Unit else V(0, 1, 0)
+	end
+	for i = 1, n do
+		local glatt = eine(summe[ort[i]] or V(0, 0, 0))
+		netz.g[i] = glatt -- weiche Normale, auch für die Hülle
+		netz.n[i] = if d.fl == 1 then eine(netz.n[i]) elseif d.fl == 2 then V(0, 1, 0) else glatt
 	end
 	return netz
 end
@@ -140,7 +153,7 @@ local function vorlage(name: string, rand: number): Vorlage
 	local punkte = table.create(#d.v) :: { Vector3 }
 	local lo, hi = V(1e9, 1e9, 1e9), V(-1e9, -1e9, -1e9)
 	for i, v in d.v do
-		local q = v + d.n[i] * rand
+		local q = v + d.g[i] * rand
 		punkte[i] = q
 		lo = V(math.min(lo.X, q.X), math.min(lo.Y, q.Y), math.min(lo.Z, q.Z))
 		hi = V(math.max(hi.X, q.X), math.max(hi.Y, q.Y), math.max(hi.Z, q.Z))
@@ -199,28 +212,36 @@ local function fliesse(name: string, anteil: number)
 	b.bild:WritePixelsBuffer(Vector2.new(0, z), Vector2.new(b.b, b.h - z), unten)
 end
 
--- Alle Formen: {Name, Rand innen, Rand außen}
-local FORMEN: { { any } } = {
-	{ "segment", 0.022, 0.062 }, { "schaedel", 0.022, 0.06 }, { "kiefer", 0.022, 0.06 }, { "horn", 0.02, 0.05 }, { "maehne", 0.022, 0.06 },
-	{ "bein", 0.022, 0.06 }, { "schweif", 0.022, 0.06 }, { "kristall", 0.02, 0.055 }, { "fels", 0.03, 0.09 }, { "splitter", 0.03, 0.09 }, { "kugel", 0.02, 0.05 },
+-- Dicke der Kontur je Form
+local RAND: { [string]: number } = {
+	segment_huelle = 0.012, schaedel = 0.03, kiefer = 0.03, horn = 0.025, maehne = 0.028, kamm = 0.026, bein = 0.03, krallen = 0.025, schweif = 0.03,
+	kristall = 0.02, fels = 0.03, splitter = 0.03, kugel = 0.02,
 }
-local RAND: { [string]: { number } } = {}
-for _, f in FORMEN do
-	RAND[f[1]] = { f[2], f[3] }
-end
 
 local zustand = "laedt"
 local function ladeAlles()
-	local anzahl = 0
+	local alles: { [string]: any } = {}
 	for _, m in (ordner:WaitForChild("Daten") :: Instance):GetChildren() do
 		if m:IsA("ModuleScript") then
 			for name, d in (require(m) :: any) do
+				alles[name] = d
+			end
+		end
+	end
+	for name, d in alles do
+		if d.art then
+			local rest = { d.d } -- lange Daten liegen in mehreren Modulen
+			for i = 2, d.st do
+				rest[i] = alles[name .. "__" .. i].d
+			end
+			d.d = table.concat(rest)
+			do
 				if d.art == "netz" then
 					netze[name] = ladeNetz(d)
 				else
-					bilder[name] = ladeBild(d)
+					bilder[string.sub(name, 6)] = ladeBild(d) -- ohne "bild_"
 				end
-				anzahl += 1
+				d.d = nil
 				task.wait() -- Spiel ruckelt beim Laden nicht
 			end
 		end
@@ -229,15 +250,13 @@ local function ladeAlles()
 		vorlage(name, 0)
 		task.wait()
 		if RAND[name] then
-			vorlage(name, RAND[name][1])
-			task.wait()
-			vorlage(name, RAND[name][2])
+			vorlage(name, RAND[name])
 			task.wait()
 		end
 	end
 end
 
--- Eine Figur aus Körper, Adern und zwei Hüllen
+-- Eine Figur aus Körper, Glut in den Ritzen und Kontur
 type Form = (cf: CFrame, s: Vector3, tr: number, hitze: number?) -> ()
 local function form(name: string, textur: string?, farbe: Color3?, ohneRand: boolean?): Form
 	local teile: { { any } } = {}
@@ -257,9 +276,9 @@ local function form(name: string, textur: string?, farbe: Color3?, ohneRand: boo
 	if netze[name .. "_glut"] then
 		dazu(vorlage(name .. "_glut", 0), GLUT, "adern")
 	end
-	if RAND[name] and not ohneRand then
-		dazu(vorlage(name, RAND[name][1]), HEISS, "innen")
-		dazu(vorlage(name, RAND[name][2]), farbe or ROT, "aussen")
+	local huelle = if netze[name .. "_huelle"] then name .. "_huelle" else name
+	if RAND[huelle] and not ohneRand then
+		dazu(vorlage(huelle, RAND[huelle]), farbe or DUNKEL, "rand")
 	end
 	local alteHitze = -1
 	return function(cf: CFrame, s: Vector3, tr: number, hitze: number?)
@@ -275,9 +294,13 @@ local function form(name: string, textur: string?, farbe: Color3?, ohneRand: boo
 			local gr: Vector3 = t[3] * s
 			p.Size = V(math.max(gr.X, 0.05), math.max(gr.Y, 0.05), math.max(gr.Z, 0.05))
 			p.CFrame = cf * C(t[2] * s)
-			p.Transparency = if t[4] == "aussen" then (if tr > 0.02 then 1 else 0.45) elseif t[4] == "innen" and tr > 0.02 then 1 else tr
-			if t[4] == "adern" and h ~= alteHitze then
-				p.Color = if h < 0.5 then GLUT:Lerp(GOLD, h * 2) else GOLD:Lerp(WEISS, h * 2 - 1)
+			p.Transparency = if t[4] == "rand" and tr > 0.02 then 1 elseif t[4] == "adern" and h < 0.05 then 1 else tr
+			if h ~= alteHitze then
+				if t[4] == "adern" then
+					p.Color = if h < 0.5 then ROT:Lerp(GOLD, h * 2) else GOLD:Lerp(CREME, h * 2 - 1)
+				elseif t[4] == "rand" and not farbe then
+					p.Color = DUNKEL:Lerp(ROT, h)
+				end
 			end
 		end
 		alteHitze = h
@@ -313,7 +336,7 @@ local function strich(f: Form, a: Vector3, b: Vector3, dicke: number, tr: number
 end
 
 -- Bild, das immer zur Kamera schaut (Wolken, Staub, Schein)
-type Sprite = (pos: Vector3, groesse: number, tr: number, dreh: number, hoehe: number?) -> ()
+type Sprite = (pos: Vector3, groesse: number, tr: number, dreh: number, hoehe: number?, neu: Color3?) -> ()
 local function sprite(bildName: string, farbe: Color3, hell: number): Sprite
 	local anker = teil(BLOCK, V(0.05, 0.05, 0.05), WEISS)
 	local bg = Instance.new("BillboardGui")
@@ -329,7 +352,7 @@ local function sprite(bildName: string, farbe: Color3, hell: number): Sprite
 	bild.ImageContent = bilder[bildName].inhalt
 	bild.ImageColor3 = farbe
 	bild.Parent = bg
-	return function(pos: Vector3, groesse: number, tr: number, dreh: number, hoehe: number?)
+	return function(pos: Vector3, groesse: number, tr: number, dreh: number, hoehe: number?, neu: Color3?)
 		local an = tr < 0.99 and groesse > 0.05
 		bg.Enabled = an
 		if an then
@@ -337,34 +360,45 @@ local function sprite(bildName: string, farbe: Color3, hell: number): Sprite
 			bg.Size = UDim2.fromScale(groesse, hoehe or groesse)
 			bild.ImageTransparency = tr
 			bild.Rotation = dreh
+			if neu then
+				bild.ImageColor3 = neu
+			end
 		end
 	end
 end
 
 -- Lichtfleck, der flach auf dem Boden liegt
-local function bodenbild(bildName: string, farbe: Color3, hell: number): (CFrame, number, number) -> ()
+local function bodenbild(bildName: string, farbe: Color3, hell: number, viertel: boolean?): (CFrame, number, number) -> ()
 	local platte = teil(BLOCK, V(1, 0.05, 1), farbe)
 	local sg = Instance.new("SurfaceGui")
 	sg.Face = Enum.NormalId.Top
 	sg.LightInfluence = 0
 	sg.Brightness = hell
 	sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-	sg.CanvasSize = Vector2.new(256, 256)
+	sg.CanvasSize = Vector2.new(1024, 1024)
 	sg.Enabled = false
 	sg.Parent = platte
-	local bild = Instance.new("ImageLabel")
-	bild.BackgroundTransparency = 1
-	bild.Size = UDim2.fromScale(1, 1)
-	bild.ImageContent = bilder[bildName].inhalt
-	bild.ImageColor3 = farbe
-	bild.Parent = sg
+	local teile: { ImageLabel } = {}
+	for i = 1, if viertel then 4 else 1 do
+		local bild = Instance.new("ImageLabel")
+		bild.BackgroundTransparency = 1
+		bild.Size = if viertel then UDim2.fromScale(0.5, 0.5) else UDim2.fromScale(1, 1)
+		bild.Position = UDim2.fromScale(if viertel and (i == 1 or i == 4) then 0.5 else 0, if viertel and i <= 2 then 0.5 else 0)
+		bild.Rotation = (i - 1) * 90
+		bild.ImageContent = bilder[bildName].inhalt
+		bild.ImageColor3 = farbe
+		bild.Parent = sg
+		teile[i] = bild
+	end
 	return function(cf: CFrame, groesse: number, tr: number)
 		local an = tr < 0.99 and groesse > 0.1
 		sg.Enabled = an
 		if an then
 			platte.CFrame = cf
 			platte.Size = V(groesse, 0.05, groesse)
-			bild.ImageTransparency = tr
+			for _, bild in teile do
+				bild.ImageTransparency = tr
+			end
 		end
 	end
 end
@@ -458,7 +492,7 @@ end
 local SONNE = V(0, 104, 64)
 local BISS: number, FROST: number = CFG.BISS, CFG.ERSTARREN
 local DS = 3.0 -- Größe des Drachen
-local GLIEDER, ABSTAND = 54, 2.6
+local GLIEDER, ABSTAND = 72, 1.95
 local z = -CFG.ENTFERNUNG
 local PFAD = {
 	V(0, -190, 19), V(0, -120, 19), V(0, -60, 19), V(0, -14, 19), V(0, 12, 19), -- 5: bricht aus dem Boden
@@ -636,18 +670,29 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 
 	-- Drache
 	local schaedel, kiefer = form("schaedel", "schuppen"), form("kiefer", "schuppen")
-	local zahnO, zahnU = form("zahn_oben", nil, CREME), form("zahn_unten", nil, CREME)
+	local zahnO, zahnU = form("zahn_oben", "elfenbein"), form("zahn_unten", "elfenbein")
 	local horn, maehne, schweif = form("horn", "gold"), form("maehne", "maehne"), form("schweif", "maehne")
 	local augen = { teil(KUGEL, eins(1), RGB(255, 240, 120)), teil(KUGEL, eins(1), RGB(255, 240, 120)) }
+	local unterMaul = teil(KUGEL, eins(1), RGB(150, 18, 24))
+	unterMaul.Material = GLATT
+	local nuestern = {}
+	local pupillen, lider = {}, {}
+	for i = 1, 2 do
+		pupillen[i] = teil(KUGEL, eins(1), RGB(12, 4, 10))
+		lider[i] = teil(KUGEL, eins(1), RGB(40, 10, 12))
+		nuestern[i] = teil(KUGEL, eins(1), RGB(16, 6, 12))
+		nuestern[i].Material = GLATT
+		pupillen[i].Material, lider[i].Material = GLATT, GLATT
+	end
 	local augenSchein = { sprite("schein", RGB(255, 200, 40), 3), sprite("schein", RGB(255, 200, 40), 3) }
 	local rachen, zunge = teil(KUGEL, eins(1), RGB(120, 10, 14)), teil(KUGEL, eins(1), RGB(255, 78, 70))
 	rachen.Material, zunge.Material = GLATT, GLATT
 	local maulGlut, maulKern = sprite("schein", RGB(255, 170, 40), 3), sprite("schein", RGB(255, 245, 210), 3)
 	local koerper, eisKoerper, dicke = {}, {}, {}
 	for i = 1, GLIEDER do
-		koerper[i] = form("segment", "schuppen")
-		eisKoerper[i] = form("segment", "eis", EISBLAU)
-		dicke[i] = DS * mix(0.8, 1, rampe(i, 1, 11)) * (1 - 0.8 * rampe(i, 30, GLIEDER) ^ 1.3)
+		koerper[i] = { form("segment", "schuppen"), form("bauch", "bauch"), form("kamm", "maehne") }
+		eisKoerper[i] = { form("segment", "eisschuppen", EISBLAU), form("bauch", "eisschuppen", EISBLAU), form("kamm", "eis", EISBLAU) }
+		dicke[i] = DS * mix(0.8, 1, rampe(i, 1, 15)) * (1 - 0.8 * rampe(i, 40, GLIEDER) ^ 1.3)
 	end
 	local innen = {} -- Sonnenlicht, das im Bauch wandert
 	for i = 1, 27 do
@@ -657,16 +702,16 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 	for i = 1, 14 do
 		eisGlanz[i] = sprite("schein", RGB(110, 210, 255), 2)
 	end
-	local eisKopf, eisKiefer, eisHorn, eisMaehne = form("schaedel", "eis", EISBLAU), form("kiefer", "eis", EISBLAU), form("horn", "eis", EISBLAU), form("maehne", "eis", EISBLAU)
+	local eisKopf, eisKiefer, eisHorn, eisMaehne = form("schaedel", "eisschuppen", EISBLAU), form("kiefer", "eisschuppen", EISBLAU), form("horn", "eis", EISBLAU), form("maehne", "eis", EISBLAU)
 	local beine = {}
-	for i, g in { 11, 11, 31, 31 } do
-		beine[i] = { f = form("bein", "schuppen"), eis = form("bein", "eis", EISBLAU), g = g, seite = if i % 2 == 0 then 1 else -1 }
+	for i, g in { 14, 14, 41, 41 } do
+		beine[i] = { f = form("bein", "schuppen"), eis = form("bein", "eisschuppen", EISBLAU), kr = form("krallen", "elfenbein"), g = g, seite = if i % 2 == 0 then 1 else -1 }
 	end
 	-- Barthaare und Mähnenbänder wehen hinterher
 	local haare = {}
 	for i = 1, 10 do
 		local glieder = {}
-		for k = 1, 7 do
+		for k = 1, 12 do
 			glieder[k] = form("linse", nil, if i <= 2 then GOLD else ({ GOLD, HEISS, TIEFGOLD })[i % 3 + 1], i > 2)
 		end
 		local w = (i - 2) / 8 * math.pi * 2
@@ -713,13 +758,46 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 		feuer[i] = { f = form("linse", nil, ({ GOLD, CREME, TIEFGOLD })[i % 3 + 1], true), d = V(rng:NextNumber(-1, 1), rng:NextNumber(-1, 1), rng:NextNumber(-1, 1)).Unit, t0 = 7.25 + rng:NextNumber(0, 0.45), g = rng:NextNumber(0.6, 1.7) }
 	end
 
+	-- Eigene Bühne: Abendhimmel, Berge im Dunst, Arena mit Säulen (nur in der Cutscene des Angreifers)
+	local mitBuehne = eigene and CFG.BUEHNE and math.abs(zielHoehe) < 1
+	local abend: Form?
+	local milch, berge, saeulen = {}, {}, {}
+	local bodenScheibe: Part?
+	local arena: ((CFrame, number, number) -> ())?
+	local arena2: ((CFrame, number, number) -> ())?
+	if mitBuehne then
+		abend = form("himmel", "abend", nil, true)
+		for i = 1, 5 do
+			milch[i] = sprite("milch", if i % 2 == 0 then RGB(150, 170, 255) else RGB(235, 190, 255), 1.1)
+		end
+		for i = 1, 26 do
+			local fern = i > 13
+			local w = i / 13 * 2 * math.pi + (if fern then 0.27 else 0) + rng:NextNumber(-0.1, 0.1)
+			berge[i] = { f = sprite("berg" .. (i % 2 + 1), WEISS, 1), fern = fern, w = w, r = if fern then 405 else 320, b = rng:NextNumber(170, 250), h = rng:NextNumber(95, 170) * (if fern then 1.35 else 1), t0 = rng:NextNumber(0, 0.5) }
+		end
+		local b = teil(Enum.PartType.Cylinder, V(1, 1, 1), RGB(34, 38, 60))
+		b.Material = GLATT
+		b.Reflectance = 0.08
+		bodenScheibe = b
+		arena, arena2 = bodenbild("arena", RGB(255, 190, 90), 1.5, true), bodenbild("arena", RGB(255, 170, 90), 1, true)
+		for i = 1, 14 do
+			local teileS = {}
+			for k, d in { { 5.5, 44, 22, RGB(120, 22, 30) }, { 8.5, 4, 2, RGB(66, 60, 84) }, { 6.4, 1.6, 9, RGB(232, 176, 70) }, { 6.4, 1.6, 38, RGB(232, 176, 70) }, { 8.6, 3, 45, RGB(232, 176, 70) }, { 11, 1.4, 47, RGB(30, 92, 84) } } do
+				local p = teil(Enum.PartType.Cylinder, V(1, 1, 1), d[4] :: Color3)
+				p.Material, p.CastShadow = GLATT, true
+				teileS[k] = { p = p, d = d[1] :: number, h = d[2] :: number, y = d[3] :: number }
+			end
+			saeulen[i] = { t = teileS, w = (i - 0.5) / 14 * 2 * math.pi, l = sprite("schein", RGB(255, 170, 70), 2.4), k = teil(KUGEL, eins(1), RGB(255, 214, 130)) }
+		end
+	end
+
 	-- Boden: Risse aus Gold, Loch, Platten
-	local bodenFarbe = RGB(118, 122, 146)
+	local bodenFarbe = RGB(52, 56, 82)
 	local strahl = RaycastParams.new()
 	strahl.FilterType = Enum.RaycastFilterType.Exclude
 	strahl.FilterDescendantsInstances = { char, meine }
 	local unter = workspace:Raycast(basis * V(0, 3, 19), V(0, -12, 0), strahl)
-	if unter and unter.Instance:IsA("BasePart") then
+	if not mitBuehne and unter and unter.Instance:IsA("BasePart") then
 		bodenFarbe = unter.Instance.Color
 	end
 	local lochDunkel, lochDunkel2 = teil(Enum.PartType.Cylinder, V(1, 1, 1), RGB(10, 6, 4)), teil(Enum.PartType.Cylinder, V(1, 1, 1), RGB(4, 14, 34))
@@ -771,7 +849,7 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 	end
 	local ruecken = {}
 	for i = 1, 34 do
-		ruecken[i] = { f = form("kristall", "eis", EISBLAU), g = math.floor(3 + i * 1.4), w = rng:NextNumber(-110, 110), s = rng:NextNumber(0.5, 1.15) }
+		ruecken[i] = { f = form("kristall", "eis", EISBLAU), g = math.floor(3 + i * 1.95), w = rng:NextNumber(-110, 110), s = rng:NextNumber(0.5, 1.15) }
 	end
 	local splitter = {}
 	for i = 1, 190 do
@@ -932,7 +1010,43 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 
 	local letzterFluss = -1
 
-	local tagHell, tagAmbient, tagAussen = Lighting.Brightness, Lighting.Ambient, Lighting.OutdoorAmbient
+	local tagHell, tagAmbient, tagAussen, tagTon = Lighting.Brightness, Lighting.Ambient, Lighting.OutdoorAmbient, Lighting.ColorShift_Top
+
+	local function zeichneBuehne(t: number, finster: number)
+		if abend then
+			abend(basis * C(0, -6, 0), eins(640), 0)
+		end
+		local mitte = basis * V(0, 0, z / 2)
+		for i, m in milch do
+			local x = weich(rampe(t, BISS + 0.6, 9.4)) * (1 - rampe(t, TREFFER, TREFFER + 0.5))
+			local w = (i - 3) * 0.55 + 1.75
+			m(basis * (V(math.cos(w) * 0.95, 0.62 + 0.18 * math.sin(i * 1.3), math.sin(w)) * 340), 330, if x > 0.02 then 1 - 0.42 * x else 1, 24, 190)
+		end
+		for _, b in berge do
+			local x = 1
+			local tag = if b.fern then RGB(236, 184, 178) else RGB(196, 160, 186)
+			local nachtF = if b.fern then RGB(44, 62, 118) else RGB(24, 34, 74)
+			b.f(mitte + V(math.cos(b.w) * b.r, b.h * 0.5 * x - 8, math.sin(b.w) * b.r), b.b, if x > 0.02 then 0 else 1, 0, math.max(b.h * x, 1), tag:Lerp(nachtF, finster))
+		end
+		if bodenScheibe then
+			setze(bodenScheibe, C(basis.Position + V(0, 0.01, 0)) * grad(0, 0, 90), V(0.08, 1240, 1240), 0)
+		end
+		local a = raus(rampe(t, 0.95, 1.9))
+		local puls = 0.5 * math.exp(-math.max(t - 1.0, 0) * 1.6) + 0.35 * math.exp(-math.max(t - BISS, 0) * 1.5) * (if t > BISS then 1 else 0)
+		if arena and arena2 then
+			arena(C(basis * V(0, 0.07, 0)) * basis.Rotation * CFrame.Angles(0, t * 0.05, 0), 84 * a, if a > 0.02 then 0.42 - 0.4 * math.min(puls, 0.9) else 1)
+			arena2(C(mitte + V(0, 0.05, 0)) * basis.Rotation * CFrame.Angles(0, -t * 0.02, 0), 330, 0.74)
+		end
+		for i, s in saeulen do
+			local x = 1
+			local ort = mitte + V(math.cos(s.w) * 142, 48 * (x - 1), math.sin(s.w) * 142)
+			for _, p in s.t do
+				setze(p.p, C(ort + V(0, p.y, 0)) * grad(0, 0, 90), V(p.h, p.d, p.d), if x > 0.02 then 0 else 1)
+			end
+			setze(s.k, C(ort + V(0, 50.5, 0)), eins(5), if x > 0.02 then 0 else 1)
+			s.l(ort + V(0, 50.5, 0), 26 + 2 * math.sin(t * 9 + i * 2), if x > 0.02 then 0.45 else 1, 0)
+		end
+	end
 
 	local function zeichne(t: number)
 		local nachT = t - TREFFER
@@ -963,14 +1077,15 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 		end
 		local eisK = frostStand > 1
 		local trK, trE = if da and not eisK then 0 else 1, if da and eisK then 0 else 1
-		local gluehen = if t > BISS then 1 else 0.15 + 0.5 * bruell
+		local gluehen = if t > BISS then 1 else 0.3 * bruell
 		schaedel(kopf, eins(DS), trK, gluehen)
 		local kieferLage = kopf * C(V(0, -0.28, 0.35) * DS) * grad(-34 * maul, 0, 0)
 		kiefer(kieferLage, eins(DS), trK, gluehen)
 		zahnO(kopf, eins(DS), if da then 0 else 1)
 		zahnU(kieferLage, eins(DS), if da then 0 else 1)
 		setze(rachen, kopf * C(V(0, -0.2, -1.05) * DS), V(0.8, 0.42, 3) * DS, trK)
-		setze(zunge, kieferLage * C(V(0, 0.04, -1.05) * DS) * grad(4 + 5 * math.sin(t * 9) * maul, math.sin(t * 6) * 5, 0), V(0.42, 0.17, 2.1) * DS, trK)
+		setze(unterMaul, kieferLage * C(V(0, 0, -1.1) * DS), V(0.66, 0.16, 2.3) * DS, trK)
+		setze(zunge, kieferLage * C(V(0, 0.04, -1.05) * DS) * grad(4 + 5 * math.sin(t * 9) * maul, math.sin(t * 6) * 5, 0), V(0.4, 0.2, 2.1) * DS, trK)
 		horn(kopf, eins(DS), trK)
 		maehne(kopf * grad(math.sin(t * 5) * 4, math.sin(t * 3.7) * 4, 0), V(1, 1, 1 + 0.08 * math.sin(t * 7)) * DS, trK)
 		eisKopf(kopf, eins(DS), trE)
@@ -979,42 +1094,50 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 		eisMaehne(kopf, eins(DS), trE)
 		for i, a in augen do
 			local ort = kopf * (V(if i == 1 then 0.68 else -0.68, 0.52, -0.74) * DS)
-			setze(a, C(ort), eins(0.42 * DS), trK)
-			augenSchein[i](ort, 3.4 + 2 * gluehen, if trK == 0 then 0.4 else 1, 0)
+			local seite = if i == 1 then 1 else -1
+			local blick = kopf * C(V(0.68 * seite, 0.5, -0.76) * DS) * CFrame.Angles(0, -seite * math.rad(44), 0) * grad(8, 0, 0)
+			setze(nuestern[i], kopf * C(V(0.27 * seite, 0.3, -2.6) * DS) * grad(20, -25 * seite, 0), V(0.17, 0.13, 0.16) * DS, trK)
+			setze(lider[i], blick, V(0.56, 0.5, 0.36) * DS, trK)
+			setze(a, blick * C(0, 0, -0.04 * DS), V(0.45, 0.39, 0.38) * DS, trK)
+			setze(pupillen[i], blick * C(0, 0, -0.17 * DS), V(0.1, 0.33, 0.16) * DS, trK)
+			augenSchein[i](ort, 2.6 + 2 * gluehen, if trK == 0 then 0.8 - 0.25 * gluehen else 1, 0)
 		end
 		local schlund = kopf * (V(0, -0.45, -0.7) * DS)
 		local mg = if t < BISS then math.max(bruell * 0.8, 0.9 * rampe(t, 7.3, BISS)) else 1
-		maulGlut(schlund, 10 * maul * mg, if trK == 0 and maul * mg > 0.1 then 0.15 else 1, 0)
-		maulKern(schlund, 4.2 * maul * mg, if trK == 0 and maul * mg > 0.1 then 0.3 else 1, 0)
+		maulGlut(schlund, 9 * maul * mg, if trK == 0 and maul * mg > 0.1 then 0.4 else 1, 0)
+		maulKern(schlund, 3.4 * maul * mg, if trK == 0 and maul * mg > 0.1 then 0.55 else 1, 0)
 
 		local lagen = {}
 		for i = 1, GLIEDER do
 			local s = weg0 - DS * 0.95 - (i - 1) * ABSTAND
-			local lage = basis * drachenLage(s, eisT, 1.5 * rampe(i, 1, 11) + 0.5 * kopfHub)
-			if i <= 7 and (bruell > 0 or gier > 0) then -- Hals biegt sich zum gedrehten Kopf
-				local x = math.max(bruell, gier) * (1 - i / 8) ^ 1.5
+			local lage = basis * drachenLage(s, eisT, 1.5 * rampe(i, 1, 15) + 0.5 * kopfHub)
+			if i <= 10 and (bruell > 0 or gier > 0) then -- Hals biegt sich zum gedrehten Kopf
+				local x = math.max(bruell, gier) * (1 - i / 11) ^ 1.5
 				local hals = kopf * C(0, 0, DS * 0.95 + (i - 1) * ABSTAND)
 				lage = lage:Lerp(hals, x)
 			end
 			lagen[i] = lage
-			local beule = math.exp(-((i - schluck) / 2.4) ^ 2)
-			local hitze = if t < BISS then 0.12 + 0.3 * bruell else math.clamp(0.9 * rampe(schluck - i, -3, 2) + beule, 0, 1)
+			local beule = math.exp(-((i - schluck) / 3.2) ^ 2)
+			local hitze = if t < BISS then 0 else math.clamp(0.9 * rampe(schluck - i, -3, 2) + beule, 0, 1)
 			local g = dicke[i] * (1 + 0.42 * beule)
 			local istEis = i < frostStand
-			koerper[i](lage, V(g, g, DS * 1.12), if da and not istEis then 0 else 1, hitze)
-			eisKoerper[i](lage, V(g * 1.06, g * 1.06, DS * 1.12), if da and istEis then 0 else 1)
+			local k1, k2 = V(g, g, ABSTAND), V(g, g * (1 + 0.12 * math.sin(t * 7 - i * 0.5)), g * 0.9)
+			for q = 1, 3 do
+				koerper[i][q](lage, if q == 3 then k2 else k1, if da and not istEis then 0 else 1, hitze)
+				eisKoerper[i][q](lage, if q == 3 then k2 else k1, if da and istEis then 0 else 1)
+			end
 		end
 		for i, f in innen do
-			local k = i * 2
-			local beule = math.exp(-((k - schluck) / 3) ^ 2)
+			local k = math.floor(i * 2.6)
+			local beule = math.exp(-((k - schluck) / 4) ^ 2)
 			local x = if da and k >= frostStand then math.clamp(0.42 * rampe(schluck - k, -3, 3) + beule, 0, 1) * rampe(t, BISS, BISS + 0.1) else 0
 			local p = lagen[k].Position
-			f(p + ((workspace.CurrentCamera :: Camera).CFrame.Position - p).Unit * dicke[k] * 1.5, dicke[k] * (4.2 + 3 * beule), if x > 0.02 then 1 - 0.75 * x else 1, 0)
+			f(p + ((workspace.CurrentCamera :: Camera).CFrame.Position - p).Unit * dicke[k] * 1.5, dicke[k] * (4.2 + 3 * beule), if x > 0.02 then 1 - 0.58 * x else 1, 0)
 		end
 		for i, f in eisGlanz do
-			local k = i * 4 - 3
+			local k = i * 5 - 4
 			local x = if da then rampe(frostStand, k, k + 5) else 0
-			f(lagen[k].Position, dicke[k] * 9 * x, if x > 0.02 then 0.6 else 1, 0)
+			f(lagen[k].Position, dicke[k] * 8 * x, if x > 0.02 then 0.72 else 1, 0)
 		end
 		schweif(lagen[GLIEDER] * C(0, 0, 1.2) * grad(0, math.sin(eisT * 4) * 14, 0), eins(DS * 0.85), if da and frostStand < GLIEDER then 0 else 1)
 		for i, b in beine do
@@ -1022,6 +1145,7 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 			local lage = lagen[b.g] * C(b.seite * dicke[b.g] * 0.72, -dicke[b.g] * 0.45, 0) * grad(-32 + rudern * 20, 0, b.seite * 42)
 			local istEis = b.g < frostStand
 			b.f(lage, eins(DS * 0.95), if da and not istEis then 0 else 1)
+			b.kr(lage, eins(DS * 0.95), if da then 0 else 1)
 			b.eis(lage, eins(DS * 0.98), if da and istEis then 0 else 1)
 		end
 		for i, h in haare do
@@ -1029,10 +1153,11 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 			local ort = kopf * (h.an * DS)
 			local richtung = kopf:VectorToWorldSpace(if h.bart then V(h.seite * 1.5, 0.15, 0.5).Unit else (V(h.an.X * 0.9, h.an.Y * 0.8, 1.2)).Unit)
 			for k, f in h.f do
-				local w = t * 6 - k * 0.85 + i * 1.3
-				richtung = (richtung + kopf:VectorToWorldSpace(V(math.sin(w) * 0.3, math.cos(w * 0.8) * 0.3, 0.34))).Unit
-				local ende = ort + richtung * h.l * DS * 0.62
-				strich(f, ort - (ende - ort) * 0.12, ende + (ende - ort) * 0.12, (if h.bart then 0.62 else 1.15) * (1.1 - k * 0.13), if an then 0 else 1)
+				local w = t * 6 - k * 0.5 + i * 1.3
+				richtung = (richtung + kopf:VectorToWorldSpace(V(math.sin(w) * 0.3, math.cos(w * 0.8) * 0.3, 0.34) * 0.36)).Unit
+				local ende = ort + richtung * h.l * DS * 0.38
+				local dick = (if h.bart then 0.5 else 0.62) * (1.1 - k * 0.08)
+				f(richte(ort, ende), V(dick, dick, (ende - ort).Magnitude * 2.6), if an then 0 else 1)
 				ort = ende
 			end
 		end
@@ -1050,23 +1175,25 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 		elseif nachT > 0 then
 			sAn = true
 			sOrt = (ziel + V(0, 6, 0)):Lerp(basis * V(-8, 74, z - 95), frei)
-			sGross = mix(3, 15, raus(rampe(nachT, 0, 1.2))) * (1 - weich(rampe(t, DAUER - 0.7, DAUER - 0.05)))
+			sGross = mix(3, 15, raus(rampe(nachT, 0, 1.2)))
 		end
 		local sTr = if sAn and sGross > 0.1 then 0 else 1
 		sonne(C(sOrt) * CFrame.Angles(0.3, t * 0.4, 0.2), eins(math.max(sGross, 0.1)), sTr)
 		local hinten = (sOrt - (workspace.CurrentCamera :: Camera).CFrame.Position).Unit * (sGross * 1.2)
 		korona(sOrt + hinten, sGross * 7.5, if sTr == 1 then 1 else 0.15 + 0.4 * rampe(t, 6.9, 7.3) * (if t < BISS then 1 else 0), t * 9)
 		korona2(sOrt + hinten, sGross * 5.2, if sTr == 1 then 1 else 0.3, -t * 14)
-		sonnenSchein(sOrt + hinten, sGross * 4.4, if sTr == 1 then 1 else 0.3 + 0.4 * rampe(t, 6.9, 7.3) * (if t < BISS then 1 else 0), 0)
+		sonnenSchein(sOrt + hinten, sGross * 4.4, if sTr == 1 then 1 else 0.5 + 0.3 * rampe(t, 6.9, 7.3) * (if t < BISS then 1 else 0), 0)
 		local ruhig = rampe(t, 6.9, 7.3) * (if t < BISS then 1 else 0)
-		sonnenGlanz(sOrt - hinten * 1.35, sGross * 2.9, if sTr == 1 then 1 else mix(0.15, 0.6, ruhig), 0)
-		sonnenKern(sOrt - hinten * 1.4, sGross * 1.7, if sTr == 1 then 1 else mix(0.35, 0.8, ruhig), 0)
+		sonnenGlanz(sOrt - hinten * 1.35, sGross * 2.9, if sTr == 1 then 1 else mix(0.6, 0.75, ruhig), 0)
+		sonnenKern(sOrt - hinten * 1.4, sGross * 1.7, if sTr == 1 then 1 else mix(0.65, 0.85, ruhig), 0)
 		for _, f in feuer do
 			local x = rampe(t, f.t0, f.t0 + 0.28)
 			local a = (basis * SONNE + f.d * 14):Lerp(schlund, rein(x))
 			local b = (basis * SONNE + f.d * 14):Lerp(schlund, rein(math.max(x - 0.22, 0)))
 			strich(f.f, b, a, f.g, if x > 0 and x < 1 then 0 else 1)
 		end
+
+		zeichneBuehne(t, finster)
 
 		-- Finsternis und Nacht: die Dunkelheit wächst als Kugel aus der Sonne heraus ----
 		local dunkel = basis * SONNE
@@ -1239,6 +1366,8 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 			cam.CameraType = Enum.CameraType.Scriptable
 			cam.CFrame = basis * lage
 			cam.FieldOfView = fov
+			local warm = if mitBuehne then 1 else 0
+			Lighting.ColorShift_Top = tagTon:Lerp(RGB(70, 34, 0):Lerp(RGB(0, 10, 50), finster), warm)
 			Lighting.Brightness = mix(tagHell, tagHell * 0.6, finster)
 			Lighting.Ambient = tagAmbient:Lerp(RGB(52, 62, 112), finster)
 			Lighting.OutdoorAmbient = tagAussen:Lerp(RGB(84, 104, 170), finster)
@@ -1289,7 +1418,7 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 		end
 		verstecke(false)
 		if eigene then
-			Lighting.Brightness, Lighting.Ambient, Lighting.OutdoorAmbient = tagHell, tagAmbient, tagAussen
+			Lighting.Brightness, Lighting.Ambient, Lighting.OutdoorAmbient, Lighting.ColorShift_Top = tagHell, tagAmbient, tagAussen, tagTon
 			cam.CameraType = altTyp
 			cam.FieldOfView = altFov
 			if cc then cc:Destroy() end

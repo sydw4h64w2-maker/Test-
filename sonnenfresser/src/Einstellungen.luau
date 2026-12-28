@@ -8,6 +8,7 @@ return {
 	SPIELER_TREFFEN = true, -- false = nur NPCs werden getroffen
 	SOUND_ID = "", -- eigener Soundtrack: sound/sonnenfresser.mp3 bei Roblox hochladen, dann "rbxassetid://NUMMER" eintragen
 	KAMERA = true, -- false = Angriff ohne Kamerafahrt
+	BUEHNE = true, -- eigene Kulisse in der Cutscene (Abendhimmel, Berge, Arena); false = deine Map bleibt sichtbar
 	TEST_GEGNER = true, -- stellt Test-Gegner auf; im fertigen Spiel auf false
 
 	-- Zeitplan: bitte nur ändern, wenn du auch die Animation anpasst
