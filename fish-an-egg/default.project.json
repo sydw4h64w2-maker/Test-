@@ -16,12 +16,12 @@
         "GeographicLatitude": 28,
         "Ambient": [0.34, 0.36, 0.5],
         "OutdoorAmbient": [0.42, 0.46, 0.62],
-        "Brightness": 2.4,
+        "Brightness": 1.8,
         "ClockTime": 14,
         "GlobalShadows": true
       },
-      "Bloom": { "$className": "BloomEffect", "$properties": { "Intensity": 0.7, "Size": 28, "Threshold": 1.8 } },
-      "Color": { "$className": "ColorCorrectionEffect", "$properties": { "Saturation": 0.3, "Contrast": 0.18 } },
+      "Bloom": { "$className": "BloomEffect", "$properties": { "Intensity": 0.35, "Size": 20, "Threshold": 2.2 } },
+      "Color": { "$className": "ColorCorrectionEffect", "$properties": { "Saturation": 0.25, "Contrast": 0.1 } },
       "SunRays": { "$className": "SunRaysEffect", "$properties": { "Intensity": 0.06, "Spread": 0.7 } },
       "Atmosphere": { "$className": "Atmosphere", "$properties": { "Density": 0.16, "Haze": 0.5, "Color": [0.78, 0.88, 1.0] } }
     }
