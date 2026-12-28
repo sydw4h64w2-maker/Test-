@@ -2,10 +2,13 @@
 
 1. In Roblox Studio ein Baseplate-Projekt öffnen.
 2. Im Explorer Rechtsklick auf `ReplicatedStorage` → aus Datei einfügen → `Kosmosfaust.rbxmx`.
-3. Play drücken, kurz stehen bleiben, dann **F** (Handy: Knopf „Faust“, Controller: Y).
+   Eine ältere Version des Ordners `Kosmosfaust` vorher löschen.
+3. Play drücken, ein paar Sekunden warten (Modelle werden gebaut), dann **F** (Handy: Knopf „Faust“, Controller: Y).
 
 Werte wie Taste, Schaden, Abklingzeit und Test-Gegner stehen im Modul `Einstellungen`.
-Vor dem Veröffentlichen dort `TEST_GEGNER = false` setzen.
+
+Vor dem Veröffentlichen: `TEST_GEGNER = false` setzen und in Studio unter
+Experience Settings → Security **Allow Mesh / Image APIs** einschalten, sonst fehlen die Modelle.
 
 `vorschau.mp4` ist außerhalb von Roblox gerendert; Licht und Himmel sehen in Studio etwas anders aus.
-Nach Änderungen in `src/` baut `python3 tools/bauen.py` die `.rbxmx` neu.
+Neu bauen: `python3 tools/modelle.py` (Modelle/Texturen, braucht numpy, scipy, scikit-image, pillow), dann `python3 tools/bauen.py`.

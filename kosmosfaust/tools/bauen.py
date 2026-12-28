@@ -9,5 +9,6 @@ def item(cls, ref, name, extra="", kids=""):
 kids = (item("ModuleScript","R1","Einstellungen",src("Einstellungen.luau"))
   + item("RemoteEvent","R2","Ausloesen")
   + item("Script","R3","Server",'<token name="RunContext">1</token>'+src("Server.server.luau"))
-  + item("Script","R4","Client",'<token name="RunContext">2</token>'+src("Client.client.luau")))
+  + item("Script","R4","Client",'<token name="RunContext">2</token>'+src("Client.client.luau"))
+  + item("Folder","R5","Daten","","".join(item("ModuleScript","D"+f.stem[5:],f.stem,src("daten/"+f.name)) for f in sorted((R/"src/daten").glob("*.luau")))))
 (R/"Kosmosfaust.rbxmx").write_text('<roblox version="4">\n'+item("Folder","R0","Kosmosfaust","",kids)+'</roblox>\n')
