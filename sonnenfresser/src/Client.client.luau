@@ -1075,7 +1075,7 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 		nacht(C(dunkel), eins(math.max(nr, 0.1)), if nr > 1 then dTr else 1)
 		local fern = nr / (dunkel - (workspace.CurrentCamera :: Camera).CFrame.Position).Magnitude
 		finsterRand(dunkel, nr * 2.36 / math.sqrt(math.max(1 - fern * fern, 0.02)), if nr > 1 and fern < 0.95 then 0 else 1, 0)
-		local fk = raus(rampe(t, BISS + 0.05, BISS + 0.6)) * (1 - rampe(nachT, 0, 0.2))
+		local fk = raus(rampe(t, BISS + 0.53, BISS + 0.95)) * (1 - rampe(nachT, 0, 0.2))
 		-- Sie steht je nach Einstellung dort, wo sie am besten wirkt (Wechsel nur beim Schnitt)
 		local fx, fg = V(0, 128, 150), 125
 		if t < 9.45 then
