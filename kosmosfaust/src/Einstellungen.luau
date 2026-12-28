@@ -10,9 +10,9 @@ return {
 	TEST_GEGNER = true, -- stellt Test-Gegner auf; im fertigen Spiel auf false
 
 	-- Zeitplan: bitte nur ändern, wenn du auch die Animation anpasst
-	EINSCHLAG = 10.1, -- Zeitpunkt des Treffers in der Animation
-	DAUER = 14.6, -- Länge der Animation
+	EINSCHLAG = 12.3, -- Zeitpunkt des Treffers in der Animation
+	DAUER = 16.8, -- Länge der Animation
 	-- Zeitlupen: { ab wann, wie viele echte Sekunden, Tempo }
-	ZEITLUPEN = { { 7.5, 1.6, 0.25 }, { 10.28, 1.2, 0.4 } },
+	ZEITLUPEN = { { 9.97, 1.6, 0.25 }, { 12.48, 1.2, 0.4 } },
 	ENTFERNUNG = 62, -- so weit vor dir schlägt sie ein (Studs)
 }

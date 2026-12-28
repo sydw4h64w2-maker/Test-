@@ -163,6 +163,7 @@ def kachel(w,h,seed,fx,fy,n=26):   # nahtloses Rauschen
     for _ in range(n): o=o+np.sin(r.integers(-fx,fx+1)*x+r.integers(-fy,fy+1)*y+r.uniform(0,6.28))
     return o/np.sqrt(n/2)
 def mische(b,f,a): return b+(f-b)*np.clip(a,0,1)[...,None]
+def rampen(l,st): return np.stack([np.interp(l,[a for a,_ in st],[C(b)[i] for _,b in st]) for i in range(3)],-1)
 def malerei(w,h,seed,fx,fy,schwarz,tief,hell,rot,glut,staub=0):
     a,b=kachel(w,h,seed,fx,fy),kachel(w,h,seed+1,fx,fy); c=kachel(w,h,seed+2,fx+1,fy+1)
     y,x=np.mgrid[0:h,0:w]; warp=a*.55+.35*np.sin(b*1.7+a)
@@ -183,24 +184,39 @@ T={}
 def tex(name,rgb,alpha=None): T[name]=(rgb,alpha)
 tex("fluss",malerei(256,512,5,3,3,'050209','2c1080','6a34ff','c8102e','ff6a5a',420))
 tex("streif",malerei(128,512,15,4,1,'050209','2c1080','6a34ff','d3122f','ffb0a0'))
+def fb(p,seed,f,okt=5):
+    return sum(rausch(p,seed+q,f*1.9**q,16)*.55**q for q in range(okt))
+def planet(k,i,f):                                               # echte Planetenoberflächen, nahtlos auf der Kugel
+    U,W=np.meshgrid(np.arange(256)/256,(np.arange(128)+.5)/128); p=kugel(U,W); y=p[...,1]; n=fb(p,300+i*20,2.2); d=fb(p,310+i*20,6.)
+    st=[(0,f[0]),(.3,f[1]),(.6,f[3]),(.85,f[2]),(1.1,f[4])]
+    if k in("kupfer","magenta"):                                  # Gasriese: Bänder mit Wirbeln
+        b=.5+.32*np.sin(y*15+n*.55+d*.25)+.16*np.sin(y*34+n*.8)+.06*d
+        q=np.linalg.norm(p-np.array([-.35,-.33,-.87]),axis=-1); b=np.where(q<.3,1.02-.35*np.cos(q*42),b)
+    elif k=="azur":                                               # Ozean, Land, Wolken
+        l=rampen(np.clip(.45+n*.3,0,1),[(0,'03102e'),(.5,'0a3f9c'),(.62,'1f8fe0')]); land=rampen(np.clip(.5+d*.3,0,1),[(0,'123c24'),(.6,'3f7a3a'),(1,'b09a5a')])
+        l=mische(l,land,np.clip((n-.35)*7,0,1)); w=fb(p*[1,2.2,1]+n[...,None]*.12,380,3.2); return mische(l,C('f4fbff'),np.clip((w-.15)*1.6,0,.95))
+    elif k=="sonne": b=.72+.16*np.abs(d)+.22*np.clip(n,-1,1)
+    elif k=="glut": b=np.clip(1.05-np.abs(n)*3.2,0,1)*.95+.12+.06*d   # Lavarisse
+    else: b=.48+.2*n+.13*d
+    return rampen(np.clip(b,0,1.1),st)
 P=dict(kupfer=('120503','7a2c0c','ff9a3c','d8480f','ffe0a0'),azur=('020614','0f2f9a','35b8ff','1f5cff','c8f4ff'),sonne=('c03000','ff6a08','ffd060','ff7a10','fff6c8'),
  magenta=('0c0212','5a1088','d060ff','e01890','ffc0ec'),jade=('020c0a','0a5a50','30f0b0','0fa070','d0ffe8'),glut=('0c0202','6a0a14','ff5a3a','d81222','ffc890'),mond=('0a0a12','3c3c5c','b8b8e8','7a6ab0','ffffff'))
-for i,(k,f) in enumerate(P.items()): tex(k,255*(malerei(256,128,60+i*7,2 if i%2 else 1,3,*f)/255)**.72)
+for i,(k,f) in enumerate(P.items()): tex(k,planet(k,i,f))
 def rauch(seed):
     from scipy.ndimage import gaussian_filter as g
     n=128; y,x=np.mgrid[0:n,0:n]/(n-1)*2-1; r=np.random.default_rng(seed); d=np.zeros((n,n)); licht=np.zeros((n,n))
     fb=sum(g(r.normal(size=(n,n)),s)*s*w for s,w in((9,1.2),(4.5,.9),(2.2,.55),(1.1,.3)))*2.2
-    for q0,m,lo,hi in((.0,10,.34,.46),(.4,34,.2,.32),(.58,46,.12,.2)):        # großer Kern, kleine Puffs am Rand
+    for q0,m,lo,hi in((.0,8,.4,.5),(.42,16,.26,.36),(.56,22,.17,.25)):        # großer Kern, kleine Puffs am Rand
         for _ in range(m):
             a,q=r.uniform(0,6.28),q0*r.uniform(.6,1.1); X,Y,R=q*np.cos(a),q*np.sin(a),r.uniform(lo,hi)
-            e=np.sqrt((x-X)**2+(y-Y)**2)/R+fb*.24; k=np.clip((1-e)*2.6,0,1); d=np.maximum(d,k)
+            e=np.sqrt((x-X)**2+(y-Y)**2)/R+fb*.05; k=np.clip((1-e)*5,0,1); d=np.maximum(d,k)
             h=np.clip(.42-((y-Y)*.75+(x-X)*.45)/R*.45,0,1); licht=licht*(1-k)+h*k
-    return np.clip(g(licht,1.6)*.8+fb*.1,0,1),np.clip(g(d,2.0)*np.clip((1.02-np.hypot(x,y))*7,0,1),0,1)
+    return np.clip(g(licht,1.6)*.8+fb*.1,0,1),np.clip(g(d,1.6)*np.clip((1.0-np.hypot(x,y))*7,0,1),0,1)
 from scipy.ndimage import gaussian_filter as G, map_coordinates
 def rampen(l,st): return np.stack([np.interp(l,[a for a,_ in st],[C(b)[i] for _,b in st]) for i in range(3)],-1)
 n=128; y,x=np.mgrid[0:n,0:n]/(n-1)*2-1; r=np.hypot(x,y)
 for i in (1,2):                                            # Rauch: oben kühl violett, unten von Glut angestrahlt
-    l,al=rauch(i); rgb=rampen(l,[(0,'030106'),(.4,'150a34'),(.7,'32186c'),(1,'5e2590')])
+    l,al=rauch(i); rgb=rampen(l,[(0,'0a0416'),(.35,'221046'),(.65,'4c2590'),(1,'8a48c8')])
     unten=np.clip((y+.05)*1.1,0,1)*np.clip(l*1.5,0,1); tex(f"rauch{i}",mische(rgb,C('c8142e'),unten*.75),al)
 weiss=np.ones((n,n,3))*255
 tex("schein",weiss,np.clip(1-r,0,1)**2.2)

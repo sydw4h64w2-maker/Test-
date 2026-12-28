@@ -440,11 +440,14 @@ local DRUECKEN = pose({ root = { -10, 0, 0 }, ra = { 104, 0, 8 }, la = { 96, 0, 
 local AUSHOLEN = pose({ root = { -6, -58, 0 }, ra = { -52, 0, 26 }, la = { 88, 0, 22 }, rb = { -24, 0, 12 }, lb = { 28, 0, -10 }, kopf = { 2, 52, 0 }, re = { 100, 0, 0 }, le = { 15, 0, 0 }, tief = { 0.3 } })
 local SCHLAG = pose({ root = { -16, 48, 0 }, ra = { 98, 0, -34 }, la = { -46, 0, -14 }, rb = { -30, 0, 8 }, lb = { 34, 0, -8 }, kopf = { 6, -44, 0 }, tief = { 0.35 } })
 
+local VORNE = pose({ root = { -8, 0, 0 }, ra = { 96, 0, -14 }, la = { -20, 0, -20 }, rb = { -18, 0, 10 }, lb = { 18, 0, -10 }, kopf = { 6, 0, 0 }, tief = { 0.2 } })
 local POSEN: { { any } } = {
-	{ 0, STEHEN }, { 0.7, SAMMELN }, { 1.7, SAMMELN }, { 2.5, HEBEN }, { 3.7, HEBEN },
-	{ 4.3, GREIF_L }, { 4.6, GREIF_L }, { 5.05, GREIF_R }, { 5.35, GREIF_R }, { 5.9, HEBEN }, { 6.9, HEBEN },
-	{ 7.4, DRUECKEN }, { 8.4, DRUECKEN }, { 8.9, AUSHOLEN }, { 9.55, AUSHOLEN }, { 9.72, SCHLAG },
-	{ 12.4, SCHLAG }, { 13.4, STEHEN }, { 99, STEHEN },
+	{ 0, STEHEN }, { 0.7, SAMMELN }, { 1.7, SAMMELN }, { 2.5, HEBEN }, { 3.8, HEBEN },
+	{ 4.4, GREIF_L }, { 4.85, GREIF_L }, { 5.22, VORNE }, { 5.4, VORNE },
+	{ 6.0, GREIF_R }, { 6.48, GREIF_R }, { 6.82, VORNE }, { 7.0, VORNE },
+	{ 7.5, HEBEN }, { 7.98, HEBEN }, { 8.28, VORNE }, { 8.45, VORNE }, { 8.9, HEBEN }, { 9.1, HEBEN },
+	{ 9.4, DRUECKEN }, { 10.7, DRUECKEN }, { 11.2, AUSHOLEN }, { 11.78, AUSHOLEN }, { 11.95, SCHLAG },
+	{ 14.6, SCHLAG }, { 15.6, STEHEN }, { 99, STEHEN },
 }
 
 local function posiere(gelenke: { Gelenk }, t: number)
@@ -454,7 +457,7 @@ local function posiere(gelenke: { Gelenk }, t: number)
 	end
 	local a, b = POSEN[i], POSEN[i + 1]
 	local x = weich(rampe(t, a[1], b[1]))
-	local zittern = if t > 7.3 and t < 8.1 then math.sin(t * 90) * 2 * rampe(t, 7.3, 8.1) else 0
+	local zittern = if t > 9.4 and t < 10.5 then math.sin(t * 90) * 2 else 0
 	local pa: Pose, pb: Pose = a[2], b[2]
 	for _, g in gelenke do
 		local wa, wb = pa[g.rolle], pb[g.rolle]
@@ -473,7 +476,44 @@ end
 -- Die Riesenhand -------------------------------------------------------------
 -- Eigene Einheiten: Handgelenk bei 0, Finger nach +Y, Handfläche nach -Z, Daumen bei -X.
 local S = 3.2
-local GRIFF = V(0, 3.5, -2.6) * S -- hier hält sie die Planeten
+local LAENGE = { 1.75, 1.25, 1.0 } -- Fingerglieder
+local FAUST = { 84, 98, 58 }
+
+-- Mittelpunkt einer gehaltenen Kugel mit Radius r (Handeinheiten), sie liegt an der Handfläche an
+local function halt(r: number): Vector3
+	return V(0, 3.1, -(0.72 + r)) * S
+end
+
+-- Beugt einen Finger Glied für Glied, bis er die gehaltene Kugel berührt
+local function anlegen(r: number, x: number): { number }
+	local rand = math.sqrt(math.max((r + 0.47) ^ 2 - x * x, 0.05))
+	local cy, cz = 3.1, 0.72 + r
+	local py, pz, richtung = 3.95, 0, 0
+	local winkel = {}
+	for k = 1, 3 do
+		local bester = 0
+		for a = 0, FAUST[k], 3 do
+			local w = math.rad(richtung + a)
+			local frei = true
+			for _, f in { 0.5, 1, if k == 3 then 1.6 else 1 } do
+				local l = LAENGE[k] * f
+				local y, z = py + math.cos(w) * l - cy, pz + math.sin(w) * l - cz
+				if y * y + z * z < (rand - 0.04) ^ 2 then
+					frei = false
+				end
+			end
+			if not frei then
+				break
+			end
+			bester = a
+		end
+		winkel[k] = bester
+		richtung += bester
+		py += math.cos(math.rad(richtung)) * LAENGE[k]
+		pz += math.sin(math.rad(richtung)) * LAENGE[k]
+	end
+	return winkel
+end
 
 local function baueHand()
 	local palme, arm = form("palme", "fluss"), form("arm", "fluss")
@@ -484,13 +524,15 @@ local function baueHand()
 	for k = 1, 3 do
 		daumen[k] = form("glied" .. k, "fluss")
 	end
-	local OFFEN = { V(-1.7, 0.7, -0.2), V(-3.0, 1.9, -0.7), V(-3.8, 3.1, -1.2), V(-4.2, 4.2, -1.7) }
-	local ZU = { V(-1.8, 0.7, -0.5), V(-2.35, 1.5, -1.9), V(-1.5, 2.25, -3.0), V(0.2, 2.45, -3.05) }
+	local OFFEN = { V(-1.7, 0.7, -0.2), V(-3.1, 1.8, -0.6), V(-4.0, 3.0, -1.0), V(-4.5, 4.1, -1.5) }
+	local ZU = { V(-1.7, 0.8, -0.4), V(-2.3, 2.0, -1.4), V(-1.7, 2.8, -2.5), V(0.1, 2.9, -2.8) }
+	local UM = { V(-0.93, -0.3, 0.2).Unit, V(-0.9, -0.4, -0.35).Unit, V(-0.5, -0.45, -0.85).Unit }
 
-	return function(cf: CFrame, kralle: number, spreiz: number, hitze: number, weg: number)
+	-- zu: 0 offen, 1 Finger liegen an der Kugel mit Radius r an (r = 0: Faust)
+	return function(cf: CFrame, schulter: Vector3, zu: number, r: number, spreiz: number, hitze: number, weg: number)
 		local nr = 0
 		-- weg 0..1: die Hand zerreißt in Stücke, die nach oben verglühen
-		local function stelle(f: Form, lokal: CFrame, s: Vector3)
+		local function stelle(f: Form, lage: CFrame, s: Vector3)
 			nr += 1
 			if weg >= 1 then
 				f(cf, s, 1)
@@ -498,121 +540,184 @@ local function baueHand()
 				local x = math.clamp(weg * 1.5 - (nr * 0.618 % 1) * 0.5, 0, 1)
 				local w = nr * 2.4
 				local flug = V(math.cos(w) * 10, 6 + nr % 5 * 4, math.sin(w) * 10) * raus(x)
-				f(C(flug) * cf * lokal * CFrame.Angles(x * math.sin(w) * 2, x * 2, 0), s * math.max((1 - x) ^ 1.5, 0.02), if x >= 1 then 1 else 0, 1)
+				f(C(flug) * lage * CFrame.Angles(x * math.sin(w) * 2, x * 2, 0), s * math.max((1 - x) ^ 1.5, 0.02), if x >= 1 then 1 else 0, 1)
 			else
-				f(cf * lokal, s, 0, hitze)
+				f(lage, s, 0, hitze)
 			end
 		end
-		stelle(palme, CFrame.identity, eins(S))
-		stelle(arm, C(0, -0.2 * S, 0), eins(S))
+		stelle(palme, cf, eins(S))
+		-- Der Arm reicht immer vom Handgelenk bis ins Portal
+		local gelenkOrt = cf * V(0, 0.3 * S, 0)
+		stelle(arm, CFrame.lookAt(gelenkOrt, schulter, cf.UpVector) * grad(90, 0, 0), V(S, (gelenkOrt - schulter).Magnitude / 11.5, S))
+
+		local kugel = math.clamp((r - 0.3) / 0.7, 0, 1)
 		for i, f in finger do
-			local gelenk = C((i - 2.5) * 1.02 * S, 3.95 * S, 0) * grad(0, 0, -(i - 2.5) * 8 * spreiz)
+			local seite = (i - 2.5) * 1.02
+			local gelenk = cf * C(seite * S, 3.95 * S, 0) * grad(0, 0, -(i - 2.5) * 9 * spreiz)
+			local an = anlegen(r, seite)
 			for k = 1, 3 do
-				local winkel = ({ 84, 98, 58 })[k] * kralle + ({ 4, 10, 8 })[k] * (1 - kralle)
-				local laenge = ({ 0.95, 1.08, 1.0, 0.8 })[i]
-				gelenk *= grad(-winkel, 0, 0)
-				stelle(f[k], gelenk, V(S, S * laenge, S))
-				gelenk *= C(0, ({ 1.75, 1.25, 1.0 })[k] * laenge * S, 0)
+				local lang = ({ 0.95, 1.08, 1.0, 0.85 })[i]
+				gelenk *= grad(-mix(({ -10, 14, 16 })[k], mix(FAUST[k], an[k], kugel), zu), 0, 0)
+				stelle(f[k], gelenk, V(S, S * lang, S))
+				gelenk *= C(0, LAENGE[k] * lang * S, 0)
 			end
 		end
-		local x = weich(kralle)
+		local punkte = { OFFEN[1]:Lerp(ZU[1], zu) }
 		for k = 1, 3 do
-			local a, b = OFFEN[k]:Lerp(ZU[k], x) * S, OFFEN[k + 1]:Lerp(ZU[k + 1], x) * S
-			local lang = (b - a).Magnitude / ({ 1.75, 1.25, 1.0 })[k]
+			local dran = halt(r) / S + UM[k] * (r + 0.5)
+			punkte[k + 1] = OFFEN[k + 1]:Lerp(ZU[k + 1]:Lerp(dran, kugel), zu)
+		end
+		for k = 1, 3 do
+			local a, b = cf * (punkte[k] * S), cf * (punkte[k + 1] * S)
 			-- Glied zeigt nach +Y, Rücken (+Z) weg von der Handfläche
-			local lage = CFrame.lookAt(a, b, V(-0.6, 0, -0.8)) * grad(-90, 0, 0)
-			stelle(daumen[k], lage, V(S * 1.12, lang, S * 1.12))
+			local lage = CFrame.lookAt(a, b, (cf:VectorToWorldSpace(V(-0.6, 0, -0.8)))) * grad(-90, 0, 0)
+			stelle(daumen[k], lage, V(S * 1.1, (b - a).Magnitude / LAENGE[k], S * 1.1))
 		end
 	end
 end
 
 -- Planeten -------------------------------------------------------------------
-type Planet = { ort: Vector3, r: number, greif: number, setzen: (CFrame, number, number) -> () }
+type Planet = { ort: Vector3, r: number, r0: Vector3, setzen: (CFrame, number, number, number) -> () }
 
-local function bauePlanet(r: number, textur: string, rand: Color3, ring: boolean?): (CFrame, number, number) -> ()
+local function bauePlanet(r: number, textur: string, rand: Color3, ring: boolean?): (CFrame, number, number, number) -> ()
 	local koerper = form("kugel", textur, rand)
 	local scheibe = if ring then form("scheibe", textur, rand) else nil
 	local schein = sprite("schein", rand, 1.5)
 	local sonne = textur == "sonne"
 	local corona, kranz = if sonne then sprite("strahlen", RGB(255, 190, 90), 3) else nil, if sonne then sprite("schein", RGB(255, 235, 170), 3) else nil
-	return function(cf: CFrame, k: number, tr: number)
+	-- bruch 0..1: der Ring zerspringt nach außen
+	return function(cf: CFrame, k: number, tr: number, bruch: number)
 		if k < 0.01 then
 			tr = 1
 		end
 		koerper(cf, eins(r * k), tr)
 		if scheibe then
-			scheibe(cf, eins(r * k), tr)
+			scheibe(cf, V(1 + bruch * 0.7, math.max(1 - bruch, 0.02), 1 + bruch * 0.7) * (r * k), if bruch >= 0.7 then 1 else tr)
 		end
 		schein(cf.Position, r * k * 4.6, if tr >= 1 then 1 else 0.35, 0)
 		if corona and kranz then
 			local w = os.clock() * 12
-			corona(cf.Position, r * k * 7.5, if tr >= 1 then 1 else 0.1, w)
-			kranz(cf.Position, r * k * 3.1, if tr >= 1 then 1 else 0.25, 0)
+			local weg = (cf.Position - (workspace.CurrentCamera :: Camera).CFrame.Position).Unit * (r * k * 1.3)
+			corona(cf.Position + weg, r * k * 7.5, if tr >= 1 then 1 else 0.1, w)
+			kranz(cf.Position + weg, r * k * 3.1, if tr >= 1 then 1 else 0.25, 0)
 		end
 	end
 end
 
--- Zeitplan der Hand: {t, Position, Drehung, Kralle, Spreizung}
-local ORT_L, ORT_R, ORT_S = V(-34, 27, 12), V(35, 29, 14), V(0, 52, 20)
-local FLACH = CFrame.identity
-local function zuPlanet(ort: Vector3, dreh: CFrame): Vector3
-	return ort - dreh * GRIFF
+-- Ablauf der Hand --------------------------------------------------------------
+local PORTAL = V(0, 31, 38) -- Mitte des Galaxie-Portals hinter der Figur
+local MITTE = V(0, 29, -10) -- hier rammt sie die Planeten zusammen
+local P1, P2, P3 = V(-28, 32, -4), V(28, 30, -4), V(0, 53, -4)
+local R1, R2, R3 = 5.6, 5.4, 6.0
+local O1, O2, O3 = V(-5.4, -3.1, 0), V(5.4, -3.1, 0), V(0, 6.2, 0) -- Plätze im Klumpen
+local KLUMPEN = 10.4 -- Radius des ganzen Klumpens
+local GRIFFE, RAMMEN = { 4.62, 6.27, 7.8 }, { 5.25, 6.85, 8.3 }
+local PACKEN, LOCH, KNALL = 9.35, 9.95, 10.55
+local VOR = V(0, 9, 13) -- Anflug von hinten oben
+
+-- 1 = voller Klumpen, wird beim Zerquetschen kleiner
+local function pressung(t: number): number
+	return 1 - 0.68 * rein(rampe(t, PACKEN + 0.05, LOCH))
 end
-local DREH_L, DREH_R, DREH_S = grad(0, 14, 34), grad(0, -14, -34), grad(-8, 0, 0)
+local HOCH = V(3, 24, 26) -- Faust ausgeholt über der Figur
+
+-- {t, Haltepunkt, zu, Kugelradius, Spreizung, Art der Bewegung dorthin}
 local HAND: { { any } } = {
-	{ 1.7, V(0, -32, 24), FLACH, 0.75, 0 },
-	{ 2.9, V(0, 5, 24), FLACH, 0.05, 1 },
-	{ 3.8, V(0, 7, 24), FLACH, 0.1, 1.2 },
-	{ 4.4, zuPlanet(ORT_L, DREH_L), DREH_L, 0.0, 1.2 },
-	{ 4.6, zuPlanet(ORT_L, DREH_L), DREH_L, 0.42, 0.6 },
-	{ 5.15, zuPlanet(ORT_R, DREH_R), DREH_R, 0.12, 1.2 },
-	{ 5.35, zuPlanet(ORT_R, DREH_R), DREH_R, 0.42, 0.6 },
-	{ 5.95, zuPlanet(ORT_S, DREH_S), DREH_S, 0.12, 1.2 },
-	{ 6.15, zuPlanet(ORT_S, DREH_S), DREH_S, 0.4, 0.6 },
-	{ 7.0, V(0, 12, 22), FLACH, 0.32, 0.8 },
-	{ 7.72, V(0, 12, 22), FLACH, 0.3, 1.0 },
-	{ 8.05, V(0, 12, 22), FLACH, 1, 0 },
-	{ 8.45, V(0, 13, 22), FLACH, 1, 0 },
-	{ 9.3, V(11, 17, 42), grad(-72, 0, 0), 1, 0 },
-	{ 9.6, V(12, 17, 46), grad(-74, 0, 0), 1, 0 },
+	{ 2.2, PORTAL + V(0, 0, 14), 0.8, 1, 0, weich },
+	{ 3.0, V(0, 30, 6), 0, 1.7, 1.3, raus },
+	{ 3.75, V(0, 31, 9), 0.12, 1.7, 1, weich },
+	{ 4.3, P1 + VOR, 0, R1 / S, 1.3, weich },
+	{ 4.5, P1, 0.2, R1 / S, 1.1, weich },
+	{ GRIFFE[1], P1, 1, R1 / S, 0.5, raus },
+	{ 4.85, P1 + V(-1.5, 2, -1.5), 1, R1 / S, 0.5, weich },
+	{ RAMMEN[1], MITTE + O1, 1, R1 / S, 0.5, rein },
+	{ 5.32, MITTE + O1, 1, R1 / S, 0.5, weich },
+	{ 5.55, MITTE + O1 + VOR, 0, R1 / S, 1.2, weich },
+	{ 5.95, P2 + VOR, 0, R2 / S, 1.3, weich },
+	{ 6.15, P2, 0.2, R2 / S, 1.1, weich },
+	{ GRIFFE[2], P2, 1, R2 / S, 0.5, raus },
+	{ 6.48, P2 + V(1.5, 2, -1.5), 1, R2 / S, 0.5, weich },
+	{ RAMMEN[2], MITTE + O2, 1, R2 / S, 0.5, rein },
+	{ 6.92, MITTE + O2, 1, R2 / S, 0.5, weich },
+	{ 7.15, MITTE + O2 + VOR, 0, R3 / S, 1.2, weich },
+	{ 7.5, P3 + V(0, 5, 14), 0, R3 / S, 1.3, weich },
+	{ 7.68, P3, 0.2, R3 / S, 1.1, weich },
+	{ GRIFFE[3], P3, 1, R3 / S, 0.5, raus },
+	{ 8.0, P3 + V(0, 2.5, -1), 1, R3 / S, 0.5, weich },
+	{ RAMMEN[3], MITTE + O3, 1, R3 / S, 0.5, rein },
+	{ 8.38, MITTE + O3, 1, R3 / S, 0.5, weich },
+	{ 8.7, MITTE + V(0, 15, 15), 0, KLUMPEN / S, 1.6, weich },
+	{ 9.05, MITTE + V(0, 16, 17), 0, KLUMPEN / S, 1.8, weich },
+	{ 9.22, MITTE, 0.25, KLUMPEN / S, 1.4, rein },
+	{ PACKEN, MITTE, 1, KLUMPEN / S, 1, raus },
+	{ LOCH, MITTE, 1, KLUMPEN / S * 0.32, 0.4, weich }, -- Radius folgt hier der Pressung
+	{ 10.06, MITTE + V(0, 0.5, 1.5), 0.55, 3.0, 1.9, raus }, -- das Loch drückt die Finger auf
+	{ 10.3, MITTE + V(0, 0.5, 1.5), 0.6, 2.9, 1.7, weich },
+	{ KNALL, MITTE, 1, 0, 0, rein },
+	{ 10.75, MITTE + V(0, 1, 1), 1, 0, 0, raus },
+	{ 11.25, HOCH, 1, 0, 0, weich },
+	{ 11.8, HOCH + V(1, 1, 4), 1, 0, 0, weich },
 }
 
-local function handLage(t: number, zielHoehe: number): (CFrame, number, number)
-	if t >= 9.6 then
-		-- Schlag: Bogen über den Kopf der Figur in den Boden
-		local x = rein(rampe(t, 9.6, TREFFER)) * 0.7 + rampe(t, 9.6, TREFFER) * 0.3
-		local dreh = grad(-115, 0, 0)
-		local ende = V(0, zielHoehe, -CFG.ENTFERNUNG) - dreh * V(0, 14, 0)
-		local start, mitte = V(12, 17, 46), V(5, 38, -8)
-		local pos = start:Lerp(mitte, x):Lerp(mitte:Lerp(ende, x), x)
-		return C(pos) * grad(-74, 0, 0):Lerp(dreh, weich(x)), 1, 0
-	end
-	local i = 1
-	while i < #HAND - 1 and HAND[i + 1][1] <= t do
-		i += 1
-	end
-	local a, b = HAND[i], HAND[i + 1]
-	local x = weich(rampe(t, a[1], b[1]))
-	local schweben = V(math.sin(t * 1.7) * 0.4, math.sin(t * 2.3) * 0.5, 0)
-	local beben = if t > 7.35 and t < 8.05 then V(math.sin(t * 97), math.sin(t * 83), 0) * 0.35 * rampe(t, 7.35, 8.05) else V(0, 0, 0)
-	return C((a[2] :: Vector3):Lerp(b[2], x) + schweben + beben) * (a[3] :: CFrame):Lerp(b[3], x), mix(a[4], b[4], x), mix(a[5], b[5], x)
+local function ausgerichtet(ort: Vector3): CFrame -- Finger (+Y) weg vom Portal, Handrücken (+Z) nach oben
+	local y = (ort - PORTAL + V(0, 3, -6)).Unit
+	local hilf = if math.abs(y.Y) > 0.9 then V(0, 0, 1) else V(0, 1, 0)
+	local zz = (hilf - y * hilf:Dot(y)).Unit
+	return CFrame.fromMatrix(V(0, 0, 0), y:Cross(zz), y, zz)
 end
 
--- Kamera: {Start, Ende, von, bis, Blick von, Blick bis, FOV von, FOV bis}
+-- liefert Hand, zu, Kugelradius, Spreizung, Haltepunkt
+local function handLage(t: number, zielHoehe: number): (CFrame, number, number, number, Vector3)
+	local ort: Vector3, zu: number, r: number, spreiz: number = PORTAL, 1, 0, 0
+	if t >= 11.8 then
+		-- Schlag: aus dem Portal über den Kopf der Figur hinweg in den Boden
+		local q = rampe(t, 11.8, TREFFER)
+		local x = rein(q) * 0.75 + q * 0.25
+		ort = (HOCH + V(1, 1, 4)):Lerp(V(0, zielHoehe + 4.5, -CFG.ENTFERNUNG + 5), x) + V(0, 6 * math.sin(math.pi * x), 0)
+		zu, r, spreiz = 1, 0, 0
+	else
+		local i = 1
+		while i < #HAND - 1 and HAND[i + 1][1] <= t do
+			i += 1
+		end
+		local a, b = HAND[i], HAND[i + 1]
+		local q = rampe(t, a[1], b[1])
+		local x = (b[6] :: (number) -> number)(q)
+		ort = (a[2] :: Vector3):Lerp(b[2], x)
+		zu = mix(a[3], b[3], x)
+		r = mix(a[4], b[4], x)
+		spreiz = mix(a[5], b[5], x)
+		if t > PACKEN and t < LOCH then
+			r = KLUMPEN * pressung(t) / S
+		end
+		if t > PACKEN and t < KNALL then
+			ort += V(math.sin(t * 97), math.sin(t * 83), 0) * 0.3
+		elseif t < PACKEN and zu < 0.5 then
+			ort += V(math.sin(t * 1.7) * 0.4, math.sin(t * 2.3) * 0.5, 0)
+		end
+	end
+	local dreh = ausgerichtet(ort)
+	return CFrame.new(ort - dreh * halt(r)) * dreh, zu, r, spreiz, ort
+end
+
+-- Kamera: {Start, Ende, von, bis, Blick von, Blick bis, FOV von, FOV bis, wie stark sie der Hand folgt}
 local z = -CFG.ENTFERNUNG
 local KAMERA: { { any } } = {
-	{ 0, 1.7, V(4.5, 2, -8), V(2.5, 2.6, -6.5), V(0, 3.2, 0), V(0, 3.3, 0), 55, 48 },
-	{ 1.7, 3.7, V(-7, 1.4, -14), V(-14, 2.5, -40), V(0, 9, 8), V(0, 25, 12), 64, 72 },
-	{ 3.7, 7.0, V(-18, 2.5, -41), V(16, 3, -44), V(0, 26, 10), V(0, 29, 10), 74, 76 },
-	{ 7.0, 7.45, V(-15, 16, -26), V(-13, 18, -24), V(0, 23, 14), V(0, 23, 13), 62, 60 },
-	{ 7.45, 8.42, V(-15, 27, -20), V(7, 20, -19), V(0, 22, 8), V(0, 24, 12), 56, 58 },
-	{ 8.42, 9.6, V(-6, 1.6, -9), V(-4.2, 2, -7), V(1.5, 5, 2), V(1.5, 5, 2), 66, 58 },
-	{ 9.6, 10.22, V(-38, 6, -8), V(-40, 9, -34), V(4, 20, 10), V(0, 11, -48), 74, 74 },
-	{ 10.22, 12.5, V(-60, 7, -14), V(-74, 27, 12), V(0, 21, z), V(0, 16, z), 66, 64 },
-	{ 12.5, 99, V(3.5, 3.6, 10), V(3, 5.5, 19), V(0, 4.5, -10), V(0, 6, -20), 58, 62 },
+	{ 0, 1.7, V(4.5, 2, -8), V(2.5, 2.6, -6.5), V(0, 3.2, 0), V(0, 3.3, 0), 55, 48, 0 },
+	{ 1.7, 3.8, V(-6, 1.5, -16), V(-13, 5, -56), V(0, 17, 10), V(0, 31, 4), 74, 74, 0 },
+	{ 3.8, 5.45, V(8, 9, -54), V(-4, 17, -50), V(-6, 23, 0), V(0, 26, -4), 68, 60, 0.5 },
+	{ 5.45, 7.05, V(-8, 9, -54), V(4, 17, -50), V(6, 23, 0), V(0, 26, -4), 68, 60, 0.5 },
+	{ 7.05, 8.5, V(12, 9, -46), V(5, 14, -48), V(0, 34, -2), V(0, 28, -4), 68, 62, 0.5 },
+	{ 8.5, 9.3, V(-26, 13, -58), V(-19, 19, -52), V(0, 39, -4), V(0, 34, -6), 68, 62, 0 },
+	{ 9.3, LOCH, V(-16, 23, -46), V(-11, 26, -42), MITTE + V(0, 3, 0), MITTE, 56, 46, 0 },
+	{ LOCH, 11.0, V(-11, 27, -42), V(13, 31, -41), MITTE + V(0, 3, 0), MITTE + V(0, 3, 0), 52, 54, 0 },
+	{ 11.0, 11.8, V(-7, 1.6, -13), V(-5, 1.9, -10), V(1.5, 12, 3), V(1.5, 10.5, 4), 82, 72, 0 },
+	{ 11.8, 12.46, V(-46, 12, -8), V(-48, 13, -36), V(0, 21, 10), V(0, 12, -46), 70, 72, 0 },
+	{ 12.46, 14.7, V(-62, 9, -14), V(-76, 27, 10), V(0, 19, z), V(0, 15, z), 64, 62, 0 },
+	{ 14.7, 99, V(3.5, 3.6, 10), V(3, 5.5, 19), V(0, 4.5, -10), V(0, 6, -20), 58, 62, 0 },
 }
 
-local function kamera(t: number): (CFrame, number)
+local function kamera(t: number, ort: Vector3): (CFrame, number)
 	local k = KAMERA[#KAMERA]
 	for _, s in KAMERA do
 		if t >= s[1] and t < s[2] then
@@ -621,16 +726,19 @@ local function kamera(t: number): (CFrame, number)
 		end
 	end
 	local x = weich(rampe(t, k[1], math.min(k[2], DAUER)))
-	local cf = CFrame.lookAt((k[3] :: Vector3):Lerp(k[4], x), (k[5] :: Vector3):Lerp(k[6], x))
+	local blick = (k[5] :: Vector3):Lerp(k[6], x):Lerp(ort, k[9])
+	local cf = CFrame.lookAt((k[3] :: Vector3):Lerp(k[4], x), blick)
 	-- Wackeln
-	local w = 0
-	w += 0.25 * rampe(t, 1.7, 2.1) * (1 - rampe(t, 2.6, 3.2))
-	for _, g in { 4.45, 5.2, 6.0 } do
-		if t > g then
-			w += 0.9 * math.exp(-(t - g) * 9)
+	local w = 0.35 * rampe(t, 2.2, 2.5) * (1 - rampe(t, 2.9, 3.4))
+	for i = 1, 3 do
+		if t > GRIFFE[i] then
+			w += 0.5 * math.exp(-(t - GRIFFE[i]) * 10)
+		end
+		if t > RAMMEN[i] then
+			w += (0.9 + i * 0.25) * math.exp(-(t - RAMMEN[i]) * 7)
 		end
 	end
-	w += 0.35 * rampe(t, 7.2, 8.05) * (if t < 8.1 then 1 else math.exp(-(t - 8.1) * 6) * 2.5)
+	w += 0.35 * rampe(t, PACKEN, LOCH) * (if t < KNALL then 1 else math.exp(-(t - KNALL) * 6) * 4)
 	if t > TREFFER then
 		w += 3 * math.exp(-(t - TREFFER) * 2.6)
 	end
@@ -641,12 +749,12 @@ end
 -- Töne aus Studios eigenen Dateien; eigene IDs einfach hier eintragen
 local TOENE: { { any } } = {
 	{ 0.1, "rbxasset://sounds/Rocket whoosh 01.wav", 0.45, 0.6 },
-	{ 1.75, "rbxasset://sounds/impact_explosion_03.mp3", 0.4, 0.6 },
-	{ 4.42, "rbxasset://sounds/electronicpingshort.wav", 0.5, 0.7 },
-	{ 5.17, "rbxasset://sounds/electronicpingshort.wav", 0.65, 0.7 },
-	{ 5.97, "rbxasset://sounds/electronicpingshort.wav", 0.85, 0.7 },
-	{ 8.08, "rbxasset://sounds/impact_explosion_03.mp3", 1.5, 0.7 },
-	{ 9.6, "rbxasset://sounds/Rocket whoosh 01.wav", 0.8, 1 },
+	{ 2.3, "rbxasset://sounds/impact_explosion_03.mp3", 0.4, 0.6 },
+	{ RAMMEN[1], "rbxasset://sounds/impact_explosion_03.mp3", 1.1, 0.6 },
+	{ RAMMEN[2], "rbxasset://sounds/impact_explosion_03.mp3", 1.0, 0.8 },
+	{ RAMMEN[3], "rbxasset://sounds/impact_explosion_03.mp3", 0.85, 1 },
+	{ KNALL, "rbxasset://sounds/impact_explosion_03.mp3", 1.5, 0.9 },
+	{ 11.8, "rbxasset://sounds/Rocket whoosh 01.wav", 0.8, 1 },
 	{ TREFFER, "rbxasset://sounds/impact_explosion_03.mp3", 0.6, 1.5 },
 }
 
@@ -655,7 +763,7 @@ local stoppen: { [Model]: () -> () } = {}
 
 -- Farbstimmung des Himmels: Tag, dann immer violetter, beim Einschlag zurück
 local function stimmung(t: number): number
-	return weich(rampe(t, 3.4, 7.8)) * (1 - weich(rampe(t, 11.4, 13.2)))
+	return weich(rampe(t, 6, 10)) * (1 - weich(rampe(t, 13.6, 15.4)))
 end
 
 local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
@@ -673,13 +781,13 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 
 	local stelleHand = baueHand()
 	local planeten: { Planet } = {
-		{ ort = ORT_L, r = 6.5, greif = 4.5, setzen = bauePlanet(6.5, "kupfer", RGB(255, 120, 30), true) },
-		{ ort = ORT_R, r = 6, greif = 5.25, setzen = bauePlanet(6, "azur", RGB(40, 140, 255)) },
-		{ ort = ORT_S, r = 7, greif = 6.05, setzen = bauePlanet(7, "sonne", RGB(255, 110, 10)) },
-		{ ort = V(-50, 46, 34), r = 5, greif = 6.5, setzen = bauePlanet(5, "magenta", RGB(235, 50, 255), true) },
-		{ ort = V(50, 52, 36), r = 4.5, greif = 6.6, setzen = bauePlanet(4.5, "jade", RGB(30, 255, 170)) },
-		{ ort = V(-22, 58, 40), r = 3.4, greif = 6.7, setzen = bauePlanet(3.4, "glut", RGB(255, 40, 40)) },
-		{ ort = V(24, 40, 38), r = 2.8, greif = 6.75, setzen = bauePlanet(2.8, "mond", RGB(190, 180, 255)) },
+		{ ort = P1, r = R1, r0 = O1, setzen = bauePlanet(R1, "kupfer", RGB(255, 130, 50), true) },
+		{ ort = P2, r = R2, r0 = O2, setzen = bauePlanet(R2, "azur", RGB(70, 170, 255)) },
+		{ ort = P3, r = R3, r0 = O3, setzen = bauePlanet(R3, "sonne", RGB(255, 130, 20)) },
+		{ ort = V(-46, 50, 16), r = 3.6, r0 = V(-6.6, 4.4, -1), setzen = bauePlanet(3.6, "magenta", RGB(235, 80, 255), true) },
+		{ ort = V(46, 52, 16), r = 3.4, r0 = V(6.6, 4.2, -1), setzen = bauePlanet(3.4, "jade", RGB(60, 255, 180)) },
+		{ ort = V(-40, 16, 8), r = 2.8, r0 = V(0, -6.2, -2.5), setzen = bauePlanet(2.8, "glut", RGB(255, 60, 40)) },
+		{ ort = V(41, 14, 8), r = 2.5, r0 = V(0.5, 0.5, -6), setzen = bauePlanet(2.5, "mond", RGB(200, 195, 255)) },
 	}
 
 	-- Sterne: glühende Zacken, die später in die Hand gerissen werden
@@ -688,11 +796,11 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 		local w, h = rng:NextNumber(0, math.pi), rng:NextNumber(0.12, 1.25)
 		local d = rng:NextNumber(65, 135)
 		sterne[i] = {
-			f = form("stern", nil, ({ GOLD, ROT, VIOLETT })[i % 3 + 1]),
+			f = form("stern", nil, ({ GOLD, HEISS, GOLD })[i % 3 + 1]),
 			s = form("linse", nil, ({ GOLD, ROT, HEISS })[i % 3 + 1]),
 			ort = V(math.cos(w) * math.cos(h), math.sin(h), math.sin(w) * math.cos(h)) * d,
-			r = rng:NextNumber(0.7, 2.3),
-			ab = rng:NextNumber(5.9, 6.75),
+			r = rng:NextNumber(0.35, 1.1),
+			ab = rng:NextNumber(8.4, 9.1),
 			phase = rng:NextNumber(0, 6),
 		}
 	end
@@ -702,21 +810,19 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 		funken[i] = { f = form("linse", nil, if i % 3 == 0 then GOLD else ROT), w = rng:NextNumber(0, 6.28), r = rng:NextNumber(1.6, 6), t0 = rng:NextNumber(0.2, 1.6) }
 	end
 
-	-- Portal: wirbelnde Fläche mit Dornenkranz
-	local portal = form("portal", "fluss")
-	local portalKrone = form("krone", "streif")
+	-- Galaxie-Portal hinter der Figur
+	local portal = teil(Enum.PartType.Cylinder, V(1, 1, 1), RGB(7, 2, 18))
+	local portalRand, portalRand2 = bodenbild("ring", RGB(255, 60, 120), 3), bodenbild("ring", RGB(170, 90, 255), 2)
+	local galaxie, galaxieSchein = bodenbild("galaxie", WEISS, 1.5), bodenbild("schein", RGB(150, 60, 255), 1.6)
 	local portalDornen = {}
-	for i = 1, 16 do
-		portalDornen[i] = { f = form("dorn", "fluss"), w = i / 16 * 2 * math.pi + rng:NextNumber(-0.12, 0.12), s = rng:NextNumber(1.6, 3.4), k = rng:NextNumber(12, 34) }
+	for i = 1, 18 do
+		portalDornen[i] = { f = form("dorn", "fluss"), w = i / 18 * 2 * math.pi + rng:NextNumber(-0.08, 0.08), s = if i % 2 == 0 then rng:NextNumber(2.2, 3.0) else rng:NextNumber(1.1, 1.6), k = rng:NextNumber(74, 86), y = rng:NextNumber(0, 6) }
 	end
-
-	-- Galaxie, die sich am Himmel öffnet
-	local galaxie, galaxieSchein, galaxieKern = sprite("galaxie", WEISS, 1.25), sprite("schein", RGB(150, 60, 255), 1.4), sprite("funkel", WEISS, 3)
 	-- Schwarzes Loch aus den zerdrückten Planeten
 	local loch = teil(KUGEL, V(1, 1, 1), Color3.new(0, 0, 0))
 	loch.Material = NEON -- schwarzes Neon bleibt auch im Licht völlig schwarz
 	local lochScheibe = form("akkret", "akkret")
-	local lochRing, lochStrahl = sprite("photon", RGB(255, 200, 150), 3), sprite("schein", RGB(255, 120, 60), 3)
+	local lochRing, lochStrahl = sprite("photon", RGB(255, 200, 150), 1.2), sprite("schein", RGB(255, 120, 60), 3)
 	-- Licht auf dem Boden
 	local bodenPortal, bodenHeld = bodenbild("schein", RGB(255, 30, 60), 2), bodenbild("schein", RGB(255, 60, 70), 2)
 	local bodenFaust, bodenZiel = bodenbild("schein", RGB(255, 60, 60), 2), bodenbild("schein", RGB(255, 50, 50), 3)
@@ -731,8 +837,8 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 	end
 	-- Flammen an Figur, Arm und Faust
 	local flammen = {}
-	for i = 1, 58 do
-		local art = if i <= 12 then "held" elseif i <= 32 then "hand" else "ziel"
+	for i = 1, 44 do
+		local art = if i <= 10 then "held" elseif i <= 22 then "hand" else "ziel"
 		flammen[i] = {
 			f = sprite("flamme" .. (i % 2 + 1), WEISS, 1.6), art = art, w = rng:NextNumber(0, 6.28), h = rng:NextNumber(0, 1),
 			d = rng:NextNumber(0.45, 0.85), p = rng:NextNumber(0, 1), g = rng:NextNumber(0.7, 1.35),
@@ -742,7 +848,7 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 	local schweben = {}
 	for i = 1, 34 do
 		local w, r = rng:NextNumber(0, 6.28), rng:NextNumber(20, 52)
-		schweben[i] = { f = form("fels", "fluss"), ort = V(math.cos(w) * r, 0, 14 + math.sin(w) * r * 0.8), h = rng:NextNumber(3, 30), s = rng:NextNumber(0.5, 2.3), t0 = rng:NextNumber(5.6, 7.4), dreh = rng:NextNumber(-2, 2) }
+		schweben[i] = { f = form("fels", "fluss"), ort = V(math.cos(w) * r, 0, 14 + math.sin(w) * r * 0.8), h = rng:NextNumber(2, 14), s = rng:NextNumber(0.5, 1.8), t0 = rng:NextNumber(8.4, 10.2), dreh = rng:NextNumber(-2, 2) }
 	end
 	-- Linseneffekt bei jedem großen Blitz
 	local streifen, streifenRot = sprite("schein", WEISS, 4), sprite("schein", RGB(255, 60, 80), 3)
@@ -754,8 +860,11 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 	end
 
 	-- Aufladen
-	local griffWelle = { form("sichel", "streif", GOLD), form("sichel", "streif", RGB(60, 150, 255)), form("sichel", "streif", ROT) }
-	local griffBlitz = sprite("funkel", WEISS, 3)
+	local stossRing, stossBlitz = sprite("ring", RGB(255, 190, 150), 1.8), sprite("funkel", RGB(255, 225, 190), 1.8)
+	local splitter = {}
+	for i = 1, 26 do
+		splitter[i] = { f = form("linse", nil, ({ HEISS, GOLD, ROT })[i % 3 + 1]), d = V(rng:NextNumber(-1, 1), rng:NextNumber(-1, 1), rng:NextNumber(-1, 0.6)).Unit, v = rng:NextNumber(10, 26) }
+	end
 	local kern = teil(KUGEL, V(1, 1, 1), WEISS)
 	local kernSchein, kernStern = sprite("schein", RGB(255, 90, 60), 3), sprite("funkel", WEISS, 4)
 	local strahlen = {}
@@ -785,33 +894,17 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 	local function qualm(art: string, t0: number, dauer: number, ort: Vector3, flug: Vector3, gross: number)
 		table.insert(rauch, { f = sprite("rauch" .. (#rauch % 2 + 1), if #rauch % 4 == 0 then RGB(255, 190, 200) else Color3.new(1, 1, 1), 1), art = art, t0 = t0, d = dauer, o = ort, v = flug, g = gross, r = rng:NextNumber(0, 360), w = rng:NextNumber(-40, 40) })
 	end
-	for i = 1, 26 do
-		local w = rng:NextNumber(0, 6.28)
-		qualm("welt", rng:NextNumber(1.1, 3.6), rng:NextNumber(1.4, 2.4), V(math.cos(w) * 15, 0.5, 24 + math.sin(w) * 15), V(math.cos(w) * 4, rng:NextNumber(2, 7), math.sin(w) * 4), rng:NextNumber(7, 13))
-	end
-	for i = 1, 34 do -- Fahne am zerrissenen Armende und um die Faust
-		local w = rng:NextNumber(0, 6.28)
-		qualm("hand", rng:NextNumber(2.2, 10.2), rng:NextNumber(0.7, 1.3), V(math.cos(w) * 5, rng:NextNumber(-32, -14), math.sin(w) * 5), V(math.cos(w) * 5, -4, math.sin(w) * 5), rng:NextNumber(6, 11))
-	end
-	for i = 1, 26 do
-		local w = rng:NextNumber(0, 6.28)
-		qualm("hand", rng:NextNumber(7.0, 9.4), rng:NextNumber(0.6, 1.1), V(math.cos(w) * 7, rng:NextNumber(4, 12), math.sin(w) * 5 - 3), V(math.cos(w) * 9, rng:NextNumber(-4, 6), math.sin(w) * 9), rng:NextNumber(6, 10))
-	end
 	for i = 1, 44 do
-		local w, v = rng:NextNumber(0, 6.28), rng:NextNumber(5, 30)
-		qualm("ziel", TREFFER + 0.15 + rng:NextNumber(0, 0.9), rng:NextNumber(1.6, 3), V(math.cos(w) * 9, rng:NextNumber(0, 6), math.sin(w) * 9), V(math.cos(w) * v, rng:NextNumber(8, 34) * (1.1 - v / 34), math.sin(w) * v), rng:NextNumber(9, 19))
+		local w, v = rng:NextNumber(0, 6.28), rng:NextNumber(4, 17)
+		qualm("ziel", TREFFER + 0.15 + rng:NextNumber(0, 0.9), rng:NextNumber(1.6, 3), V(math.cos(w) * 9, rng:NextNumber(0, 6), math.sin(w) * 9), V(math.cos(w) * v, rng:NextNumber(8, 34) * (1.1 - v / 34), math.sin(w) * v), rng:NextNumber(12, 24))
 	end
-	for i = 1, 40 do -- Staubwalze am Boden
-		local w = i / 40 * 2 * math.pi
-		qualm("ziel", TREFFER + 0.05 + i % 3 * 0.05, rng:NextNumber(1.2, 1.8), V(math.cos(w) * 12, 0, math.sin(w) * 12), V(math.cos(w) * 62, 1, math.sin(w) * 62), rng:NextNumber(12, 18))
+	for i = 1, 30 do -- Staubwalze am Boden
+		local w = i / 30 * 2 * math.pi
+		qualm("ziel", TREFFER + 0.05 + i % 3 * 0.05, rng:NextNumber(1.2, 1.8), V(math.cos(w) * 12, 0, math.sin(w) * 12), V(math.cos(w) * 52, 1, math.sin(w) * 52), rng:NextNumber(13, 19))
 	end
 
 	-- Einschlag
 	local kronen = { form("krone", "streif"), form("krone", "streif", VIOLETT), form("krone", "streif") }
-	local wirbel = {}
-	for i = 1, 5 do
-		wirbel[i] = form("sichel", "streif")
-	end
 	local saeule = form("saeule", "streif")
 	local kuppel = teil(KUGEL, V(1, 1, 1), HEISS)
 	local blitz, blitzSchein = sprite("funkel", WEISS, 5), sprite("schein", RGB(255, 50, 60), 3)
@@ -849,7 +942,7 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 	-- Glut, die am Ende vom Himmel sinkt
 	local regen = {}
 	for i = 1, 44 do
-		regen[i] = { f = form("linse", nil, ({ GOLD, HEISS, ROT })[i % 3 + 1]), ort = V(rng:NextNumber(-55, 55), 0, rng:NextNumber(-90, 0)), t0 = rng:NextNumber(11.2, 13.4), v = rng:NextNumber(18, 32) }
+		regen[i] = { f = form("linse", nil, ({ GOLD, HEISS, ROT })[i % 3 + 1]), ort = V(rng:NextNumber(-55, 55), 0, rng:NextNumber(-90, 0)), t0 = rng:NextNumber(13.4, 15.6), v = rng:NextNumber(18, 32) }
 	end
 	meine.Parent = workspace
 
@@ -916,9 +1009,10 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 
 	local letzterFluss = -1
 	local function zeichne(t: number)
-		local handLokal, kralle, spreiz = handLage(t, zielHoehe)
+		local handLokal, zu, kugelR, spreiz, ortLokal = handLage(t, zielHoehe)
 		local hand = basis * handLokal
-		local griff = hand * (GRIFF - V(0, 0, 7) * weich(rampe(t, 7.3, 7.6)) * (1 - rampe(t, 7.85, 8.05)))
+		local griff = basis * ortLokal
+		local mitte = basis * MITTE
 		local ziel = basis * V(0, zielHoehe, -CFG.ENTFERNUNG)
 		local nachT = t - TREFFER
 		local flach = basis.Rotation
@@ -926,25 +1020,27 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 		-- fließende Texturen, 20-mal pro Sekunde reicht
 		if t - letzterFluss > 0.05 then
 			letzterFluss = t
-			fliesse("fluss", t * (0.12 + 0.35 * rampe(t, 7, 8)))
+			fliesse("fluss", t * (0.12 + 0.35 * rampe(t, 9.4, 10.5)))
 			fliesse("streif", t * 0.9)
 		end
 
 		-- Hand
-		local hitze = weich(rampe(t, 7.5, 8.05))
-		local weg = if t < 1.7 then 1 else rampe(t, 11.0, 12.1)
-		stelleHand(hand, kralle, spreiz, hitze, weg)
+		local hitze = weich(rampe(t, 9.7, KNALL))
+		local weg = if t < 2.2 then 1 else rampe(t, 13.2, 14.3)
+		stelleHand(hand, basis * (PORTAL + V(0, 0, 3)), zu, kugelR, spreiz, hitze, weg)
 
-		-- Portal
-		local auf = raus(rampe(t, 1.0, 1.9)) * (1 - weich(rampe(t, 9.3, 9.8)))
+		-- Galaxie-Portal: öffnet sich hinter der Figur, schließt sich nach dem Schlag
+		local auf = raus(rampe(t, 1.6, 2.5)) * (1 - weich(rampe(t, 13.3, 14.2)))
 		local pTr = if auf > 0.02 then 0 else 1
-		local pm = basis * C(0, 0.12, 24)
-		portal(pm * CFrame.Angles(0, t * 1.4, 0), V(17.5 * auf, 1, 17.5 * auf), pTr)
-		portalKrone(pm * CFrame.Angles(0, -t * 1.1, 0), V(19 * auf, 6 * auf * (1 + 0.15 * math.sin(t * 6)), 19 * auf), pTr)
+		local pm = basis * C(PORTAL) * grad(-90, 0, 0)
+		setze(portal, pm * grad(0, 0, 90), V(0.4, 36 * auf, 36 * auf), pTr)
+		portalRand(pm * C(0, 1.1, 0), 43 * auf, pTr)
+		portalRand2(pm * C(0, 1.0, 0) , 50 * auf * (1 + 0.03 * math.sin(t * 7)), if pTr == 1 then 1 else 0.3)
+		galaxieSchein(pm * C(0, -1.5, 0), 118 * auf, if pTr == 1 then 1 else 0.3)
+		galaxie(pm * C(0, 0.9, 0) * CFrame.Angles(0, t * 0.5, 0), 66 * auf, pTr)
 		for i, d in portalDornen do
-			local x = raus(rampe(t, 1.05 + i % 5 * 0.07, 1.5 + i % 5 * 0.07)) * (1 - rampe(t, 9.3, 9.7))
-			local cf = pm * CFrame.Angles(0, d.w, 0) * C(0, d.s * (x - 1) * 2.6, -19) * grad(-d.k, 0, 0)
-			d.f(cf, eins(d.s), if x > 0.01 then 0 else 1, 0.1)
+			local x = raus(rampe(t, 1.9 + i % 6 * 0.06, 2.3 + i % 6 * 0.06)) * auf
+			d.f(pm * CFrame.Angles(0, d.w, 0) * C(0, 0, -22 * auf) * grad(-d.k, 0, 0) * CFrame.Angles(0, d.y, 0), V(0.6, 1.5, 0.6) * (d.s * math.max(x, 0.02)), if x > 0.02 then 0 else 1, 0.15)
 		end
 
 		-- Aufsteigende Energie um die Figur
@@ -960,66 +1056,88 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 			local da = raus(rampe(t, 2.0 + i % 12 * 0.13, 2.5 + i % 12 * 0.13))
 			local zug = rein(rampe(t, s.ab, s.ab + 0.75))
 			local start = basis * s.ort
-			local pos = start:Lerp(griff, zug)
+			local pos = start:Lerp(mitte, zug)
 			local r = s.r * da * (0.85 + 0.25 * math.sin(t * 5 + s.phase))
 			s.f(C(pos) * flach * CFrame.Angles(0, t + s.phase, 0.3 * math.sin(s.phase)), eins(r * (1 - zug * 0.5)), if da <= 0.02 or zug >= 1 then 1 else 0)
-			strich(s.s, start:Lerp(griff, math.max(zug - 0.2, 0)), pos, r * 0.8, if zug > 0.01 and zug < 1 then 0 else 1)
+			strich(s.s, start:Lerp(mitte, math.max(zug - 0.2, 0)), pos, r * 0.8, if zug > 0.01 and zug < 1 then 0 else 1)
 		end
 
-		-- Planeten
-		local drueck = rein(rampe(t, 7.05, 7.5))
+		-- Planeten: schweben, werden gepackt, mitgerissen und zusammengerammt
+		local druck = pressung(t)
 		for i, p in planeten do
-			local da = raus(rampe(t, 2.6 + i * 0.1, 3.5 + i * 0.1))
-			if da <= 0 or t >= 7.51 then
-				p.setzen(basis, 0, 1)
+			local da = raus(rampe(t, 2.7 + i * 0.09, 3.5 + i * 0.09))
+			if da <= 0 or t >= LOCH then
+				p.setzen(basis, 0, 1, 1)
+				continue
+			end
+			local lage = C(basis * (p.ort + V(math.sin(t * 0.9 + i), math.sin(t * 1.3 + i * 2), 0))) * flach * grad(24, 0, 16) * CFrame.Angles(0, t * 0.6, 0)
+			local platz = mitte + flach * (p.r0 * druck)
+			local bruch = 0
+			local s = da
+			if i <= 3 then
+				-- kurz vor dem Griff hält der Planet still, danach sitzt er fest in der Hand
+				local ruhe = weich(rampe(t, GRIFFE[i] - 0.6, GRIFFE[i] - 0.15))
+				local tg = GRIFFE[i]
+				local still = C(basis * p.ort) * flach * grad(24, 0, 16) * CFrame.Angles(0, tg * 0.6, 0)
+				lage = lage:Lerp(still, ruhe)
+				bruch = raus(rampe(t, tg - 0.14, tg + 0.25))
+				if t >= tg and t < RAMMEN[i] + 0.07 then
+					local handDort = basis * handLage(tg, zielHoehe)
+					lage = hand * handDort:Inverse() * still
+				elseif t >= RAMMEN[i] + 0.07 then
+					local handDort = basis * handLage(tg, zielHoehe)
+					local handDann = basis * handLage(RAMMEN[i], zielHoehe)
+					lage = C(platz) * (handDann * handDort:Inverse() * still).Rotation
+				end
 			else
-				local frei = basis * (p.ort + V(math.sin(t * 0.9 + i) * 1.2, math.sin(t * 1.3 + i * 2) * 1.2, 0))
-				local x = weich(rampe(t, p.greif - (if i <= 3 then 0.12 else 0.55), p.greif + 0.12))
-				local w = t * 5 + i * 2 * math.pi / 7
-				local halt = hand * (GRIFF + V(math.cos(w) * 4.8, math.sin(w) * 4.4, math.sin(w * 1.3) * 1.6 - 1.5) * (1 - drueck))
-				local klein = mix(1, 3.2 / p.r, weich(rampe(t, p.greif - 0.1, p.greif + 0.35))) * mix(1, 0.3, drueck)
-				p.setzen(C(frei:Lerp(halt, x)) * flach * grad(24, 0, 16) * CFrame.Angles(0, t * (0.7 + 3 * x), 0), da * klein, 0)
+				local tf = 8.35 + (i - 4) * 0.12
+				local x = rein(rampe(t, tf, tf + 0.5))
+				lage = lage:Lerp(C(platz) * lage.Rotation, x)
+				bruch = rampe(t, tf + 0.35, tf + 0.55)
 			end
+			if t > PACKEN then
+				s *= druck ^ 0.8
+				lage = C(platz + V(math.sin(t * 91 + i), math.sin(t * 77 + i * 2), 0) * 0.25) * lage.Rotation
+			end
+			p.setzen(lage, s, 0, bruch)
 		end
 
-		-- Griff: Sichel peitscht um den Planeten, Blitz
-		local gt, go = 9, ziel
-		for i, f in griffWelle do
-			local a = t - planeten[i].greif
-			local x = rampe(a, -0.12, 0.4)
-			local ort = basis * planeten[i].ort
-			f(C(ort) * flach * grad(70, 0, i * 50) * CFrame.Angles(0, x * 5, 0), eins(8 + 13 * raus(x)) * V(1, 1.6, 1), if x > 0 and x < 1 then rampe(x, 0.65, 1) else 1)
-			if a >= 0 and a < 0.3 then
-				gt, go = a, ort
+		-- Stöße: beim Packen kleine Funken, beim Zusammenrammen Ring und Blitz
+		local st0, stOrt, stK = -9, mitte, 0
+		for i = 1, 3 do
+			if t >= GRIFFE[i] then
+				st0, stOrt, stK = GRIFFE[i], basis * planeten[i].ort, 0.55
+			end
+			if t >= RAMMEN[i] then
+				st0, stOrt, stK = RAMMEN[i], mitte, 0.9 + i * 0.2
 			end
 		end
-		griffBlitz(go, 46 * (1 - rampe(gt, 0, 0.3)), if gt < 0.3 then 0.1 else 1, 20)
+		if t >= PACKEN then
+			st0, stOrt, stK = PACKEN, mitte, 1
+		end
+		local sa = rampe(t, st0, st0 + 0.42)
+		local stAn = sa > 0 and sa < 1
+		stossRing(stOrt, 58 * stK * raus(sa), if stAn and stK > 0.6 then sa else 1, 0)
+		stossBlitz(stOrt, 34 * stK * (1 - sa), if stAn then 0 else 1, 20)
+		for _, f in splitter do
+			local a, b = stOrt + f.d * (5 + f.v * raus(sa) * stK), stOrt + f.d * (6 + f.v * raus(sa) * stK * 1.3)
+			strich(f.f, a, b, 0.9 * (1 - sa), if stAn then 0 else 1)
+		end
 
-		-- Galaxie: öffnet sich, dreht sich, wird in die Hand gesaugt
-		local gAuf = raus(rampe(t, 2.0, 3.6))
-		local gZug = rein(rampe(t, 6.3, 7.5))
-		local gOrt = (basis * V(0, 74, 120)):Lerp(griff, gZug)
-		local gGr = 235 * gAuf * (1 - gZug * 0.96)
-		local gTr = if t > 2.0 and gZug < 1 then 1 - math.min(gAuf * 1.5, 1) else 1
-		galaxieSchein(gOrt, gGr * 1.25, math.max(gTr, 0.45), 0)
-		galaxie(gOrt, gGr, gTr, -t * 9 - gZug * 500)
-		galaxieKern(gOrt, gGr * 0.24, gTr, 15)
-
-		-- Schwarzes Loch in der Hand
-		local lx = raus(rampe(t, 7.46, 7.62)) * (1 - rein(rampe(t, 7.9, 8.08)))
+		-- Schwarzes Loch zwischen den Fingern, die Scheibe zeigt zur Kamera
+		local lx = raus(rampe(t, LOCH, LOCH + 0.12)) * (1 - rein(rampe(t, 10.36, KNALL)))
 		local lTr = if lx > 0.02 then 0 else 1
-		local lGr = 7 * lx * (1 + 0.05 * math.sin(t * 90))
-		setze(loch, C(griff), eins(lGr), lTr)
-		local lcf = C(griff) * flach * grad(-22, 0, 14)
-		lochScheibe(lcf * CFrame.Angles(0, -t * 20, 0), eins(lGr * 0.72), lTr)
-		lochRing(griff, lGr * 2.3, lTr, 0)
+		local lGr = 3.0 * lx * (1 + 0.03 * math.sin(t * 90))
+		setze(loch, C(mitte), eins(1.85 * lGr), lTr)
+		lochScheibe(C(mitte) * flach * grad(-64, 0, 14) * CFrame.Angles(0, -t * 20, 0), eins(lGr), lTr)
+		lochRing(mitte, lGr * 4.1, lTr, 0)
 		-- Schein hinter das Loch schieben, sonst schneidet er die Scheibe
-		local hinter = (griff - (workspace.CurrentCamera :: Camera).CFrame.Position).Unit * 20
-		lochStrahl(griff + hinter, lGr * 9, if lTr == 1 then 1 else 0.35, 0)
+		local hinter = (mitte - (workspace.CurrentCamera :: Camera).CFrame.Position).Unit * 13
+		lochStrahl(mitte + hinter, lGr * 16, if lTr == 1 then 1 else 0.3, 0)
 
 		-- Blitze um Hand und Faust
 		for i, b in handBlitze do
-			local an2 = (t > 6.4 and t < TREFFER) or (t > 2.0 and t < 3.2 and i <= 3) or (t > 4.45 and t < 6.3 and i <= 2)
+			local an2 = (t > PACKEN and t < LOCH) or (t > KNALL and t < TREFFER) or (t > 2.3 and t < 3.1 and i <= 3)
 			local w = b.w + math.floor(t * 6) * 1.7
 			local a = hand * (V(math.cos(w) * 2.4, -6 + i * 1.3, math.sin(w) * 2.4) * S)
 			local e = hand * (V(math.cos(w + 1.5) * 4.6, -1 + i * 1.2, math.sin(w + 1.5) * 4.6) * S)
@@ -1027,16 +1145,16 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 		end
 
 		-- Flammen
-		local heldAn = rampe(t, 0.5, 1.2) * (1 - rampe(t, 12.2, 13.0))
+		local heldAn = rampe(t, 0.5, 1.2) * (1 - rampe(t, 14.4, 15.2))
 		for i, f in flammen do
 			local a = (t / f.d + f.p) % 1
 			local breit, pos = 0, ziel
 			if f.art == "held" then
 				local rr = 1.1 + 0.5 * f.h
-				pos = basis * V(math.cos(f.w) * rr, 0.8 + f.h * 3.2 + a * 2.2, math.sin(f.w) * rr + 0.6)
+				pos = basis * V(math.cos(f.w) * rr * 1.3, 0.8 + f.h * 2.4 + a * 2, 1.0 + math.abs(math.sin(f.w)) * rr)
 				breit = 2.5 * f.g * heldAn * math.sin(math.pi * a)
 			elseif f.art == "hand" then
-				local auf2 = if t > 1.9 and weg <= 0 then 1 else 0
+				local auf2 = if weg <= 0 then hitze else 0
 				local y = -9 + f.h * 13
 				local rr = if y > -1 then 2.3 else 1.7 - y * 0.12
 				pos = hand * (V(math.cos(f.w) * rr, y, math.abs(math.sin(f.w)) * rr + 0.7) * S) + V(0, a * 7, 0)
@@ -1053,17 +1171,17 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 		-- Trümmer heben ab, werden beim Schlag weggerissen
 		for _, b in schweben do
 			local x = raus(rampe(t, b.t0, b.t0 + 1.3))
-			local fort = rein(rampe(t, 9.55, 10.0))
+			local fort = rein(rampe(t, 11.8, 12.2))
 			local pos = basis * (b.ort + V(0, b.h * x - 1.5 + math.sin(t * 2 + b.h) * 0.6, -fort * 90))
 			b.f(C(pos) * CFrame.Angles(t * b.dreh, t * b.dreh * 0.7, 0), eins(b.s), if x > 0.01 and fort < 1 then 0 else 1, 0.35)
 		end
 
 		-- Lichtflecken
 		local flacker = 1 + 0.07 * math.sin(t * 23) + 0.05 * math.sin(t * 37)
-		bodenPortal(basis * C(0, 0.1, 24), 88 * auf * flacker, if auf > 0.02 then 0.25 else 1)
+		bodenPortal(basis * C(0, 0.1, 26), 95 * auf * flacker, if auf > 0.02 then 0.25 else 1)
 		bodenHeld(basis * C(0, 0.14, 0), 15 * heldAn * flacker, if heldAn > 0.02 then 0.3 else 1)
 		local unter = hand * V(0, 8, -6)
-		local fx = rampe(t, 7.2, 8.0) * (1 - rampe(t, TREFFER - 0.02, TREFFER))
+		local fx = rampe(t, 9.4, 10.4) * (1 - rampe(t, TREFFER - 0.02, TREFFER))
 		bodenFaust(C(V(unter.X, basis.Y + 0.18, unter.Z)) * flach, 95 * fx * flacker, if fx > 0.02 then 0.2 else 1)
 		local zx = rampe(nachT, 0, 0.15) * (1 - rampe(nachT, 1.6, 3.4))
 		bodenZiel(C(ziel + V(0, 0.22, 0)), 150 * zx * flacker, if zx > 0.02 then 0.1 else 1)
@@ -1073,17 +1191,18 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 		end
 
 		-- Kern in der Hand
-		local laden = rampe(t, 6.2, 8.05)
+		local laden = rampe(t, 8.3, LOCH)
 		local puls = 1 + 0.12 * math.sin(t * 40)
-		local an1 = (t > 6.2 and t < 7.48) or (t > 7.93 and t < 8.05)
-		local nachhall = rampe(t, 8.05, 8.4)
-		setze(kern, C(griff), eins(mix(0.6, 5.5, laden) * puls), if an1 then 0 else 1)
-		kernSchein(griff, if an1 then mix(8, 38, laden) * puls else 90 * raus(nachhall), if an1 then 0.15 elseif t >= 8.05 then nachhall else 1, 0)
-		kernStern(griff, if an1 then mix(6, 50, laden ^ 2) * puls else 130 * (1 - nachhall), if an1 or (t >= 8.05 and nachhall < 1) then 0 else 1, t * 40)
-		kernStrahlen(griff, if t < 8.05 then 60 * rampe(t, 7.8, 8.05) * puls else 190 * (1 - nachhall), if t > 7.8 and nachhall < 1 then 0.15 else 1, t * 25)
+		local an1 = t > RAMMEN[3] and t < LOCH
+		local nachhall = rampe(t, KNALL, KNALL + 0.35)
+		-- Glut zwischen den zusammengepressten Planeten
+		setze(kern, C(mitte), eins(8 * puls * (druck + 0.1)), if t > PACKEN and t < LOCH then 0 else 1)
+		kernSchein(griff, if an1 then mix(14, 34, laden) * puls else 90 * raus(nachhall), if an1 then 0.5 elseif t >= KNALL then nachhall else 1, 0)
+		kernStern(griff, 130 * (1 - nachhall), if t >= KNALL and nachhall < 1 then 0 else 1, t * 40)
+		kernStrahlen(griff, if t < KNALL then 60 * rampe(t, 10.36, KNALL) * puls else 190 * (1 - nachhall), if t > 10.36 and nachhall < 1 then 0.15 else 1, t * 25)
 		-- Linsenstreifen: Griffe, Zerdrücken, Einschlag
 		local lsOrt, ls = griff, 0
-		for _, e in { { planeten[1].greif, 0.5 }, { planeten[2].greif, 0.5 }, { planeten[3].greif, 0.7 }, { 8.03, 1.5 }, { TREFFER, 2.2 } } do
+		for _, e in { { RAMMEN[3], 0.6 }, { KNALL, 1.5 }, { TREFFER, 2.2 } } do
 			if t >= e[1] and t < e[1] + 0.5 then
 				ls = e[2] * (1 - rampe(t, e[1], e[1] + 0.5)) ^ 1.5
 				lsOrt = if e[1] == TREFFER then ziel + V(0, 8, 0) else griff
@@ -1092,18 +1211,18 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 		streifen(lsOrt, 150 * ls, if ls > 0.01 then 0 else 1, 0, 2.6 * ls)
 		streifenRot(lsOrt, 210 * ls, if ls > 0.01 then 0.25 else 1, 0, 9 * ls)
 		for i, s in strahlen do
-			local x = rampe(t, 7.8 + i * 0.006, 8.04)
+			local x = rampe(t, 9.5 + i * 0.012, LOCH)
 			local d = hand:VectorToWorldSpace(CFrame.Angles(0, 0, t * 0.8) * s.d)
 			local l = s.l * raus(x) * (0.85 + 0.15 * math.sin(t * 50 + i))
-			strich(s.f, griff + d * 2, griff + d * (2 + l), 0.7 + 1.1 * x, if x > 0 and t < 8.06 then 0 else 1)
+			strich(s.f, griff + d * 4, griff + d * (4 + l), 0.5 + 0.8 * x, if x > 0 and t < LOCH then 0 else 1)
 		end
 
 		-- Sicheln kreisen um die geladene Faust
-		local faust = hand * C(0, 2.7 * S, -1 * S)
-		local bahn = raus(rampe(t, 9.45, 9.75)) * (1 - rampe(t, TREFFER - 0.03, TREFFER))
+		local faust = C(griff) * hand.Rotation
+		local bahn = raus(rampe(t, 11.7, 11.95)) * (1 - rampe(t, TREFFER - 0.03, TREFFER))
 		for i, f in bahnen do
 			local cf = faust * grad(i * 47, 0, i * 31) * CFrame.Angles(0, -t * (5 + i * 1.3), 0)
-			f(cf, eins((13.5 + i * 2) * bahn) * V(1, 1.3, 1), if bahn > 0.02 then 0 else 1)
+			f(cf, eins((11 + i * 1.6) * bahn) * V(1, 1.3, 1), if bahn > 0.02 then 0 else 1)
 		end
 
 		-- Glühende Faust der Figur
@@ -1112,7 +1231,7 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 		if arm and arm:IsA("BasePart") then
 			faustPos = arm.CFrame * V(0, if arm.Name == "Right Arm" then -0.9 else 0, 0)
 		end
-		local hk = raus(rampe(t, 0.5, 1.4)) * (1 - rampe(t, 12.4, 13.2)) + 0.6 * rampe(t, 8.1, 9.2) * (1 - rampe(t, 9.8, 10.4))
+		local hk = raus(rampe(t, 0.5, 1.4)) * (1 - rampe(t, 14.6, 15.4)) + 0.6 * rampe(t, 10.6, 11.5) * (1 - rampe(t, 12.0, 12.6))
 		hk *= 1 + 0.1 * math.sin(t * 30)
 		heldSchein(faustPos, hk * 3.6, if hk > 0.03 then 0.45 else 1, 0)
 		heldFunkel(faustPos, hk * 3.8, if hk > 0.03 then 0 else 1, t * 60)
@@ -1120,7 +1239,7 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 		licht.Brightness = hk * 2.5
 
 		-- Geschwindigkeitslinien
-		local sx = rampe(t, 9.62, TREFFER)
+		local sx = rampe(t, 11.82, TREFFER)
 		local dir = hand:VectorToWorldSpace(V(0, 1, 0))
 		for _, l in schlagLinien do
 			local von = hand * V(math.cos(l.w) * l.r, -12 - l.v, math.sin(l.w) * l.r)
@@ -1146,18 +1265,14 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 		-- Einschlag ------------------------------------------------------------
 		local an = nachT > 0
 		for i, f in kronen do
-			local x = rampe(nachT, (i - 1) * 0.13, (i - 1) * 0.13 + 1.0)
+			local x = rampe(nachT, 0.08 + (i - 1) * 0.13, 1.08 + (i - 1) * 0.13)
 			local r = 8 + (46 - i * 7) * raus(x)
 			local h = (26 + i * 9) * math.sin(math.pi * math.min(x ^ 0.55, 1))
-			f(C(ziel) * CFrame.Angles(0, i * 2 + x * 0.7, 0), V(r, math.max(h, 0.1), r), if x > 0 and x < 1 then rampe(x, 0.7, 1) else 1)
-		end
-		for i, f in wirbel do
-			local x = rampe(nachT, i * 0.04, i * 0.04 + 0.75)
-			f(C(ziel + V(0, 3 + i * 6, 0)) * grad(i * 23 - 60, 0, i * 37 - 90) * CFrame.Angles(0, i * 1.3 - x * 4, 0), eins(12 + 30 * raus(x)) * V(1, 1.5, 1), if x > 0 and x < 1 then rampe(x, 0.6, 1) else 1)
+			f(C(ziel) * CFrame.Angles(0, i * 2 + x * 0.7, 0), V(r, math.max(h, 0.1), r), if x > 0 and x < 0.9 then 0 else 1)
 		end
 		for i, g in geysire do
 			local t0 = 0.3 + i % 7 * 0.05
-			local x = raus(rampe(nachT, t0, t0 + 0.18)) * (1 - weich(rampe(t, 13.0, 14.0)))
+			local x = raus(rampe(nachT, t0, t0 + 0.18)) * (1 - weich(rampe(t, 15.2, 16.2)))
 			g.f(C(ziel) * CFrame.Angles(0, g.w, 0) * C(0, g.h * 2.8 * (x - 1), -g.r) * grad(-g.k, 0, 0) * CFrame.Angles(0, g.y, 0), V(g.h * 0.7, g.h, g.h * 0.7), if x > 0.01 then 0 else 1, math.exp(-math.max(nachT - t0, 0) * 0.9))
 		end
 		for i, b in zielBlitze do
@@ -1172,12 +1287,12 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 		local sb = 13 * raus(rampe(nachT, 0.03, 0.2)) * (1 - weich(rampe(nachT, 0.6, 1.6)))
 		saeule(C(ziel) * CFrame.Angles(0, -t * 7, 0), V(sb, 150 * raus(rampe(nachT, 0.03, 0.45)) + 0.1, sb), if an and sb > 0.1 then 0 else 1)
 
-		local ende = weich(rampe(t, 13.3, DAUER - 0.2)) -- alles versinkt wieder
+		local ende = weich(rampe(t, 15.5, DAUER - 0.2)) -- alles versinkt wieder
 		local kd = 25 * raus(rampe(nachT, 0, 0.2)) * (1 - ende)
 		krater(C(ziel + V(0, 0.1, 0)) * CFrame.Angles(0, t * 0.5, 0), V(kd, 1, kd), if an and kd > 0.1 then 0 else 1)
 		for i, r in risse do
 			local lauf = raus(rampe(nachT, 0, 0.35)) * 4
-			local dick = (1.7 + 0.5 * math.sin(t * 9 + i)) * (1 - rampe(t, 12.6, 13.8))
+			local dick = (1.7 + 0.5 * math.sin(t * 9 + i)) * (1 - rampe(t, 14.8, 16.0))
 			for k, f in r.f do
 				local x = math.clamp(lauf - (k - 1), 0, 1)
 				local h = V(0, 0.12, 0)
@@ -1204,14 +1319,14 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 		posiere(gelenke, t)
 
 		if eigene and cc then
-			local lage, fov = kamera(t)
+			local lage, fov = kamera(t, ortLokal)
 			cam.CameraType = Enum.CameraType.Scriptable
 			cam.CFrame = basis * lage
 			cam.FieldOfView = fov
 
 			local st = stimmung(t)
 			local hell, kontrast, satt = 0.02 - 0.09 * st, 0.12 + 0.05 * st, 0.18
-			for _, b in { { 1.7, 0.25, 7 }, { 4.5, 0.14, 10 }, { 5.25, 0.14, 10 }, { 6.05, 0.2, 10 }, { 8.05, 0.75, 8 } } do
+			for _, b in { { 2.3, 0.2, 7 }, { RAMMEN[1], 0.07, 12 }, { RAMMEN[2], 0.08, 12 }, { RAMMEN[3], 0.12, 12 }, { LOCH, 0.4, 14 }, { KNALL, 0.75, 8 } } do
 				if t >= b[1] then
 					hell += b[2] * math.exp(-(t - b[1]) * b[3])
 				end

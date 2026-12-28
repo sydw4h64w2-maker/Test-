@@ -5,6 +5,9 @@
    Eine ältere Version des Ordners `Kosmosfaust` vorher löschen.
 3. Play drücken, ein paar Sekunden warten (Modelle und Texturen werden gebaut), dann **F** (Handy: Knopf „Faust“, Controller: Y).
 
+Ablauf: Galaxie-Portal öffnet sich → Riesenhand greift drei Planeten einzeln und rammt sie zusammen → zerquetscht den Klumpen
+zum Schwarzen Loch → ballt die Faust → Schlag, der die Gegner trifft (knapp 19 Sekunden).
+
 Werte wie Taste, Schaden, Abklingzeit und Test-Gegner stehen im Modul `Einstellungen`.
 
 Vor dem Veröffentlichen: `TEST_GEGNER = false` setzen und in Studio unter
