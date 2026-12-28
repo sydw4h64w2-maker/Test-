@@ -12,7 +12,8 @@
 
 ## Folgen
 1. **The New Kid** – Der Nebel ruft Namen. Wendung: "Nobody ever asked my name before."
-2. Geplant: **The Bridge That Counts** – Die alte Brücke zählt alle und behält immer jemanden. Wendung: Sie verzählt sich, weil sie ein Kind sucht, das nie zurückkam.
+2. **The Bridge That Counts** – Die alte Brücke zählt alle und behält immer jemanden. Wendung: Sie verzählt sich, weil sie ein Kind sucht, das nie zurückkam.
+3. In Arbeit: **The Late Mirror** – Spiegel bewegen sich eine Sekunde vor den Menschen. Wendung: Nilos Spiegelbild ist nicht zu spät, es hält die Tür zu.
 
 Nicht verwenden (zu häufig): verschwundenes Lachen, ansteckendes Gähnen, Lügen mit sichtbarer Strafe.
 
