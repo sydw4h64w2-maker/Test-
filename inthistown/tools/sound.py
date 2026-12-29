@@ -41,7 +41,7 @@ while q<E['party_h']-.05:                                              # Partymu
 z=P['fels']; [dazu(z+i*.30,filt(rausch(.1),[300,1800],'band')*np.exp(-T(.1)*40),.7) for i in range(4)]; dazu(z,wind(1.8,300,1500),.3); [dazu(z+q,vogelruf(f,3),.22,p,.5) for q,f,p in((.2,2600,-.6),(1.1,3100,.5))]
 hau=lambda z,g=1.: (hieb(z,.62*g,170),dazu(z,knirsch(.2,60,(400,3000)),.6*g,.1,.2)); phonk(P['fels_h'],E['fels_h'],B,.55); [hau(P['fels_h']+i*.33+.04) for i in range(4)]
 z=P['fels_n']; dazu(z,wind(1.1,300,1300),.5); [dazu(z+.15+i*.09,filt(ton(4300,.05)*np.sign(np.sin(2*np.pi*60*T(.05))),3000,'high'),.12,.5,.4) for i in(0,1,5,6)]
-z=P['jahre']; d=1.656/3; phonk(z,E['jahre'],B,.6); [(saus(z+i*d-.06,.22,1.5),hau(z+i*d+.1),hau(z+i*d+.40)) for i in range(3)]; z=P['jahre_n']; dazu(z,wind(.95,300,1700),.9); zup(z+.55,48,.5,.5)
+z=P['jahre']; d=1.656/3; phonk(z,E['jahre'],B,.6); [(saus(z+q-.06,.22,1.5),hau(z+q+.1),hau(z+q+.36)) for q in(0,.484,1.051)]; z=P['jahre_n']; dazu(z,wind(.95,300,1700),.9); zup(z+.55,48,.5,.5)
 # --- Monster
 z=P['beben']; [(dazu(z+q,bumm(80,28,1.,.7,2.2),1.9*g,0,.6),dazu(z+q,knirsch(.5,40,(100,1600)),.6*g,.2,.3)) for q,g in((0,.7),(.625,.9),(1.25,1.1))]; dazu(z,streich(1.85,(nt(40),nt(46))),.6,0,.8)
 z=P['monster']; [(dazu(z+q,bumm(90,24,1.2,1.2,2.8),2.4,0,.5),dazu(z+q,knirsch(.7,60,(90,2000)),1.,0,.4)) for q in(.04,.80)]; dazu(z,streich(3.3,(nt(33),nt(39),nt(45))),1.0,0,.8); dazu(z+1.6,bruell(1.6,58),1.7,0,.9); dazu(z+1.6,horn(nt(33),1.6),1.1,0,.8)
