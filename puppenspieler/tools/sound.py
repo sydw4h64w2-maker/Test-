@@ -176,7 +176,7 @@ def duck(a,b,g):                                           # Stille vor dem gro√
     h=np.ones(N); i,j=int(a*R),int(b*R); h[i:j]=g; k=int(.05*R); return np.convolve(np.pad(h,k,mode="edge"),np.ones(k)/k,"same")[k:-k,None]
 M+=.7*np.tanh(filt(M.T,[180,3500],"band").T*1.5)                                 # Mitten, damit es auch am Handy knallt
 M*=duck(0,SCHNIPP-.01,.45)*duck(echt(5.1),echt(7.0),.6)*duck(echt(12.2),SCHNITT-.004,.30)*duck(ZU-.05,ZU-.004,.12)*duck(AUS+.03,DAUER,.8)
-M=np.tanh(filt(M.T,28,"high").T*.55); M/=np.abs(M).max()/.95; M[-int(.4*R):]*=np.linspace(1,0,int(.4*R))[:,None]
+M=np.tanh(filt(M.T,28,"high").T*.24); M/=np.abs(M).max()/.80; M[-int(.4*R):]*=np.linspace(1,0,int(.4*R))[:,None]
 if __name__=="__main__":
     os.makedirs(HIER+"/sound",exist_ok=True); w=HIER+"/sound/tmp.wav"
     with wave.open(w,"wb") as f: f.setnchannels(2); f.setsampwidth(2); f.setframerate(R); f.writeframes((M*32767).astype("<i2").tobytes())
