@@ -13,7 +13,7 @@ Vorschau: `vorschau.mp4` (3840 × 2160, quer) und `vorschau_tiktok.mp4` (2160 ×
 ## Einbauen
 1. `Mondschnitter.rbxmx` in Roblox Studio in den Ordner **ReplicatedStorage** ziehen.
 2. In den Experience Settings unter *Security* **Allow Mesh / Image APIs** einschalten.
-3. Play drücken, kurz warten, dann **H** (Controller: Y, Handy: Knopf „Schnitt“).
+3. Play drücken, kurz warten, dann **H** (Controller: R1, Handy: Knopf „Schnitt“).
 
 **Eigener Ton:** `sound/mondschnitter.mp3` bei Roblox hochladen und die Nummer in `Einstellungen` bei `SOUND_ID` eintragen, zum Beispiel `"rbxassetid://123"`. Ohne Eintrag spielen einfache Töne aus Studio.
 

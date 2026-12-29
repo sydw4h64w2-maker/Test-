@@ -1516,5 +1516,5 @@ ContextActionService:BindAction("Mondschnitter", function(_, status)
 		remote:FireServer()
 	end
 	return Enum.ContextActionResult.Sink
-end, true, CFG.TASTE, Enum.KeyCode.ButtonY)
+end, true, CFG.TASTE, Enum.KeyCode.ButtonR1)
 ContextActionService:SetTitle("Mondschnitter", "Schnitt")

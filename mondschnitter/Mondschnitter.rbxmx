@@ -1738,7 +1738,7 @@ ContextActionService:BindAction("Mondschnitter", function(_, status)
 		remote:FireServer()
 	end
 	return Enum.ContextActionResult.Sink
-end, true, CFG.TASTE, Enum.KeyCode.ButtonY)
+end, true, CFG.TASTE, Enum.KeyCode.ButtonR1)
 ContextActionService:SetTitle("Mondschnitter", "Schnitt")
 ]]></ProtectedString></Properties></Item>
 <Item class="Folder" referent="R5"><Properties><string name="Name">Daten</string></Properties><Item class="ModuleScript" referent="D1"><Properties><string name="Name">Daten1</string><ProtectedString name="Source"><![CDATA[-- Automatisch erzeugt von tools/modelle.py: Modelle und Texturen
