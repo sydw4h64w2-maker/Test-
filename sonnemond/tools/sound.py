@@ -296,7 +296,7 @@ def duck(a,b,g):                                           # Stille vor dem gro√
 M+=.7*np.tanh(filt(M.T,[180,3500],"band").T*1.5)                                 # Mitten, damit es auch am Handy knallt
 X=[(0,.80),(P["blicke"],.9),(P["lauf_s"],1.),(P["prall"]+.25,1.2),(P["abtausch"],1.),(P["schnitt"],.85),(P["schnitt"]+1.62,1.25),(P["steinwurf"],1.),(P["fangen"]+1.,.9),(P["mond"]+.55,1.15),(P["himmelsjagd"],1.),(P["luft"]+1.99,1.2),(P["einschlag"]+.3,1.3),(P["drache"],1.1),(P["titanen"]+1.52,1.35),(P["anlauf"],1.05),(P["kreuz"]+.5,1.),(P["kreuz"]+2.04,1.35),(P["licht"],1.4),(P["ende"]-.3,1.),(P["ende"]+.5,.9),(DAUER,.9)]; M*=np.interp(np.arange(N)/R,*zip(*X))[:,None]
 for z,v,g in((P["prall"]+.25,.05,.1),(P["schnitt"]+.55,.10,.06),(P["schnitt"]+1.63,.08,.05),(P["mond"]+.55,.05,.12),(P["sonne"]+.55,.05,.12),(P["luft"]+1.99,.05,.1),(P["einschlag"]+.30,.05,.1),(P["titanen"]+1.52,.07,.08),(P["kreuz"]+.23,.05,.1),(P["kreuz"]+2.04,.11,.03),(P["licht"]-.02,.08,.06)): M*=duck(z-v,z-.004,g)
-M=np.tanh(filt(M.T,28,"high").T*.24); M/=np.abs(M).max()/.65; M[-int(.4*R):]*=np.linspace(1,0,int(.4*R))[:,None]
+M=np.tanh(filt(M.T,28,"high").T*.165); M/=np.abs(M).max()/.65; M[-int(.4*R):]*=np.linspace(1,0,int(.4*R))[:,None]
 if __name__=="__main__":
     os.makedirs(HIER+"/sound",exist_ok=True); w=HIER+"/sound/tmp.wav"
     with wave.open(w,"wb") as f: f.setnchannels(2); f.setsampwidth(2); f.setframerate(R); f.writeframes((M*32767).astype("<i2").tobytes())
