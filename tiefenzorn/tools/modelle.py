@@ -119,7 +119,7 @@ def hai(p):
     x,y,z=p[...,0],p[...,1],p[...,2]; r_=rad(z); k=np.hypot(x/1.02,y-.04*np.clip(z,0,2)-.0)-r_; k=k*.80; k=np.maximum(k,z-1.2)
     u=np.clip((y-.30)/.66,0,1); return sm(k,np.maximum(finne(x,z,u,.12-.62*u,-.40-.13*u**2,y-.95,.034),.2-y),.045)
 maul=lambda p: p[...,1]+.115+.10*(p[...,2]-.3)-.12*np.clip(p[...,2]-.75,0,1)                              # Maulspalte: darüber Oberkiefer
-hoehle=lambda p: ell(p,(0,-.13,.52),(.325,.17,.52))
+hoehle=lambda p: np.maximum(ell(p,(0,-.13,.52),(.325,.17,.52)),hai(p)+.052)                       # die Kieferwand bleibt stehen
 def rumpf(p): z=p[...,2]; a=np.maximum(hai(p),-hoehle(p)); return np.maximum(np.maximum(a,-(z+.72)),np.minimum(-maul(p),1e3)*np.where(z>.18,1,-1)*0+np.where(z>.18,-maul(p),-1))
 def kiefer(p): z=p[...,2]; a=np.maximum(hai(p),-hoehle(p)); return np.maximum(np.maximum(a,maul(p)+.012),.18-z)
 def huv(v): r_=np.maximum(rad(v[:,2]),.05); return np.stack([v[:,2]/1.6,np.clip(.5-.47*v[:,1]/r_,.01,.99)],-1)
@@ -144,9 +144,10 @@ for n_,s in(("h_zahn_o",-1),("h_zahn_u",1)):
             a=(-1+2*(i+.5*(reihe%2))/24.5)*2.05; p,d=rand_(a,s<0); g=(.072 if s<0 else .060)*(1.12-.35*abs(a)/2.05)*(1-.14*reihe); q=np.array([math.cos(a),0,-math.sin(a)]); u=np.array([0,s,0])-d*(.10+.34*reihe); u/=np.linalg.norm(u); o=p-d*(.022+.036*reihe)-np.array([0,s*.012,0])
             w=np.cross(q,u); N.append(huelle_(np.array([o-q*g*.52-w*.012,o+q*g*.52-w*.012,o-q*g*.52+w*.012,o+q*g*.52+w*.012,o-q*g*.30+u*g*.75-w*.008,o+q*g*.30+u*g*.75+w*.008,o+u*g*1.75])))
     v,t=ver(*N); hart(n_,v,t)
-innen=lambda p: np.maximum(np.abs(hoehle(p)+.020)-.013,hai(p)+.012)
-v,t=netz(lambda p: np.maximum(innen(p),np.where(p[...,2]>.18,-maul(p),-1)),(-.5,-.5,-.1),(.5,.3,1.2),.026,5000); dazu("h_gaumen",v,t,plan_uv(v,.5,.5))
-v,t=netz(lambda p: np.maximum(np.maximum(innen(p),maul(p)+.014),.18-p[...,2]),(-.5,-.5,.1),(.5,.2,1.2),.026,3500); z_=netz(lambda p: ell(p,(0,-.255,.50),(.16,.045,.30)),(-.3,-.5,.0),(.3,-.1,1.),.03,1500); v,t=ver((v,t),z_); dazu("h_schlund",v,t,plan_uv(v,.5,.5))
+def lippe_(oben): P_=[(lambda p,d: p-d*.030+np.array([0,.004 if oben else -.010,0]))(*rand_(a,oben)) for a in np.linspace(-2.25,2.25,60)]; return schlauch(P_,np.r_[.004,.018,np.full(56,.024),.018,.004],8)     # wulstige Lippe über der Schnittkante
+innen=lambda p: np.maximum(np.abs(hoehle(p)+.014)-.013,hai(p)+.012)
+v,t=netz(lambda p: np.maximum(innen(p),np.where(p[...,2]>.18,-maul(p),-1)),(-.5,-.5,-.1),(.5,.3,1.2),.026,5000); v,t=ver((v,t),lippe_(True)); dazu("h_gaumen",v,t,plan_uv(v,.5,.5))
+v,t=netz(lambda p: np.maximum(np.maximum(innen(p),maul(p)+.014),.18-p[...,2]),(-.5,-.5,.1),(.5,.2,1.2),.026,3500); z_=netz(lambda p: np.maximum(ell(p,(0,-.235,.48),(.16,.045,.30)),hai(p)+.035),(-.3,-.5,.0),(.3,-.1,1.),.03,1500); v,t=ver((v,t),z_,lippe_(False)); dazu("h_schlund",v,t,plan_uv(v,.5,.5))
 def auf(z,w,d=.012):                                                                            # Punkt auf der Haut: Winkel w ab Bauch, seitlich
     lo,hi=0,1.; e=np.array([math.sin(w),-math.cos(w),0]); c=np.array([0,0,z])
     for _ in range(26): m=(lo+hi)/2; lo,hi=(m,hi) if hai((c+e*m)[None])[0]<d else (lo,m)
