@@ -4,7 +4,7 @@ Eine Roblox-Cutscene und zugleich eine Fähigkeit fürs Spiel. Alles entsteht au
 
 1. Schwebende Uhrenstadt zur blauen Stunde, am Himmel eine riesige Uhr. Du öffnest deine Taschenuhr und drückst die Krone: **Klick, die Zeit steht still**, alles wird grau.
 2. Hinter dir setzt sich aus hunderten Zahnrädern **Chronos** zusammen, ein mechanischer Titan mit Porzellangesicht. Seine Augen gehen an.
-3. Er reißt der Himmelsuhr den **Stundenzeiger** ab und schleudert ihn als Speer. Die Explosion friert mitten in der Luft ein, die Kamera fliegt herum.
+3. Er reißt der Himmelsuhr den **Stundenzeiger** ab und schleudert ihn als Speer. Die Explosion friert mitten in der Luft ein, die Kamera fliegt herum. Sie stammt aus einer echten Strömungssimulation und besteht aus 3D-Modellen im Anime-Look.
 4. Dann **läuft alles rückwärts** und passiert noch einmal, und wieder zurück.
 5. Zwölf Zeiger, zwölf Schläge: Die Wirklichkeit bekommt Sprünge und **zerspringt wie Glas**, dahinter ist Morgen. Du klappst die Uhr zu, Chronos zerfällt zu goldenem Sand.
 
@@ -25,4 +25,4 @@ Die Figur ist immer der eigene Avatar des Spielers. Mantel und Zylinder im Video
 Alle vier Fähigkeiten vertragen sich im selben Spiel: Kosmosfaust liegt auf **F**, Sonnenfresser auf **G**, Mondschnitter auf **H**, Zeitbrecher auf **J**.
 
 ## Selbst bauen
-`python3 tools/modelle.py` erzeugt Modelle und Texturen, `python3 tools/sound.py` den Soundtrack, `python3 tools/bauen.py` die `.rbxmx`. Benötigt numpy, scipy, scikit-image, Pillow und ffmpeg.
+`python3 tools/explosion.py sim.npz` rechnet die Explosion, `python3 tools/explosion_netz.py sim.npz` macht 3D-Modelle daraus. `python3 tools/modelle.py` erzeugt Modelle und Texturen, `python3 tools/sound.py` den Soundtrack, `python3 tools/bauen.py` die `.rbxmx`. Benötigt numpy, scipy, scikit-image, Pillow, numba, fast-simplification und ffmpeg.

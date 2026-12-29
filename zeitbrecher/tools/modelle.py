@@ -231,16 +231,13 @@ huelle("fels",5,26,(1,.8,1),lambda q: np.stack([q[:,0]*.5+q[:,2]*.4,-q[:,1]*.6],
 huelle("brocken",9,14,(1,.7,.85),lambda q: np.stack([q[:,0]*.5+q[:,2]*.4,-q[:,1]*.6],-1))
 for i in(1,2,3):                                                                                      # Glasscherben der Wirklichkeit
     r=np.random.default_rng(40+i); a=np.sort(r.uniform(0,6.28,5+i%2)); p=np.c_[np.cos(a)*r.uniform(.6,1,len(a)),np.sin(a)*r.uniform(.6,1,len(a))]; p-=p.mean(0); q=np.r_[np.c_[p,np.full(len(p),.02)],np.c_[p,np.full(len(p),-.02)]]; h=ConvexHull(q); t=h.simplices.copy(); f=(np.cross(q[t[:,1]]-q[t[:,0]],q[t[:,2]]-q[t[:,0]])*h.equations[:,:3]).sum(1)<0; t[f]=t[f][:,::-1]; hart(f"scherbe{i}",q,t)
-def flamme(p):                                                                                        # eingefrorene Explosionszunge: wächst nach +Y, krümmt sich nach -Z
-    a=9.; q=spiegel(p)
-    for x0,y1,b,k in((0,2.5,.50,.0),(.30,1.95,.36,.45),(.62,1.15,.27,.75)):
-        for s in range(6):
-            u,w_=s/6,(s+1)/6; P_=lambda u:(x0+k*u*u*.8+.13*np.sin(u*6+x0*5),y1*u,-.75*u*u*(y1/2.5)+.05*np.sin(u*9)); a=sm(a,kegel(q,P_(u),P_(w_),b*(1-u)**1.05+.012,b*(1-w_)**1.05+.012),.10)
-    return np.maximum(a,-p[...,1]-.02)
-v,t=netz(flamme,(-1.5,-.1,-1.4),(1.5,2.8,.7),.055); dazu("flamme",v,t,np.stack([v[:,0]*.4+.5,.98-v[:,1]/2.6*.96],-1))
 def himmel(U,W): k=kugel(U,W); return k
 v,t,uv=gitter(lambda U,W:kugel(U,W),48,40); t=putz(v,t)[:,::-1]; dazu("himmel",v,t,np.stack([uv[:,0],uv[:,1]*.98+.01],-1),2)
 def wind(U,W): x=(U-.5)*2; y=W; return np.stack([x*.5*(1-y)**.7,y*0,0*y],-1)
+# Simulierte Explosion: Anime-Farbflächen aus tools/explosion.py und tools/explosion_netz.py
+ex=np.load(Path(__file__).parent/"explosion_netze.npz")
+for k_ in ex.files:
+    if k_.endswith("_v"): M[k_[:-2]]=(ex[k_].astype(float),ex[k_[:-2]+"_t"],np.zeros((len(ex[k_]),2))); FL[k_[:-2]]=3
 AO={}
 def schatten(v,t,weit=.32):
     n=normalen(v,t); key=np.round(v,4); _,ix,inv=np.unique(key,axis=0,return_index=True,return_inverse=True); inv=inv.ravel(); nn_=np.zeros((len(ix),3)); np.add.at(nn_,inv,n); nn_/=np.maximum(np.linalg.norm(nn_,axis=1),1e-9)[:,None]; p=v[ix]
@@ -252,7 +249,7 @@ def schatten(v,t,weit=.32):
         o[i:i+512]=(A/(np.pi*l2+A)*np.clip(co,0,1)*(.25+.75*ce)*np.clip(1-l/R,0,1)).sum(1)
     return np.clip(1.08-1.35*np.sqrt(np.clip(o,0,None))*.9,.22,1)[inv]
 for k_ in M:
-    if k_ not in("himmel","linse","stern","kugel","glas","scheibe","scherbe1","scherbe2","scherbe3","flamme","platte"): AO[k_]=schatten(*M[k_][:2])
+    if FL[k_]!=3 and k_ not in("himmel","linse","stern","kugel","glas","scheibe","scherbe1","scherbe2","scherbe3","platte"): AO[k_]=schatten(*M[k_][:2])
 # ---------- Texturen ----------
 def C(h): return np.array([int(h[i:i+2],16) for i in (0,2,4)],float)
 def kachel(w,h,seed,fx,fy,n=26):   # nahtloses Rauschen
@@ -380,7 +377,7 @@ stuecke=[]
 for k,(v,t,uv) in M.items():
     lo,hi=v.min(0),v.max(0); q=np.round((v-lo)/np.maximum(hi-lo,1e-9)*65535).astype('<u2'); ul,uh=uv.min(0),uv.max(0)
     w=np.round((uv-ul)/np.maximum(uh-ul,1e-9)*65535).astype('<u2')
-    d=base64.b64encode(q.tobytes()+w.tobytes()+t.astype('<u2').tobytes()+(np.round(AO[k]*255).astype('u1').tobytes() if k in AO else b'')).decode()
+    d=base64.b64encode(q.tobytes()+(b'' if FL[k]==3 else w.tobytes())+t.astype('<u2').tobytes()+(np.round(AO[k]*255).astype('u1').tobytes() if k in AO else b'')).decode()
     z=lambda a:"{"+",".join(f"{x:.5g}" for x in a)+"}"
     stuecke.append((f'{k}={{art="netz",fl={FL[k]},ao={int(k in AO)},n={len(v)},t={len(t)},lo={z(lo)},hi={z(hi)},ul={z(ul)},uh={z(uh)},',d))
 for k,(rgb,al) in T.items():

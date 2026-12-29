@@ -97,6 +97,8 @@ local vorlagen: { [string]: Vorlage } = {}
 local function ladeNetz(d: any): Netz
 	local roh = entpacke(d.d)
 	local n: number, m: number = d.n, d.t
+	local ohneBild = d.fl == 3 -- einfarbige Flächen brauchen keine Texturlage
+	local ab = if ohneBild then n * 6 else n * 10
 	local netz: Netz = {
 		v = table.create(n) :: { Vector3 }, n = table.create(n) :: { Vector3 },
 		uv = table.create(n) :: { Vector2 }, t = table.create(m * 3) :: { number }, g = table.create(n) :: { Vector3 },
@@ -106,11 +108,11 @@ local function ladeNetz(d: any): Netz
 	end
 	for i = 0, n - 1 do
 		netz.v[i + 1] = V(zahl(i * 6, d.lo[1], d.hi[1]), zahl(i * 6 + 2, d.lo[2], d.hi[2]), zahl(i * 6 + 4, d.lo[3], d.hi[3]))
-		netz.uv[i + 1] = Vector2.new(zahl(n * 6 + i * 4, d.ul[1], d.uh[1]), zahl(n * 6 + i * 4 + 2, d.ul[2], d.uh[2]))
+		netz.uv[i + 1] = if ohneBild then Vector2.zero else Vector2.new(zahl(n * 6 + i * 4, d.ul[1], d.uh[1]), zahl(n * 6 + i * 4 + 2, d.ul[2], d.uh[2]))
 		netz.n[i + 1] = V(0, 0, 0)
 	end
 	for i = 0, m * 3 - 1 do
-		netz.t[i + 1] = buffer.readu16(roh, n * 10 + i * 2) + 1
+		netz.t[i + 1] = buffer.readu16(roh, ab + i * 2) + 1
 	end
 	if d.ao == 1 then -- eingebackene Schatten als Punktfarbe
 		local ao = table.create(n) :: { Color3 }
@@ -210,7 +212,7 @@ end
 -- Dicke der Kontur je Form
 local RAND: { [string]: number } = {
 	rad_a = 0.028, rad_b = 0.035, ringrad = 0.016, luenette = 0.012, zeiger_h = 0.008, zeiger_m = 0.008, rippen = 0.022, brustplatte = 0.028, schulter = 0.03, oberarm = 0.025, unterarm = 0.025, hand = 0.025,
-	flamme = 0.10, antlitz = 0.022, schaedel = 0.03, krone = 0.02, huefte = 0.028, mantel = 0.03, uhr = 0.03, deckel = 0.03, saeule = 0.03, stumpf = 0.03, insel = 0.012, fels = 0.04, brocken = 0.07, pendel = 0.02,
+	antlitz = 0.022, schaedel = 0.03, krone = 0.02, huefte = 0.028, mantel = 0.03, uhr = 0.03, deckel = 0.03, saeule = 0.03, stumpf = 0.03, insel = 0.012, fels = 0.04, brocken = 0.07, pendel = 0.02,
 }
 
 local zustand = "laedt"
@@ -774,22 +776,34 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 	end
 
 	-- Explosion: alles hängt nur von ihrer eigenen Zeit s ab, darum kann sie stehen und rückwärts laufen ------
-	local flammen, brocken, qualm, strahl, glut = {}, {}, {}, {}, {}
-	for i = 1, 30 do
-		local innen = i > 18
-		local w = (if innen then i / 12 else i / 18) * 2 * math.pi + zufall(-0.12, 0.12)
-		flammen[i] = { f = form("flamme", nil, if innen then (if i % 2 == 0 then RGB(255, 240, 150) else RGB(255, 222, 90)) else (if i % 2 == 0 then RGB(255, 176, 48) else RGB(255, 140, 30)), nil, if innen then RGB(255, 140, 24) else RGB(236, 56, 22)), w = w, r = if innen then 3.5 else 8.5, k = if innen then zufall(4, 14) else zufall(20, 36), g = if innen then zufall(9, 13) else zufall(6, 9.5), t0 = if innen then 0 else zufall(0.01, 0.05), d = zufall(0, 360) }
+	local brocken, qualm, strahl, glut = {}, {}, {}, {}
+	-- Feuerball aus der Strömungssimulation: jede Stufe besteht aus bis zu sechs flachen Farbflächen
+	local FLAECHEN: { [string]: Color3 } = { gelb = RGB(255, 236, 140), orange = RGB(255, 150, 36), rot = RGB(230, 62, 28), hell = RGB(132, 110, 146), mittel = RGB(92, 72, 110), dunkel = RGB(56, 42, 74) }
+	local STUFEN = { { 0, 0.304 }, { 0.022, 0.386 }, { 0.042, 0.471 }, { 0.062, 0.556 }, { 0.085, 0.639 }, { 0.115, 0.85 }, { 0.155, 0.951 }, { 0.20, 1.02 }, { 0.255, 1.094 }, { 0.40, 1.122 }, { 0.62, 1.182 }, { 0.95, 1.27 }, { 1.9, 1.36 } } -- { ab wann, Größe }
+	local ball: { { Form } } = {}
+	for i = 1, #STUFEN - 1 do
+		ball[i] = {}
+		for name, farbe in FLAECHEN do
+			if netze["ex" .. i .. "_" .. name] then
+				table.insert(ball[i], form("ex" .. i .. "_" .. name, nil, farbe, true))
+			end
+		end
 	end
 	for i = 1, 72 do
 		local w, h = zufall(0, 6.28), zufall(0.15, 1.35)
 		local v = V(math.cos(w) * math.cos(h), math.sin(h), math.sin(w) * math.cos(h)) * zufall(70, 150)
 		brocken[i] = { f = form(if i % 3 == 0 then "fels" else "brocken", if i % 4 == 0 then "marmor" else "fels"), v = v, g = zufall(0.5, 2.3) * (if i % 9 == 0 then 1.6 else 1), d = V(zufall(-14, 14), zufall(-14, 14), 0), o = V(math.cos(w) * 4, 0.5, math.sin(w) * 4) }
 	end
-	for i = 1, 64 do
-		local oben = i > 30
-		local w = i * 2.39996
-		local ton = if oben then ({ RGB(255, 176, 90), RGB(255, 120, 70), RGB(120, 70, 120), RGB(255, 214, 150) })[i % 4 + 1] else ({ RGB(70, 80, 130), RGB(150, 160, 210), RGB(214, 150, 120) })[i % 3 + 1]
-		qualm[i] = { f = sprite("staub" .. (i % 2 + 1), ton, 1), v = if oben then V(math.cos(w) * zufall(8, 42), zufall(40, 130), math.sin(w) * zufall(8, 42)) else V(math.cos(w) * zufall(85, 125), zufall(4, 16), math.sin(w) * zufall(85, 125)), g = if oben then zufall(9, 17) else zufall(9, 15), r = zufall(0, 360) }
+	for i = 1, 22 do
+		local w = i / 22 * 2 * math.pi + zufall(-0.1, 0.1)
+		local art = "ballen" .. (i % 2 + 1)
+		local warm = i % 3 == 0
+		qualm[i] = {
+			hell = form(art .. "_hell", nil, if warm then RGB(218, 156, 122) else RGB(146, 156, 200), true),
+			mittel = form(art .. "_mittel", nil, if warm then RGB(164, 102, 100) else RGB(100, 108, 160), true),
+			dunkel = form(art .. "_dunkel", nil, if warm then RGB(104, 64, 90) else RGB(62, 66, 116), true),
+			v = V(math.cos(w), 0, math.sin(w)) * zufall(62, 92), g = zufall(3.4, 6.4),
+		}
 	end
 	for i = 1, 56 do
 		local w, h = zufall(0, 6.28), zufall(0.05, 1.4)
@@ -1262,37 +1276,48 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 		local da = s > 0 and s < 1.75
 		local auf = raus(rampe(s, 0, 0.30))
 		local ab = 1 - weich(rampe(s, 0.5, 1.3)) -- erst beim letzten Schlag kommt sie so weit
-		for i, f in flammen do
-			local x = raus(rampe(s, f.t0, f.t0 + 0.26)) * ab
-			local lage = basis * C(0, zielHoehe, FERN) * CFrame.Angles(0, f.w, 0) * C(0, -0.4, -f.r * (0.4 + 0.6 * auf) * g) * grad(-f.k, 0, 0) * grad(0, 0, 6 * math.sin(f.d))
-			f.f(lage, V(1.0, 0.35 + 0.75 * x, 1.0) * (f.g * g * math.max(x, 0.02)), if da and x > 0.03 then 0 else 1)
+		local stufe = 0
+		for i = 1, #ball do
+			if da and s >= STUFEN[i][1] and s < STUFEN[i + 1][1] then
+				stufe = i
+			end
+		end
+		for i, flaechen in ball do -- zwischen zwei Stufen wächst das Modell stufenlos weiter
+			local a, b = STUFEN[i], STUFEN[i + 1]
+			local gr = 25 * g ^ 0.8 * (1 + (b[2] / a[2] - 1) * rampe(s, a[1], b[1]))
+			for _, f in flaechen do
+				f(basis * C(0, zielHoehe - 0.3, FERN), eins(gr), if i == stufe then rampe(s, 1.05, 1.7) else 1)
+			end
 		end
 		for i, b in brocken do
 			local p = V(0, zielHoehe, FERN) + b.o * g + b.v * (g ^ 0.5 * 0.62 * raus(rampe(s, 0, 0.7))) + V(0, -46 * s * s, 0)
 			local lebt = da and p.Y > -30 and (p.Y > 0.4 or V(p.X - PM.X, 0, p.Z - PM.Z).Magnitude > PR)
 			b.f(C(basis * p) * CFrame.Angles(b.d.X * s * 1.2 + i, b.d.Y * s * 1.2, i), eins(b.g * g), if lebt then 0 else 1)
 		end
-		for _, q in qualm do
-			local e = raus(rampe(s, 0, 1.0))
-			local p = V(0, zielHoehe, FERN) + q.v * (e * 0.62 * g ^ 0.6)
-			local gr = q.g * g ^ 0.7 * (0.35 + 1.0 * raus(rampe(s, 0, 0.6)))
-			p = V(p.X, math.max(p.Y, gr * 0.34), p.Z)
-			q.f(basis * p, gr, if da then math.max(0.04 + 0.96 * rampe(s, 0.45, 1.5), 1 - s * 14) else 1, q.r + 50 * s)
+		for _, q in qualm do -- Staubring rollt über den Boden nach außen
+			local e = raus(rampe(s, 0, 0.9))
+			local gr = q.g * g ^ 0.6 * raus(rampe(s, 0, 0.35)) * (1 - 0.95 * weich(rampe(s, 0.7, 1.5)))
+			local lage = basis * C(V(0, zielHoehe - 0.4, FERN) + q.v * (e * 0.56 * g ^ 0.5 + 0.1))
+			gr *= rampe((lage.Position - cam.CFrame.Position).Magnitude, 10, 32) -- nichts Großes direkt vor der Linse
+			local tr = if da and gr > 0.4 then 0 else 1
+			q.hell(lage, eins(gr), tr)
+			q.mittel(lage, eins(gr), tr)
+			q.dunkel(lage, eins(gr), tr)
 		end
 		for _, r in strahl do
 			local a = r.r * (r.v * raus(rampe(s, 0, 0.5)) * 0.42 * g ^ 0.6 + 3)
 			local mitte = V(0, zielHoehe + 2, FERN)
-			strich(r.f, basis * (mitte + a), basis * (mitte + a + r.r * (r.l * (0.3 + auf) * g ^ 0.5)), r.g * g * ab + 0.02, if da and ab > 0.05 then 0 else 1)
+			strich(r.f, basis * (mitte + a), basis * (mitte + a + r.r * (r.l * (0.3 + auf) * g ^ 0.5)), r.g * g * ab + 0.02, if da and ab > 0.05 and (basis * (mitte + a) - cam.CFrame.Position).Magnitude > 20 then 0 else 1)
 		end
 		for i, r in glut do
 			local p = V(0, zielHoehe + 1, FERN) + r.r * (r.v * raus(rampe(s, 0, 0.9)) * 0.55 * g ^ 0.5) + V(0, -14 * s * s, 0)
-			r.f(C(basis * p) * CFrame.Angles(0, 0, i + s * 5), eins(r.g * 1.3 * g ^ 0.5 * (1 - rampe(s, 0.6, 1.7)) + 0.02), if da and p.Y > 0 then 0 else 1)
+			r.f(C(basis * p) * CFrame.Angles(0, 0, i + s * 5), eins(r.g * 1.3 * g ^ 0.5 * (1 - rampe(s, 0.6, 1.7)) + 0.02), if da and p.Y > 0 and (basis * p - cam.CFrame.Position).Magnitude > 13 then 0 else 1)
 		end
 		local m = ziel + V(0, 3, 0)
-		E.kern(C(m), eins(9 * g * auf * ab + 0.05), if da and ab > 0.03 then 0 else 1)
-		E.huelle(C(m), eins(13 * g * auf * ab + 0.05), if da and ab > 0.03 then 0.55 else 1)
+		E.kern(C(m), eins(9 * g * auf * ab + 0.05), if da and s < 0.09 then 0 else 1)
+		E.huelle(C(m), eins(13 * g * auf * ab + 0.05), if da and s < 0.09 then 0.55 else 1)
 		local dx = raus(rampe(s, 0, 0.3))
-		E.druck(C(ziel), V(1, 0.8, 1) * (34 * g * dx + 0.05), if da and s < 0.7 then 0.86 + 0.14 * rampe(s, 0.3, 0.7) else 1)
+		E.druck(C(ziel), V(1, 0.8, 1) * (34 * g * dx + 0.05), if da and s < 0.7 then 0.86 + 0.14 * rampe(s, 0.12, 0.3) else 1)
 		E.s1(m, 74 * g * auf * (0.4 + 0.6 * ab) + 0.1, if da then 1 - 0.40 * licht * ab else 1, 0)
 		E.s2(m, 92 * g * auf + 0.1, if da then 1 - 0.40 * licht * ab else 1, s * 20)
 		E.ring1(C(ziel + V(0, 0.5, 0)), 92 * g * dx + 0.2, if da then 0.1 + 0.9 * rampe(s, 0.25, 0.8) else 1)
@@ -1326,7 +1351,7 @@ local function abspielen(char: Model, basis: CFrame, zielHoehe: number)
 			local mitte = k.wurzel.CFrame
 			local flach = (mitte.Position - ziel) * V(1, 0, 1) + V(0.2, 0, -0.1)
 			local e = raus(rampe(s, 0, 0.45)) * (if s > 0 then 1 else 0)
-			local neuCF = C(mitte.Position + flach.Unit * (15 * e) + V(0, (11 + 5 * (k.n % 3)) * e, 0)) * CFrame.Angles((1.6 + 0.5 * k.n) * e, k.n * 1.3 * e, (if k.n % 2 == 0 then 1.4 else -1.2) * e) * mitte.Rotation
+			local neuCF = C(mitte.Position + flach.Unit * (19 * e) + V(0, (13 + 6 * (k.n % 3)) * e, 0)) * CFrame.Angles((1.6 + 0.5 * k.n) * e, k.n * 1.3 * e, (if k.n % 2 == 0 then 1.4 else -1.2) * e) * mitte.Rotation
 			local mal = neuCF * mitte:Inverse()
 			for _, p in k.teile do
 				p[2].Transparency = if da and p[1].Parent then p[1].Transparency else 1
