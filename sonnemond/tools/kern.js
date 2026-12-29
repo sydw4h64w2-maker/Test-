@@ -37,7 +37,7 @@ export const U={L:{value:v3(-.4,.7,.6)},cam:{value:v3()},H:{value:1080},A:{value
  schat:{value:null},SM:{value:new T.Matrix4()},dunst:{value:0}};
 export const RAUSCH=`float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}float fb(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*n2(p);p=p*2.03+17.3;a*=.5;}return s;}`;
 export const LICHT=`uniform vec3 L,cam,hell,F,Fc;uniform float Fr,modus,rimS,seite,zeit;uniform sampler2D schat;uniform mat4 SM;
- float schatten(vec3 p,vec3 N){float nl=max(0.,dot(N,normalize(L)));vec4 q=SM*vec4(p+N*(.012+.035*(1.-nl)),1.);vec3 c=q.xyz*.5+.5;if(c.x<.002||c.y<.002||c.x>.998||c.y>.998)return 1.;float s=0.;for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)s+=step(c.z-(.0009+.0016*(1.-nl)),texture2D(schat,c.xy+vec2(float(i),float(j))/3072.).r);return smoothstep(.25,.75,s/9.);}
+ float schatten(vec3 p,vec3 N){float nl=max(0.,dot(N,normalize(L)));vec4 q=SM*vec4(p+N*(.012+.035*(1.-nl)),1.);vec3 c=q.xyz*.5+.5;if(c.x<.002||c.y<.002||c.x>.998||c.y>.998)return 1.;float s=0.;vec2 g=c.xy*3072.-.5,r=fract(g),o=(floor(g)+.5)/3072.;float z=c.z-(.0009+.0016*(1.-nl));for(int i=-1;i<=2;i++)for(int j=-1;j<=2;j++){vec2 w=vec2(i==-1?1.-r.x:i==2?r.x:1.,j==-1?1.-r.y:j==2?r.y:1.);s+=w.x*w.y*step(z,texture2D(schat,o+vec2(float(i),float(j))/3072.).r);}return smoothstep(.22,.78,s/9.);}
  // Sonnenseite links warm, Mondseite rechts violett
  vec3 schattenfarbe(vec3 A,vec3 N,float o){float m=clamp(.5+.5*o+N.x*.45,0.,1.);vec3 k=mix(vec3(.66,.42,.44),vec3(.44,.37,.78),m);k*=.86+.30*N.y;return A*k+vec3(.030,.016,.055)*(1.-A);}
  vec3 rand(vec3 k,vec3 A,vec3 N,vec3 V,float s){float f=1.-max(dot(N,V),0.);f=smoothstep(.52,.80,f);float a=max(0.,dot(N,normalize(vec3(-.85,.42,-.42)))),b=max(0.,dot(N,normalize(vec3(.85,.42,-.42))));return k+(vec3(1.,.66,.26)*smoothstep(.12,.40,a)+vec3(.74,.36,1.)*smoothstep(.12,.40,b))*f*(.30+.75*A)*rimS*s;}
@@ -55,7 +55,7 @@ export const TON_F=`precision highp float;varying vec3 vN,vP,vK,vR;varying vec4 
   float glanz=0.;vec3 b=abs(vR);vec2 w=b.x>b.y&&b.x>b.z?vR.zy:vR.xy;
   if(art==1.||art==7.){float fa=n2(vec2(vR.x*3.1+vR.z*2.7,vR.y*1.25)+vD.w*3.7);d+=(fa-.5)*.34;float g=sin(vR.y*150.)*.5+sin((vR.x+vR.z)*150.)*.5;A*=1.+.030*g;}
   if(art==2.){float g=dot(N,normalize(Vw+vec3(-.25,.85,.2)));float x=g+.10*(n2(vR.xy*7.+vD.w)-.5);A=mix(vec3(.62,.33,.08),A*1.12,smoothstep(.30,.62,x));A=mix(A,vec3(1.,.96,.72),smoothstep(.90,.93,x));}
-  if(art==3.){float x=dot(N,normalize(Vw+vec3(-.2,1.1,.0)));x+=.05*sin(vR.x*40.+vD.w)+.03*sin(vR.x*97.);glanz=smoothstep(.86,.89,x)*(1.-smoothstep(.95,.98,x))*.55;}
+  if(art==3.){float x=dot(N,normalize(Vw+vec3(-.2,1.1,.0)));x+=.004*sin(vR.x*9.+vD.w);glanz=smoothstep(.86,.89,x)*(1.-smoothstep(.95,.98,x))*.55;}
   if(art==4.){float r=length(vR.xz),a=atan(vR.x,vR.z);float g=sin(r*62.)*.5+.5,h=n2(vec2(a*34.,r*7.));A*=.80+.17*g+.16*h;A=mix(A,A*vec3(.70,.55,.45),smoothstep(.90,1.,sin(a*16.))*.55);}
   if(art==5.||art==6.)d=mix(d,.5,.06);
   float s=schatten(vP,N);float li=smoothstep(.015,.085,d)*s;vec3 S=schattenfarbe(A,N,seite);if(art>4.5&&art<6.5)S=mix(S,A*vec3(.86,.72,.78),.55);vec3 K=A*hell*(.86+.22*smoothstep(.1,.95,d));
