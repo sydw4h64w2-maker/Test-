@@ -1,0 +1,47 @@
+// Himmel, spiegelndes Wasser, Strommasten und Torii
+import * as T from 'three';import{v3,U,RAUSCH,hash}from'./kern.js';
+export const W={nacht:{value:0},loch:{value:0},ber:{value:0},blur:{value:0},sonne:{value:1},spiegel:{value:null},ringe:{value:Array.from({length:12},()=>new T.Vector4(0,0,0,0))},krater:{value:new T.Vector4(0,0,1,0)},w0:{value:null},w1:{value:null},hell2:{value:0},fluss:{value:new T.Vector2()}};
+const HIMMEL=`uniform sampler2D w0,w1;uniform float nacht,loch,blur,sonne,hell2,zeit;
+vec3 himmel(vec3 d,float fein){float az=atan(-d.x,d.z)/6.2831853;az=fract(az);float el=asin(clamp(d.y,-1.,1.))*57.29578;float s=d.z<0.?pow(max(0.,1.-abs(d.x)*1.0),1.6):0.;
+ vec3 zen=mix(vec3(.16,.20,.50),vec3(.05,.03,.17),nacht),mit=mix(vec3(.55,.42,.68),vec3(.18,.08,.36),nacht),hor=mix(mix(vec3(.90,.56,.60),vec3(1.,.74,.42),s),mix(vec3(.42,.14,.46),vec3(.86,.26,.42),s),nacht);
+ zen=mix(zen,vec3(.20,.42,.78),hell2);mit=mix(mit,vec3(.62,.72,.90),hell2);hor=mix(hor,vec3(1.,.84,.62),hell2);
+ float e=clamp(el/56.,0.,1.);vec3 k=mix(hor,mit,smoothstep(0.,.42,e));k=mix(k,zen,smoothstep(.30,1.,e));
+ float st=h2(floor(vec2(az*2600.,el*7.2)));vec2 sf=fract(vec2(az*2600.,el*7.2))-.5;k+=step(.988,st)*smoothstep(.30,.0,length(sf))*max(nacht*.9,hell2*.0)*smoothstep(8.,24.,el)*fein;
+ // Sonne: harte Scheibe mit weichem Hof
+ vec3 sd=normalize(vec3(.0,.085,-1.));float c=acos(clamp(dot(normalize(d),sd),-1.,1.));k+=mix(vec3(1.,.55,.22),vec3(.9,.2,.3),nacht)*(.34*exp(-c*9.)+.20*exp(-c*2.6))*sonne;k=mix(k,mix(vec3(1.,.97,.84),vec3(1.,.55,.50),nacht),smoothstep(.0605,.0590,c)*sonne);
+ vec2 uv=vec2(az,(clamp(el,-2.,54.25)+2.)/56.25);float x=uv.x*2.;vec4 w=x<1.?texture2D(w0,vec2(clamp(x,.0002,.9998),uv.y),blur):texture2D(w1,vec2(clamp(x-1.,.0002,.9998),uv.y),blur);w.a*=smoothstep(54.,40.,el);
+ float lu=dot(w.rgb,vec3(.3,.59,.11));w.rgb=mix(w.rgb,mix(vec3(.10,.05,.26),vec3(.92,.34,.62),smoothstep(.25,1.,lu)),nacht*.86);w.rgb=mix(w.rgb,mix(vec3(.62,.60,.80),vec3(1.,.97,.92),smoothstep(.35,.9,lu)),hell2*.8);
+ if(loch>0.){float q=length(vec2((az-.5)*360.*.62,(el-20.)));float r=loch*41.;float n=(n2(vec2(atan(el-20.,(az-.5)*360.)*7.,2.))-.5)*r*.30+(fb(vec2(az*90.,el*.35))-.5)*26.;w.a*=smoothstep(r-9.,r+12.,q+n);k+=vec3(.5,.42,.3)*exp(-abs(q+n-r)*.16)*smoothstep(1.15,.2,loch)*.6;}
+ k=mix(k,w.rgb,w.a*smoothstep(-1.5,.2,el));return k;}`;
+export const NEBEL=`uniform vec3 nebel;`;
+export function baueWelt(sz){
+ const u={...U,...W};
+ const himmel=new T.Mesh(new T.SphereGeometry(480,48,32),new T.ShaderMaterial({uniforms:u,side:T.BackSide,depthWrite:false,vertexShader:`varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position=p.xyww;}`,fragmentShader:`precision highp float;varying vec3 d;`+RAUSCH+HIMMEL+`void main(){vec3 k=himmel(normalize(d),1.);gl_FragColor=vec4(k,1.);}`}));himmel.frustumCulled=false;himmel.renderOrder=-10;sz.add(himmel);
+ // Wasser als Strahlengitter um den Kampfplatz
+ const nr=110,na=128,po=[],ix=[];for(let i=0;i<nr;i++){const r=.0+Math.pow(i/(nr-1),4.2)*560+i*.075;for(let j=0;j<na;j++){const a=j/na*Math.PI*2;po.push(Math.sin(a)*r,0,Math.cos(a)*r)}}for(let i=0;i<nr-1;i++)for(let j=0;j<na;j++){const a=i*na+j,b=i*na+(j+1)%na;ix.push(a,a+na,b+na,a,b+na,b)}
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(po,3));g.setIndex(ix);
+ const wasser=new T.Mesh(g,new T.ShaderMaterial({uniforms:u,vertexShader:`varying vec3 vP;varying vec4 vC;varying float vH;uniform vec4 krater;void main(){vec3 p=position;p.xz+=krater.xy;float r=length(p.xz-krater.xy)/krater.z;float h=krater.w*(-exp(-r*r*1.6)+.75*exp(-(r-1.35)*(r-1.35)*7.)*(.8+.35*sin(atan(p.x-krater.x,p.z-krater.y)*9.)));p.y=h;vH=h;vP=p;vC=projectionMatrix*viewMatrix*vec4(p,1.);gl_Position=vC;}`,
+ fragmentShader:`precision highp float;varying vec3 vP;varying vec4 vC;varying float vH;uniform sampler2D spiegel;uniform vec3 cam,F,Fc;uniform float Fr;uniform vec4 ringe[12],krater;uniform vec2 fluss;`+RAUSCH+HIMMEL+`
+ void main(){vec3 V=vP-cam;float D=length(V);vec3 v=V/D;vec2 q=vP.xz+fluss;float zz=floor(zeit*12.)/12.;float fern=smoothstep(3.,70.,D);
+  float a=n2(vec2(q.x*.55+zz*.35,q.y*2.6-zz*.25)),b=n2(vec2(q.x*1.9-zz*.4,q.y*6.5+zz*.5));float w=(a-.5)*.9+(b-.5)*.5;vec2 uv=vC.xy/vC.w*.5+.5;float amp=.020/(1.+D*.05);float rg=0.,rl=0.;
+  for(int i=0;i<12;i++){vec4 r=ringe[i];if(r.w>0.){float d=length(vP.xz-r.xy);float wo=(n2(vec2(atan(vP.x-r.x,vP.z-r.y)*3.,r.z))-.5)*.10*r.z;float k=abs(d+wo-r.z);float br=.012+.022*r.z;rl=max(rl,smoothstep(br,br*.55,k)*r.w);rl=max(rl,smoothstep(br*.6,br*.3,abs(d+wo-r.z*.72))*r.w*.7);rg+=sin((d-r.z)*18./(.3+r.z))*exp(-k*4./(.2+r.z))*r.w;}}
+  uv+=vec2(w*amp*.55,w*amp*1.35)+rg*.012;vec3 R=texture2D(spiegel,vec2(uv.x,1.-uv.y)).rgb;float fr=pow(1.-max(-v.y,0.),2.2);
+  vec3 tief=mix(vec3(.20,.17,.42),vec3(.08,.03,.20),nacht);tief=mix(tief,vec3(.24,.42,.66),hell2);vec3 k=mix(tief,R*vec3(.90,.88,.97),.30+.70*fr);
+  // Glitzer: harte helle Striche, dicht unter der Sonne
+  float sd=exp(-pow(abs(v.x)/max(-v.z,.05)*2.4,2.))*step(v.z,0.)*sonne;float gl=n2(vec2(q.x*.9+zz*.7,q.y*5.+zz*.4)+4.)*.6+n2(vec2(q.x*2.6-zz,q.y*13.)+9.)*.4;float gg=smoothstep(.70-.16*sd,.72-.16*sd,gl);
+  k=mix(k,mix(vec3(1.,.90,.70),vec3(1.,.45,.55),nacht),gg*(.10+.85*sd)*smoothstep(160.,20.,D)*.9);
+  float str=smoothstep(.775,.785,n2(vec2(q.x*.42+zz*.2,q.y*3.4)+20.))*(1.-fern);k=mix(k,k*1.28+.05,str*.8);
+  if(krater.w>.001){float s=vH/krater.w;k=mix(k,k*.62,smoothstep(-.15,-.5,s)*.8);float sf=s+(n2(vP.xz*4.+zz*3.)-.5)*.75;float sch=smoothstep(.62,.65,sf)-.0;k=mix(k,k*1.22+.06,smoothstep(.30,.33,sf)*min(1.,krater.w*3.));k=mix(k,vec3(.97,.95,.97),sch*min(1.,krater.w*3.)*.85);}
+  k=mix(k,mix(vec3(1.,.97,.90),vec3(1.,.80,.92),nacht),clamp(rl,0.,1.));float fl=Fr/(Fr+dot(F-vP,F-vP));k+=Fc*(.12*smoothstep(.10,.12,fl+w*.1)+.18*smoothstep(.4,.42,fl+w*.12)+.12*fl);
+  vec3 hz=himmel(normalize(vec3(v.x,.004,v.z)),0.);k=mix(k,hz,smoothstep(120.,520.,D));gl_FragColor=vec4(k,1.);}`}));wasser.frustumCulled=false;sz.add(wasser);
+ // Strommasten, Leitungen, Torii: flächige Silhouetten mit Lichtkante
+ const P=[],N=[],C=[];const teil=(geo,m,c)=>{geo=geo.toNonIndexed();geo.applyMatrix4(m);P.push(...geo.attributes.position.array);N.push(...geo.attributes.normal.array);for(let i=0;i<geo.attributes.position.count;i++)C.push(...c)};const M=(x,y,z,rx=0,ry=0,rz=0)=>new T.Matrix4().compose(v3(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz)),v3(1,1,1));
+ const holz=[.29,.21,.36],rot=[.70,.17,.20],dun=[.20,.13,.26];const spitzen=[];
+ for(let i=0;i<13;i++){const x=9.5+i*2.4+(i>0?hash(i)*.6:0),z=9-i*13.5,n=(hash(i+3)-.5)*.13,m=M(x,0,z,(hash(i+9)-.5)*.08,.18,n);const t=(g,a)=>teil(g,m.clone().multiply(a),holz);t(new T.CylinderGeometry(.11,.16,9.4,10),M(0,4.3,0));for(const[y,l]of[[8.4,2.3],[7.6,1.8]]){t(new T.BoxGeometry(l,.12,.12),M(0,y,.12));for(const s of[-1,-.55,.55,1])t(new T.CylinderGeometry(.045,.06,.22,8),M(s*l*.46,y+.16,.12))}t(new T.CylinderGeometry(.24,.24,.75,12),M(.42,6.5,.1));spitzen.push([-1,-.55,.55,1].map(s=>v3(s*1.06,8.68,.12).applyMatrix4(m)))}
+ for(let i=0;i<12;i++)for(let k=0;k<4;k++){const a=spitzen[i][k],b=spitzen[i+1][k];let v=a;for(let j=1;j<=14;j++){const u=j/14,p=a.clone().lerp(b,u);p.y-=4*u*(1-u)*(1.0+.4*hash(i*4+k));const d=p.clone().sub(v),l=d.length(),g=new T.CylinderGeometry(.014,.014,l,4,1,true),q=new T.Quaternion().setFromUnitVectors(v3(0,1,0),d.normalize());teil(g,new T.Matrix4().compose(v.clone().lerp(p,.5),q,v3(1,1,1)),dun);v=p}}
+ {const m=M(-1.5,-1.6,-58,0,.05,.022),t=(g,a,c=rot)=>teil(g,m.clone().multiply(a),c);for(const s of[-1,1]){t(new T.CylinderGeometry(.62,.78,15,20),M(s*6.2,7,0,0,0,s*.03));t(new T.CylinderGeometry(.95,.95,1.5,20),M(s*6.4,1.4,0),dun)}t(new T.BoxGeometry(15.2,.95,.75),M(0,11,0));t(new T.BoxGeometry(1.2,1.9,.6),M(0,12.6,0),dun);
+  const s=new T.Shape();s.moveTo(-9.4,14.9);s.quadraticCurveTo(0,13.5,9.4,14.9);s.lineTo(9.9,16.5);s.quadraticCurveTo(0,14.9,-9.9,16.5);s.closePath();t(new T.ExtrudeGeometry(s,{depth:1.5,bevelEnabled:false,curveSegments:24}),M(0,0,-.75),dun);const s2=new T.Shape();s2.moveTo(-8.6,14.0);s2.quadraticCurveTo(0,12.9,8.6,14.0);s2.lineTo(8.8,14.8);s2.quadraticCurveTo(0,13.5,-8.8,14.8);s2.closePath();t(new T.ExtrudeGeometry(s2,{depth:1.2,bevelEnabled:false,curveSegments:24}),M(0,0,-.6))}
+ const gb=new T.BufferGeometry();gb.setAttribute('position',new T.Float32BufferAttribute(P,3));gb.setAttribute('normal',new T.Float32BufferAttribute(N,3));gb.setAttribute('color',new T.Float32BufferAttribute(C,3));
+ const bau=new T.Mesh(gb,new T.ShaderMaterial({uniforms:u,vertexShader:`attribute vec3 color;varying vec3 vN,vP,vK;void main(){vN=normal;vP=position;vK=color;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,fragmentShader:`precision highp float;varying vec3 vN,vP,vK;uniform vec3 cam,L;`+RAUSCH+HIMMEL+`void main(){vec3 N=normalize(vN),V=cam-vP;float D=length(V);V/=D;float d=dot(N,normalize(vec3(-.55,.35,.5)));vec3 k=vK*(.72+.55*step(.25,d+(n2(vP.xy*vec2(6.,1.2))-.5)*.4));k*=mix(vec3(1.),vec3(.55,.42,.85),nacht);k*=mix(1.,1.5,hell2);float r=1.-abs(dot(N,V));k=mix(k,mix(vec3(1.,.72,.44),vec3(1.,.35,.5),nacht),step(.66,r)*step(N.z,.15)*.75);vec3 hz=himmel(normalize(vec3(-V.x,.03,-V.z)),0.);k=mix(k,hz,1.-exp(-D*.0075));gl_FragColor=vec4(k,1.);}`}));bau.frustumCulled=false;sz.add(bau);
+ return{himmel,wasser,bau}}
+export const ringe=L=>{W.ringe.value.forEach((r,i)=>{const q=L[i];q?r.set(...q):r.set(0,0,0,0)})};
