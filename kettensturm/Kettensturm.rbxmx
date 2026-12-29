@@ -168,13 +168,15 @@ if CFG.TEST_GEGNER then
 	local PLAETZE = { { 0, -62 }, { -16, -56 }, { 17, -58 }, { -9, -74 }, { 11, -76 } }
 
 	local function stelleAuf(cf: CFrame)
-		local weiss = Instance.new("HumanoidDescription")
-		for _, k in { "HeadColor", "TorsoColor", "LeftArmColor", "RightArmColor", "LeftLegColor", "RightLegColor" } do
-			(weiss :: any)[k] = Color3.new(1, 1, 1)
+		local aussehen = Instance.new("HumanoidDescription") -- dunkel und rot, damit man sie auf dem Schnee gut sieht
+		aussehen.HeadColor = Color3.fromRGB(214, 168, 134)
+		aussehen.TorsoColor = Color3.fromRGB(150, 32, 28)
+		for _, k in { "LeftArmColor", "RightArmColor", "LeftLegColor", "RightLegColor" } do
+			(aussehen :: any)[k] = Color3.fromRGB(52, 53, 62)
 		end
 		local ok, figur = pcall(function()
 			return Players:CreateHumanoidModelFromDescriptionAsync(
-				weiss,
+				aussehen,
 				Enum.HumanoidRigType.R6
 			)
 		end)

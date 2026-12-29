@@ -12,7 +12,12 @@ Eine Roblox-Cutscene und zugleich eine Fähigkeit fürs Spiel. Alles entsteht au
 
 Neu gegenüber den anderen Fähigkeiten: echte **Materialien** (Fels, Schnee, Eisen, Stoff mit Relief, Rauheit und Metallglanz, in Roblox als SurfaceAppearance), ein **Umhang**, der sich wie Stoff im Wind bewegt, Tiefenschärfe und deutlich mehr Bewegung in Figur und Kamera.
 
-Vorschau: `vorschau.mp4` (3840 × 2160, quer) und `vorschau_tiktok.mp4` (2160 × 3840, hochkant), beide in 4K mit Ton. Sie sind mit einem Nachbau außerhalb von Roblox gerendert, in Studio können Licht, Schatten und Leuchten etwas anders aussehen. Die **Bewegungsunschärfe** gibt es nur im Video, Roblox kann das nicht.
+Alle Videos sind in 4K mit Ton, jeweils quer (3840 × 2160) und hochkant (2160 × 3840):
+
+- **Film-Version:** `vorschau.mp4` und `vorschau_tiktok.mp4`, mit Bewegungsunschärfe und Kostümen.
+- **Roblox-Version:** `roblox.mp4` und `roblox_tiktok.mp4`, so nah wie möglich an dem, was man im Spiel sieht: normaler Avatar, schlichte Test-Gegner, keine Bewegungsunschärfe.
+
+Beide sind mit einem Nachbau außerhalb von Roblox gerendert und keine Aufnahmen aus Studio. Licht, Schatten und Leuchten können dort etwas anders aussehen. Bewegungsunschärfe kann Roblox nicht.
 
 ## Einbauen
 1. `Kettensturm.rbxmx` in Roblox Studio in den Ordner **ReplicatedStorage** ziehen.
