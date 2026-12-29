@@ -11,7 +11,7 @@ vec3 himmel(vec3 d,float fein){float az=atan(-d.x,d.z)/6.2831853;az=fract(az);fl
  vec3 sd=normalize(vec3(.0,.085,-1.));float c=acos(clamp(dot(normalize(d),sd),-1.,1.));k+=mix(vec3(1.,.55,.22),vec3(.9,.2,.3),nacht)*(.34*exp(-c*9.)+.20*exp(-c*2.6))*sonne;k=mix(k,mix(vec3(1.,.97,.84),vec3(1.,.55,.50),nacht),smoothstep(.0605,.0590,c)*sonne);
  vec2 uv=vec2(az,(clamp(el,-2.,54.25)+2.)/56.25);float x=uv.x*2.;vec4 w=x<1.?texture2D(w0,vec2(clamp(x,.0002,.9998),uv.y),blur):texture2D(w1,vec2(clamp(x-1.,.0002,.9998),uv.y),blur);w.a*=smoothstep(54.,40.,el);
  float lu=dot(w.rgb,vec3(.3,.59,.11));w.rgb=mix(w.rgb,mix(vec3(.10,.05,.26),vec3(.92,.34,.62),smoothstep(.25,1.,lu)),nacht*.86);w.rgb=mix(w.rgb,mix(vec3(.62,.60,.80),vec3(1.,.97,.92),smoothstep(.35,.9,lu)),hell2*.8);
- if(loch>0.){float q=length(vec2((az-.5)*360.*.62,(el-20.)));float r=loch*41.;float n=(n2(vec2(atan(el-20.,(az-.5)*360.)*7.,2.))-.5)*r*.30+(fb(vec2(az*90.,el*.35))-.5)*26.;w.a*=smoothstep(r-9.,r+12.,q+n);k+=vec3(.5,.42,.3)*exp(-abs(q+n-r)*.16)*smoothstep(1.15,.2,loch)*.6;}
+ if(loch>0.){float q=length(vec2((az-.5)*360.*.62,(el-20.)));float r=loch*41.;float n=(n2(vec2((az-.5)*360.*.62,el-20.)/max(q,.1)*3.2+7.)-.5)*r*.30+(fb(vec2(az*90.,el*.35))-.5)*26.;w.a*=smoothstep(r-9.,r+12.,q+n);k+=vec3(.5,.42,.3)*exp(-abs(q+n-r)*.16)*smoothstep(1.15,.2,loch)*.6;}
  k=mix(k,w.rgb,w.a*smoothstep(-1.5,.2,el));return k;}`;
 export const NEBEL=`uniform vec3 nebel;`;
 export function baueWelt(sz){

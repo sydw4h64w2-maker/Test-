@@ -18,7 +18,7 @@ export async function init(b,h){B=b;H=h;Z.hoch=h>b;R=new T.WebGLRenderer({antial
    else{x*=ton;x+=(texture2D(bk,u).rgb*.30+texture2D(bg,u).rgb*.42)*glanz;
     if(strahl.x>0.){float l=linien(c,46.,strahl.w,.46/max(strahl.x,.2));x=mix(x,sf,l*min(1.,strahl.x)*.92);}
     if(quer.x>0.){float ca=cos(quer.y),sa=sin(quer.y);vec2 q=vec2(ca*(u.x-.5)*A+sa*(u.y-.5),-sa*(u.x-.5)*A+ca*(u.y-.5));float zt=floor(z*24.);float n=n2(vec2(q.x*.8+zt*3.7,q.y*95.));float n3=n2(vec2(q.x*.5-zt*2.3,q.y*38.+9.));float l=smoothstep(.76,.80,n)+smoothstep(.82,.85,n3);x=mix(x,sf,clamp(l,0.,1.)*quer.x*smoothstep(.02,.24,abs(q.y)));}
-    if(regen>0.){for(int i=0;i<3;i++){float f=float(i);vec2 q=vec2(u.x*A*(16.+f*12.)+u.y*(1.2+f*.4),u.y*(1.3+f*.7)+floor(z*24.)*(.37+f*.21));vec2 id=floor(q);float h=h2(id+f*31.);vec2 g=fract(q);float l=step(1.-regen*.42,h)*smoothstep(.10,.0,abs(g.x-.5))*step(abs(g.y-h),.16+.2*h);x=mix(x,vec3(1.,.98,.94),l*(.55-f*.12));}}
+    if(regen>0.){for(int i=0;i<3;i++){float f=float(i);vec2 q=vec2(u.x*A*(16.+f*12.)+u.y*(1.2+f*.4),u.y*(1.3+f*.7)+floor(z*24.)*(.37+f*.21));q.y+=h2(vec2(floor(q.x),f*7.+3.))*9.;vec2 id=floor(q);float h=h2(id+f*31.);vec2 g=fract(q);float l=step(1.-regen*.42,h)*smoothstep(.10,.0,abs(g.x-.5))*step(abs(g.y-.5),.10+.33*h2(id*1.7+f*11.));x=mix(x,vec3(1.,.98,.94),l*(.55-f*.12));}}
     float v=length((u-.5)*vec2(min(A,1.)*1.05,1.05));x*=1.-rand*smoothstep(.36,.86,v);}
    if(teil.x>=0.){float s=A>1.?(u.x-.5)*A*.985-(u.y-.5)*.26:(u.y-.5)*1.-(u.x-.5)*.20;float d=abs(s);x=mix(x,vec3(1.),smoothstep(.0115,.0100,d)*step(.02,teil.x));x=mix(x,vec3(.04,.02,.06),smoothstep(.0055,.0045,abs(d-.0125)));}
    x=mix(x,blitz.rgb,blitz.a);if(ta>0.){vec4 w=texture2D(tafel,u);x=mix(x,w.rgb/max(w.a,.001),w.a*ta);}
