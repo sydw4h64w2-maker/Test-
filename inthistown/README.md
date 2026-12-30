@@ -1,6 +1,6 @@
 # In this town (everybody gets a superpower)
 
-Kurze Roblox-Story im „In this town“-Format: Hochformat 2160×3840, 30 Bilder je Sekunde, 59,5 s, englischer Ich-Erzähler,
+Kurze Roblox-Story im „In this town“-Format: Hochformat 2160×3840, 30 Bilder je Sekunde, 64 s, englischer Ich-Erzähler,
 Untertitel Wort für Wort. Geschichte, Stadt, Figuren, Animation, Musik und Geräusche sind selbst gebaut.
 
 - `video/inthistown_tiktok.mp4` – fertiges Video
@@ -16,4 +16,4 @@ node rendern.js bilder 2160 3840 3 0        # Ordner, Breite, Höhe, Anzahl Proz
 ```
 `text.py` Erzähltext, `plan.json` Zeitplan je Satz und Wort, `szene.js` Bildfolge, `stadt.js` Stadt und Figuren,
 `basis.js` Bausteine, Gesichter, Posen und Effekte, `film.js` Licht, Kamera und Untertitel.
-Stimme: Kokoro-82M (Apache 2.0). Schrift: Montserrat (OFL).
+Stimme: Kokoro-82M (Apache 2.0), Mischung aus af_bella und am_michael. Schrift: Montserrat (OFL).
