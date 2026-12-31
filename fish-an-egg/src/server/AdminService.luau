@@ -288,8 +288,8 @@ local function showTitle(profile: Profile)
 		local title = Config.Admin.TitleOf(name)
 		local gui = Instance.new("BillboardGui")
 		gui.Name = "AdminTitle"
-		gui.Size = UDim2.fromScale(8, 1.5)
-		gui.StudsOffsetWorldSpace = Vector3.new(0, 3.4, 0)
+		gui.Size = UDim2.fromScale(5.6, 1)
+		gui.StudsOffsetWorldSpace = Vector3.new(0, 2.7, 0)
 		gui.MaxDistance = 120
 		gui.LightInfluence = 0
 		local label = Instance.new("TextLabel")

@@ -176,8 +176,8 @@ function RankService.ShowTags(profile: Profile)
 	end
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "RankTags"
-	gui.Size = UDim2.fromScale(8, 1.3 * #tags)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, (if profile.Data.Title ~= "" then 4.3 else 2.7) + 0.65 * #tags, 0)
+	gui.Size = UDim2.fromScale(5, 0.8 * #tags)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, (if profile.Data.Title ~= "" then 3.3 else 2.1) + 0.4 * #tags, 0)
 	gui.MaxDistance = 120
 	gui.LightInfluence = 0
 	for index, tag in tags do
@@ -196,7 +196,7 @@ function RankService.ShowTags(profile: Profile)
 		gradient.Rotation = 90
 		gradient.Parent = label
 		local stroke = Instance.new("UIStroke")
-		stroke.Thickness = 3
+		stroke.Thickness = 2
 		stroke.Parent = label
 		label.Parent = gui
 	end

@@ -499,6 +499,7 @@ test("Admin-Panel: nur für Admins, alle Reiter und Knöpfe", function()
 	equal(AdminTools.Speed, 4)
 	press("Pets")
 	press("TITAN")
+	press("Mit Schlupf-Animation: AN") -- am Anfang an, lässt sich aus- und wieder einschalten
 	press("Mit Schlupf-Animation: AUS")
 	press(Config.Pets.Fox.Name)
 	equal(table.concat({ sent[#sent][1], sent[#sent][3], sent[#sent][4] }, " "), "GivePet Fox Titan")

@@ -24,7 +24,7 @@ local WIDTH = 724 -- rechte Seite
 local chosen: any = nil -- UserId, "All" oder "Others"
 local amountText, sayText, titleText = "1M", "", ""
 local mode = "Add"
-local gift, sizeId, show = 1, "Normal", false
+local gift, sizeId, show = 1, "Normal", true
 local code = { Name = "", Kind = "Money", Amount = "1M", Egg = "MeadowRareEgg", Eggs = 1, Pet = "Fox", Size = "Normal", Hours = 168, Max = 0 }
 local codeRows: { any } = {}
 local picking = false -- Codes-Seite: gerade wird das Ei oder Pet ausgesucht
