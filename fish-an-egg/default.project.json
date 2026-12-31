@@ -2,6 +2,7 @@
   "name": "FishAnEgg",
   "tree": {
     "$className": "DataModel",
+    "Players": { "$properties": { "CharacterAutoLoads": false } },
     "Workspace": { "$properties": { "StreamingEnabled": false, "FallenPartsDestroyHeight": -45 } },
     "ReplicatedStorage": { "Shared": { "$path": "src/shared" } },
     "ServerScriptService": { "Server": { "$path": "src/server" } },

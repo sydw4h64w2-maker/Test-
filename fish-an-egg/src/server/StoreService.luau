@@ -28,9 +28,23 @@ local function givePass(profile: DataService.Profile, key: string)
 	end
 end
 
+-- Fragt Roblox bis zu dreimal, ein kurzer Aussetzer soll niemandem seinen Kauf nehmen
+local function ask(question: () -> any): (boolean, any)
+	for try = 1, 3 do
+		local ok, result: any = pcall(question)
+		if ok or try == 3 then
+			return ok, result
+		end
+		task.wait(try * 2)
+	end
+	return false, nil
+end
+
 -- In manchen Ländern darf Zufallsware nicht für Robux verkauft oder getauscht werden. Ohne Antwort gilt: nicht erlaubt.
 local function loadPolicy(profile: DataService.Profile)
-	local ok, policy: any = pcall(function()
+	profile.Passes.NoPaidEggs, profile.Passes.NoPaidTrade = true, true -- bis die Antwort da ist
+	DataService.Mark(profile, "Passes")
+	local ok, policy = ask(function()
 		return PolicyService:GetPolicyInfoForPlayerAsync(profile.Player)
 	end)
 	profile.Passes.NoPaidEggs = not ok or policy.ArePaidRandomItemsRestricted ~= false or nil
@@ -41,7 +55,7 @@ end
 local function loadPasses(profile: DataService.Profile)
 	for _, pass in ALL_PASSES do
 		if pass.Id ~= 0 then
-			local ok, owns = pcall(function()
+			local ok, owns = ask(function()
 				return MarketplaceService:UserOwnsGamePassAsync(profile.Player.UserId, pass.Id)
 			end)
 			if ok and owns then
@@ -94,7 +108,7 @@ function StoreService.Start()
 				profile.Data.Receipts[id] = nil
 			end
 		end
-		loadPolicy(profile)
+		task.spawn(loadPolicy, profile)
 		loadPasses(profile)
 	end)
 	MarketplaceService.ProcessReceipt = processReceipt

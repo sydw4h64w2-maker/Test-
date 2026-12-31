@@ -185,22 +185,33 @@ local function load(player: Player): Profile?
 	return nil
 end
 
+local releasing = 0 -- Abschiede, die noch speichern; so lange darf der Server nicht schliessen
+
+-- Alle Services räumen auf (Gehege-Platz, Tausch, ein Ei an der Schnur). Ein Fehler darf das Speichern nie verhindern.
+local function detach(profile: Profile)
+	for _, callback in profile.OnRelease do
+		local ok, err = (pcall :: any)(callback)
+		if not ok then
+			warn(`[DataService] Aufräumen für {profile.Player.UserId}: {err}`)
+		end
+	end
+	profile.Released = true
+	profiles[profile.Player] = nil
+end
+
 local function release(profile: Profile)
 	if profile.Released then
 		return
 	end
-	-- letzte Änderungen (z. B. ein Ei, das gerade noch an der Schnur hängt)
-	for _, callback in profile.OnRelease do
-		callback()
-	end
-	profile.Released = true
-	profiles[profile.Player] = nil
+	releasing += 1
+	detach(profile)
 	for attempt = 1, 5 do
 		if save(profile, true) ~= false then
-			return
+			break
 		end
 		task.wait(attempt)
 	end
+	releasing -= 1
 end
 
 local function onPlayerAdded(player: Player)
@@ -367,8 +378,7 @@ function DataService.Start()
 					end
 					local saved = save(profile, false)
 					if saved == nil and profiles[profile.Player] == profile then
-						profile.Released = true
-						profiles[profile.Player] = nil
+						detach(profile)
 						profile.Player:Kick("Dein Spielstand wurde auf einem anderen Server geöffnet.")
 					end
 				end)
@@ -378,16 +388,11 @@ function DataService.Start()
 	end)
 
 	game:BindToClose(function()
-		local open = 0
 		for _, profile in table.clone(profiles) :: any do
-			open += 1
-			task.spawn(function()
-				release(profile)
-				open -= 1
-			end)
+			task.spawn(release, profile)
 		end
 		local deadline = os.clock() + 25
-		while open > 0 and os.clock() < deadline do
+		while releasing > 0 and os.clock() < deadline do
 			task.wait()
 		end
 	end)

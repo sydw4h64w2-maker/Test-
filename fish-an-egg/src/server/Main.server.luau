@@ -1,4 +1,5 @@
 --!strict
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -29,6 +30,13 @@ local CharacterService = require(script.Parent.CharacterService)
 
 if not Workspace:FindFirstChild("Map") then
 	MapBuilder.Build()
+end
+-- Figuren erst jetzt (CharacterAutoLoads ist im Projekt aus): vorher gäbe es keinen Boden und man fiele ins Leere
+Players.CharacterAutoLoads = true
+for _, player in Players:GetPlayers() do
+	if not player.Character then
+		task.spawn(player.LoadCharacterAsync, player)
+	end
 end
 
 -- Kompletter Spielstand beim Beitritt; danach nur noch Änderungen über StateChanged

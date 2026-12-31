@@ -185,6 +185,7 @@ function Harness.new(services: { [string]: any }, globals: { [string]: any }?)
 		scope.script = node
 		return luau.load(source, { debugName = node.Path, environment = scope, injectGlobals = false })
 	end
+	local closers = {}
 	env = {
 		require = function(node)
 			if not cache[node] then
@@ -197,7 +198,7 @@ function Harness.new(services: { [string]: any }, globals: { [string]: any }?)
 				return services[name] or error("Service fehlt im Test: " .. name)
 			end,
 			JobId = "test",
-			BindToClose = function() end,
+			BindToClose = function(_, callback) table.insert(closers, callback) end,
 		}, { __index = services }),
 		workspace = services.Workspace,
 		task = task,
@@ -241,6 +242,7 @@ function Harness.new(services: { [string]: any }, globals: { [string]: any }?)
 			cache[node] = { value }
 		end,
 		Env = env,
+		Closers = closers,
 	}
 end
 

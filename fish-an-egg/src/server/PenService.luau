@@ -449,6 +449,7 @@ local function placePet(profile: Profile, uid: any, x: any, z: any): (boolean, a
 		return false, "Gehege voll! Packe zuerst ein Pet ein."
 	end
 	pet.Slot = slot
+	hiddenUntil[profile.Session .. uid] = nil -- Film übersprungen: sofort zeigen
 	if finite(x) and finite(z) then
 		local spot = PetPath.Nearest(profile.Data.PenLevel, x, z, PetPath.Radius(pet))
 		pet.Spot = { math.round(spot.X * 100) / 100, math.round(spot.Z * 100) / 100 }

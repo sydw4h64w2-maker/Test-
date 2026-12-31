@@ -122,7 +122,11 @@ local function throw()
 	task.delay(0.45, PowerBar.Hide)
 
 	local follow, restore = cameraFollower()
-	CastVisuals.Play(result, if Config.Game.Cast.CameraFollow then follow else nil)
+	-- auch nach einem Fehler in der Animation darf die Figur nie festhängen
+	local shown, err = (pcall :: any)(CastVisuals.Play, result, if Config.Game.Cast.CameraFollow then follow else nil)
+	if not shown then
+		warn("[Fishing]", err)
+	end
 	restore()
 	Freeze.Set("Cast", false)
 	retryAt = os.clock() + 0.35

@@ -29,11 +29,14 @@ local fakeOs = setmetatable({ time = function() return clock end }, { __index = 
 
 local database = {} -- überlebt Server-Neustarts
 local dataStoreFails = false
+local dataStoreDelay = 0 -- so lange braucht eine Anfrage
 local dataStore = {
 	GetAsync = function(_, key) return database[key] end,
 	UpdateAsync = function(_, key, transform)
 		if dataStoreFails then
 			error("DataStore offline")
+		elseif dataStoreDelay > 0 then
+			task.wait(dataStoreDelay)
 		end
 		-- wie im echten DataStore: nur JSON-fähige Daten überleben
 		local old = database[key] and serde.decode("json", database[key])
@@ -103,7 +106,7 @@ roblox.implementMethod("Workspace", "GetServerTimeNow", function() return server
 
 -- Startet einen kompletten Server mit eigenem Workspace; `database` ist gemeinsam
 local restricted = {} -- Spieler aus Ländern, in denen Zufallsware nicht verkauft werden darf
-local function boot(player)
+local function boot(player, autosave)
 	local added, removing = Harness.signal(), Harness.signal()
 	local h = Harness.new({
 		Workspace = roblox.Instance.new("Workspace"),
@@ -131,8 +134,10 @@ local function boot(player)
 	for _, name in { "EconomyService", "PenService", "PondService", "FishingService", "FusionService", "RewardService", "StoreService", "CharacterService", "BossService", "MarketService", "TradeService", "FriendService", "AdminService", "TutorialService", "CodeService", "RankService", "QuestService", "IndexService" } do
 		h.Require(tree[name]).Start()
 	end
+	h.Require(h.Shared.Config).Game.Data.AutosaveSeconds = autosave or 60
 	data.Start()
 	return {
+		Closers = h.Closers,
 		PetPath = h.Require(h.Shared.PetPath), Data = data, QuestLog = h.Require(tree.QuestLog), Config = h.Require(h.Shared.Config), Workspace = h.Env.game:GetService("Workspace"), HasRemote = function(name) return rawget(serverNet.Functions, name) ~= nil end, Events = events, Added = added, Removing = removing,
 		Market = h.Env.game:GetService("MarketplaceService"),
 		Call = function(name, ...) return clientNet.Functions[name]:InvokeServer(...) end,
@@ -1563,6 +1568,36 @@ test("Speichern beim Verlassen, Laden auf neuem Server", function()
 	-- der alte Server darf jetzt nicht mehr überschreiben
 	loaded.Data.Money = 1
 	equal(game2.Data.SaveNow(loaded), false)
+end)
+test("Server schliesst erst, wenn der letzte Spieler gespeichert ist", function()
+	local other = newPlayer(77)
+	local game4 = boot(other)
+	game4.Added:Fire(other)
+	task.wait(0.05)
+	game4.Data.Get(other).Data.Money = 777
+	-- ein Service, der beim Aufräumen scheitert, darf das Speichern nicht verhindern
+	table.insert(game4.Data.Get(other).OnRelease, function() error("Absicht im Test") end)
+	dataStoreDelay = 0.3
+	task.spawn(function() game4.Removing:Fire(other) end)
+	local begin = os.clock()
+	for _, close in game4.Closers do close() end
+	dataStoreDelay = 0
+	assert(os.clock() - begin >= 0.25, "Server wartet nicht auf das Speichern")
+	equal(serde.decode("json", database.Player_77).Data.Money, 777)
+end)
+test("Spielstand auf anderem Server geöffnet: der Gehege-Platz wird frei", function()
+	local other = newPlayer(78)
+	local game5 = boot(other, 0.4)
+	game5.Added:Fire(other)
+	task.wait(0.05)
+	local plots = game5.Workspace.Plots
+	equal(#plots:GetChildren(), 1)
+	local stored = serde.decode("json", database.Player_78)
+	stored.Lock.Session = "fremd"
+	database.Player_78 = serde.encode("json", stored)
+	task.wait(0.8)
+	equal(game5.Data.Get(other), nil)
+	assert(kicked.Tester78 and #plots:GetChildren() == 0, "Platz bleibt belegt")
 end)
 
 Check.finish()
