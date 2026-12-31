@@ -4,6 +4,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -41,8 +42,11 @@ local cinema: Frame
 local eggCard: Frame
 local awaken: TextLabel
 local skipButton: TextButton
+local allButton: TextButton -- nur da, wenn noch mehr Eier warten
 local skipped = false
+local resultSince: number? = nil -- seit wann das Ergebnis zu sehen ist
 local queue: { any } = {}
+local dropped = 0 -- übersprungene Filme aus der Warteschlange
 
 function Reveal.Confetti(parent: Instance, origin: CFrame, colors: { Color3 }, amount: number)
 	local random = Random.new()
@@ -138,8 +142,8 @@ local function play(result: any)
 	local ground = result.Origin or (if character then character:GetPivot() else CFrame.new(0, 5, 0))
 	local origin: CFrame = CFrame.new(ground.Position + Vector3.new(0, STAGE_HEIGHT, 0))
 
-	skipped = false
-	skipButton.Visible = true
+	skipped, resultSince = false, nil
+	Theme.SetText(skipButton, "Überspringen")
 	Freeze.Set("Reveal", true) -- während der Animation bleibt die Figur stehen
 	Hud.SetVisible(false)
 	fillCard(result.Egg, boss)
@@ -410,9 +414,9 @@ local function play(result: any)
 		end)
 	end
 
-	-- 6. Name und Einkommen, auch nach dem Überspringen in Ruhe zu lesen
-	skipped = false
-	skipButton.Visible = false
+	-- 6. Name und Einkommen, auch nach dem Überspringen zu lesen, bis die Zeit um ist oder "Weiter" gedrückt wird
+	skipped, resultSince = false, os.clock()
+	Theme.SetText(skipButton, "Weiter")
 	rarityLabel.Text = rarity.Name:upper()
 	rarityLabel.TextColor3 = rarity.Color
 	nameLabel.Text = Formulas.PetName(item)
@@ -458,15 +462,32 @@ local function cleanUp()
 	Hud.SetVisible(true)
 end
 
+-- Überspringt den Film, beim Ergebnis geht es weiter. Ein Doppelklick soll das Ergebnis nicht mit wegklicken.
+local function skip()
+	if Reveal.Active and not (resultSince and os.clock() - resultSince < 0.5) then
+		skipped = true
+	end
+end
+
+-- Alle wartenden Filme fallen weg, die Pets sind trotzdem da
+local function skipAll()
+	dropped += #queue
+	table.clear(queue)
+	allButton.Visible = false
+	skipped = true
+end
+
 -- Startet die Animation; mehrere Schlüpfer hintereinander laufen nacheinander ab
 function Reveal.Play(result: any)
 	table.insert(queue, result)
 	if Reveal.Active then
+		allButton.Visible = true
 		return
 	end
 	Reveal.Active = true
 	while #queue > 0 do
 		local nextResult = table.remove(queue, 1)
+		allButton.Visible = #queue > 0
 		local ok, err: any = pcall(function(): any
 			play(nextResult)
 			return nil
@@ -478,6 +499,10 @@ function Reveal.Play(result: any)
 		cleanUp()
 	end
 	Reveal.Active = false
+	if dropped > 0 then
+		Hud.Toast(if dropped == 1 then "Noch 1 Pet ist geschlüpft!" else `Noch {dropped} Pets sind geschlüpft!`, "Success")
+		dropped = 0
+	end
 end
 
 function Reveal.Start()
@@ -501,14 +526,21 @@ function Reveal.Start()
 	Theme.AutoScale(corner)
 	eggCard = Theme.Box(Theme.Deep, { Size = UDim2.fromScale(1, 1), Parent = corner }, 20, 4)
 
-	local side = Theme.New("Frame", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -14, 0.9, -12), Size = UDim2.fromOffset(210, 56), BackgroundTransparency = 1, ZIndex = 3, Parent = cinema })
+	local side = Theme.New("Frame", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -14, 0.9, -12), Size = UDim2.fromOffset(250, 66), BackgroundTransparency = 1, ZIndex = 3, Parent = cinema })
 	Theme.AutoScale(side)
 	skipButton = Theme.Button({
-		Name = "Skip", Text = "Überspringen", Color = Theme.Blue, Radius = 18, Size = UDim2.fromScale(1, 1), Parent = side,
-		OnClick = function()
-			skipped = true
-		end,
+		Name = "Skip", Text = "Überspringen", Color = Theme.Orange, Radius = 20, Size = UDim2.fromScale(1, 1), Parent = side,
+		OnClick = skip,
 	})
+	allButton = Theme.Button({
+		Name = "SkipAll", Text = "Alle überspringen", Color = Theme.Red, Radius = 16, Size = UDim2.new(1, 0, 0, 48), Position = UDim2.fromOffset(0, -60), Visible = false, Parent = side,
+		OnClick = skipAll,
+	})
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if input.KeyCode == Enum.KeyCode.Space and not processed then
+			skip()
+		end
+	end)
 	awaken = Theme.Text({ Name = "Awaken", Text = "ETWAS ERWACHT ...", Size = UDim2.fromScale(0.7, 0.07), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.82), Outline = 5, Visible = false, ZIndex = 4, Parent = gui })
 
 	-- oben die kletternde Zahl

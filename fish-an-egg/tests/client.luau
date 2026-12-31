@@ -932,8 +932,21 @@ test("Reveal: Überspringen zeigt sofort das Ergebnis, häufige Pets ohne grosse
 	task.wait(0.4)
 	Harness.SignalOf(info, "Activated"):Fire()
 	task.wait(0.4)
-	assert(not info.Visible and gui.Reveal:FindFirstChild("Odds", true):GetAttribute("Text") == "1 ZU 1.000.000", "nicht übersprungen")
-	task.wait(1.6)
+	assert(info.Label.Text == "Weiter" and gui.Reveal:FindFirstChild("Odds", true):GetAttribute("Text") == "1 ZU 1.000.000", "nicht übersprungen")
+	Harness.SignalOf(info, "Activated"):Fire() -- zu früh: Doppelklick
+	task.wait(0.1)
+	assert(Reveal.Active, "Doppelklick klickt das Ergebnis weg")
+	task.wait(0.4)
+	Harness.SignalOf(info, "Activated"):Fire()
+	task.wait(0.15)
+	assert(not Reveal.Active, "Weiter beendet das Ergebnis nicht")
+	-- drei Eier auf einmal: alle Filme fallen weg
+	local all = gui.Reveal:FindFirstChild("SkipAll", true)
+	for _ = 1, 3 do task.spawn(hatch, Config.Eggs.MeadowEgg.Pets[6].Id, 1e-6) end
+	task.wait(0.4)
+	assert(all.Visible and info.Label.Text == "Überspringen", "Knopf für alle fehlt")
+	Harness.SignalOf(all, "Activated"):Fire()
+	task.wait(2.4)
 	assert(not Reveal.Active and gui.Hud.Enabled, "hängt nach dem Überspringen")
 	most = 0
 	local begin = os.clock()
